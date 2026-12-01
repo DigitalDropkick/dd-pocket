@@ -23,13 +23,12 @@ fi
 
 echo "Testing frequency: $FREQ MHz"
 
-trap 'wifiup' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
+dd_begin || exit 1
 
 echo "Disabling Android Wi-Fi..."
 
-root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable'
+root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable' || exit 1
 
 sleep 3
 
@@ -53,7 +52,7 @@ root 'ip link set wlan0 up' || exit 1
 
 echo "Setting frequency..."
 
-root "$IW dev wlan0 set freq $FREQ"
+root "$IW dev wlan0 set freq $FREQ" || exit 1
 
 root "$IW dev wlan0 info"
 root 'ip -details link show wlan0'
@@ -63,7 +62,7 @@ root "$TCP -i wlan0 -L"
 
 echo "Starting 30-second beacon reception test..."
 
-root "$TIMEOUT 30 $TCP -i wlan0 -e -n -c 15 'type mgt subtype beacon'"
+root "$TIMEOUT 30 $TCP -i wlan0 -e -n -c 15 'type mgt subtype beacon'" || { echo "Capture did not reach the requested packet count." >&2; exit 1; }
 
 echo "Interface statistics:"
 root 'ip -s link show wlan0'
