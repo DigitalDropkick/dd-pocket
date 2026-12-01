@@ -2,6 +2,9 @@ package com.digitaldropkick.pocket;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.bluetooth.BluetoothDevice;
+import android.provider.Settings;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
@@ -50,6 +53,20 @@ public final class MainActivity extends Activity {
     private Button start, stop, export;
     private TextView status, results;
 
+    // Small, source-attributed offline reference set. Not a device identity database.
+    private static final Map<Integer, String> COMPANIES = Map.of(
+        6, "Microsoft", 76, "Apple", 101, "HP", 117, "Samsung Electronics",
+        224, "Google", 529, "Telink Semiconductor");
+    private static final Map<String, String> SERVICES = Map.of(
+        "0000180f-0000-1000-8000-00805f9b34fb", "Battery Service",
+        "0000180a-0000-1000-8000-00805f9b34fb", "Device Information",
+        "0000180d-0000-1000-8000-00805f9b34fb", "Heart Rate",
+        "00001812-0000-1000-8000-00805f9b34fb", "Human Interface Device",
+        "00001827-0000-1000-8000-00805f9b34fb", "Mesh Provisioning",
+        "00001828-0000-1000-8000-00805f9b34fb", "Mesh Proxy",
+        "6ba1b218-15a8-461f-9fa8-5dcae273eafd", "Meshtastic");
+    private static final String SIG = "https://www.bluetooth.com/specifications/assigned-numbers/";
+    private static final String MESH = "https://python.meshtastic.org/ble_interface.html";
     private static final class Observation {
         final String address, firstSeen;
         String lastSeen, name = "";
@@ -57,6 +74,38 @@ public final class MainActivity extends Activity {
         long sum;
         final TreeSet<Integer> manufacturers = new TreeSet<>();
         final TreeSet<String> services = new TreeSet<>();
+        final TreeSet<String> serviceDataIds = new TreeSet<>();
+        final TreeSet<Integer> primaryPhys = new TreeSet<>(), secondaryPhys = new TreeSet<>();
+        final TreeSet<Integer> txPowers = new TreeSet<>(), flags = new TreeSet<>();
+        int connectableCount, legacyCount, incompleteCount;
+        int localBondState = -1;
+        String companySummary() {
+            List<String> out = new ArrayList<>();
+            for (int id : manufacturers)
+                out.add(COMPANIES.getOrDefault(id, "Unmapped ID " + id));
+            return out.toString();
+        }
+        String serviceSummary() {
+            List<String> out = new ArrayList<>();
+            for (String id : services)
+                out.add(SERVICES.getOrDefault(id, id));
+            return out.toString();
+        }
+        JSONArray evidence() throws Exception {
+            JSONArray out = new JSONArray();
+            for (int id : manufacturers) {
+                if (!COMPANIES.containsKey(id)) continue;
+                out.put(new JSONObject().put("kind", "company_assignment")
+                    .put("identifier", id).put("label", COMPANIES.get(id)).put("source", SIG));
+            }
+            for (String id : services) {
+                if (!SERVICES.containsKey(id)) continue;
+                out.put(new JSONObject().put("kind", "advertised_service")
+                    .put("identifier", id).put("label", SERVICES.get(id))
+                    .put("source", id.startsWith("6ba1b218") ? MESH : SIG));
+            }
+            return out;
+        }
         Observation(String address, String now) { this.address = address; firstSeen = now; }
         void add(ScanResult result, String now) {
             lastSeen = now;
@@ -66,9 +115,22 @@ public final class MainActivity extends Activity {
             sum += rssi;
             min = Math.min(min, rssi);
             max = Math.max(max, rssi);
+            if (result.isConnectable()) connectableCount++;
+            if (result.isLegacy()) legacyCount++;
+            if (result.getDataStatus() != ScanResult.DATA_COMPLETE) incompleteCount++;
+            primaryPhys.add(result.getPrimaryPhy());
+            secondaryPhys.add(result.getSecondaryPhy());
+            int tx = result.getTxPower();
+            if (tx != ScanResult.TX_POWER_NOT_PRESENT) txPowers.add(tx);
+            try { localBondState = result.getDevice().getBondState(); }
+            catch (SecurityException ignored) { localBondState = -1; }
             ScanRecord record = result.getScanRecord();
             if (record == null) return;
             if (record.getDeviceName() != null) name = record.getDeviceName();
+            if (record.getAdvertiseFlags() >= 0) flags.add(record.getAdvertiseFlags());
+            Map<ParcelUuid, byte[]> serviceData = record.getServiceData();
+            if (serviceData != null)
+                for (ParcelUuid uuid : serviceData.keySet()) serviceDataIds.add(uuid.toString());
             SparseArray<byte[]> ids = record.getManufacturerSpecificData();
             if (ids != null) for (int i = 0; i < ids.size(); i++) manufacturers.add(ids.keyAt(i));
             List<ParcelUuid> uuids = record.getServiceUuids();
@@ -88,6 +150,16 @@ public final class MainActivity extends Activity {
             o.put("rssi_latest", latest);
             o.put("manufacturer_ids", new JSONArray(manufacturers));
             o.put("service_uuids", new JSONArray(services));
+            o.put("service_data_uuids", new JSONArray(serviceDataIds));
+            o.put("primary_phys", new JSONArray(primaryPhys));
+            o.put("secondary_phys", new JSONArray(secondaryPhys));
+            o.put("reported_tx_power_dbm", new JSONArray(txPowers));
+            o.put("advertising_flags", new JSONArray(flags));
+            o.put("connectable_samples", connectableCount);
+            o.put("legacy_samples", legacyCount);
+            o.put("incomplete_data_samples", incompleteCount);
+            o.put("local_bond_state", localBondState == -1 ? JSONObject.NULL : localBondState);
+            o.put("identification_evidence", evidence());
             return o;
         }
     }
@@ -100,7 +172,7 @@ public final class MainActivity extends Activity {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         layout.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(this);
-        title.setText("DD POCKET / BLE COLLECTOR");
+        title.setText("DD POCKET / BLE SWEEPER PREVIEW");
         title.setTextSize(22);
         layout.addView(title);
         status = new TextView(this);
@@ -110,6 +182,16 @@ public final class MainActivity extends Activity {
         stop = new Button(this); stop.setText("Stop scan");
         export = new Button(this); export.setText("Export local JSON");
         layout.addView(start); layout.addView(stop); layout.addView(export);
+        Button tracker = new Button(this);
+        tracker.setText("Unwanted tracker check");
+        layout.addView(tracker);
+        tracker.setOnClickListener(v -> {
+            finishScan("stopped_for_tracker_check");
+            new AlertDialog.Builder(this).setTitle("Android tracker safety")
+                .setMessage("Open Safety & emergency > Unknown tracker alerts > Scan now, if available. This checks supported trackers separated from their owners. DD Pocket cannot confirm an AirTag, ownership, or another phone's connection from ordinary BLE advertisements. A negative scan is not proof that an area is clear.")
+                .setPositiveButton("Open Settings", (d, w) -> startActivity(new Intent(Settings.ACTION_SETTINGS)))
+                .setNegativeButton("Close", null).show();
+        });
         ScrollView scroll = new ScrollView(this);
         results = new TextView(this);
         results.setTextIsSelectable(true);
@@ -186,7 +268,8 @@ public final class MainActivity extends Activity {
             };
             ScanSettings settings = new ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                .setReportDelay(0).build();
+                .setReportDelay(0)
+                .setLegacy(!adapter.isLeExtendedAdvertisingSupported()).build();
             scanner.startScan(null, settings, callback);
             main.postDelayed(deadline, SCAN_MS);
             main.post(refresh);
@@ -235,8 +318,9 @@ public final class MainActivity extends Activity {
         for (Observation o : sorted()) {
             if (++shown > 200) { text.append("More observations in JSON export.\n"); break; }
             String name = o.name.isEmpty() ? "[No advertised name]" : o.name.replaceAll("[\\p{Cc}\\p{Cf}]", "?");
-            text.append(String.format(java.util.Locale.US, "%.1f dBm avg | %d samples\n%s\n%s\nManufacturer IDs: %s\nServices: %s\n\n",
-                o.average(), o.count, name, o.address, o.manufacturers, o.services));
+            text.append(String.format(java.util.Locale.US, "%.1f dBm avg | %d samples\n%s\n%s\nCompany assignments: %s\nServices: %s\nConnectable samples: %d/%d | Local bond: %s\n\n",
+                o.average(), o.count, name, o.address, o.companySummary(), o.serviceSummary(),
+                o.connectableCount, o.count, o.localBondState == BluetoothDevice.BOND_BONDED ? "bonded" : o.localBondState == BluetoothDevice.BOND_NONE ? "not bonded" : "unknown or bonding"));
         }
         results.setText(text);
     }
@@ -246,7 +330,9 @@ public final class MainActivity extends Activity {
             JSONArray data = new JSONArray();
             for (Observation o : sorted()) data.put(o.json());
             JSONObject report = new JSONObject();
-            report.put("schema", "dd-pocket-ble-v1");
+            report.put("schema", "dd-pocket-ble-v2");
+            report.put("reference_set", "curated public assigned numbers / 2026-12-01");
+            report.put("limitations", "Company and service matches are protocol clues, not proof of model, ownership, connection to another device, or tracking. No raw proprietary payloads or GPS coordinates collected.");
             report.put("started_utc", started);
             report.put("ended_utc", ended);
             report.put("outcome", outcome);
