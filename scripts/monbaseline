@@ -69,12 +69,13 @@ try:
             print("Selected surveys (local timestamps):")
             for s in reversed(chosen):
                 print(" ",s["captured"],Path(s["source"]).name)
+            sys.stdout.flush()
             if args.confirm:
                 try:
-                    with open("/dev/tty", "r+") as tty:
-                        tty.write("Type YES to save this exact reference: ")
-                        tty.flush()
-                        approved=tty.readline().strip()=="YES"
+                    with open("/dev/tty", "r") as tty_in, open("/dev/tty", "w") as tty_out:
+                        tty_out.write("Type YES to save this exact reference: ")
+                        tty_out.flush()
+                        approved=tty_in.readline().strip()=="YES"
                 except OSError as exc:
                     raise ValueError("Interactive approval needs a terminal.") from exc
                 if not approved:
