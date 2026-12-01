@@ -139,10 +139,7 @@ while true; do
             monbaseline list "$site"
             read -r -p "New baseline name: " name || break
             read -r -p "Number of recent reviewed surveys (3-10): " count || break
-            if monbaseline create "$site" "$name" --count "$count"; then
-                read -r -p "Type YES to approve this reference (not individual devices): " consent || break
-                if [[ "$consent" == YES ]]; then monbaseline create "$site" "$name" --count "$count" --approve; fi
-            fi
+            monbaseline create "$site" "$name" --count "$count" --confirm
             ;;
         16)
             read -r -p "Site label: " site || break
