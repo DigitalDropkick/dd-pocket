@@ -53,7 +53,7 @@ while true; do
     clear
     echo
     echo "======================================"
-    echo " DIGITAL DROPKICK // FIELDKIT v0.1.0"
+    echo " DD POCKET // FIELDKIT v0.1.1-dev"
     echo "======================================"
     echo
     echo "[1] System and radio diagnostics"
