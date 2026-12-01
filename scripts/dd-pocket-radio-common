@@ -1,0 +1,82 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Shared DD Pocket radio session and recovery functions. Source, do not execute.
+
+dd_root() (
+    set -o pipefail
+    su -c "$1" </dev/null 2>&1 | cat
+)
+
+dd_lock() {
+    if ! command -v flock >/dev/null; then
+        echo "Missing flock. Install util-linux in Termux first." >&2
+        return 1
+    fi
+    local state="$HOME/.local/state/dd-pocket"
+    (umask 077; mkdir -p -- "$state") || return 1
+    exec 9>"$state/radio.lock" || return 1
+    if ! flock -n 9; then
+        echo "Another DD Pocket radio operation is active. Stop it before retrying." >&2
+        exec 9>&-
+        return 1
+    fi
+}
+
+dd_restore() {
+    local mode info addresses status iw_bin attempt
+    iw_bin=$(command -v iw) || return 1
+    mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode') || return 1
+    if [[ "$mode" != 0 ]]; then
+        dd_root 'ip link set wlan0 down' >/dev/null 2>&1 || :
+        dd_root 'echo 0 > /sys/module/wlan/parameters/con_mode' || return 1
+        sleep 2
+    fi
+
+    dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi enable' || return 1
+    echo "Waiting for managed Wi-Fi association and an IP address..."
+
+    for ((attempt=1; attempt<=15; attempt++)); do
+        mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode') || mode=""
+        info=$(dd_root "$iw_bin dev wlan0 info") || info=""
+        addresses=$(dd_root 'ip -o addr show dev wlan0 scope global') || addresses=""
+        status=$(dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status') || status=""
+        if [[ "$mode" == 0 ]] &&
+           grep -qi 'wifi is enabled' <<< "$status" &&
+           grep -Eq '^[[:space:]]*type managed[[:space:]]*$' <<< "$info" &&
+           grep -Eq '^[[:space:]]*ssid .+' <<< "$info" &&
+           grep -Eq '[[:space:]]inet6?[[:space:]]' <<< "$addresses"; then
+            echo "Wi-Fi recovery verified: mode 0, managed interface, association and IP address."
+            echo "Internet reachability was not tested."
+            return 0
+        fi
+        sleep 2
+    done
+    echo "Wi-Fi enable requested but association/IP verification timed out." >&2
+    echo "Driver mode: $mode" >&2
+    echo "$info" >&2
+    echo "$addresses" >&2
+    echo "Check Android Wi-Fi settings, retry wifiup, or reboot normally." >&2
+    return 1
+}
+
+dd_cleanup() {
+    local rc=$?
+    trap - EXIT
+    if ! dd_restore; then
+        echo "Automatic Wi-Fi recovery could not be verified." >&2
+        (( rc != 0 )) || rc=1
+    fi
+    exit "$rc"
+}
+
+dd_begin() {
+    local mode
+    dd_lock || return 1
+    mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode') || return 1
+    if [[ "$mode" != 0 ]]; then
+        echo "Unexpected starting radio mode: $mode. Run wifiup first." >&2
+        return 1
+    fi
+    trap dd_cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+}
