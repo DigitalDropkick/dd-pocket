@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Exercise site workflow without root, network access or a physical radio.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+fixture=$(mktemp -d)
+trap 'rm -rf -- "$fixture"' EXIT
+export HOME="$fixture/home"
+export PATH="$fixture/bin:$PATH"
+mkdir -p "$HOME" "$fixture/bin"
+cp "$here/../scripts/monscan" "$fixture/bin/"
+for name in monreport moninventory iw tcpdump; do
+    printf "#!/usr/bin/env bash\nexit 0\n" > "$fixture/bin/$name"
+done
+cat > "$fixture/bin/dd-pocket-radio-common" <<'MOCK'
+sleep() { :; }
+dd_begin() { :; }
+dd_restore() { [[ "${MOCK_RECOVERY:-ok}" == ok ]]; }
+dd_root() {
+    case "$1" in
+        *"cmd wifi status") echo "Wifi is disabled" ;;
+        *"dev wlan0 info") echo "type monitor" ;;
+        *"set freq "*) [[ "${MOCK_TUNE:-ok}" == ok ]] ;;
+        *"type mgt subtype beacon"*) return 124 ;;
+        *) : ;;
+    esac
+}
+MOCK
+cat > "$fixture/bin/monreport" <<'MOCK'
+#!/usr/bin/env bash
+printf "%s\n" "$1" > "$HOME/reported"
+MOCK
+cat > "$fixture/bin/moninventory" <<'MOCK'
+#!/usr/bin/env bash
+printf "%s\n" "$*" >> "$HOME/imported"
+if [[ "$1" == import ]]; then [[ "$3" == "$(cat "$HOME/reported")" ]]; fi
+MOCK
+chmod +x "$fixture/bin/"*
+run() { bash "$fixture/bin/monscan" "$@"; }
+if run --authorized --site "invalid site"; then exit 1; fi
+[[ ! -e "$HOME/.local/share/dd-pocket/rf-surveys" ]]
+run --authorized
+[[ ! -e "$HOME/imported" ]]
+run --authorized --site lab
+grep -Fxq "import lab $(cat "$HOME/reported")" "$HOME/imported"
+grep -Fxq "compare lab" "$HOME/imported"
+rm "$HOME/imported"
+if MOCK_TUNE=fail run --authorized --site lab; then exit 1; fi
+[[ ! -e "$HOME/imported" ]]
+if MOCK_RECOVERY=fail run --authorized --site lab; then exit 1; fi
+[[ ! -e "$HOME/imported" ]]
+echo "PASS: explicit site, exact survey path, no import on failed tuning/recovery, standalone mode"
