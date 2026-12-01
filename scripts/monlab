@@ -32,12 +32,11 @@ root() {
     su -c "$1" </dev/null 2>&1 | cat
 }
 
-trap 'wifiup' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
+dd_begin || exit 1
 
 echo "Disabling Android Wi-Fi..."
-root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable'
+root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable' || exit 1
 sleep 3
 
 STATUS=$(root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status')
@@ -62,16 +61,26 @@ do
     echo
     echo "Testing $freq MHz"
 
-    root "$IW dev wlan0 set freq $freq" || continue
+    root "$IW dev wlan0 set freq $freq" || exit 1
     sleep 2
 
     FILE="$OUT/${freq}-$(date +%H%M%S).pcap"
 
     su -c "$TIMEOUT -s INT -k 3 8 $TCP -i wlan0 -U -w - 'type mgt subtype beacon and wlan addr2 $bssid'" \
         </dev/null > "$FILE"
+    rc=$?
+    if (( rc != 0 && rc != 124 )); then
+        echo "Capture failed (exit $rc): $FILE" >&2
+        exit 1
+    fi
 
     echo "Capture: $FILE"
-    root "$TCP -n -e -r $FILE -c 3"
+    decoded=$(root "$TCP -n -e -r $FILE -c 3") || exit 1
+    printf "%s\n" "$decoded"
+    if ! grep -F "$freq MHz" <<< "$decoded" | grep -Fqi "BSSID:$bssid"; then
+        echo "Expected target and frequency not found in decoded sample." >&2
+        exit 1
+    fi
 
 done
 
