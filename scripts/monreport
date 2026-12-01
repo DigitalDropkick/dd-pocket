@@ -1,0 +1,91 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Parse saved beacon text locally; no radio changes or root required.
+set -euo pipefail
+umask 077
+exec python - "$@" <<'PY'
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+from statistics import mean
+
+base = Path.home() / ".local/share/dd-pocket/rf-surveys"
+if len(sys.argv) > 2:
+    sys.exit("Usage: monreport [survey-directory]")
+if len(sys.argv) == 2:
+    folder = Path(sys.argv[1])
+else:
+    folders = sorted(p for p in base.glob("*") if p.is_dir() and (p / "coverage.csv").is_file())
+    if not folders:
+        sys.exit("No native surveys found.")
+    folder = folders[-1]
+
+if not (folder / "coverage.csv").is_file():
+    sys.exit("Missing survey coverage.csv")
+with (folder / "coverage.csv").open(newline="") as f:
+    coverage = list(csv.DictReader(f))
+devices = {}
+for channel in coverage:
+    freq = int(channel["frequency_mhz"])
+    channel["valid_beacons"] = 0
+    channel["other_frequency_frames"] = 0
+    if channel["status"] != "attempted":
+        continue
+    file = folder / f"{freq}.log"
+    if not file.is_file():
+        channel["status"] = "missing_log"
+        continue
+    for line in file.read_text(errors="replace").splitlines():
+        if "bad-fcs" in line or "[|802.11]" in line:
+            continue
+        mac = re.search(r"\bBSSID:([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b", line, re.I)
+        rssi = re.search(r"(-?\d+)dBm signal", line)
+        actual = re.search(r"\b(\d+) MHz\b", line)
+        beacon = re.search(r"\bBeacon \((.*?)\)(?: \[| ESS| IBSS|$)", line)
+        if not all((mac, rssi, actual, beacon)):
+            continue
+        if int(actual.group(1)) != freq:
+            channel["other_frequency_frames"] += 1
+            continue
+        signal = int(rssi.group(1))
+        if not -127 <= signal <= 0:
+            continue
+        bssid = mac.group(1).lower()
+        key = (bssid, freq)
+        d = devices.setdefault(key, dict(bssid=bssid, frequency_mhz=freq, ssid=beacon.group(1), signals=[]))
+        if beacon.group(1):
+            d["ssid"] = beacon.group(1)
+        d["signals"].append(signal)
+        channel["valid_beacons"] += 1
+    channel["status"] = "observed" if channel["valid_beacons"] else "no_verified_beacons"
+rows = []
+for d in devices.values():
+    signals = d.pop("signals")
+    d.update(samples=len(signals), rssi_min=min(signals), rssi_max=max(signals), rssi_avg=round(mean(signals), 1))
+    rows.append(d)
+rows.sort(key=lambda d: (-d["rssi_avg"], d["bssid"], d["frequency_mhz"]))
+fields = ["bssid", "ssid", "frequency_mhz", "samples", "rssi_min", "rssi_max", "rssi_avg"]
+with (folder / "inventory.json").open("w") as f:
+    json.dump({"observations": rows, "coverage": coverage}, f, indent=2, ensure_ascii=True)
+    f.write("\n")
+with (folder / "inventory.csv").open("w", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=fields)
+    writer.writeheader()
+    for row in rows:
+        safe = dict(row)
+        # Prevent spreadsheet formula evaluation of untrusted SSIDs.
+        if safe["ssid"].lstrip().startswith(("=", "+", "-", "@")) or safe["ssid"].startswith(("\t", "\r", "\n")):
+            safe["ssid"] = "'" + safe["ssid"]
+        writer.writerow(safe)
+print("\nDD POCKET // NATIVE RF INVENTORY\n")
+for d in rows:
+    ssid = ascii(d["ssid"]) if d["ssid"] else "[Empty SSID]"
+    print(f'{d["rssi_avg"]:6.1f} dBm  {d["frequency_mhz"]} MHz  {ssid}')
+    print(f'          {d["bssid"]}  samples={d["samples"]}')
+print(f"\nUnique BSSID/frequency pairs: {len(rows)}")
+for c in coverage:
+    print(f'{c["frequency_mhz"]} MHz: {c["status"]} ({c["valid_beacons"]} valid beacons)')
+print(f"Reports saved: {folder}")
+print("An observation is not proof of a physical device, location, or threat.")
+PY
