@@ -1,25 +1,48 @@
 #!/data/data/com.termux/files/usr/bin/bash
 
-mapfile -t apks < <(
-    su -c 'find /sdcard/Download /sdcard/Android/data/com.darkmintis.gitstore /data/user/0/com.darkmintis.gitstore -type f -iname "*.apk" 2>/dev/null' | sort -u
+set -o pipefail
+echo "Looking for APKs in shared storage, GitStore and DD Pocket builds..."
+mapfile -d '' -t apks < <(
+    {
+        su -c 'find /storage/emulated/0 /data/user/0/com.darkmintis.gitstore -type f -iname "*.apk" -print0 2>/dev/null' </dev/null
+        if [[ -d "$HOME/dd-pocket-builds" ]]; then
+            find "$HOME/dd-pocket-builds" -type f -iname '*.apk' -print0
+        fi
+    } | sort -zu
 )
 
+if (( ! $# && ! {#apks[@]} )); then
+    echo "No APK files found in scanned locations."
+    exit 1
+fi
+echo "Install only APKs from trusted sources. Split APK sets are not supported."
 PS3="Select APK to install: "
 
-select apk in "${apks[@]}" "Exit"; do
+select apk in "{apks[@]}" "Exit"; do
     [[ "$apk" == "Exit" ]] && break
     [[ -z "$apk" ]] && continue
+    if [[ "$apk" == *$'\n'* ]]; then
+        echo "Unsupported filename: newline in path." >&2
+        continue
+    fi
+    printf 'Install %s? [y/N] ' "$apk"
+    read -r confirm || break
+    [[ "$confirm" == y || "$confirm" == Y ]] || continue
 
-    printf -v q '%q' "$apk"
-
-    su -c "
-        export PATH=/system/bin
-        unset LD_PRELOAD LD_LIBRARY_PATH
-        tmp=\$(mktemp /data/local/tmp/ddk-apk.XXXXXX.apk) || exit 1
-        cp $q \"\$tmp\" &&
-        chmod 644 \"\$tmp\" &&
-        pm install -r \"\$tmp\"
-        rm -f \"\$tmp\"
-    " </dev/null 2>&1 | cat
-
+    if [[ -r "$apk" ]]; then
+        apkinstall "$apk" || echo "Installation failed." >&2
+    else
+        if ! printf '%s\n' "$apk" | su -c '
+export PATH=/system/bin
+unset LD_PRELOAD LD_LIBRARY_PATH
+IFS= read -r apk || exit 1
+tmp=$(mktemp /data/local/tmp/dd-apk.XXXXXX) || exit 1
+trap "rm -f \"$tmp\"" EXIT
+cp "$apk" "$tmp" || exit 1
+chmod 644 "$tmp" || exit 1
+pm install -r "$tmp" </dev/null
+' 2>&1 | cat; then
+            echo "Installation failed." >&2
+        fi
+    fi
 done
