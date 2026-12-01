@@ -21,7 +21,7 @@ esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bin="$PREFIX/bin"
 [[ -d "$bin" && -w "$bin" ]] || { echo "Termux bin directory unavailable." >&2; exit 1; }
-tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu monscan monreport moninventory fieldkit)
+tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu monscan monreport moninventory monpcap monobserve fieldkit)
 
 echo "DD Pocket — source preflight"
 for name in "${tools[@]}"; do
