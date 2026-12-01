@@ -1,0 +1,74 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+IW=$(command -v iw)
+TCP=$(command -v tcpdump)
+TIMEOUT=$(command -v timeout)
+
+root() {
+    su -c "$1" </dev/null 2>&1 | cat
+}
+
+set -o pipefail
+
+echo "Checking current Wi-Fi connection..."
+
+FREQ=$(root "$IW dev wlan0 link" |
+    awk '/freq:/ {print $2; exit}')
+
+FREQ=${1:-$FREQ}
+if [[ ! "$FREQ" =~ ^[0-9]+$ ]]; then
+    echo "No connected Wi-Fi frequency found."
+    exit 1
+fi
+
+echo "Testing frequency: $FREQ MHz"
+
+trap 'wifiup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "Disabling Android Wi-Fi..."
+
+root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable'
+
+sleep 3
+
+STATUS=$(root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status')
+
+echo "$STATUS"
+
+if ! echo "$STATUS" | grep -qi 'wifi is disabled'; then
+    echo "Could not verify Wi-Fi service shutdown."
+    exit 1
+fi
+
+echo "Activating monitor mode..."
+
+root 'ip link set wlan0 down'
+root 'echo 4 > /sys/module/wlan/parameters/con_mode' || exit 1
+
+sleep 3
+
+root 'ip link set wlan0 up' || exit 1
+
+echo "Setting frequency..."
+
+root "$IW dev wlan0 set freq $FREQ"
+
+root "$IW dev wlan0 info"
+root 'ip -details link show wlan0'
+
+echo "Capture formats:"
+root "$TCP -i wlan0 -L"
+
+echo "Starting 30-second beacon reception test..."
+
+root "$TIMEOUT 30 $TCP -i wlan0 -e -n -c 15 'type mgt subtype beacon'"
+
+echo "Testing independent internet connectivity..."
+curl -sS --connect-timeout 5 --max-time 10 -o /dev/null -w "HTTP %{http_code}; Local IP %{local_ip}" https://connectivitycheck.gstatic.com/generate_204
+echo
+echo "Interface statistics:"
+root 'ip -s link show wlan0'
+
+echo "Test complete. Restoring Wi-Fi..."

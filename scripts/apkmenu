@@ -1,0 +1,25 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+mapfile -t apks < <(
+    su -c 'find /sdcard/Download /sdcard/Android/data/com.darkmintis.gitstore /data/user/0/com.darkmintis.gitstore -type f -iname "*.apk" 2>/dev/null' | sort -u
+)
+
+PS3="Select APK to install: "
+
+select apk in "${apks[@]}" "Exit"; do
+    [[ "$apk" == "Exit" ]] && break
+    [[ -z "$apk" ]] && continue
+
+    printf -v q '%q' "$apk"
+
+    su -c "
+        export PATH=/system/bin
+        unset LD_PRELOAD LD_LIBRARY_PATH
+        tmp=\$(mktemp /data/local/tmp/ddk-apk.XXXXXX.apk) || exit 1
+        cp $q \"\$tmp\" &&
+        chmod 644 \"\$tmp\" &&
+        pm install -r \"\$tmp\"
+        rm -f \"\$tmp\"
+    " </dev/null 2>&1 | cat
+
+done

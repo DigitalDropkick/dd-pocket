@@ -1,0 +1,28 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+set -o pipefail
+
+su -c '
+export PATH=/system/bin
+unset LD_PRELOAD LD_LIBRARY_PATH
+
+MODE=/sys/module/wlan/parameters/con_mode
+
+if [ "$(cat "$MODE")" != "0" ]; then
+    ip link set wlan0 down 2>/dev/null
+    echo 0 > "$MODE"
+    sleep 2
+fi
+
+svc wifi enable
+' </dev/null 2>&1 | cat
+
+sleep 3
+
+echo "Current driver mode:"
+su -c 'cat /sys/module/wlan/parameters/con_mode'
+
+echo "Current wireless interfaces:"
+su -c "$(command -v iw) dev"
+
+echo "Wi-Fi restoration requested."

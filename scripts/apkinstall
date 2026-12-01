@@ -1,0 +1,16 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+if [ ! -f "$1" ]; then
+    echo "Usage: apkinstall /path/to/file.apk"
+    exit 1
+fi
+
+cat "$1" | su -c '
+export PATH=/system/bin
+unset LD_PRELOAD LD_LIBRARY_PATH
+tmp=$(mktemp /data/local/tmp/ddk-apk.XXXXXX.apk) || exit 1
+trap "rm -f \"$tmp\"" EXIT
+cat > "$tmp" || exit 1
+chmod 644 "$tmp"
+pm install -r "$tmp" </dev/null
+' 2>&1 | cat

@@ -1,0 +1,85 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+set -o pipefail
+umask 077
+
+DATA="$HOME/.local/share/ddk-fieldkit"
+mkdir -p "$DATA/surveys"
+
+root() {
+    su -c "$1" </dev/null 2>&1 | cat
+}
+
+status() {
+    echo "=== SYSTEM ==="
+    uname -a
+    root 'id'
+    root 'getenforce'
+
+    echo "=== RADIO MODE ==="
+    root 'cat /sys/module/wlan/parameters/con_mode'
+    root "$(command -v iw) dev"
+
+    echo "=== CONNECTIVITY ==="
+    root 'ip -br addr'
+
+    echo "=== STORAGE ==="
+    df -h "$HOME"
+}
+
+survey() {
+    FILE="$DATA/surveys/$(date +%Y%m%d-%H%M%S).json"
+
+    echo "Collecting Wi-Fi inventory..."
+
+    if timeout 30 termux-wifi-scaninfo > "$FILE" &&
+       jq -e 'type == "array"' "$FILE" >/dev/null
+    then
+        jq -r '.[] | [
+            .ssid,
+            .bssid,
+            (.frequency_mhz // .frequency // "?"),
+            (.rssi // .level // "?")
+        ] | @tsv' "$FILE"
+
+        echo
+        echo "Survey saved: $FILE"
+    else
+        echo "Scan unavailable. Check Wi-Fi and Termux:API."
+    fi
+}
+
+while true; do
+    clear
+    echo
+    echo "======================================"
+    echo " DIGITAL DROPKICK // FIELDKIT v0.1.0"
+    echo "======================================"
+    echo
+    echo "[1] System and radio diagnostics"
+    echo "[2] Environmental Wi-Fi inventory"
+    echo "[3] Dual-band monitor laboratory"
+    echo "[4] 2.4 GHz connectivity test"
+    echo "[5] 5 GHz connectivity test"
+    echo "[6] Saved PCAP files"
+    echo "[7] Restore normal connectivity"
+    echo "[0] Exit"
+    echo
+
+    read -r -p "Select operation: " choice || break
+
+    case "$choice" in
+        1) status ;;
+        2) survey ;;
+        3) monlab ;;
+        4) monbt 2412 60 ;;
+        5) monbt 5200 60 ;;
+        6) find "$HOME/fieldcaptures" -type f -name '*.pcap' ;;
+        7) wifiup ;;
+        0) exit 0 ;;
+        *) echo "Invalid selection." ;;
+    esac
+
+    echo
+    read -r -p "Press ENTER to return to menu..."
+done

@@ -1,0 +1,166 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+set -o pipefail
+
+# Load private laboratory configuration.
+LAB_CONFIG="$HOME/.config/dd-pocket/lab.conf"
+
+if [[ ! -r "$LAB_CONFIG" ]]; then
+    echo "Missing laboratory configuration: $LAB_CONFIG"
+    exit 1
+fi
+
+source "$LAB_CONFIG" || exit 1
+
+for mac in "${DD_LAB_BSSID_24:-}" "${DD_LAB_BSSID_5:-}"; do
+    if ! [[ "$mac" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]]; then
+        echo "Invalid or missing laboratory BSSID."
+        exit 1
+    fi
+done
+
+
+FREQ=${1:-5200}
+DURATION=${2:-60}
+
+case "$FREQ" in
+    2412) BSSID="${DD_LAB_BSSID_24}" ;;
+    5200) BSSID="${DD_LAB_BSSID_5}" ;;
+    *) echo "Supported test frequencies: 2412, 5200"; exit 1 ;;
+esac
+
+if ! [[ "$DURATION" =~ ^[1-9][0-9]{0,2}$ ]] ||
+   (( DURATION < 20 || DURATION > 300 )); then
+    echo "Duration must be 20-300 seconds."
+    exit 1
+fi
+
+
+
+IW=$(command -v iw)
+
+root() {
+    su -c "$1" </dev/null 2>&1 | cat
+}
+
+snapshot() {
+    echo
+    echo "===== $1 ====="
+    date
+
+    echo "--- Driver mode ---"
+    root 'cat /sys/module/wlan/parameters/con_mode'
+
+    echo "--- Bluetooth interface ---"
+    root 'ip -br addr show bt-pan'
+
+    echo "--- Default routes ---"
+    root 'ip route show table all' | grep default
+
+    echo "--- Android network selection ---"
+    root '/system/bin/dumpsys connectivity' |
+        grep -Ei 'Active default network|Transports: BLUETOOTH|InterfaceName: bt-pan' |
+        head -20
+
+    echo "--- Direct IPv4 HTTPS ---"
+    curl -4 -sS --connect-timeout 5 --max-time 8 \
+        -o /dev/null \
+        -w 'HTTP %{http_code}; Local IP %{local_ip}\n' \
+        https://1.1.1.1/cdn-cgi/trace
+
+    echo "--- DNS and HTTPS ---"
+    curl -sS --connect-timeout 5 --max-time 8 \
+        -o /dev/null \
+        -w 'HTTP %{http_code}; Local IP %{local_ip}\n' \
+        https://example.com
+}
+
+trap 'wifiup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "Disabling Android Wi-Fi..."
+
+root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable' || exit 1
+
+echo "Allowing Bluetooth PAN to settle..."
+sleep 15
+
+STATUS=$(root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status')
+
+echo "$STATUS"
+grep -qi 'wifi is disabled' <<< "$STATUS" || exit 1
+
+
+echo "Reconnect iPhone Bluetooth internet now."
+echo "Return to Termux when connected."
+read -r -p "Press ENTER to continue: " </dev/tty
+
+echo "Waiting for Bluetooth IPv4..."
+for ((attempt=1; attempt<=15; attempt++)); do
+    if root 'ip -4 addr show dev bt-pan' | grep -q 'inet '; then
+        echo "Bluetooth IPv4 ready."
+        break
+    fi
+    echo "Waiting... ($attempt/15)"
+    sleep 2
+done
+
+if ! root 'ip -4 addr show dev bt-pan' | grep -q 'inet '; then
+    echo "Bluetooth IPv4 connection missing. Aborting."
+    exit 1
+fi
+
+if ! curl -4 -fsS --connect-timeout 5 --max-time 10     -o /dev/null https://1.1.1.1/cdn-cgi/trace; then
+    echo "Bluetooth internet unavailable. Aborting."
+    exit 1
+fi
+
+snapshot "BEFORE MONITOR MODE"
+
+
+echo "Activating monitor mode..."
+root 'ip link set wlan0 down'
+root 'echo 4 > /sys/module/wlan/parameters/con_mode' || exit 1
+
+sleep 3
+
+root 'ip link set wlan0 up' || exit 1
+root "$IW dev wlan0 set freq $FREQ" || exit 1
+
+snapshot "AFTER MONITOR MODE"
+
+echo "Waiting another 15 seconds..."
+sleep 15
+
+snapshot "MONITOR MODE SETTLED"
+
+
+echo "=== CONCURRENT CAPTURE TEST ==="
+
+RXLOG="$HOME/monbt-rx.log"
+
+root "$(command -v timeout) -s INT -k 3 $DURATION $(command -v tcpdump) -i wlan0 -n -e -l 'type mgt subtype beacon and wlan addr2 $BSSID'" > "$RXLOG" &
+CAP_PID=$!
+
+sleep 2
+
+for ((i=0; i<DURATION/10; i++)); do
+    START=$SECONDS
+    date
+    curl -4 -sS --connect-timeout 3 --max-time 4 \
+        -o /dev/null \
+        -w 'HTTP %{http_code}; Local IP %{local_ip}\n' \
+        https://example.com
+    REMAIN=$((10 - SECONDS + START))
+    (( REMAIN > 0 )) && sleep "$REMAIN"
+done
+
+wait "$CAP_PID" || true
+
+echo "=== CAPTURE RESULTS ==="
+head -5 "$RXLOG"
+tail -5 "$RXLOG"
+
+echo "Restoring normal Wi-Fi..."
+

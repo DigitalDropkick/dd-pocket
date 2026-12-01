@@ -1,0 +1,82 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+set -o pipefail
+
+# Load private laboratory configuration.
+LAB_CONFIG="$HOME/.config/dd-pocket/lab.conf"
+
+if [[ ! -r "$LAB_CONFIG" ]]; then
+    echo "Missing laboratory configuration: $LAB_CONFIG"
+    exit 1
+fi
+
+source "$LAB_CONFIG" || exit 1
+
+for mac in "${DD_LAB_BSSID_24:-}" "${DD_LAB_BSSID_5:-}"; do
+    if ! [[ "$mac" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]]; then
+        echo "Invalid or missing laboratory BSSID."
+        exit 1
+    fi
+done
+
+umask 077
+
+IW=$(command -v iw)
+TCP=$(command -v tcpdump)
+TIMEOUT=$(command -v timeout)
+
+OUT="$HOME/fieldcaptures/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$OUT" || exit 1
+
+root() {
+    su -c "$1" </dev/null 2>&1 | cat
+}
+
+trap 'wifiup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "Disabling Android Wi-Fi..."
+root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable'
+sleep 3
+
+STATUS=$(root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status')
+
+echo "$STATUS"
+
+grep -qi 'wifi is disabled' <<< "$STATUS" || exit 1
+
+root 'ip link set wlan0 down'
+root 'echo 4 > /sys/module/wlan/parameters/con_mode' || exit 1
+
+sleep 3
+root 'ip link set wlan0 up' || exit 1
+
+for target in \
+    "2412 ${DD_LAB_BSSID_24}" \
+    "5200 ${DD_LAB_BSSID_5}" \
+    "2412 ${DD_LAB_BSSID_24}"
+do
+    read -r freq bssid <<< "$target"
+
+    echo
+    echo "Testing $freq MHz"
+
+    root "$IW dev wlan0 set freq $freq" || continue
+    sleep 2
+
+    FILE="$OUT/${freq}-$(date +%H%M%S).pcap"
+
+    su -c "$TIMEOUT -s INT -k 3 8 $TCP -i wlan0 -U -w - 'type mgt subtype beacon and wlan addr2 $bssid'" \
+        </dev/null > "$FILE"
+
+    echo "Capture: $FILE"
+    root "$TCP -n -e -r $FILE -c 3"
+
+done
+
+echo
+echo "Saved captures:"
+ls -lh "$OUT"
+
+echo "Restoring normal connectivity..."
