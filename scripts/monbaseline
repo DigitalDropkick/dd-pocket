@@ -20,7 +20,9 @@ for action in ("create", "show", "check"):
     q.add_argument("name")
     if action == "create":
         q.add_argument("--count", type=int, default=3, choices=range(3, 11), metavar="3-10")
-        q.add_argument("--approve", action="store_true", help="Confirm you have reviewed the selected surveys")
+        approval=q.add_mutually_exclusive_group()
+        approval.add_argument("--approve", action="store_true", help="Confirm you have reviewed the selected surveys")
+        approval.add_argument("--confirm", action="store_true", help="Review exact selected surveys and confirm interactively")
 q = sub.add_parser("list")
 q.add_argument("site")
 args = p.parse_args()
@@ -67,7 +69,18 @@ try:
             print("Selected surveys (local timestamps):")
             for s in reversed(chosen):
                 print(" ",s["captured"],Path(s["source"]).name)
-            if not args.approve:
+            if args.confirm:
+                try:
+                    with open("/dev/tty", "r+") as tty:
+                        tty.write("Type YES to save this exact reference: ")
+                        tty.flush()
+                        approved=tty.readline().strip()=="YES"
+                except OSError as exc:
+                    raise ValueError("Interactive approval needs a terminal.") from exc
+                if not approved:
+                    print("Cancelled; no baseline saved.")
+                    sys.exit(0)
+            elif not args.approve:
                 print("Preview only. Review the surveys and repeat with --approve to save.")
                 sys.exit(0)
             baseline = dict(schema="dd-pocket-baseline-v1",site=args.site,name=args.name,
