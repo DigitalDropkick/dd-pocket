@@ -1,0 +1,59 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Bounded passive survey of public AP beacon announcements at authorized sites.
+set -o pipefail
+umask 077
+if [[ "${1:-}" != --authorized || $# -ne 1 ]]; then
+    echo "Usage: monscan --authorized (survey only at a site you are permitted to assess)"
+    exit 2
+fi
+source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
+for tool in iw tcpdump timeout python; do
+    command -v "$tool" >/dev/null || { echo "Missing dependency: $tool" >&2; exit 1; }
+done
+IW=$(command -v iw)
+TCP=$(command -v tcpdump)
+TIMEOUT=$(command -v timeout)
+BASE="$HOME/.local/share/dd-pocket/rf-surveys"
+mkdir -p -- "$BASE" || exit 1
+OUT=$(mktemp -d "$BASE/$(date +%Y%m%d-%H%M%S)-XXXXXX") || exit 1
+echo "Survey directory: $OUT"
+dd_begin || exit 1
+dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable" || exit 1
+sleep 3
+status=$(dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status") || exit 1
+grep -qi "wifi is disabled" <<< "$status" || exit 1
+dd_root "ip link set wlan0 down" || :
+dd_root "echo 4 > /sys/module/wlan/parameters/con_mode" || exit 1
+sleep 3
+dd_root "ip link set wlan0 up" || exit 1
+info=$(dd_root "$IW dev wlan0 info") || exit 1
+grep -Eq "^[[:space:]]*type monitor[[:space:]]*$" <<< "$info" || exit 1
+printf "frequency_mhz,status\n" > "$OUT/coverage.csv" || exit 1
+failed=0
+# Selected non-DFS frequencies; not exhaustive spectrum coverage.
+for freq in 2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805; do
+    echo "Listening on $freq MHz..."
+    if ! dd_root "$IW dev wlan0 set freq $freq" > "$OUT/$freq.tune.txt"; then
+        printf "%s,tune_failed\n" "$freq" >> "$OUT/coverage.csv"
+        failed=1
+        continue
+    fi
+    sleep 2
+    dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -n -e -l 'type mgt subtype beacon'" > "$OUT/$freq.log"
+    rc=$?
+    if (( rc != 0 && rc != 124 )); then
+        printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"
+        failed=1
+        continue
+    fi
+    printf "%s,attempted\n" "$freq" >> "$OUT/coverage.csv"
+done
+echo "Restoring normal Wi-Fi before generating inventory..."
+if ! dd_restore; then
+    echo "Recovery not verified; partial logs saved in $OUT" >&2
+    exit 1
+fi
+trap - EXIT
+monreport "$OUT" || exit 1
+if (( failed )); then echo "Survey partial: check coverage.csv" >&2; exit 1; fi
+echo "Survey finished; inspect coverage for channels without verified observations."
