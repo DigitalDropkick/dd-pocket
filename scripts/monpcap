@@ -1,0 +1,248 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Offline/streaming radiotap PCAP metadata analysis. No root or payload decoding.
+set -euo pipefail
+umask 077
+exec python -c "$(cat <<'PY'
+import argparse
+import collections
+import datetime
+import json
+import math
+import re
+import struct
+import sys
+from pathlib import Path
+
+p = argparse.ArgumentParser(description="DD Pocket classic radiotap PCAP diagnostics")
+p.add_argument("files", nargs="*", type=Path)
+p.add_argument("--stdin", action="store_true", help="Analyze one classic PCAP stream")
+p.add_argument("--bssid", action="append", default=[], help="Restrict AP summaries to authorized BSSID(s)")
+p.add_argument("--json-out", type=Path, help="Create a new local JSON report")
+args = p.parse_args()
+if bool(args.files) == args.stdin:
+    p.error("Specify capture files OR --stdin")
+if args.stdin and not args.bssid:
+    p.error("Streaming requires an explicit BSSID")
+mac_pattern = r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"
+if any(not re.fullmatch(mac_pattern, x) for x in args.bssid):
+    p.error("Invalid BSSID")
+scope = {x.lower() for x in args.bssid}
+MAGIC = {b"\xd4\xc3\xb2\xa1": ("<", 1000000), b"\xa1\xb2\xc3\xd4": (">", 1000000),
+         b"\x4d\x3c\xb2\xa1": ("<", 1000000000), b"\xa1\xb2\x3c\x4d": (">", 1000000000)}
+MGMT = {0:"association_request",1:"association_response",2:"reassociation_request",
+        3:"reassociation_response",4:"probe_request",5:"probe_response",8:"beacon",
+        9:"atim",10:"disassociation",11:"authentication",12:"deauthentication",13:"action"}
+
+def read_exact(f, n):
+    b = f.read(n)
+    if len(b) != n:
+        raise ValueError("Truncated PCAP record")
+    return b
+
+def packets(f):
+    magic = read_exact(f, 4)
+    if magic not in MAGIC:
+        raise ValueError("Only classic PCAP is supported (not PCAPNG)")
+    endian, scale = MAGIC[magic]
+    major, minor, _, _, snaplen, link = struct.unpack(endian+"HHIIII", read_exact(f,20))
+    if (major,minor) != (2,4) or (link & 0xffff) != 127:
+        raise ValueError("Expected PCAP v2.4 with IEEE802_11_RADIO link type 127")
+    if not 1 <= snaplen <= 16*1024*1024:
+        raise ValueError("Unsupported snapshot length")
+    while True:
+        h = f.read(16)
+        if not h:
+            return
+        if len(h) != 16:
+            raise ValueError("Truncated packet header")
+        sec, sub, incl, orig = struct.unpack(endian+"IIII",h)
+        if sub >= scale or incl > snaplen or incl > orig:
+            raise ValueError("Invalid packet header")
+        yield sec + sub/scale, orig, read_exact(f,incl)
+
+def radio(b):
+    if len(b) < 8 or b[0] != 0:
+        raise ValueError("Invalid radiotap")
+    length = struct.unpack_from("<H",b,2)[0]
+    if not 8 <= length <= len(b):
+        raise ValueError("Truncated radiotap")
+    word = first = struct.unpack_from("<I",b,4)[0]
+    off = 8
+    while word & (1<<31):
+        if off+4 > length:
+            raise ValueError("Truncated radiotap bitmap")
+        word = struct.unpack_from("<I",b,off)[0]
+        off += 4
+    meta = {}
+    # Parse only standardized initial fields; skip unknown later fields by header length.
+    for i, (align,size,key,fmt) in enumerate([
+        (8,8,"tsft","<Q"), (1,1,"flags","B"), (1,1,"rate","B"),
+        (2,4,"freq","<H"), (2,2,"fhss",None), (1,1,"signal","b"),
+        (1,1,"noise","b")]):
+        if not first & (1<<i):
+            continue
+        off = (off+align-1)//align*align
+        if off+size > length:
+            raise ValueError("Truncated radiotap field")
+        if fmt:
+            meta[key] = struct.unpack_from(fmt,b,off)[0]
+        off += size
+    return length,meta
+
+def mac(b):
+    return b.hex(":")
+
+def beacon_fields(frame):
+    if len(frame) < 36:
+        return {}
+    interval, cap = struct.unpack_from("<HH",frame,32)
+    result = {"beacon_interval_tu":interval,"privacy_bit":bool(cap & 16)}
+    off=36
+    while off+2 <= len(frame):
+        kind,n = frame[off:off+2]
+        off+=2
+        if off+n > len(frame):
+            break
+        value=frame[off:off+n]
+        off+=n
+        if kind == 0 and n <= 32:
+            result["ssid"] = value.decode("utf-8","replace")
+        elif kind == 48 and n >= 2:
+            result["rsn_ie_observed"] = True
+        elif kind == 221 and value.startswith(b"\x00\x50\xf2\x01"):
+            result["wpa_ie_observed"] = True
+    return result
+
+def fresh():
+    return {"frames":0,"types":collections.Counter(),"retry_flagged_data":0,
+            "protected_data":0,"data_frames":0,"to_ap_data":0,"from_ap_data":0,
+            "rssi_n":0,"rssi_sum":0,"rssi_min":None,"rssi_max":None,
+            "noise_n":0,"noise_sum":0,"legacy_rates_mbps":collections.Counter(),
+            "beacons":0,"advertised":{}}
+
+def finish(g):
+    g=dict(g)
+    g["rssi_avg_dbm"]=round(g.pop("rssi_sum")/g["rssi_n"],1) if g["rssi_n"] else None
+    if not g["rssi_n"]: g.pop("rssi_sum",None)
+    g["reported_noise_avg_dbm"]=round(g.pop("noise_sum")/g["noise_n"],1) if g["noise_n"] else None
+    if not g["noise_n"]: g.pop("noise_sum",None)
+    g["observed_data_retry_pct"]=round(100*g["retry_flagged_data"]/g["data_frames"],1) if g["data_frames"] else None
+    return g
+
+def analyze(f,name):
+    counts=collections.Counter()
+    groups={}
+    bins=collections.Counter()
+    first=last=None
+    for ts,orig,packet in packets(f):
+        counts["pcap_records"]+=1
+        first=ts if first is None else min(first,ts)
+        last=ts if last is None else max(last,ts)
+        try:
+            off,rt=radio(packet)
+        except ValueError:
+            counts["invalid_radiotap"]+=1
+            continue
+        if rt.get("flags",0)&0x40:
+            counts["reported_bad_fcs"]+=1
+            continue
+        frame=packet[off:]
+        if rt.get("flags",0)&0x10 and len(packet)==orig:
+            frame=frame[:-4] if len(frame)>=4 else b""
+        if len(frame)<2:
+            counts["short_header"]+=1
+            continue
+        fc=struct.unpack_from("<H",frame)[0]
+        if fc & 3:
+            counts["unsupported_frame_version"]+=1
+            continue
+        typ=(fc>>2)&3
+        sub=(fc>>4)&15
+        ds=(fc>>8)&3
+        # Only infrastructure management/data with a well-defined BSSID.
+        if typ not in (0,2) or len(frame)<24 or ds==3 or (typ==0 and ds!=0):
+            counts["unattributed_or_control"]+=1
+            continue
+        address=mac(frame[{0:16,1:4,2:10}[ds]:{0:22,1:10,2:16}[ds]])
+        if address=="00:00:00:00:00:00" or int(address[:2],16)&1:
+            counts["unattributed_or_control"]+=1
+            continue
+        if scope and address not in scope:
+            counts["outside_scope"]+=1
+            continue
+        freq=rt.get("freq")
+        g=groups.setdefault((address,freq),fresh())
+        g["frames"]+=1
+        counts["analyzed_frames"]+=1
+        bins[int(ts)//10*10]+=1
+        kind=MGMT.get(sub,"management_other") if typ==0 else "data"
+        g["types"][kind]+=1
+        if typ==2:
+            g["data_frames"]+=1
+            g["retry_flagged_data"]+=bool(fc&0x0800)
+            g["protected_data"]+=bool(fc&0x4000)
+            g["to_ap_data"]+=ds==1
+            g["from_ap_data"]+=ds==2
+        if "signal" in rt:
+            v=rt["signal"]
+            g["rssi_n"]+=1; g["rssi_sum"]+=v
+            g["rssi_min"]=v if g["rssi_min"] is None else min(v,g["rssi_min"])
+            g["rssi_max"]=v if g["rssi_max"] is None else max(v,g["rssi_max"])
+        if "noise" in rt:
+            g["noise_n"]+=1; g["noise_sum"]+=rt["noise"]
+        if rt.get("rate",0):
+            g["legacy_rates_mbps"][str(rt["rate"]/2)]+=1
+        if typ==0 and sub==8 and mac(frame[10:16])==address:
+            g["beacons"]+=1
+            g["advertised"].update(beacon_fields(frame))
+    rows=[]
+    for (address,freq),g in sorted(groups.items(),key=lambda item:(item[0][0],item[0][1] or 0)):
+        rows.append(dict(bssid=address,frequency_mhz=freq,**finish(g)))
+    return {"source":name,"counts":dict(counts),"first_epoch":first,"last_epoch":last,
+            "observed_span_seconds":round(last-first,3) if first is not None else None,
+            "access_points":rows,"ten_second_bins":[{"start_epoch":k,"frames":v} for k,v in sorted(bins.items())]}
+
+def render(report):
+    for item in report["captures"]:
+        print("\nCapture:",ascii(item["source"]))
+        print("Observed span:",item["observed_span_seconds"],"sec")
+        print("Record counts:",json.dumps(item["counts"],sort_keys=True))
+        for g in item["access_points"]:
+            print(f"\nAP {g['bssid']} | {g['frequency_mhz']} MHz | {ascii(g['advertised'].get('ssid',''))}")
+            print(f"  Frames: {g['frames']} | beacons: {g['beacons']} | data: {g['data_frames']}")
+            print(f"  RSSI min/avg/max: {g['rssi_min']} / {g['rssi_avg_dbm']} / {g['rssi_max']} dBm")
+            print(f"  Reported average noise: {g['reported_noise_avg_dbm']} dBm")
+            if g["data_frames"]:
+                print(f"  Data with retry flag: {g['observed_data_retry_pct']}% | protected: {g['protected_data']}")
+                print(f"  To AP / from AP data: {g['to_ap_data']} / {g['from_ap_data']}")
+            print("  Frame types:",json.dumps(g["types"],sort_keys=True))
+            print("  Reported legacy rates (Mbps):",json.dumps(g["legacy_rates_mbps"],sort_keys=True))
+            if g["beacons"]:
+                print("  Advertised beacon properties:",json.dumps(g["advertised"],ensure_ascii=True))
+        print("  Activity per UTC-aligned 10-second bin:")
+        for b in item["ten_second_bins"][:60]:
+            t=datetime.datetime.fromtimestamp(b["start_epoch"],datetime.timezone.utc).isoformat()
+            print("   ",t,b["frames"],"frames")
+        if len(item["ten_second_bins"])>60:
+            print("    Remaining bins available in JSON.")
+    print("\nCaptured samples only; not channel utilization, actual throughput, full retry rate, or proof of attack.")
+    print("No client identifiers or application payloads are exported.")
+
+try:
+    captures=[]
+    if args.stdin:
+        captures.append(analyze(sys.stdin.buffer,"stream"))
+    else:
+        for path in args.files:
+            with path.open("rb") as f:
+                captures.append(analyze(f,str(path)))
+    report={"schema":"dd-pocket-pcap-metadata-v1","scope":sorted(scope),"captures":captures}
+    if args.json_out:
+        with args.json_out.open("x") as f:
+            json.dump(report,f,indent=2,ensure_ascii=True)
+            f.write("\n")
+    render(report)
+except (OSError,ValueError,struct.error,OverflowError) as exc:
+    p.exit(1,f"PCAP analysis failed: {exc}\n")
+PY
+)" "$@"
