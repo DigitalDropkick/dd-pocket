@@ -1,0 +1,175 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Local AP beacon inventory. No network access or radio control.
+set -euo pipefail
+umask 077
+exec python - "$@" <<'PY'
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description="Local authorized site survey inventory")
+sub = parser.add_subparsers(dest="action", required=True)
+imp = sub.add_parser("import", help="Import one existing native RF survey")
+imp.add_argument("site")
+imp.add_argument("survey", type=Path, help="Explicit survey directory")
+for action in ("compare", "history", "sites"):
+    cmd = sub.add_parser(action)
+    if action != "sites":
+        cmd.add_argument("site")
+label = sub.add_parser("label", help="Label a known AP for this site")
+label.add_argument("site")
+label.add_argument("bssid")
+label.add_argument("name")
+args = parser.parse_args()
+if hasattr(args, "site") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.site):
+    parser.error("Site must be a short alphanumeric label, with optional underscores or hyphens.")
+mac_re = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.I)
+base = Path.home() / ".local/share/dd-pocket"
+base.mkdir(parents=True, exist_ok=True, mode=0o700)
+db = sqlite3.connect(base / "inventory.sqlite3", timeout=10)
+db.row_factory = sqlite3.Row
+db.execute("PRAGMA foreign_keys=ON")
+db.executescript("""
+CREATE TABLE IF NOT EXISTS surveys(
+    id INTEGER PRIMARY KEY, site TEXT NOT NULL, source TEXT NOT NULL,
+    captured TEXT NOT NULL, digest TEXT NOT NULL, UNIQUE(source)
+);
+CREATE TABLE IF NOT EXISTS coverage(
+    survey_id INTEGER REFERENCES surveys(id), frequency INTEGER,
+    status TEXT NOT NULL, valid_beacons INTEGER NOT NULL,
+    PRIMARY KEY(survey_id, frequency)
+);
+CREATE TABLE IF NOT EXISTS observations(
+    survey_id INTEGER REFERENCES surveys(id), bssid TEXT, frequency INTEGER,
+    ssid TEXT NOT NULL, samples INTEGER NOT NULL, rssi_min INTEGER NOT NULL,
+    rssi_max INTEGER NOT NULL, rssi_avg REAL NOT NULL,
+    PRIMARY KEY(survey_id, bssid, frequency)
+);
+CREATE TABLE IF NOT EXISTS labels(
+    site TEXT NOT NULL, bssid TEXT NOT NULL, name TEXT NOT NULL,
+    PRIMARY KEY(site, bssid)
+);
+""")
+
+def validate_report(doc):
+    if not isinstance(doc, dict) or not isinstance(doc.get("coverage"), list) or not isinstance(doc.get("observations"), list):
+        raise ValueError("Expected native survey inventory.json")
+    coverage = {}
+    for c in doc["coverage"]:
+        f, n, status = c["frequency_mhz"], c["valid_beacons"], c["status"]
+        if type(f) is not int or not 2400 <= f <= 5900 or f in coverage:
+            raise ValueError("Invalid or duplicate coverage frequency")
+        if type(n) is not int or n < 0 or status not in ("observed", "no_verified_beacons", "tune_failed", "capture_failed", "missing_log"):
+            raise ValueError("Invalid coverage record")
+        if (status == "observed") != (n > 0):
+            raise ValueError("Inconsistent coverage status")
+        coverage[f] = (status, n)
+    if not coverage:
+        raise ValueError("No coverage records")
+    rows, totals = {}, {}
+    for r in doc["observations"]:
+        b, f, ssid = r["bssid"], r["frequency_mhz"], r["ssid"]
+        n, lo, hi, avg = (r[k] for k in ("samples", "rssi_min", "rssi_max", "rssi_avg"))
+        if not isinstance(b, str) or not mac_re.fullmatch(b) or type(f) is not int or not isinstance(ssid, str):
+            raise ValueError("Invalid observation identity")
+        b = b.lower()
+        if (b, f) in rows or coverage.get(f, ("", 0))[0] != "observed":
+            raise ValueError("Duplicate observation or unverified frequency")
+        if type(n) is not int or n <= 0 or type(lo) is not int or type(hi) is not int:
+            raise ValueError("Invalid sample counts or RSSI bounds")
+        if type(avg) not in (int, float) or not math.isfinite(avg) or not -127 <= lo <= avg <= hi <= 0:
+            raise ValueError("Invalid RSSI average")
+        rows[b, f] = (ssid, n, lo, hi, avg)
+        totals[f] = totals.get(f, 0) + n
+    if any(totals.get(f, 0) != n for f, (_, n) in coverage.items()):
+        raise ValueError("Observation counts do not reconcile with coverage")
+    return coverage, rows
+
+def describe(key, row, names):
+    bssid, freq = key
+    ssid = ascii(row["ssid"]) if row["ssid"] else "[Empty SSID]"
+    known = " | known: " + ascii(names[bssid]) if bssid in names else ""
+    print(f"  {freq} MHz  {bssid}  {ssid}  {row['rssi_avg']:.1f} dBm{known}")
+
+def surveys(site):
+    return db.execute("SELECT * FROM surveys WHERE site=? ORDER BY captured DESC, id DESC", (site,)).fetchall()
+
+def observations(sid):
+    return {(r["bssid"], r["frequency"]): r for r in db.execute("SELECT * FROM observations WHERE survey_id=?", (sid,))}
+
+try:
+    if args.action == "import":
+        folder = args.survey.expanduser().resolve(strict=True)
+        match = re.fullmatch(r"(\d{8}-\d{6})-[A-Za-z0-9]+", folder.name)
+        if not match:
+            raise ValueError("Use a DD Pocket native survey directory with its original timestamped name")
+        captured = datetime.strptime(match.group(1), "%Y%m%d-%H%M%S").isoformat()
+        raw = (folder / "inventory.json").read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        coverage, rows = validate_report(json.loads(raw))
+        with db:
+            old = db.execute("SELECT * FROM surveys WHERE source=?", (str(folder),)).fetchone()
+            if old:
+                if old["site"] != args.site or old["digest"] != digest:
+                    raise ValueError("Survey already imported with a different site or content; existing record unchanged")
+                print("Already imported; no duplicate added.")
+            else:
+                sid = db.execute("INSERT INTO surveys(site,source,captured,digest) VALUES(?,?,?,?)", (args.site,str(folder),captured,digest)).lastrowid
+                db.executemany("INSERT INTO coverage VALUES(?,?,?,?)", [(sid,f,s,n) for f,(s,n) in coverage.items()])
+                db.executemany("INSERT INTO observations VALUES(?,?,?,?,?,?,?,?)", [(sid,b,f,*r) for (b,f),r in rows.items()])
+                print(f"Imported {len(rows)} AP/frequency observations into site {args.site}.")
+        print("Local database:", base / "inventory.sqlite3")
+    elif args.action == "sites":
+        for row in db.execute("SELECT site,COUNT(*) AS n FROM surveys GROUP BY site ORDER BY site"):
+            print(f"{row['site']}: {row['n']} survey(s)")
+    elif args.action == "history":
+        for s in surveys(args.site):
+            n = db.execute("SELECT COUNT(*) FROM observations WHERE survey_id=?", (s["id"],)).fetchone()[0]
+            print(f"{s['captured']} local time | {n} AP/frequency observations | {Path(s['source']).name}")
+    elif args.action == "label":
+        if not mac_re.fullmatch(args.bssid) or not args.name.strip() or len(args.name) > 100:
+            raise ValueError("Provide a valid BSSID and a short label")
+        with db:
+            db.execute("INSERT INTO labels VALUES(?,?,?) ON CONFLICT(site,bssid) DO UPDATE SET name=excluded.name",
+                       (args.site,args.bssid.lower(),args.name))
+        print("Local site label saved.")
+    elif args.action == "compare":
+        ss = surveys(args.site)
+        if len(ss) < 2:
+            print("Two surveys of this site are required. Baseline retained.")
+        else:
+            newer, older = ss[:2]
+            a, b = observations(older["id"]), observations(newer["id"])
+            names = dict(db.execute("SELECT bssid,name FROM labels WHERE site=?", (args.site,)).fetchall())
+            verified = {r[0] for r in db.execute("SELECT frequency FROM coverage WHERE survey_id=? AND status='observed'", (newer["id"],))}
+            previous_verified = {r[0] for r in db.execute("SELECT frequency FROM coverage WHERE survey_id=? AND status='observed'", (older["id"],))}
+            print(f"Site {args.site}: {older['captured']} -> {newer['captured']} (local time)")
+            print("New observations on previously verified frequencies:")
+            for k in sorted(b.keys()-a.keys()):
+                if k[1] in previous_verified:
+                    describe(k,b[k],names)
+            print("New observations on previously unverified frequencies:")
+            for k in sorted(b.keys()-a.keys()):
+                if k[1] not in previous_verified:
+                    describe(k,b[k],names)
+            print("Not observed this time, frequency verified:")
+            for k in sorted(a.keys()-b.keys()):
+                if k[1] in verified:
+                    describe(k,a[k],names)
+            print("Not comparable: prior observations on unverified frequencies:")
+            for k in sorted(a.keys()-b.keys()):
+                if k[1] not in verified:
+                    describe(k,a[k],names)
+            print(f"Repeated AP/frequency pairs: {len(a.keys() & b.keys())}")
+            print("Changes are observations, not proof of arrival, departure, physical location or a threat.")
+except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+    parser.exit(1, f"Inventory error: {exc}\n")
+finally:
+    db.close()
+PY
