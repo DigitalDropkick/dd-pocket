@@ -26,3 +26,17 @@ References:
 - https://developer.android.com/reference/android/bluetooth/le/BluetoothLeScanner
 - https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
 - https://developer.android.com/build/releases/agp-8-7-0-release-notes
+
+## 0.4.1 sweeper preview
+
+The initial 0.4.0 collector was built successfully and a complete JSON export was supplied from the OnePlus 9. This preview uses a separate application ID (com.digitaldropkick.pocket.preview) to preserve that working installation despite ephemeral CI debug signing. It does not provide a stable upgrade-signing scheme.
+
+The preview exports schema dd-pocket-ble-v2, retaining the original fields and adding observed connectable/legacy/incomplete sample counts, PHY values, transmit power when reported, flags, service-data UUID keys, and the local device bond state. Bonding is not connection state and says nothing about another phone. Extended scanning is requested only when supported by the adapter. The limited offline lookup table supplies company and advertised service labels with public source URLs; unknown IDs remain unknown. No proprietary payload bytes, GPS, automatic address correlation, or remote identifier queries are added. The tracker button provides instructions for Android's separate supported unwanted-tracker check; it does not implement its own tracker classifier.
+
+References:
+- https://www.bluetooth.com/specifications/assigned-numbers/
+- https://python.meshtastic.org/ble_interface.html
+- https://developer.android.com/reference/android/bluetooth/le/ScanResult
+- https://support.google.com/android/answer/13658562/
+
+Build and hardware tests of 0.4.1 are pending. A complete public registry updater and native database integration remain future work. No Termux changes.
