@@ -53,7 +53,7 @@ while true; do
     clear
     echo
     echo "======================================"
-    echo " DD POCKET // FIELDKIT v0.3.0-dev"
+    echo " DD POCKET // FIELDKIT v0.3.1-dev"
     echo "======================================"
     echo
     echo "[1] System and radio diagnostics"
@@ -66,6 +66,8 @@ while true; do
     echo "[8] Native passive RF survey (temporarily disconnects Wi-Fi)"
     echo "[9] Report from latest native survey"
     echo "[10] Compare latest two saved surveys for a site"
+    echo "[11] List sites and survey history"
+    echo "[12] Label a known access point"
     echo "[0] Exit"
     echo
 
@@ -82,13 +84,37 @@ while true; do
         8)
             echo "Survey only at an authorized site. Normal Wi-Fi will disconnect."
             echo "Recovery is automatic; stop with Ctrl+C, then use wifiup if needed."
-            read -r -p "Type YES to continue: " consent
-            if [[ "$consent" == YES ]]; then monscan --authorized; else echo "Cancelled."; fi
+            echo "Existing sites:"
+            moninventory sites || { echo "Could not list sites."; continue; }
+            read -r -p "Site label (blank = save without importing): " site || break
+            if [[ -n "$site" && ! "$site" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]]; then
+                echo "Invalid site label."
+            else
+                read -r -p "Type YES to continue: " consent || break
+                if [[ "$consent" != YES ]]; then
+                    echo "Cancelled."
+                elif [[ -n "$site" ]]; then
+                    monscan --authorized --site "$site" || echo "Survey or import did not complete successfully."
+                else
+                    monscan --authorized || echo "Survey did not complete successfully."
+                fi
+            fi
             ;;
         9) monreport ;;
         10)
             read -r -p "Site label: " site
             moninventory compare "$site"
+            ;;
+        11)
+            moninventory sites
+            read -r -p "Site for history (blank = return): " site || break
+            if [[ -n "$site" ]]; then moninventory history "$site"; fi
+            ;;
+        12)
+            read -r -p "Site label: " site || break
+            read -r -p "BSSID: " bssid || break
+            read -r -p "Known AP name: " name || break
+            moninventory label "$site" "$bssid" "$name"
             ;;
         0) exit 0 ;;
         *) echo "Invalid selection." ;;
