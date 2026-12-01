@@ -53,7 +53,7 @@ while true; do
     clear
     echo
     echo "======================================"
-    echo " DD POCKET // FIELDKIT v0.3.1-dev"
+    echo " DD POCKET // FIELDKIT v0.3.2-dev"
     echo "======================================"
     echo
     echo "[1] System and radio diagnostics"
@@ -68,6 +68,8 @@ while true; do
     echo "[10] Compare latest two saved surveys for a site"
     echo "[11] List sites and survey history"
     echo "[12] Label a known access point"
+    echo "[13] Analyze an existing radiotap PCAP file"
+    echo "[14] Observe authorized lab AP traffic (temporarily disconnects Wi-Fi)"
     echo "[0] Exit"
     echo
 
@@ -115,6 +117,20 @@ while true; do
             read -r -p "BSSID: " bssid || break
             read -r -p "Known AP name: " name || break
             moninventory label "$site" "$bssid" "$name"
+            ;;
+        13)
+            read -r -p "Absolute PCAP file path: " capture || break
+            if [[ -f "$capture" ]]; then monpcap "$capture"; else echo "File not found."; fi
+            ;;
+        14)
+            echo "Only the configured authorized lab AP is included. Raw payloads are not saved."
+            echo "Wi-Fi will disconnect temporarily. Recovery is automatic."
+            read -r -p "Frequency (2412 or 5200): " freq || break
+            read -r -p "Seconds (15-300): " duration || break
+            read -r -p "Type YES to confirm authorization: " consent || break
+            if [[ "$consent" == YES ]]; then
+                monobserve --authorized "$freq" "$duration" || echo "Observation did not complete successfully."
+            fi
             ;;
         0) exit 0 ;;
         *) echo "Invalid selection." ;;
