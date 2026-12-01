@@ -28,6 +28,7 @@ with (folder / "coverage.csv").open(newline="") as f:
 devices = {}
 for channel in coverage:
     freq = int(channel["frequency_mhz"])
+    channel["frequency_mhz"] = freq
     channel["valid_beacons"] = 0
     channel["other_frequency_frames"] = 0
     if channel["status"] != "attempted":
