@@ -1,0 +1,142 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Local frozen reference for authorized Wi-Fi surveys. No radio or network access.
+set -euo pipefail
+umask 077
+exec python - "$@" <<'PY'
+import argparse
+import json
+import re
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from statistics import median
+
+p = argparse.ArgumentParser(description="DD Pocket approved Wi-Fi observation baseline")
+sub = p.add_subparsers(dest="action", required=True)
+for action in ("create", "show", "check"):
+    q = sub.add_parser(action)
+    q.add_argument("site")
+    q.add_argument("name")
+    if action == "create":
+        q.add_argument("--count", type=int, default=3, choices=range(3, 11), metavar="3-10")
+        q.add_argument("--approve", action="store_true", help="Confirm you have reviewed the selected surveys")
+q = sub.add_parser("list")
+q.add_argument("site")
+args = p.parse_args()
+for value in (args.site, getattr(args, "name", "valid")):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", value):
+        p.error("Use short alphanumeric site and baseline labels.")
+base = Path.home() / ".local/share/dd-pocket"
+store = base / "baselines" / args.site
+
+def show_rows(title, rows):
+    print(f"\n{title}: {len(rows)}")
+    for text in rows:
+        print("  " + text)
+
+def describe(key, row, names):
+    b, f = key
+    label = f" | label={ascii(names[b])}" if b in names else ""
+    return f"{f} MHz | {b} | {ascii(row['ssid'])} | avg {row['rssi_avg']:.1f} dBm | {row['samples']} samples{label}"
+
+def observations(db, sid):
+    return {(r["bssid"],r["frequency"]):dict(r) for r in db.execute(
+        "SELECT * FROM observations WHERE survey_id=?", (sid,))}
+def coverage(db, sid):
+    return {r[0] for r in db.execute(
+        "SELECT frequency FROM coverage WHERE survey_id=? AND status='observed'", (sid,))}
+
+try:
+    if args.action == "list":
+        for path in sorted(store.glob("*.json")):
+            print(path.stem)
+        sys.exit(0)
+    path = store / (args.name + ".json")
+    db = sqlite3.connect((base / "inventory.sqlite3").resolve().as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    with db:
+        db.execute("BEGIN")
+        surveys = db.execute("SELECT * FROM surveys WHERE site=? ORDER BY captured DESC,id DESC", (args.site,)).fetchall()
+        if args.action == "create":
+            if path.exists():
+                raise ValueError("Baseline already exists. Use a new name for a revised baseline.")
+            if len(surveys) < args.count:
+                raise ValueError(f"Need {args.count} imported surveys of this site; have {len(surveys)}.")
+            chosen = surveys[:args.count]
+            print("Selected surveys (local timestamps):")
+            for s in reversed(chosen):
+                print(" ",s["captured"],Path(s["source"]).name)
+            if not args.approve:
+                print("Preview only. Review the surveys and repeat with --approve to save.")
+                sys.exit(0)
+            baseline = dict(schema="dd-pocket-baseline-v1",site=args.site,name=args.name,
+                created_utc=datetime.now(timezone.utc).isoformat(),
+                surveys=[dict(id=s["id"],captured=s["captured"],digest=s["digest"]) for s in chosen])
+            store.mkdir(parents=True,exist_ok=True,mode=0o700)
+            with path.open("x") as out:
+                json.dump(baseline,out,indent=2)
+                out.write("\n")
+            print("Saved frozen reference:",path)
+            print("Baseline membership is not approval of individual equipment.")
+            sys.exit(0)
+        baseline=json.loads(path.read_text())
+        if baseline.get("schema")!="dd-pocket-baseline-v1" or baseline.get("site")!=args.site or baseline.get("name")!=args.name:
+            raise ValueError("Baseline metadata mismatch.")
+        members=baseline["surveys"]
+        ids={m["id"] for m in members}
+        byid={s["id"]:s for s in surveys}
+        if len(ids)<3 or any(m["id"] not in byid or byid[m["id"]]["digest"]!=m["digest"] or byid[m["id"]]["captured"]!=m["captured"] for m in members):
+            raise ValueError("Baseline references missing or changed surveys.")
+        historical={}
+        covered={}
+        for sid in ids:
+            for f in coverage(db,sid):
+                covered[f]=covered.get(f,0)+1
+            for key,row in observations(db,sid).items():
+                historical.setdefault(key,[]).append(row)
+        print(f"\nDD POCKET / {args.site} / BASELINE {args.name}")
+        print(f"Frozen surveys: {len(ids)} | observed AP/frequency pairs: {len(historical)}")
+        print("Reference frequencies:",", ".join(f"{f} ({n}/{len(ids)})" for f,n in sorted(covered.items())))
+        if args.action=="show":
+            for m in members:
+                print(" ",m["captured"],"local time")
+            sys.exit(0)
+        latest=surveys[0]
+        if latest["id"] in ids or latest["captured"]<=max(m["captured"] for m in members):
+            print("No later survey available. Reference is unchanged.")
+            sys.exit(0)
+        current=observations(db,latest["id"])
+        verified=coverage(db,latest["id"])
+        names=dict(db.execute("SELECT bssid,name FROM labels WHERE site=?",(args.site,)))
+        new_review=[]; new_limited=[]; repeat=[]; missing=[]; gaps=[]; signal_changes=[]
+        for key,row in sorted(current.items()):
+            if key not in historical:
+                # A review queue, not a threat score. Sample cutoff is a simple heuristic.
+                target=new_review if covered.get(key[1],0)>=2 and row["samples"]>=5 else new_limited
+                target.append(describe(key,row,names))
+            else:
+                repeat.append(key)
+                prior=historical[key]
+                if key[0] in names and len(prior)>=2 and row["samples"]>=5:
+                    averages=[r["rssi_avg"] for r in prior]
+                    if row["rssi_avg"]<min(averages)-10 or row["rssi_avg"]>max(averages)+10:
+                        signal_changes.append(describe(key,row,names)+f" | reference median {median(averages):.1f} dBm")
+        for key,prior in sorted(historical.items()):
+            if key in current or key[0] not in names or len(prior)<2:
+                continue
+            text=describe(key,prior[0],names)
+            (missing if key[1] in verified else gaps).append(text)
+        print("Current survey:",latest["captured"],"local time")
+        print("Repeated AP/frequency observations:",len(repeat))
+        print("Current frequencies with decoded beacons:",", ".join(map(str,sorted(verified))))
+        show_rows("Review: new AP observations on repeatedly observed frequencies (5+ samples)",new_review)
+        show_rows("Limited evidence: other new observations",new_limited)
+        show_rows("Labeled APs not observed on verified frequencies",missing)
+        show_rows("Labeled APs not comparable due to coverage",gaps)
+        show_rows("Labeled AP signal outside reference range by more than 10 dB",signal_changes)
+        print("\nReference unchanged. Labels are not authentication. These are observation changes, not intrusion or location findings.")
+        print("No finding does not certify the environment is free of recording devices.")
+except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+    p.exit(1,f"Baseline error: {exc}\n")
+PY
