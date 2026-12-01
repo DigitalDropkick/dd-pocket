@@ -1,7 +1,7 @@
-name: DD Pocket BLE debug APK
+name: DD Pocket dashboard debug APK
 on:
   push:
-    branches: ['feature/ble-sweeper-0.4.1']
+    branches: ['feature/dashboard-0.5']
     paths: ['android/**', '.github/workflows/ble-debug.yml']
   workflow_dispatch:
 permissions:
@@ -44,7 +44,7 @@ jobs:
           sha256sum app-debug.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: dd-pocket-ble-debug
+          name: dd-pocket-dashboard-debug
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/SHA256SUMS
