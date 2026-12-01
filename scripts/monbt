@@ -1,6 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 
 set -o pipefail
+umask 077
 
 # Load private laboratory configuration.
 LAB_CONFIG="$HOME/.config/dd-pocket/lab.conf"
@@ -75,9 +76,8 @@ snapshot() {
         https://example.com
 }
 
-trap 'wifiup' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
+dd_begin || exit 1
 
 echo "Disabling Android Wi-Fi..."
 
@@ -94,7 +94,7 @@ grep -qi 'wifi is disabled' <<< "$STATUS" || exit 1
 
 echo "Reconnect iPhone Bluetooth internet now."
 echo "Return to Termux when connected."
-read -r -p "Press ENTER to continue: " </dev/tty
+read -r -p "Press ENTER to continue: " </dev/tty || exit 1
 
 echo "Waiting for Bluetooth IPv4..."
 for ((attempt=1; attempt<=15; attempt++)); do
@@ -145,22 +145,33 @@ CAP_PID=$!
 
 sleep 2
 
+probe_failed=0
 for ((i=0; i<DURATION/10; i++)); do
     START=$SECONDS
     date
-    curl -4 -sS --connect-timeout 3 --max-time 4 \
+    curl -4 -fsS --connect-timeout 3 --max-time 4 \
         -o /dev/null \
         -w 'HTTP %{http_code}; Local IP %{local_ip}\n' \
-        https://example.com
+        https://example.com || probe_failed=1
     REMAIN=$((10 - SECONDS + START))
     (( REMAIN > 0 )) && sleep "$REMAIN"
 done
 
-wait "$CAP_PID" || true
+wait "$CAP_PID"
+capture_rc=$?
 
 echo "=== CAPTURE RESULTS ==="
 head -5 "$RXLOG"
 tail -5 "$RXLOG"
+if (( capture_rc != 0 && capture_rc != 124 )) ||
+   ! grep -Eq "^[1-9][0-9]* packets captured" "$RXLOG"; then
+    echo "Concurrent capture failed or yielded no packets." >&2
+    exit 1
+fi
+if (( probe_failed )); then
+    echo "At least one HTTPS probe failed." >&2
+    exit 1
+fi
 
 echo "Restoring normal Wi-Fi..."
 
