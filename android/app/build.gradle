@@ -3,11 +3,11 @@ android {
     namespace 'com.digitaldropkick.pocket'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.digitaldropkick.pocket.preview'
+        applicationId 'com.digitaldropkick.pocket.dashboard'
         minSdk 31
         targetSdk 34
-        versionCode 2
-        versionName '0.4.1-preview'
+        versionCode 3
+        versionName '0.5.0-preview'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
