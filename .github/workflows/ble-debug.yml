@@ -1,7 +1,7 @@
 name: DD Pocket BLE debug APK
 on:
   push:
-    branches: ['feature/ble-companion-0.4']
+    branches: ['feature/ble-sweeper-0.4.1']
     paths: ['android/**', '.github/workflows/ble-debug.yml']
   workflow_dispatch:
 permissions:
