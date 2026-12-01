@@ -2,9 +2,19 @@
 # Bounded passive survey of public AP beacon announcements at authorized sites.
 set -o pipefail
 umask 077
-if [[ "${1:-}" != --authorized || $# -ne 1 ]]; then
-    echo "Usage: monscan --authorized (survey only at a site you are permitted to assess)"
+site=""
+if [[ "${1:-}" != --authorized ]]; then
+    echo "Usage: monscan --authorized [--site SITE]"
     exit 2
+fi
+shift
+if (( $# )); then
+    if [[ $# -ne 2 || "$1" != --site || ! "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]]; then
+        echo "Usage: monscan --authorized [--site SITE]" >&2
+        exit 2
+    fi
+    site="$2"
+    command -v moninventory >/dev/null || { echo "Missing moninventory" >&2; exit 1; }
 fi
 source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
 for tool in iw tcpdump timeout python; do
@@ -57,3 +67,7 @@ trap - EXIT
 monreport "$OUT" || exit 1
 if (( failed )); then echo "Survey partial: check coverage.csv" >&2; exit 1; fi
 echo "Survey finished; inspect coverage for channels without verified observations."
+if [[ -n "$site" ]]; then
+    moninventory import "$site" "$OUT" || exit 1
+    moninventory compare "$site" || exit 1
+fi
