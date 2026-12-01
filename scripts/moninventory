@@ -63,6 +63,10 @@ def validate_report(doc):
     coverage = {}
     for c in doc["coverage"]:
         f, n, status = c["frequency_mhz"], c["valid_beacons"], c["status"]
+        # v0.2 reports retained CSV frequency strings in coverage JSON.
+        # Normalize only canonical digit strings, then enforce range/uniqueness.
+        if isinstance(f, str) and re.fullmatch(r"[0-9]{4}", f):
+            f = int(f)
         if type(f) is not int or not 2400 <= f <= 5900 or f in coverage:
             raise ValueError("Invalid or duplicate coverage frequency")
         if type(n) is not int or n < 0 or status not in ("observed", "no_verified_beacons", "tune_failed", "capture_failed", "missing_log"):
