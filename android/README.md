@@ -40,3 +40,11 @@ References:
 - https://support.google.com/android/answer/13658562/
 
 Build and hardware tests of 0.4.1 are pending. A complete public registry updater and native database integration remain future work. No Termux changes.
+
+## 0.5.0 dashboard preview
+
+Separate package com.digitaldropkick.pocket.dashboard preserves the two previous collectors. The native dashboard launches the existing BLE collector, provides fixed command actions for the installed Termux dev backend, and renders bounded local JSON summaries through the Android document picker. Copy/paste into a visible Termux session is the default and does not require external app execution permission. No INTERNET permission or automatic background observation.
+
+Optional direct run is explicitly confirmed per action and uses Termux RUN_COMMAND foreground sessions. It requires granting the app the broad com.termux.permission.RUN_COMMAND permission and enabling allow-external-apps in Termux. This is NOT an OS-enforced least-privilege command allowlist; on a rooted device it expands the trust boundary. Leave disabled unless specifically reviewed and required. No direct result callback, automatic success assertion, or silent execution is implemented. See https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent. If Android restricts launching a terminal session, check its notification or use copy mode; do not weaken overlay/security settings just for this preview.
+
+Reports are selected explicitly; choose local files. To view a Termux-private report, deliberately copy the exact selected report to a local shared directory or use an authorized document provider. Shared storage is less private. GUI renders summaries only and does not write back to the SQLite inventory. No new radio algorithms or baseline trust changes. The Termux dev branch is separately installed; it must include monobserve, monpcap and monbaseline for those controls. No APK signing persistence yet. Compilation and device testing pending.
