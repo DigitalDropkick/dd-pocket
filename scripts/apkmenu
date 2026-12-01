@@ -11,14 +11,14 @@ mapfile -d '' -t apks < <(
     } | sort -zu
 )
 
-if (( ! $# && ! {#apks[@]} )); then
+if (( ${#apks[@]} == 0 )); then
     echo "No APK files found in scanned locations."
     exit 1
 fi
 echo "Install only APKs from trusted sources. Split APK sets are not supported."
 PS3="Select APK to install: "
 
-select apk in "{apks[@]}" "Exit"; do
+select apk in "${apks[@]}" "Exit"; do
     [[ "$apk" == "Exit" ]] && break
     [[ -z "$apk" ]] && continue
     if [[ "$apk" == *$'\n'* ]]; then
