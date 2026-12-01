@@ -1,0 +1,279 @@
+package com.digitaldropkick.pocket;
+
+import android.Manifest;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanRecord;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelUuid;
+import android.util.SparseArray;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+
+public final class MainActivity extends Activity {
+    private static final int PERMISSIONS = 10, EXPORT = 11;
+    private static final long SCAN_MS = 30_000;
+    private static final int MAX_ADDRESSES = 4096;
+    private static final String[] REQUIRED = {
+        Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION
+    };
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, Observation> rows = new HashMap<>();
+    private BluetoothLeScanner scanner;
+    private ScanCallback callback;
+    private boolean scanning, truncated;
+    private String started = "", ended = "", outcome = "idle", pendingExport;
+    private Button start, stop, export;
+    private TextView status, results;
+
+    private static final class Observation {
+        final String address, firstSeen;
+        String lastSeen, name = "";
+        int count, min = 127, max = -127, latest;
+        long sum;
+        final TreeSet<Integer> manufacturers = new TreeSet<>();
+        final TreeSet<String> services = new TreeSet<>();
+        Observation(String address, String now) { this.address = address; firstSeen = now; }
+        void add(ScanResult result, String now) {
+            lastSeen = now;
+            int rssi = result.getRssi();
+            latest = rssi;
+            count++;
+            sum += rssi;
+            min = Math.min(min, rssi);
+            max = Math.max(max, rssi);
+            ScanRecord record = result.getScanRecord();
+            if (record == null) return;
+            if (record.getDeviceName() != null) name = record.getDeviceName();
+            SparseArray<byte[]> ids = record.getManufacturerSpecificData();
+            if (ids != null) for (int i = 0; i < ids.size(); i++) manufacturers.add(ids.keyAt(i));
+            List<ParcelUuid> uuids = record.getServiceUuids();
+            if (uuids != null) for (ParcelUuid uuid : uuids) services.add(uuid.toString());
+        }
+        double average() { return (double) sum / count; }
+        JSONObject json() throws Exception {
+            JSONObject o = new JSONObject();
+            o.put("address", address);
+            o.put("name", name);
+            o.put("first_seen_utc", firstSeen);
+            o.put("last_seen_utc", lastSeen);
+            o.put("samples", count);
+            o.put("rssi_min", min);
+            o.put("rssi_max", max);
+            o.put("rssi_avg", Math.round(average() * 10.0) / 10.0);
+            o.put("rssi_latest", latest);
+            o.put("manufacturer_ids", new JSONArray(manufacturers));
+            o.put("service_uuids", new JSONArray(services));
+            return o;
+        }
+    }
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        layout.setPadding(pad, pad, pad, pad);
+        TextView title = new TextView(this);
+        title.setText("DD POCKET / BLE COLLECTOR");
+        title.setTextSize(22);
+        layout.addView(title);
+        status = new TextView(this);
+        status.setText("Scan only at an authorized site. Location permission is used for BLE discovery; no GPS coordinates are collected.");
+        layout.addView(status);
+        start = new Button(this); start.setText("Start 30-second scan");
+        stop = new Button(this); stop.setText("Stop scan");
+        export = new Button(this); export.setText("Export local JSON");
+        layout.addView(start); layout.addView(stop); layout.addView(export);
+        ScrollView scroll = new ScrollView(this);
+        results = new TextView(this);
+        results.setTextIsSelectable(true);
+        scroll.addView(results);
+        layout.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(layout);
+        start.setOnClickListener(v -> requestScan());
+        stop.setOnClickListener(v -> finishScan("stopped"));
+        export.setOnClickListener(v -> exportReport());
+        controls();
+    }
+    private void controls() {
+        start.setEnabled(!scanning);
+        stop.setEnabled(scanning);
+        export.setEnabled(!scanning && !started.isEmpty());
+    }
+    private boolean hasPermissions() {
+        for (String p : REQUIRED)
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+        return true;
+    }
+    private void requestScan() {
+        if (scanning) return;
+        if (!hasPermissions()) {
+            requestPermissions(REQUIRED, PERMISSIONS);
+            return;
+        }
+        beginScan();
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(code, permissions, grants);
+        if (code == PERMISSIONS) {
+            if (hasPermissions()) beginScan();
+            else status.setText("Nearby devices and precise location permissions are required. Check app settings.");
+        }
+    }
+    private final Runnable deadline = () -> finishScan("completed");
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            render();
+            if (scanning) main.postDelayed(this, 500);
+        }
+    };
+    private void beginScan() {
+        if (scanning) return;
+        try {
+            BluetoothManager manager = getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter == null || !adapter.isEnabled()) {
+                status.setText("Bluetooth is disabled or unavailable. Enable it in Android settings.");
+                return;
+            }
+            scanner = adapter.getBluetoothLeScanner();
+            if (scanner == null) { status.setText("BLE scanner unavailable."); return; }
+            rows.clear();
+            started = Instant.now().toString();
+            ended = "";
+            outcome = "scanning";
+            truncated = false;
+            scanning = true;
+            callback = new ScanCallback() {
+                @Override public void onScanResult(int type, ScanResult result) {
+                    main.post(() -> { if (callback == this && scanning) accept(result); });
+                }
+                @Override public void onBatchScanResults(List<ScanResult> list) {
+                    main.post(() -> {
+                        if (callback == this && scanning)
+                            for (ScanResult result : list) accept(result);
+                    });
+                }
+                @Override public void onScanFailed(int code) {
+                    main.post(() -> { if (callback == this && scanning) finishScan("scan_failed_" + code); });
+                }
+            };
+            ScanSettings settings = new ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setReportDelay(0).build();
+            scanner.startScan(null, settings, callback);
+            main.postDelayed(deadline, SCAN_MS);
+            main.post(refresh);
+            controls();
+        } catch (RuntimeException e) {
+            if (scanning) finishScan("start_failed");
+            else status.setText("Cannot start scan: " + e.getClass().getSimpleName());
+        }
+    }
+    private void accept(ScanResult result) {
+        if (result == null || result.getDevice() == null) return;
+        if (result.getRssi() < -127 || result.getRssi() > 20 || result.getRssi() == 127) return;
+        String address = result.getDevice().getAddress();
+        Observation o = rows.get(address);
+        if (o == null) {
+            if (rows.size() >= MAX_ADDRESSES) { truncated = true; return; }
+            o = new Observation(address, Instant.now().toString());
+            rows.put(address, o);
+        }
+        o.add(result, Instant.now().toString());
+    }
+    private void finishScan(String reason) {
+        if (!scanning) return;
+        scanning = false;
+        main.removeCallbacks(deadline);
+        main.removeCallbacks(refresh);
+        ScanCallback old = callback;
+        callback = null;
+        try { if (scanner != null && old != null) scanner.stopScan(old); }
+        catch (RuntimeException e) { reason += "_stop_error"; }
+        scanner = null;
+        ended = Instant.now().toString();
+        outcome = reason;
+        controls();
+        render();
+    }
+    private List<Observation> sorted() {
+        List<Observation> list = new ArrayList<>(rows.values());
+        list.sort(Comparator.comparingDouble(Observation::average).reversed().thenComparing(o -> o.address));
+        return list;
+    }
+    private void render() {
+        status.setText(outcome + " | " + rows.size() + " observed addresses" + (truncated ? " | address limit reached" : ""));
+        StringBuilder text = new StringBuilder();
+        int shown = 0;
+        for (Observation o : sorted()) {
+            if (++shown > 200) { text.append("More observations in JSON export.\n"); break; }
+            String name = o.name.isEmpty() ? "[No advertised name]" : o.name.replaceAll("[\\p{Cc}\\p{Cf}]", "?");
+            text.append(String.format(java.util.Locale.US, "%.1f dBm avg | %d samples\n%s\n%s\nManufacturer IDs: %s\nServices: %s\n\n",
+                o.average(), o.count, name, o.address, o.manufacturers, o.services));
+        }
+        results.setText(text);
+    }
+    private void exportReport() {
+        if (scanning || started.isEmpty()) return;
+        try {
+            JSONArray data = new JSONArray();
+            for (Observation o : sorted()) data.put(o.json());
+            JSONObject report = new JSONObject();
+            report.put("schema", "dd-pocket-ble-v1");
+            report.put("started_utc", started);
+            report.put("ended_utc", ended);
+            report.put("outcome", outcome);
+            report.put("truncated", truncated);
+            report.put("observations", data);
+            pendingExport = report.toString(2);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "dd-pocket-ble-" + System.currentTimeMillis() + ".json");
+            startActivityForResult(intent, EXPORT);
+        } catch (Exception e) { status.setText("Export preparation failed."); }
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != EXPORT) return;
+        if (result == RESULT_OK && data != null && data.getData() != null && pendingExport != null) {
+            try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "w")) {
+                if (out == null) throw new IllegalStateException("No output stream");
+                out.write(pendingExport.getBytes(StandardCharsets.UTF_8));
+                status.setText("JSON exported to selected document.");
+            } catch (Exception e) { status.setText("Export failed. Retry with a local destination."); }
+        }
+        pendingExport = null;
+    }
+    @Override protected void onStop() {
+        finishScan("interrupted");
+        super.onStop();
+    }
+}
