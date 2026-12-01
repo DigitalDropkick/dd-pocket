@@ -43,7 +43,7 @@ info=$(dd_root "$IW dev wlan0 info") || exit 1
 grep -Eq "^[[:space:]]*type monitor[[:space:]]*$" <<< "$info" || exit 1
 # Binary stream only on stdout; tcpdump diagnostics go to a separate local log.
 # The analyzer independently checks BSSID and discards application payloads.
-filter="(type mgt subtype beacon or type data or type mgt subtype association-req or type mgt subtype association-resp or type mgt subtype reassociation-req or type mgt subtype reassociation-resp or type mgt subtype deauthentication or type mgt subtype disassociation) and (wlan addr1 $BSSID or wlan addr2 $BSSID or wlan addr3 $BSSID)"
+filter="(type mgt or type data) and (wlan addr1 $BSSID or wlan addr2 $BSSID or wlan addr3 $BSSID)"
 su -c "$TIMEOUT -s INT -k 3 $DURATION $TCP -i wlan0 -s 256 -U -w - '$filter'" </dev/null 2>"$OUT/capture.log" |
     monpcap --stdin --bssid "$BSSID" --json-out "$OUT/report.json"
 codes=("${PIPESTATUS[@]}")
