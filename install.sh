@@ -21,7 +21,7 @@ esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bin="$PREFIX/bin"
 [[ -d "$bin" && -w "$bin" ]] || { echo "Termux bin directory unavailable." >&2; exit 1; }
-tools=(wifiup montest monlab monnet monbt apkinstall apkmenu fieldkit)
+tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu fieldkit)
 
 echo "DD Pocket — source preflight"
 for name in "${tools[@]}"; do
@@ -42,7 +42,7 @@ if [[ -r "$config" ]]; then
 else
     echo "Warning: local laboratory configuration missing; monlab and monbt will refuse to run."
 fi
-for dep in su iw tcpdump timeout curl jq termux-wifi-scaninfo; do
+for dep in su iw tcpdump timeout curl jq termux-wifi-scaninfo flock; do
     command -v "$dep" >/dev/null 2>&1 || echo "Warning: runtime dependency not found: $dep"
 done
 
@@ -50,6 +50,9 @@ if [[ "$action" == check ]]; then
     echo "Preflight passed. No files changed. Use --apply to install."
     exit 0
 fi
+
+source "$repo/scripts/dd-pocket-radio-common"
+dd_lock || exit 1
 
 # Prepare every backup and replacement before touching installed utilities.
 mkdir -p -- "$HOME/dd-pocket-backups"
