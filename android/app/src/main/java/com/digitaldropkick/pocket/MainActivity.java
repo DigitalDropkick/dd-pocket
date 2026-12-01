@@ -175,6 +175,10 @@ public final class MainActivity extends Activity {
         title.setText("DD POCKET / BLE SWEEPER PREVIEW");
         title.setTextSize(22);
         layout.addView(title);
+        Button back = new Button(this);
+        back.setText("Return to Dashboard");
+        layout.addView(back);
+        back.setOnClickListener(v -> { finishScan("stopped_for_dashboard"); finish(); });
         status = new TextView(this);
         status.setText("Scan only at an authorized site. Location permission is used for BLE discovery; no GPS coordinates are collected.");
         layout.addView(status);
