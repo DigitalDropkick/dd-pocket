@@ -1,0 +1,61 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Bounded observation of the configured, authorized lab AP. No raw capture retained.
+set -o pipefail
+umask 077
+if [[ $# -ne 3 || "$1" != --authorized ]]; then
+    echo "Usage: monobserve --authorized {2412|5200} SECONDS (15-300)" >&2; exit 2
+fi
+FREQ="$2"; DURATION="$3"
+if ! [[ "$DURATION" =~ ^[1-9][0-9]{0,2}$ ]] || (( DURATION < 15 || DURATION > 300 )); then
+    echo "Duration must be 15-300 seconds." >&2; exit 2
+fi
+LAB_CONFIG="$HOME/.config/dd-pocket/lab.conf"
+[[ -r "$LAB_CONFIG" ]] || { echo "Missing local lab config." >&2; exit 1; }
+source "$LAB_CONFIG" || exit 1
+case "$FREQ" in
+    2412) BSSID="${DD_LAB_BSSID_24:-}" ;;
+    5200) BSSID="${DD_LAB_BSSID_5:-}" ;;
+    *) echo "Use 2412 or 5200 for the initial lab validation." >&2; exit 2 ;;
+esac
+[[ "$BSSID" =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || { echo "Invalid configured BSSID." >&2; exit 1; }
+for tool in iw tcpdump timeout monpcap jq; do
+    command -v "$tool" >/dev/null || { echo "Missing dependency: $tool" >&2; exit 1; }
+done
+IW=$(command -v iw); TCP=$(command -v tcpdump); TIMEOUT=$(command -v timeout)
+source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
+BASE="$HOME/.local/share/dd-pocket/pcap-reports"
+mkdir -p -- "$BASE" || exit 1
+OUT=$(mktemp -d "$BASE/$(date +%Y%m%d-%H%M%S)-XXXXXX") || exit 1
+echo "Monitoring configured AP $BSSID at $FREQ MHz for $DURATION seconds."
+echo "Normal Wi-Fi will temporarily disconnect. Recovery is automatic."
+dd_begin || exit 1
+dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable" || exit 1
+sleep 3
+status=$(dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status") || exit 1
+grep -qi "wifi is disabled" <<< "$status" || exit 1
+dd_root "ip link set wlan0 down" || :
+dd_root "echo 4 > /sys/module/wlan/parameters/con_mode" || exit 1
+sleep 3
+dd_root "ip link set wlan0 up" || exit 1
+dd_root "$IW dev wlan0 set freq $FREQ" || exit 1
+sleep 2
+info=$(dd_root "$IW dev wlan0 info") || exit 1
+grep -Eq "^[[:space:]]*type monitor[[:space:]]*$" <<< "$info" || exit 1
+# Binary stream only on stdout; tcpdump diagnostics go to a separate local log.
+# The analyzer independently checks BSSID and discards application payloads.
+filter="(type mgt subtype beacon or type data or type mgt subtype association-req or type mgt subtype association-resp or type mgt subtype reassociation-req or type mgt subtype reassociation-resp or type mgt subtype deauthentication or type mgt subtype disassociation) and (wlan addr1 $BSSID or wlan addr2 $BSSID or wlan addr3 $BSSID)"
+su -c "$TIMEOUT -s INT -k 3 $DURATION $TCP -i wlan0 -s 256 -U -w - '$filter'" </dev/null 2>"$OUT/capture.log" |
+    monpcap --stdin --bssid "$BSSID" --json-out "$OUT/report.json"
+codes=("${PIPESTATUS[@]}")
+cat "$OUT/capture.log"
+echo "Restoring normal Wi-Fi..."
+if ! dd_restore; then echo "Recovery not verified. Reports: $OUT" >&2; exit 1; fi
+trap - EXIT
+if (( (codes[0] != 0 && codes[0] != 124) || codes[1] != 0 )); then
+    echo "Capture or parser failed: ${codes[*]}. Inspect $OUT" >&2; exit 1
+fi
+if ! jq -e --argjson f "$FREQ" '[.captures[].access_points[] | select(.frequency_mhz == $f and .frames > 0)] | length > 0' "$OUT/report.json" >/dev/null; then
+    echo "No matching frames verified on requested frequency. Report: $OUT" >&2; exit 1
+fi
+echo "Metadata report: $OUT/report.json"
+echo "No raw PCAP was retained by this observation command."
