@@ -1,0 +1,30 @@
+
+# Private configuration and credentials
+.env
+.env.*
+*.local
+config/local.*
+*.key
+*.pem
+
+# Operational data
+*.pcap
+*.pcapng
+*.log
+*.db
+*.sqlite
+*.sqlite3
+fieldcaptures/
+surveys/
+rf-surveys/
+backups/
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor files
+*.bak
+*.swp
