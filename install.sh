@@ -1,0 +1,102 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# DD Pocket installer — intentionally does not invoke root or change radio state.
+set -euo pipefail
+umask 077
+
+usage() {
+    echo "Usage: bash install.sh [--check|--apply]"
+    echo "Default: --check (no changes). --apply backs up and installs the listed utilities."
+}
+
+case "${1:---check}" in
+    --check) action=check ;;
+    --apply) action=apply ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+(( $# <= 1 )) || { usage >&2; exit 2; }
+(( EUID != 0 )) || { echo "Run as the normal Termux user, not root." >&2; exit 1; }
+: "${PREFIX:?Run inside Termux with PREFIX set}"
+: "${HOME:?HOME is not set}"
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+bin="$PREFIX/bin"
+[[ -d "$bin" && -w "$bin" ]] || { echo "Termux bin directory unavailable." >&2; exit 1; }
+tools=(wifiup montest monlab monnet monbt apkinstall apkmenu fieldkit)
+
+echo "DD Pocket — source preflight"
+for name in "${tools[@]}"; do
+    src="$repo/scripts/$name"
+    dst="$bin/$name"
+    [[ -f "$src" && ! -L "$src" ]] || { echo "Missing or unsafe source: $name" >&2; exit 1; }
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        [[ -f "$dst" && ! -L "$dst" ]] || { echo "Unsafe destination: $dst" >&2; exit 1; }
+    fi
+    bash -n "$src"
+    echo "Syntax OK: $name"
+done
+
+config="$HOME/.config/dd-pocket/lab.conf"
+if [[ -r "$config" ]]; then
+    bash -n "$config"
+    echo "Local laboratory configuration present (contents not displayed)."
+else
+    echo "Warning: local laboratory configuration missing; monlab and monbt will refuse to run."
+fi
+for dep in su iw tcpdump timeout curl jq termux-wifi-scaninfo; do
+    command -v "$dep" >/dev/null 2>&1 || echo "Warning: runtime dependency not found: $dep"
+done
+
+if [[ "$action" == check ]]; then
+    echo "Preflight passed. No files changed. Use --apply to install."
+    exit 0
+fi
+
+# Prepare every backup and replacement before touching installed utilities.
+mkdir -p -- "$HOME/dd-pocket-backups"
+backup=$(mktemp -d "$HOME/dd-pocket-backups/install-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+stage=$(mktemp -d "$bin/.dd-pocket-stage.XXXXXX")
+changed=()
+committed=0
+cleanup() {
+    rc=$?
+    trap - EXIT
+    if (( ! committed && ${#changed[@]} > 0 )); then
+        echo "Installation interrupted or failed; restoring changed files." >&2
+        for name in "${changed[@]}"; do
+            if [[ -f "$backup/$name" ]]; then
+                if ! cp -p -- "$backup/$name" "$stage/$name.restore" ||
+                   ! mv -fT -- "$stage/$name.restore" "$bin/$name"; then
+                    echo "Manual restoration needed: $name (backup: $backup)" >&2
+                    rc=1
+                fi
+            else
+                rm -f -- "$bin/$name" || rc=1
+            fi
+        done
+    fi
+    rm -rf -- "$stage" || rc=1
+    echo "Backup retained: $backup"
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+for name in "${tools[@]}"; do
+    if [[ -f "$bin/$name" ]]; then
+        cp -p -- "$bin/$name" "$backup/$name"
+    else
+        printf "%s\n" "$name" >> "$backup/previously-absent.txt"
+    fi
+    install -m 0755 -- "$repo/scripts/$name" "$stage/$name"
+done
+
+for name in "${tools[@]}"; do
+    changed+=("$name")
+    mv -fT -- "$stage/$name" "$bin/$name"
+    cmp -s -- "$repo/scripts/$name" "$bin/$name"
+    echo "Installed: $name"
+done
+committed=1
+echo "Installation complete. Existing captures and local configuration were not modified."
+echo "Run fieldkit for the menu. For normal Wi-Fi recovery, use wifiup."
