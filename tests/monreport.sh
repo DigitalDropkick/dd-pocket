@@ -26,6 +26,7 @@ p = Path(sys.argv[1])
 d = json.loads((p / "inventory.json").read_text())
 rows = d["observations"]
 assert len(rows) == 3, rows
+assert all(type(c["frequency_mhz"]) is int for c in d["coverage"])
 assert rows[0]["samples"] == 2 and rows[0]["rssi_avg"] == -35.0
 assert rows[1]["ssid"] == ""
 assert d["coverage"][0]["other_frequency_frames"] == 1
@@ -34,4 +35,17 @@ assert d["coverage"][2]["status"] == "tune_failed"
 with (p / "inventory.csv").open() as f:
     assert list(csv.DictReader(f))[-1]["ssid"] == "'=1+1"
 print("PASS: RSSI aggregation, empty SSID, bad FCS rejection, frequency validation, coverage, safe CSV")
+PY
+
+# End-to-end: import the actual report generated above in an isolated HOME.
+mkdir -p "$fixture/20261201-120000-report" "$fixture/home"
+cp "$fixture/inventory.json" "$fixture/20261201-120000-report/"
+HOME="$fixture/home" bash "$here/../scripts/moninventory" import synthetic "$fixture/20261201-120000-report"
+HOME="$fixture/home" python - <<'PY'
+import sqlite3
+from pathlib import Path
+with sqlite3.connect(Path.home()/".local/share/dd-pocket/inventory.sqlite3") as db:
+    assert db.execute("SELECT COUNT(*) FROM observations").fetchone()[0] == 3
+    assert db.execute("SELECT SUM(valid_beacons) FROM coverage").fetchone()[0] == 4
+print("PASS: generated native report imports into SQLite")
 PY
