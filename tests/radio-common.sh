@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Run from any directory: bash tests/radio-common.sh
+# No root, network calls, or physical radio changes.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+helper="$here/../scripts/dd-pocket-radio-common"
+bash -n "$helper"
+source "$helper"
+
+export HOME
+HOME=$(mktemp -d)
+trap 'rm -rf -- "$HOME"' EXIT
+sleep() { :; }
+iw() { :; }
+mode=0
+fail_mode=0
+ready=1
+dd_root() {
+    case "$1" in
+        'cat /sys/module/wlan/parameters/con_mode') echo "$mode" ;;
+        'ip link set wlan0 down') : ;;
+        'echo 0 > /sys/module/wlan/parameters/con_mode')
+            if (( fail_mode )); then return 1; fi
+            mode=0 ;;
+        *'svc wifi enable') : ;;
+        *'cmd wifi status') echo "Wifi is enabled" ;;
+        'iw dev wlan0 info')
+            echo 'type managed'
+            if (( ready )); then echo 'ssid MockLab'; fi ;;
+        'ip -o addr show dev wlan0 scope global')
+            if (( ready )); then echo '3: wlan0 inet 192.0.2.2/24 scope global wlan0'; fi ;;
+        *) echo "Unexpected mock request: $1" >&2; return 1 ;;
+    esac
+}
+
+dd_lock
+# Close the inherited descriptor in the competing process, then attempt a new lock.
+if (exec 9>&-; dd_lock); then
+    echo "FAIL: competing lock acquired" >&2
+    exit 1
+fi
+exec 9>&-
+(dd_lock)
+echo "PASS: exclusive lock and release"
+
+mode=4
+dd_restore
+[[ "$mode" == 0 ]]
+echo "PASS: monitor to managed restoration"
+
+mode=4
+fail_mode=1
+if dd_restore; then echo "FAIL: mode write error accepted" >&2; exit 1; fi
+fail_mode=0
+mode=0
+echo "PASS: restoration write failure"
+
+ready=0
+if dd_restore; then echo "FAIL: unassociated interface accepted" >&2; exit 1; fi
+ready=1
+echo "PASS: association timeout"
+
+set +e
+(dd_restore() { return 0; }; trap dd_cleanup EXIT; exit 7)
+rc=$?
+[[ "$rc" == 7 ]] || exit 1
+(dd_restore() { return 1; }; trap dd_cleanup EXIT; exit 0)
+rc=$?
+[[ "$rc" == 1 ]] || exit 1
+set -e
+echo "PASS: cleanup exit status"
+
+echo "All radio-common mock tests passed."
