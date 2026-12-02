@@ -12,6 +12,8 @@ DD Pocket is Digital Dropkick's private defensive instrument for a home that is 
 
 The current collectors supply the first kind of evidence. The other two require separately authorized infrastructure or system records. A familiar radio address, signal strength or vendor label cannot establish who used a system.
 
+When a router and a separate access point serve the site, use the access point's time-stamped wireless association list for wireless membership. Label mixed attached-device lists, DHCP leases and BLE observations by their actual source. Collect three reviewed Wi-Fi surveys, freeze the chosen reference, and use a fourth survey to check it. [Collection procedure](https://github.com/DigitalDropkick/dd-pocket/blob/15fd8e866b91aedef23d3cc92b40f1d8e448f178/docs/home-baseline.md)
+
 ## How the tool should support a decision
 
 - Show whether collection completed and which frequencies had usable observations. If a capture contains zero usable frames, or a later Wi-Fi survey has no frequency verified in at least two reference surveys, show **insufficient observations** and explain why. Record partial results for the frequencies actually seen. Repeat the missing coverage before relying on the comparison to resume sensitive work.
