@@ -2,6 +2,20 @@
 
 The operator approved `com.digitaldropkick.pocket.internal`. Version code 1 starts this package's update sequence. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. The new app creates its own private archive. A Termux utility update is a separate operation shared by all dashboards.
 
+## Short path for the owner
+
+With a backed-up owner key, the reviewed unsigned SHA-256 and the independently recorded public certificate SHA-256, run one command in your private terminal from the candidate checkout. The helper asks for the keystore path and alias. Android's signer prompts for passwords locally.
+
+```bash
+bash release/sign-local.sh "$unsigned" "$reviewed_sha" "$cert_sha" "$signed"
+```
+
+For a first key, run `keytool -genkeypair -keystore "$owner_keystore" -alias dd-pocket -keyalg RSA -keysize 4096 -validity 10000` yourself on the signing workstation and back it up. Read the **public** SHA-256 using `keytool -list -v -keystore "$owner_keystore" -alias dd-pocket`. Remove the colon separators for the helper. Set `ANDROID_HOME` or `ANDROID_BUILD_TOOLS` to the installed SDK. Keep passwords out of shell arguments and the repository.
+
+When you authorize the physical install, transfer only the verified signed APK over your normal trusted local path, open it in Files on the OnePlus and choose **Install** for **DD Pocket Internal**. The earlier previews keep their own packages and data. First launch can exercise the BLE archive and saved reports on its own. Updating Termux is a separate acceptance step.
+
+## Verification and recovery details
+
 1. Select an exact reviewed commit and the unsigned artifact from its successful integration run. Verify the commit and recorded backend fingerprint in `candidate.txt`. Copy the unsigned SHA-256 from that trusted build record. A local rebuild can have a different digest. Review and pin that build separately if using it.
 2. On the owner's offline signing workstation, use Android Build Tools 34.0.0 and a compatible Java runtime. Supply only public values to the verifier. The owner creates or selects the long-lived release key outside this checkout and CI, enters passwords at interactive prompts, keeps two separately secured encrypted backups and verifies one restore before first use. Record the independently confirmed public certificate SHA-256 and key alias with the owner's recovery notes. Loss of the sole working key jeopardizes in-place updates.
 3. With `unsigned` pointing to the reviewed APK and `signed` to a **new** private output file, run the following **as the owner**. Set `reviewed_sha`, `cert_sha`, `owner_keystore`, `owner_alias` and `ANDROID_BUILD_TOOLS` locally. Digests are 64 hex digits without separators. The verifier reads APKs and public fingerprints. Signing is manual.
