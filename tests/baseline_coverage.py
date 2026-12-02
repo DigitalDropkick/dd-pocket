@@ -106,3 +106,18 @@ survey("once", 4, {5745: "observed"})
 output = run("monbaseline", "check", "once", "limited")
 assert "Comparison status: insufficient_observations" in output and "Review: new AP" not in output
 print("PASS: interactive coverage preview, cancellation, site isolation, partial, disjoint and empty current surveys")
+
+with sqlite3.connect(database) as db:
+    ids = [str(x[0]) for x in db.execute("SELECT id FROM surveys WHERE site='partial' ORDER BY captured")]
+    foreign = db.execute("SELECT id FROM surveys WHERE site='blind' LIMIT 1").fetchone()[0]
+opts = ["--count", 3, "--holdout-id", ids[4], "--training-ids", ids[0], ids[1], ids[3]]
+run("monbaseline", "create", "partial", "reserved", *opts, "--approve")
+saved = store / "baselines/partial/reserved.json"
+before = saved.read_bytes()
+assert {str(s["id"]) for s in json.loads(before)["surveys"]} == {ids[0],ids[1],ids[3]}
+assert "ID " + ids[4] in run("monbaseline", "check", "partial", "reserved", "--survey-id", ids[4])
+assert "No later survey" in run("monbaseline", "check", "partial", "reserved", "--survey-id", ids[0])
+run("monbaseline", "check", "partial", "reserved", "--survey-id", foreign, expected=1)
+run("monbaseline", "create", "partial", "wrong", "--holdout-id", ids[4], "--training-ids", ids[0],ids[1],ids[5],"--approve",expected=1)
+assert saved.read_bytes() == before and "ID " + ids[4] in run("moninventory","history","partial")
+print("PASS: exact training IDs and held-out comparison across later imports; cross-site and future rows refused")

@@ -24,8 +24,11 @@ dd_root() {
             mock_mode=0 ;;
         *'svc wifi enable') : ;;
         *'cmd wifi status') echo "Wifi is enabled" ;;
+        'iw dev wlan0 link')
+            if (( mock_ready )); then echo 'Connected to 02:00:00:00:00:01 (on wlan0)'; else echo 'Not connected.'; fi ;;
         'iw dev wlan0 info')
             echo 'type managed'
+            echo 'txpower 0.00 dBm'
             if (( mock_ready )); then echo 'ssid MockLab'; fi ;;
         'ip -o addr show dev wlan0 scope global')
             if (( mock_ready )); then echo '3: wlan0 inet 192.0.2.2/24 scope global wlan0'; fi ;;
@@ -57,8 +60,18 @@ echo "PASS: restoration write failure"
 
 mock_ready=0
 if dd_restore; then echo "FAIL: unassociated interface accepted" >&2; exit 1; fi
+mkdir -p "$HOME/fifth"
+if dd_restore "$HOME/fifth"; then exit 1; fi
+python3 - "$HOME/fifth/recovery.json" <<'PY'
+import json, sys
+doc=json.load(open(sys.argv[1]))
+assert [doc[k] for k in ('outcome','driver','android_wifi','association','global_ip','internet')] == [
+    'unverified','verified','verified','unverified','unverified','not_tested']
+assert doc['tx_power_dbm'] == 0 and len(doc['polls']) == 15
+assert '02:00:' not in str(doc) and 'MockLab' not in str(doc)
+PY
 mock_ready=1
-echo "PASS: association timeout"
+echo "PASS: fifth-survey reproduction, bounded polls, zero reported transmit power, redacted stages"
 
 set +e
 (dd_restore() { return 0; }; trap dd_cleanup EXIT; exit 7)

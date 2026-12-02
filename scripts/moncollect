@@ -1,0 +1,196 @@
+#!/data/data/com.termux/files/usr/bin/python
+"""Foreground, per-pass operator authorization for native Wi-Fi survey series."""
+import argparse
+import csv
+import fcntl
+import json
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ACTIVE = {"waiting", "awaiting_operator", "observing", "restoring"}
+MIN_REMAINING = 120
+SITE = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
+
+
+def utc():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def save(folder, state):
+    with (folder / "progress.tmp").open("w") as out:
+        json.dump(state, out, indent=2)
+        out.flush()
+        os.fsync(out.fileno())
+    (folder / "progress.tmp").replace(folder / "progress.json")
+
+
+def survey_details(log, base):
+    with log.open(errors="replace") as stream:
+        line = next((s.strip() for s in stream if s.startswith("Survey directory: ")), "")
+    folder = Path(line.removeprefix("Survey directory: "))
+    if folder.parent != base or not re.fullmatch(r"\d{8}-\d{6}-[A-Za-z0-9]+", folder.name):
+        return {"recovery_verified": False}
+    detail = {"directory": str(folder), "recovery_verified": False, "channel_attempts": {},
+              "reported_coverage": [], "report_available": (folder / "inventory.json").is_file()}
+    receipt = folder / "recovery.json"
+    if receipt.is_file():
+        health = json.loads(receipt.read_text())
+        detail["recovery"] = health
+        detail["recovery_verified"] = health.get("schema") == "dd-pocket-recovery-v1" and all(
+            health.get(key) == "verified" for key in ("outcome", "driver", "android_wifi", "association", "global_ip"))
+    if (folder / "coverage.csv").is_file():
+        with (folder / "coverage.csv").open() as stream:
+            for row in csv.DictReader(stream):
+                detail["channel_attempts"][row.get("frequency_mhz")] = row.get("status")
+    if detail["report_available"]:
+        detail["reported_coverage"] = json.loads((folder / "inventory.json").read_text())["coverage"]
+    return detail
+
+
+def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sleep, runner=None):
+    sessions = root / "collection-sessions"
+    sessions.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (sessions / "active.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("Another collection series is active.") from exc
+        folder = Path(tempfile.mkdtemp(prefix="session-", dir=sessions))
+        state = {"schema": "dd-pocket-collection-v1", "site": args.site, "started_utc": utc(),
+                 "rounds": args.rounds, "interval_min": args.interval_min, "window_min": args.window_min,
+                 "status": "waiting", "passes": []}
+        def update(status):
+            state["status"] = status
+            state["updated_utc"] = utc()
+            save(folder, state)
+            print(f"{status} | {len(state['passes'])}/{args.rounds} passes started | {folder.name}", flush=True)
+        due = clock()
+        end = due + args.window_min * 60
+        print("Progress and private pass logs:", folder, flush=True)
+        update("waiting")
+        try:
+            for index in range(1, args.rounds + 1):
+                while clock() < due and not stopped() and clock() < end:
+                    sleep(max(0, min(0.25, min(due, end) - clock())))
+                if stopped():
+                    update("cancelled")
+                    break
+                if clock() + MIN_REMAINING >= end:
+                    update("window_ended")
+                    break
+                role = "holdout" if index == args.rounds else "training"
+                update("awaiting_operator")
+                decision = authorize(index, role, end - MIN_REMAINING)
+                if decision != "scan" or stopped() or clock() + MIN_REMAINING >= end:
+                    update("window_ended" if clock() + MIN_REMAINING >= end else "cancelled")
+                    break
+                due = clock() + args.interval_min * 60
+                log = folder / f"pass-{index}.log"
+                item = {"pass": index, "role": role, "started_utc": utc(), "log": log.name,
+                        "recovery_verified": False}
+                state["passes"].append(item)
+                update("observing")
+                cancel_sent = False
+                with log.open("w") as out:
+                    child = (runner or subprocess.Popen)([str(Path(__file__).resolve().with_name("monscan")), "--authorized"],
+                        stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                    # Stop observation on cancel/deadline. Allow the child's shared recovery trap to finish.
+                    try:
+                        while child.poll() is None:
+                            if not cancel_sent and (stopped() or clock() >= end):
+                                child.terminate()
+                                cancel_sent = True
+                                update("restoring")
+                            sleep(0.25)
+                    finally:
+                        if child.poll() is None:
+                            if not cancel_sent:
+                                child.terminate()
+                            child.wait()
+                item.update(returncode=child.returncode, ended_utc=utc())
+                item.update(survey_details(log, root / "rf-surveys"))
+                if not item["recovery_verified"]:
+                    update("recovery_unverified")
+                    break
+                if stopped() or cancel_sent or clock() >= end:
+                    update("cancelled" if stopped() else "window_ended")
+                    break
+                if child.returncode != 0 or not item["report_available"]:
+                    update("partial_survey")
+                    break
+                if index < args.rounds:
+                    update("waiting")
+            else:
+                update("completed")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            update("error")
+            raise ValueError(f"Stopped. Review partial progress in {folder}.") from exc
+        return state
+
+
+def show(root):
+    sessions = root / "collection-sessions"
+    if not sessions.exists():
+        print("No collection sessions.")
+        return
+    # Each session retains its last confirmed state after process loss.
+    for file in sorted(sessions.glob("session-*/progress.json"), key=lambda p: p.stat().st_mtime):
+        item = json.loads(file.read_text())
+        print(file.parent.name, item["site"], item["status"], item["updated_utc"],
+              f"{len(item['passes'])}/{item['rounds']} started", file)
+        if item["status"] in ACTIVE:
+            print("Last recorded progress only. Completion and recovery require a final receipt.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("site", nargs="?")
+    parser.add_argument("--status", action="store_true", help="Show saved sessions without touching the radio")
+    parser.add_argument("--rounds", type=int, default=4)
+    parser.add_argument("--interval-min", type=int, default=30)
+    parser.add_argument("--window-min", type=int, default=105)
+    args = parser.parse_args()
+    root = Path.home() / ".local/share/dd-pocket"
+    if args.status:
+        show(root)
+        return 0
+    if not re.fullmatch(SITE, args.site or ""):
+        parser.error("A short site label is required.")
+    if not (4 <= args.rounds <= 11 and 3 <= args.interval_min <= 120 and 12 <= args.window_min <= 360
+            and (args.rounds - 1) * args.interval_min + 2 < args.window_min):
+        parser.error("Use 4–11 rounds, 3–120 minute intervals and a 12–360 minute window with time for the final pass.")
+    if not sys.stdin.isatty() or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
+        parser.error("Run in a local foreground handset terminal.")
+    cancelled = False
+    def cancel(*_):
+        nonlocal cancelled
+        cancelled = True
+    signal.signal(signal.SIGINT, cancel)
+    signal.signal(signal.SIGTERM, cancel)
+    signal.signal(signal.SIGHUP, cancel)
+    def authorize(index, role, cutoff):
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        print(f"Pass {index}/{args.rounds} ({role}) disconnects Wi-Fi briefly. Type SCAN now, or STOP to cancel.", flush=True)
+        while not cancelled and time.monotonic() < cutoff:
+            if select.select([sys.stdin], [], [], 0.25)[0]:
+                return "scan" if sys.stdin.readline().strip() == "SCAN" else "stop"
+        return "stop"
+    state = collect(args, root, authorize, lambda: cancelled)
+    return 0 if state["status"] == "completed" else 1
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        sys.exit(main())
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))

@@ -135,7 +135,7 @@ try:
     elif args.action == "history":
         for s in surveys(args.site):
             n = db.execute("SELECT COUNT(*) FROM observations WHERE survey_id=?", (s["id"],)).fetchone()[0]
-            print(f"{s['captured']} local time | {n} AP/frequency observations | {Path(s['source']).name}")
+            print(f"ID {s['id']} | {s['captured']} local time | {n} AP/frequency observations | {Path(s['source']).name}")
     elif args.action == "label":
         if not mac_re.fullmatch(args.bssid) or not args.name.strip() or len(args.name) > 100:
             raise ValueError("Provide a valid BSSID and a short label")

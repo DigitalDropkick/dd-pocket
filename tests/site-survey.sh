@@ -48,4 +48,5 @@ if MOCK_TUNE=fail run --authorized --site lab; then exit 1; fi
 [[ ! -e "$HOME/imported" ]]
 if MOCK_RECOVERY=fail run --authorized --site lab; then exit 1; fi
 [[ ! -e "$HOME/imported" ]]
+[[ -s "$(cat "$HOME/reported")/coverage.csv" ]]
 echo "PASS: explicit site, exact survey path, no import on failed tuning/recovery, standalone mode"

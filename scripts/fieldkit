@@ -72,6 +72,7 @@ while true; do
     echo "[14] Observe authorized lab AP traffic (temporarily disconnects Wi-Fi)"
     echo "[15] Review or create a frozen site baseline"
     echo "[16] Compare latest survey to frozen baseline"
+    echo "[17] Collect a bounded native baseline series at the handset"
     echo "[0] Exit"
     echo
 
@@ -146,6 +147,13 @@ while true; do
             monbaseline list "$site"
             read -r -p "Baseline name: " name || break
             monbaseline check "$site" "$name"
+            ;;
+        17)
+            read -r -p "Site label: " site || break
+            read -r -p "Observations including final holdout (4-11): " rounds || break
+            read -r -p "Minimum minutes between starts (3-120): " interval || break
+            read -r -p "Total collection window in minutes (12-360): " window || break
+            moncollect "$site" --rounds "$rounds" --interval-min "$interval" --window-min "$window"
             ;;
         0) exit 0 ;;
         *) echo "Invalid selection." ;;
