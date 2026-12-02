@@ -13,6 +13,8 @@ import java.util.*;
 
 final class FieldDashboard {
     static final int PICK_FOLDER=30;
+    private static final String AUTHORITY="com.termux.documents";
+    private static final String DIRECTORY="/data/data/com.termux/files/home/DD-Pocket-Reports";
     private static final String PREF="termux_report_folder";
     private static final String[] FILES={"instrument-health.json","collection.json","site-review.json"};
     private final DashboardActivity app;
@@ -82,7 +84,9 @@ final class FieldDashboard {
     }
     private void pickFolder(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+        // Termux serves its local home without advertising Root.FLAG_LOCAL_ONLY.
+        // Restrict the actual retained grant by provider and exact document ID in selected().
+        i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,DocumentsContract.buildDocumentUri(AUTHORITY,DIRECTORY));
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         new AlertDialog.Builder(app).setTitle("Link Termux reports").setMessage(
             "In the Android picker choose Termux → DD-Pocket-Reports. Run a site review once to create it. The dashboard reads three saved summaries.")
@@ -92,7 +96,7 @@ final class FieldDashboard {
     void selected(Uri tree) {
         try{
             String id=DocumentsContract.getTreeDocumentId(tree);
-            if(!"com.termux.documents".equals(tree.getAuthority()) || !id.equals("/data/data/com.termux/files/home/DD-Pocket-Reports"))
+            if(!AUTHORITY.equals(tree.getAuthority()) || !DIRECTORY.equals(id))
                 throw new IllegalArgumentException("Choose the dedicated Termux folder.");
             app.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             app.getPreferences(0).edit().putString(PREF,tree.toString()).apply();refresh();
