@@ -2,7 +2,7 @@
 
 ## 2026-12-02 UTC · Integrated candidate
 
-`integration/dashboard-backend` combines the backend and dashboard in one source revision, `15fd8e8`. It descends from `dev` via `ef26b39` and includes the reviewed Android code from `0118bf9`. The installer, shared radio lock and recovery behavior come from the backend tree. `docs/project-handoff` is still the canonical engineering record. [Source](https://github.com/DigitalDropkick/dd-pocket/commit/15fd8e866b91aedef23d3cc92b40f1d8e448f178) · [GitHub build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/46902875303)
+`integration/dashboard-backend` combines the backend and dashboard in one source revision, `15fd8e8`. It descends from `dev` via `ef26b39` and includes the reviewed Android code from `0118bf9`. The installer, shared radio lock and recovery behavior come from the backend tree. Draft PR #1 targets `dev` for review. `docs/project-handoff` is still the canonical engineering record. [Draft pull request and checks](https://github.com/DigitalDropkick/dd-pocket/pull/1) · [Source](https://github.com/DigitalDropkick/dd-pocket/commit/15fd8e866b91aedef23d3cc92b40f1d8e448f178) · [GitHub build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/46902875303)
 
 | Checked boundary | What passed |
 | --- | --- |
@@ -14,6 +14,8 @@
 **Compatibility.** Manual copy and saved reports work independently of a backend match. Optional direct commands require a matching status pasted locally and a second file check at execution. A compatible receipt does not establish that the command completed or that installed dependencies and radio recovery work on this handset. The candidate distinguishes regenerating a survey's files from opening a saved report.
 
 **Field work and access.** Addam reported inbound access from his own Termius client. The Acer did not connect to the phone or change SSH credentials. The four-round collection guide can be used with the working installation, including a local read-only coverage check for an older backend. Its instructions are a procedure. A completed baseline requires actual import, recovery, coverage, approval and held-out comparison results. [Field procedure](https://github.com/DigitalDropkick/dd-pocket/blob/15fd8e866b91aedef23d3cc92b40f1d8e448f178/docs/home-baseline.md) · [Access and physical evidence](DEVICE.md)
+
+**Field procedure rehearsal.** In a separate network-isolated Acer run, the real survey, reporting, inventory and baseline utilities completed three site imports, interactive reference approval and a separately imported fourth survey. Mocked radio input produced beacons on two of 12 frequencies and one deliberately new AP in round four. The check returned one review item and the frozen reference stayed byte-identical. The optional coverage-only SQL example also selected the proper site and most recent three imports without changing the fixture database. These results describe synthetic inputs.
 
 **Review and rollback.** The candidate is on a dedicated branch. `main` and `dev` retain their prior tips. The integration source change can be reverted at `15fd8e8`. No schema migration or release-key provisioning is part of this candidate. Before any in-place installation, resolve persistent signing and check the installed package identity under Addam's control. [Next engineering and signing work](PLANS.md)
 
