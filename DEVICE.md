@@ -11,7 +11,7 @@ Addam relayed these results from ChatGPT's work on the OnePlus. The Acer review 
 | Dashboard installation | Dashboard v0.5.0 installed successfully. | The installed commit and public signer fingerprint are unknown. The explicit return-to-dashboard change is committed and still needs a handset test. [Return fix](https://github.com/DigitalDropkick/dd-pocket/commit/5c255b4f9ebc5873705b4155f2d9870c777520e5) |
 | BLE v2 | 20 observed addresses, 1,063 samples, zero incomplete samples, one locally bonded observation. | Addresses can rotate. The incomplete-sample count describes data status for received samples. A local bond indicates a pairing relationship with this handset. Device count, current connections, ownership and total environmental coverage remain unknown. |
 | AirGuard | The initial check returned no findings. | The result applies to that check and its coverage. It cannot establish that the area was clear of trackers. |
-| SSH | Outbound SSH from the OnePlus to the Acer worked. | Inbound SSH to the OnePlus has separate configuration and authorization requirements. The transport used and an independent radio recovery path have not been established. |
+| SSH | Outbound SSH from the OnePlus to the Acer worked. Addam subsequently reported a successful inbound login to the phone using his own Termius key. | The Acer's inbound login to the phone has never been tested in this project. Its endpoint, host key and command authorization are separate. A working SSH session does not establish an independent radio recovery path. |
 
 ## Target and historical evidence
 
@@ -20,7 +20,7 @@ Addam relayed these results from ChatGPT's work on the OnePlus. The Acer review 
 | Hardware and OS | OnePlus 9 LE2115, ARM64, Qualcomm wireless, PixelExperience Android 13. The Acer project instructions specify kernel `5.4.243-qgki-X`, Magisk root and enforcing SELinux. | Project description and Acer instructions. Current build, kernel, root grant and SELinux state await a device check. [Repository README](README.md) |
 | Termux and radio | Native Termux utilities use `wlan0`. On the documented driver, global `con_mode` 0 is managed operation and 4 is monitor reception. Bluetooth PAN through an external phone was used for independent connectivity. | Installed backend revision, current association and an independent recovery path are unknown. |
 | Android apps | The builds use `com.digitaldropkick.pocket` (0.4.0), `com.digitaldropkick.pocket.preview` (0.4.1), and `com.digitaldropkick.pocket.dashboard` (0.5.0 preview). | Dashboard v0.5.0 installation is operator-reported. The other installed package versions, dashboard update compatibility and installed Termux revision await confirmation. [Android notes](https://github.com/DigitalDropkick/dd-pocket/blob/5c255b4f9ebc5873705b4155f2d9870c777520e5/android/README.md) |
-| Remote access | Tailscale may be available. | The reported working direction is phone → Acer. An inbound Termux SSH service, port and trusted host key on the phone remain unverified. |
+| Remote access | Tailscale may be available. | Operator-reported paths are phone → Acer and Addam's Termius client → phone. The transport for each path and ability to connect from the Acer with the screen locked are unverified. |
 
 The backend source places the SQLite inventory, frozen references and native survey reports under `~/.local/share/dd-pocket/`, lab beacon captures under `~/fieldcaptures/` and private lab configuration at `~/.config/dd-pocket/lab.conf`. Preserve these across upgrades. These paths come from source, independent of what is on the device.
 
@@ -54,6 +54,10 @@ done
 Use Android Settings → Apps to read the version of a named DD Pocket package if needed. Command presence alone leaves the installed backend revision unknown. A later approved comparison can check hashes of these specific utility files against the reviewed commit and report match, different or missing.
 
 **Remote alternative.** Addam can run the block locally and relay just the listed outcomes via the existing outbound path. A future inbound session requires authorization of the endpoint, user, port and command scope, an existing SSH service and a trusted host key. Use `StrictHostKeyChecking=yes`, `BatchMode=yes`, `ConnectTimeout=5` and agent forwarding disabled. This diagnostic needs only ordinary Termux access. It reads public system properties and executable presence.
+
+**Screen lock.** With the usual credential-encrypted Termux storage, unlock Android once after reboot. Relocking leaves that storage available. An ordinary SSH session can then work with the screen off if the daemon and network remain available. Android idle restrictions can interrupt connectivity. Testing a dashboard button, picker or permission prompt needs an unlocked screen. The Acer candidate and local-operator survey procedure require no new SSH credential. [Android Direct Boot](https://developer.android.com/privacy-and-security/direct-boot) · [Android idle networking](https://developer.android.com/training/monitoring-device-state/doze-standby)
+
+**Field baseline.** Run the bounded Wi-Fi surveys in local Termux with the operator at the phone. Record each recovery and the return to the expected network before starting another pass. A separately managed AP supplies association counts. Keep the working installation, operational evidence and raw identifiers local. [Four-round collection and legacy coverage check](https://github.com/DigitalDropkick/dd-pocket/blob/15fd8e866b91aedef23d3cc92b40f1d8e448f178/docs/home-baseline.md)
 
 ## Later physical acceptance
 
