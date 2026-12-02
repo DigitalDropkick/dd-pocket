@@ -1,0 +1,75 @@
+name: DD Pocket integration
+on:
+  push:
+    branches: [integration/dashboard-backend, dev]
+    paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', '.github/workflows/integration.yml']
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Locate the offline PCAP decoder
+        shell: bash
+        run: |
+          if ! command -v tcpdump >/dev/null; then
+            packages=$(mktemp -d)
+            cd "$packages"
+            mkdir -p lists/partial
+            apt-get -o Dir::State::lists="$packages/lists" -o Debug::NoLocking=1 update
+            apt-get -o Dir::State::lists="$packages/lists" download tcpdump libpcap0.8t64
+            for deb in ./*.deb; do dpkg-deb -x "$deb" extracted; done
+            dirname "$(find "$packages/extracted/usr" -type f -name tcpdump -print -quit)" >> "$GITHUB_PATH"
+            echo "LD_LIBRARY_PATH=$packages/extracted/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" >> "$GITHUB_ENV"
+          fi
+      - name: Check the backend with synthetic inputs
+        run: |
+          export HOME="$RUNNER_TEMP/termux-home" PREFIX="$RUNNER_TEMP/termux-prefix"
+          mkdir -p "$HOME" "$PREFIX/bin"
+          bash install.sh --check
+          for suite in tests/*.sh; do bash "$suite"; done
+          python3 tests/dashboard_backend.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Test the dashboard with backend reports and assemble unsigned
+        working-directory: android
+        run: gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      - name: Record candidate provenance
+        shell: bash
+        run: |
+          build_tools="$ANDROID_HOME/build-tools/34.0.0"
+          backend=$(bash scripts/dd-pocket-backend source-id)
+          cd android/app/build/outputs/apk/release
+          apk=app-release-unsigned.apk
+          "$build_tools/zipalign" -c 4 "$apk"
+          printf '%s\n' "source_commit=$GITHUB_SHA" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
+          "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
+          sha256sum "$apk" > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dd-pocket-unsigned-candidate
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/apk/release/candidate.txt
+            android/app/build/outputs/apk/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

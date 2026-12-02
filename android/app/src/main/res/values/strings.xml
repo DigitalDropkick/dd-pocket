@@ -1,0 +1,6 @@
+<resources>
+    <string name="backend_unverified">Termux backend unverified. Manual copy is available.</string>
+    <string name="backend_check_first">Check the installed Termux backend first.</string>
+    <string name="report_selection_canceled">Report selection canceled.</string>
+    <string name="clipboard_unavailable">Clipboard unavailable. Open Termux manually and type the command shown in the tool dialog.</string>
+</resources>

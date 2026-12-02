@@ -1,7 +1,8 @@
 # DD Pocket
 
-A portable Android diagnostic and environmental
-surveying platform by Digital Dropkick, LLC.
+A private Android diagnostic and environmental surveying platform by Digital Dropkick, LLC.
+
+This integration branch contains the Termux backend and Android dashboard together. Build both from the same checkout. The dashboard can read saved reports offline and check whether its matching backend is installed. [Build and compatibility instructions](android/README.md) · [Quiet-home collection procedure](docs/home-baseline.md) · [Shared validation record](https://github.com/DigitalDropkick/dd-pocket/blob/docs/project-handoff/STATUS.md)
 
 ## Initial hardware platform
 
@@ -11,7 +12,7 @@ surveying platform by Digital Dropkick, LLC.
 - Qualcomm native wireless monitor mode
 - Termux
 
-## Verified capabilities
+## Previously documented hardware capabilities
 
 - Native 2.4 GHz and 5 GHz wireless reception
 - Live frequency switching
@@ -26,7 +27,6 @@ surveys and technical fieldwork.
 
 ## Status
 
-Early development. Hardware validation completed
-on the initial development device.
+Each candidate needs its own physical validation. The shared device record gives the tested scope and source of the earlier OnePlus results. [Device record](DEVICE.md)
 
 Copyright Digital Dropkick, LLC.

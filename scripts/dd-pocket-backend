@@ -1,0 +1,75 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Compatibility for the dashboard's fixed Termux commands.
+set -euo pipefail
+
+bin=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu
+       monscan monreport moninventory monpcap monobserve monbaseline fieldkit dd-pocket-backend)
+commands=(
+    'monobserve --authorized 2412 60'
+    'monobserve --authorized 5200 60'
+    'monscan --authorized --site home'
+    'monreport'
+    'fieldkit'
+    'moninventory history home'
+    'monbaseline check home normal'
+    'wifiup'
+)
+
+bundle_id() {
+    local mode=$1 name path digest
+    for name in "${tools[@]}"; do
+        path="$bin/$name"
+        if [[ ! -f "$path" || -L "$path" || ( "$mode" == installed && ! -x "$path" ) ]]; then
+            echo "Missing or unusable DD Pocket utility: $name" >&2
+            return 1
+        fi
+        digest=$(sha256sum < "$path") || return 1
+        printf '%s %s\n' "$name" "${digest%% *}"
+    done | sha256sum | cut -d' ' -f1
+}
+
+case "${1:-status}" in
+    list-tools)
+        (( $# == 1 )) || exit 2
+        printf '%s\n' "${tools[@]}"
+        ;;
+    list-commands)
+        (( $# == 1 )) || exit 2
+        printf '%s\n' "${commands[@]}"
+        ;;
+    source-id)
+        (( $# == 1 )) || exit 2
+        bundle_id source
+        ;;
+    status)
+        (( $# <= 1 )) || exit 2
+        if digest=$(bundle_id installed); then
+            printf 'dd-pocket-backend-v1 %s\n' "$digest"
+        else
+            echo 'dd-pocket-backend-v1 unavailable'
+            exit 1
+        fi
+        ;;
+    run)
+        if [[ $# != 3 || ! $2 =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Expected a backend fingerprint and one dashboard command." >&2
+            exit 2
+        fi
+        for command in "${commands[@]}"; do
+            if [[ $3 == "$command" ]]; then
+                if ! digest=$(bundle_id installed) || [[ $2 != "$digest" ]]; then
+                    echo "Installed backend differs from this dashboard. Command stopped." >&2
+                    exit 1
+                fi
+                # Only the literal entry above supplies arguments. Keep stdin for FieldKit.
+                IFS=' ' read -r -a args <<< "$command"
+                export PATH="$bin:$PATH"
+                exec bash "$bin/${args[0]}" "${args[@]:1}"
+            fi
+        done
+        echo "Unknown dashboard command." >&2
+        exit 2
+        ;;
+    *) echo "Usage: dd-pocket-backend status" >&2; exit 2 ;;
+esac
