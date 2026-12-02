@@ -14,6 +14,7 @@ done
 cat > "$fixture/bin/dd-pocket-radio-common" <<'MOCK'
 sleep() { :; }
 dd_begin() { :; }
+dd_pending_health() { :; }
 dd_restore() { [[ "${MOCK_RECOVERY:-ok}" == ok ]]; }
 dd_root() {
     case "$1" in

@@ -4,4 +4,5 @@ set -o pipefail
 umask 077
 source "$(dirname -- "${BASH_SOURCE[0]}")/dd-pocket-radio-common" || exit 1
 dd_lock || exit 1
+dd_pending_health || exit 1
 dd_restore

@@ -29,6 +29,7 @@ public final class DashboardActivity extends Activity {
     private TextView status, report, backendStatus;
     private boolean backendMatches;
     private int reportRequest;
+    private FieldDashboard field;
 
     enum Tool {
         OBSERVE_24("Observe 2.4 GHz / 60 seconds", "monobserve --authorized 2412 60", "Configured lab AP only. Temporarily disconnects Wi-Fi."),
@@ -53,12 +54,12 @@ public final class DashboardActivity extends Activity {
     }
 
     private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
-    private TextView label(String s, int size) {
+    TextView label(String s, int size) {
         TextView t=new TextView(this); t.setText(s); t.setTextSize(size);
         t.setTextColor(Color.rgb(218,231,242)); t.setPadding(0,dp(5),0,dp(5));
         content.addView(t); return t;
     }
-    private void button(String name, Runnable action) {
+    void button(String name, Runnable action) {
         Button b=new Button(this); b.setText(name); b.setAllCaps(false);
         b.setOnClickListener(v -> action.run()); content.addView(b);
     }
@@ -79,7 +80,12 @@ public final class DashboardActivity extends Activity {
         status=label("No live result loaded. Tools require the installed Termux backend.", 14);
         backendStatus = label(getString(R.string.backend_unverified), 14);
         button("Check Termux backend", this::checkBackend);
-        label("WIRELESS", 18);
+        field=new FieldDashboard(this);
+        field.mount();
+        label("BLUETOOTH",18);
+        button("Open BLE collector",() -> startActivity(new Intent(this,MainActivity.class)));
+        button("Saved BLE surveys / import",() -> startActivity(new Intent(this,BleArchiveActivity.class)));
+        label("Other Termux tools",18);
         tool(Tool.OBSERVE_24);
         tool(Tool.OBSERVE_5);
         tool(Tool.HOME_SURVEY);
@@ -88,8 +94,6 @@ public final class DashboardActivity extends Activity {
         label("BASELINES",18);
         tool(Tool.HISTORY);
         tool(Tool.BASELINE);
-        label("BLUETOOTH",18);
-        button("Open BLE collector",() -> startActivity(new Intent(this,MainActivity.class)));
         label("RECOVERY",18);
         tool(Tool.RECOVER);
         button("Open Termux",this::openTermux);
@@ -133,6 +137,23 @@ public final class DashboardActivity extends Activity {
         if (backendMatches) dialog.setNeutralButton("Direct run (optional)", (d,w) -> confirmDirect(t));
         dialog.show();
     }
+    void chooseField(String[] args) {
+        String[] invocation=new String[args.length+2];
+        invocation[0]="field"; invocation[1]=BuildConfig.BACKEND_ID;
+        System.arraycopy(args,0,invocation,2,args.length);
+        String command="dd-pocket-backend "+String.join(" ",invocation);
+        String note=args[0].equals("series")?"Confirm each pass at the handset. Wi-Fi disconnects briefly. Stop with Ctrl+C. Only recovered, completed passes are imported.":
+            args[0].equals("reference")?"Local Termux shows the exact coverage and requires YES to freeze this reference.":
+            "Reads this site's saved inventory and refreshes the local site review.";
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Review field action")
+            .setMessage(note+"\n\n"+command).setPositiveButton("Copy & open Termux",(d,w)->copyAndOpen(command))
+            .setNegativeButton("Cancel",null);
+        if(backendMatches)dialog.setNeutralButton("Run in Termux",(d,w)->new AlertDialog.Builder(this)
+            .setTitle("Confirm Termux execution").setMessage("Termux command permission grants broad access. Run the reviewed command in a visible Termux session?")
+            .setPositiveButton("Run",(a,b)->dispatchArgs(invocation,args[0])).setNegativeButton("Cancel",null).show());
+        dialog.show();
+    }
+    @Override protected void onResume(){super.onResume();if(field!=null)field.refresh();}
     private void copyAndOpen(String command) {
         ClipboardManager clipboard=getSystemService(ClipboardManager.class);
         if (clipboard == null) { status.setText(R.string.clipboard_unavailable); return; }
@@ -159,6 +180,9 @@ public final class DashboardActivity extends Activity {
             .setNegativeButton("Cancel",null).show();
     }
     private void dispatch(Tool t) {
+        dispatchArgs(new String[]{"run",BuildConfig.BACKEND_ID,t.command},t.command);
+    }
+    private void dispatchArgs(String[] args,String label) {
         if (!backendMatches) { backendStatus.setText(R.string.backend_check_first); return; }
         if(checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED) {
             status.setText("Direct integration not authorized. Grant only if you accept the risk; then retry. Copy mode still works.");
@@ -169,24 +193,29 @@ public final class DashboardActivity extends Activity {
             Intent i=new Intent("com.termux.RUN_COMMAND");
             i.setClassName("com.termux","com.termux.app.RunCommandService");
             i.putExtra("com.termux.RUN_COMMAND_PATH",PREFIX+"dd-pocket-backend");
-            i.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[]{"run", BuildConfig.BACKEND_ID, t.command});
+            i.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", args);
             i.putExtra("com.termux.RUN_COMMAND_WORKDIR",HOME);
             i.putExtra("com.termux.RUN_COMMAND_BACKGROUND",false);
             i.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION","0");
             if(startService(i)==null) throw new IllegalStateException("Service not available");
-            status.setText("Requested: "+t.command+". Check Termux or its notification for actual execution and recovery status.");
+            status.setText("Requested: "+label+". Check Termux or its notification for actual execution and recovery status.");
         } catch(RuntimeException ex) {
             status.setText("Direct request failed. Use Copy & open Termux; no completion was verified.");
         }
     }
     private void pickReport() {
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
         i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/json");
         try { startActivityForResult(i,PICK); }
         catch(RuntimeException e) { report.setText("Document picker unavailable."); }
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if (request==FieldDashboard.PICK_FOLDER) {
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)field.selected(data.getData());
+            return;
+        }
         if (request != PICK) return;
         if (result != RESULT_OK || data == null || data.getData() == null) {
             status.setText(R.string.report_selection_canceled);
@@ -218,13 +247,16 @@ public final class DashboardActivity extends Activity {
         }
         return summarize(new JSONObject(bytes.toString(StandardCharsets.UTF_8.name())));
     }
-    private static String safe(String s) {
+    static String safe(String s) {
         String clean=s.replaceAll("[\\p{Cc}\\p{Cf}]","?");
         return clean.length()>120 ? clean.substring(0,120)+"..." : clean;
     }
     static String summarize(JSONObject j) throws Exception {
         String schema=j.optString("schema");
         StringBuilder s=new StringBuilder("Saved report (not live)\n");
+        if(schema.equals("dd-pocket-recovery-v1")||schema.equals("dd-pocket-collection-v1")||
+           schema.equals("dd-pocket-site-review-v1")||schema.equals("dd-pocket-baseline-check-v1"))
+            return s.append(FieldDashboard.summary(j)).toString();
         if("dd-pocket-pcap-metadata-v1".equals(schema)) {
             JSONArray captures=j.getJSONArray("captures");
             s.append("Wireless captures: ").append(captures.length()).append("\n");

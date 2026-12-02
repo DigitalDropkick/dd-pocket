@@ -22,6 +22,7 @@ for action in ("create", "show", "check"):
     q.add_argument("site")
     q.add_argument("name")
     if action == "check":
+        q.add_argument("--report-json", type=Path, help="Write a new local comparison report")
         q.add_argument("--survey-id", type=int, help="Compare one explicit later survey of this site")
     if action == "create":
         q.add_argument("--holdout-id", type=int, help="Select training surveys strictly before this site's held-out survey")
@@ -130,6 +131,8 @@ try:
             baseline = dict(schema="dd-pocket-baseline-v1",site=args.site,name=args.name,
                 created_utc=datetime.now(timezone.utc).isoformat(),
                 surveys=[dict(id=s["id"],captured=s["captured"],digest=s["digest"]) for s in chosen])
+            if args.holdout_id is not None:
+                baseline["reserved_holdout"] = dict(id=held["id"], captured=held["captured"], digest=held["digest"])
             store.mkdir(parents=True,exist_ok=True,mode=0o700)
             # Publish only complete bytes. Concurrent approvals cannot replace an existing name.
             with tempfile.NamedTemporaryFile("w", dir=store, delete=False) as out:
@@ -168,9 +171,19 @@ try:
         latest = surveys[0] if args.survey_id is None else byid.get(args.survey_id)
         if latest is None:
             raise ValueError("Unknown comparison survey ID for this site.")
+        def write_review(status, comparable=(), groups=None):
+            if args.report_json:
+                payload = dict(schema="dd-pocket-baseline-check-v1", site=args.site, name=args.name,
+                    reviewed_utc=datetime.now(timezone.utc).isoformat(), reference_ids=sorted(ids),
+                    survey_id=latest["id"], captured_local=latest["captured"], status=status,
+                    comparable_mhz=comparable, groups={key: {"count":len(rows), "first":rows[:20]}
+                    for key,rows in (groups or {}).items()})
+                with args.report_json.open("x") as out:
+                    json.dump(payload,out)
         if latest["id"] in ids or latest["captured"]<=max(m["captured"] for m in members):
             print("Comparison status: insufficient_observations")
             print("No later survey available. Reference is unchanged.")
+            write_review("no_later_survey")
             sys.exit(0)
         current=observations(db,latest["id"])
         channels = coverage(db, latest["id"])
@@ -220,6 +233,9 @@ try:
         show_rows("Labeled APs not observed on verified frequencies",missing)
         show_rows("Labeled APs not comparable due to coverage",gaps)
         show_rows("Labeled AP signal outside reference range by more than 10 dB",signal_changes)
+        write_review("comparable_on_listed_frequencies" if comparable else "insufficient_observations",
+            comparable, {"new_for_review":new_review, "limited_new":new_limited, "labeled_missing":missing,
+                         "coverage_gaps":gaps, "signal_changes":signal_changes})
         print("\nReference unchanged. Labels are not authentication. These are observation changes, not intrusion or location findings.")
         print("No finding does not certify the environment is free of recording devices.")
 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:

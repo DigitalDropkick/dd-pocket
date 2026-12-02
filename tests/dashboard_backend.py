@@ -71,3 +71,21 @@ with tempfile.TemporaryDirectory() as temporary:
     assert (home / "selected").read_text().splitlines() == [str(fixture)]
 
 print("PASS: staged installer, fixed commands, changed or missing backend, and FieldKit option 13")
+
+with tempfile.TemporaryDirectory() as temporary:
+    base=Path(temporary);home=base/"home";prefix=base/"prefix"
+    home.mkdir();(prefix/"bin").mkdir(parents=True)
+    env={**os.environ,"HOME":str(home),"PREFIX":str(prefix)}
+    run("bash",repo/"install.sh","--apply",environment=env)
+    guard=prefix/"bin/dd-pocket-backend"
+    fingerprint=run("bash",guard,"source-id",environment=env).strip()
+    for args in (["field","0"*64,"review","fixture"],["field",fingerprint,"review","fixture;exit"],
+                 ["field",fingerprint,"review","fixture","quiet","-1"],["field",fingerprint,"reference","fixture","quiet","4","2"],
+                 ["field",fingerprint,"series","fixture","4","30","105;echo"],["field",fingerprint,"unknown","fixture"]):
+        run("bash",guard,*args,success=False,environment=env)
+    assert not (home/"DD-Pocket-Reports").exists()
+    run("bash",guard,"field",fingerprint,"review","fixture",environment=env)
+    import json
+    doc=json.loads((home/"DD-Pocket-Reports/site-review.json").read_text())
+    assert doc["status"]=="no_imports" and not (home/".local/share/dd-pocket/inventory.sqlite3").exists()
+print("PASS: typed dashboard action guard, invalid arguments, mismatched fingerprint and offline review")

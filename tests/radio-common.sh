@@ -70,6 +70,17 @@ assert [doc[k] for k in ('outcome','driver','android_wifi','association','global
 assert doc['tx_power_dbm'] == 0 and len(doc['polls']) == 15
 assert '02:00:' not in str(doc) and 'MockLab' not in str(doc)
 PY
+if [[ -n "${DD_TEST_RECEIPT:-}" ]]; then cp -- "$HOME/fifth/recovery.json" "$DD_TEST_RECEIPT"; fi
+# A new native pass must fail before an enable request or radio change.
+dd_root_original=$(declare -f dd_root)
+eval "${dd_root_original/dd_root/dd_mock_read}"
+dd_root() {
+    case "$1" in *'svc wifi enable'*|*'ip link set'*) echo mutation >> "$HOME/unexpected"; return 1 ;; esac
+    dd_mock_read "$@"
+}
+if (dd_begin require-managed); then exit 1; fi
+[[ ! -e "$HOME/unexpected" ]]
+eval "$dd_root_original"
 mock_ready=1
 echo "PASS: fifth-survey reproduction, bounded polls, zero reported transmit power, redacted stages"
 

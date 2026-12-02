@@ -30,6 +30,16 @@ args = parser.parse_args()
 if hasattr(args, "site") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.site):
     parser.error("Site must be a short alphanumeric label, with optional underscores or hyphens.")
 mac_re = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.I)
+if args.action == "import":
+    receipt = args.survey.expanduser() / "recovery.json"
+    try:
+        if receipt.exists():
+            health = json.loads(receipt.read_bytes())
+            if not isinstance(health, dict) or health.get("schema") != "dd-pocket-recovery-v1" or any(
+                    health.get(key) != "verified" for key in ("outcome", "driver", "android_wifi", "association", "global_ip")):
+                raise ValueError("Unverified recovery stages")
+    except (OSError, ValueError):
+        parser.exit(1, "Recovery unverified. Partial observations remain in the survey directory.\n")
 base = Path.home() / ".local/share/dd-pocket"
 base.mkdir(parents=True, exist_ok=True, mode=0o700)
 db = sqlite3.connect(base / "inventory.sqlite3", timeout=10)
@@ -122,12 +132,14 @@ try:
             if old:
                 if old["site"] != args.site or old["digest"] != digest:
                     raise ValueError("Survey already imported with a different site or content; existing record unchanged")
+                sid = old["id"]
                 print("Already imported; no duplicate added.")
             else:
                 sid = db.execute("INSERT INTO surveys(site,source,captured,digest) VALUES(?,?,?,?)", (args.site,str(folder),captured,digest)).lastrowid
                 db.executemany("INSERT INTO coverage VALUES(?,?,?,?)", [(sid,f,s,n) for f,(s,n) in coverage.items()])
                 db.executemany("INSERT INTO observations VALUES(?,?,?,?,?,?,?,?)", [(sid,b,f,*r) for (b,f),r in rows.items()])
                 print(f"Imported {len(rows)} AP/frequency observations into site {args.site}.")
+        print("Survey ID:", sid)
         print("Local database:", base / "inventory.sqlite3")
     elif args.action == "sites":
         for row in db.execute("SELECT site,COUNT(*) AS n FROM surveys GROUP BY site ORDER BY site"):

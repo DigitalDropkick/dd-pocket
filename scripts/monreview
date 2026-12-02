@@ -1,0 +1,59 @@
+#!/data/data/com.termux/files/usr/bin/python
+"""Publish a local dashboard review using the existing frozen comparison engine."""
+import argparse
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+os.umask(0o077)
+p=argparse.ArgumentParser(description=__doc__)
+p.add_argument("site")
+p.add_argument("name",nargs="?")
+p.add_argument("--survey-id",type=int)
+a=p.parse_args()
+if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}",v) for v in (a.site,a.name or "valid")):
+    p.error("Use short site and baseline labels")
+if a.survey_id is not None and (not a.name or a.survey_id < 1):
+    p.error("Select a reference and a positive comparison survey ID")
+root=Path.home()/".local/share/dd-pocket"
+reports=Path.home()/"DD-Pocket-Reports"
+reports.mkdir(mode=0o700,exist_ok=True)
+doc=dict(schema="dd-pocket-site-review-v1",site=a.site,reviewed_utc=datetime.now(timezone.utc).isoformat(),
+         history=[], references=[], comparison=None, status="no_imports")
+try:
+    dbfile=root/"inventory.sqlite3"
+    if dbfile.is_file():
+        with sqlite3.connect(dbfile.resolve().as_uri()+"?mode=ro",uri=True) as db:
+            db.row_factory=sqlite3.Row
+            hist=db.execute("""SELECT s.id,s.captured,COUNT(c.frequency) AS frequencies,
+                SUM(c.status='observed') AS verified, COALESCE(SUM(c.valid_beacons),0) AS beacons
+                FROM surveys s LEFT JOIN coverage c ON c.survey_id=s.id WHERE s.site=?
+                GROUP BY s.id ORDER BY s.captured DESC,s.id DESC LIMIT 50""",(a.site,))
+            doc["history"]=[dict(row) for row in hist]
+            doc["status"]="reviewed" if doc["history"] else "no_imports"
+    doc["references"]=sorted(f.stem for f in (root/"baselines"/a.site).glob("*.json"))[:100]
+    if a.name:
+        with tempfile.TemporaryDirectory() as temp:
+            file=Path(temp)/"check.json"
+            cmd=["bash",str(Path(__file__).resolve().with_name("monbaseline")),"check",a.site,a.name,"--report-json",str(file)]
+            if a.survey_id is not None: cmd.extend(["--survey-id",str(a.survey_id)])
+            result=subprocess.run(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            if result.returncode:
+                doc["status"]="comparison_unavailable"
+            else:
+                doc["comparison"]=json.loads(file.read_text())
+except (OSError,sqlite3.Error,ValueError):
+    doc["status"]="review_unavailable"
+with tempfile.NamedTemporaryFile("w",dir=reports,delete=False) as tmp:
+    json.dump(doc,tmp)
+    tmp.flush()
+    os.fsync(tmp.fileno())
+Path(tmp.name).replace(reports/"site-review.json")
+print("Site review:",doc["status"],"|",reports/"site-review.json")
+sys.exit(1 if doc["status"].endswith("unavailable") else 0)

@@ -38,7 +38,14 @@ import java.util.TreeSet;
 
 public final class MainActivity extends Activity {
     private static final int PERMISSIONS = 10, EXPORT = 11;
-    private static final long SCAN_MS = 30_000;
+    static final int[] DURATIONS = {30,120,300,900};
+    private android.widget.Spinner duration;
+    private int requestedSeconds;
+    private long startElapsed, elapsed;
+    private BleArchive archive;
+    private java.nio.file.Path pending;
+    private String archiveStatus = "";
+    private boolean foreground;
     private static final int MAX_ADDRESSES = 4096;
     private static final String[] REQUIRED = {
         Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
@@ -53,19 +60,9 @@ public final class MainActivity extends Activity {
     private Button start, stop, export;
     private TextView status, results;
 
-    // Small, source-attributed offline reference set. Not a device identity database.
-    private static final Map<Integer, String> COMPANIES = Map.of(
-        6, "Microsoft", 76, "Apple", 101, "HP", 117, "Samsung Electronics",
-        224, "Google", 529, "Telink Semiconductor");
-    private static final Map<String, String> SERVICES = Map.of(
-        "0000180f-0000-1000-8000-00805f9b34fb", "Battery Service",
-        "0000180a-0000-1000-8000-00805f9b34fb", "Device Information",
-        "0000180d-0000-1000-8000-00805f9b34fb", "Heart Rate",
-        "00001812-0000-1000-8000-00805f9b34fb", "Human Interface Device",
-        "00001827-0000-1000-8000-00805f9b34fb", "Mesh Provisioning",
-        "00001828-0000-1000-8000-00805f9b34fb", "Mesh Proxy",
-        "6ba1b218-15a8-461f-9fa8-5dcae273eafd", "Meshtastic");
-    private static final String SIG = "https://www.bluetooth.com/specifications/assigned-numbers/";
+    private static final Map<Integer,String> COMPANIES = AssignedNumbers.COMPANIES;
+    private static final Map<String,String> SERVICES = AssignedNumbers.SERVICES;
+    private static final String SIG = AssignedNumbers.SOURCE;
     private static final String MESH = "https://python.meshtastic.org/ble_interface.html";
     private static final class Observation {
         final String address, firstSeen;
@@ -78,6 +75,7 @@ public final class MainActivity extends Activity {
         final TreeSet<Integer> primaryPhys = new TreeSet<>(), secondaryPhys = new TreeSet<>();
         final TreeSet<Integer> txPowers = new TreeSet<>(), flags = new TreeSet<>();
         int connectableCount, legacyCount, incompleteCount;
+        boolean metadataLimited;
         int localBondState = -1;
         String companySummary() {
             List<String> out = new ArrayList<>();
@@ -103,6 +101,10 @@ public final class MainActivity extends Activity {
                 out.put(new JSONObject().put("kind", "advertised_service")
                     .put("identifier", id).put("label", SERVICES.get(id))
                     .put("source", id.startsWith("6ba1b218") ? MESH : SIG));
+            }
+            for (String id : serviceDataIds) {
+                if (SERVICES.containsKey(id)) out.put(new JSONObject().put("kind","service_data_uuid")
+                    .put("identifier",id).put("label",SERVICES.get(id)).put("source",id.equals(AssignedNumbers.MESH)?MESH:SIG));
             }
             return out;
         }
@@ -130,16 +132,20 @@ public final class MainActivity extends Activity {
             if (record.getAdvertiseFlags() >= 0) flags.add(record.getAdvertiseFlags());
             Map<ParcelUuid, byte[]> serviceData = record.getServiceData();
             if (serviceData != null)
-                for (ParcelUuid uuid : serviceData.keySet()) serviceDataIds.add(uuid.toString());
+                for (ParcelUuid uuid : serviceData.keySet()) retain(serviceDataIds,uuid.toString());
             SparseArray<byte[]> ids = record.getManufacturerSpecificData();
-            if (ids != null) for (int i = 0; i < ids.size(); i++) manufacturers.add(ids.keyAt(i));
+            if (ids != null) for (int i = 0; i < ids.size(); i++) retain(manufacturers,ids.keyAt(i));
             List<ParcelUuid> uuids = record.getServiceUuids();
-            if (uuids != null) for (ParcelUuid uuid : uuids) services.add(uuid.toString());
+            if (uuids != null) for (ParcelUuid uuid : uuids) retain(services,uuid.toString());
+        }
+        <T> void retain(TreeSet<T> ids,T id) {
+            if(ids.size()<32 || ids.contains(id)) ids.add(id); else metadataLimited=true;
         }
         double average() { return (double) sum / count; }
         JSONObject json() throws Exception {
             JSONObject o = new JSONObject();
             o.put("address", address);
+            o.put("identifier_lists_limited",metadataLimited);
             o.put("name", name);
             o.put("first_seen_utc", firstSeen);
             o.put("last_seen_utc", lastSeen);
@@ -166,7 +172,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        archive = new BleArchive(getFilesDir().toPath().resolve("ble-surveys"));
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
@@ -182,7 +188,12 @@ public final class MainActivity extends Activity {
         status = new TextView(this);
         status.setText("Scan only at an authorized site. Location permission is used for BLE discovery; no GPS coordinates are collected.");
         layout.addView(status);
-        start = new Button(this); start.setText("Start 30-second scan");
+        duration=new android.widget.Spinner(this);
+        duration.setContentDescription("BLE observation duration");
+        duration.setAdapter(new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"30 seconds","2 minutes","5 minutes","15 minutes"}));
+        layout.addView(duration);
+        start = new Button(this); start.setText("Start BLE observation");
         stop = new Button(this); stop.setText("Stop scan");
         export = new Button(this); export.setText("Export local JSON");
         layout.addView(start); layout.addView(stop); layout.addView(export);
@@ -208,6 +219,7 @@ public final class MainActivity extends Activity {
         controls();
     }
     private void controls() {
+        duration.setEnabled(!scanning);
         start.setEnabled(!scanning);
         stop.setEnabled(scanning);
         export.setEnabled(!scanning && !started.isEmpty());
@@ -228,7 +240,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == PERMISSIONS) {
-            if (hasPermissions()) beginScan();
+            if (hasPermissions() && foreground) beginScan();
             else showMissingPermissions();
         }
     }
@@ -239,7 +251,7 @@ public final class MainActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             render();
-            if (scanning) main.postDelayed(this, 500);
+            if (scanning) main.postDelayed(this, 1500);
         }
     };
     private void beginScan() {
@@ -253,8 +265,15 @@ public final class MainActivity extends Activity {
             }
             scanner = adapter.getBluetoothLeScanner();
             if (scanner == null) { status.setText("BLE scanner unavailable."); return; }
+            requestedSeconds = DURATIONS[duration.getSelectedItemPosition()];
+            String nextStart=Instant.now().toString();
+            try { pending=archive.begin(nextStart,requestedSeconds); }
+            catch(Exception e){status.setText("Cannot record session start. Check private storage.");return;}
             rows.clear();
-            started = Instant.now().toString();
+            started=nextStart;
+            archiveStatus="";
+            startElapsed=android.os.SystemClock.elapsedRealtime();
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ended = "";
             outcome = "scanning";
             truncated = false;
@@ -278,7 +297,7 @@ public final class MainActivity extends Activity {
                 .setReportDelay(0)
                 .setLegacy(!adapter.isLeExtendedAdvertisingSupported()).build();
             scanner.startScan(null, settings, callback);
-            main.postDelayed(deadline, SCAN_MS);
+            main.postDelayed(deadline, requestedSeconds*1000L);
             main.post(refresh);
             controls();
         } catch (SecurityException e) {
@@ -292,14 +311,18 @@ public final class MainActivity extends Activity {
     private void accept(ScanResult result) {
         if (result == null || result.getDevice() == null) return;
         if (result.getRssi() < -127 || result.getRssi() > 20 || result.getRssi() == 127) return;
-        String address = result.getDevice().getAddress();
+        if (!scanning) return;
+        String address;
+        try {address=result.getDevice().getAddress();}
+        catch(SecurityException e){finishScan("permission_lost");return;}
         Observation o = rows.get(address);
         if (o == null) {
             if (rows.size() >= MAX_ADDRESSES) { truncated = true; return; }
             o = new Observation(address, Instant.now().toString());
             rows.put(address, o);
         }
-        o.add(result, Instant.now().toString());
+        try { o.add(result, Instant.now().toString()); }
+        catch(SecurityException e){finishScan("permission_lost");}
     }
     private void finishScan(String reason) {
         if (!scanning) return;
@@ -314,6 +337,13 @@ public final class MainActivity extends Activity {
         scanner = null;
         ended = Instant.now().toString();
         outcome = reason;
+        elapsed=android.os.SystemClock.elapsedRealtime()-startElapsed;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try {
+            archive.save(buildReport());
+            archiveStatus=" | saved locally";
+            java.nio.file.Files.deleteIfExists(pending);
+        } catch(Exception e){archiveStatus=" | archive write incomplete; use Export to retain this report";}
         controls();
         render();
     }
@@ -323,7 +353,8 @@ public final class MainActivity extends Activity {
         return list;
     }
     private void render() {
-        status.setText(outcome + " | " + rows.size() + " observed addresses" + (truncated ? " | address limit reached" : ""));
+        long seconds=(scanning?android.os.SystemClock.elapsedRealtime()-startElapsed:elapsed)/1000;
+        status.setText(outcome + " | "+seconds+"/"+requestedSeconds+" s"+archiveStatus+" | " + rows.size() + " observed addresses" + (truncated ? " | address limit reached" : ""));
         StringBuilder text = new StringBuilder();
         int shown = 0;
         for (Observation o : sorted()) {
@@ -335,22 +366,44 @@ public final class MainActivity extends Activity {
         }
         results.setText(text);
     }
-    private void exportReport() {
-        if (scanning || started.isEmpty()) return;
-        try {
+    private JSONObject buildReport() throws Exception {
             JSONArray data = new JSONArray();
             for (Observation o : sorted()) data.put(o.json());
             JSONObject report = new JSONObject();
             report.put("schema", "dd-pocket-ble-v2");
-            report.put("reference_set", "curated public assigned numbers / 2026-12-01");
+            report.put("reference_set",AssignedNumbers.REVISION);
+            report.put("requested_seconds",requestedSeconds);
+            report.put("elapsed_ms",elapsed);
             report.put("limitations", "Company and service matches are protocol clues, not proof of model, ownership, connection to another device, or tracking. No raw proprietary payloads or GPS coordinates collected.");
             report.put("started_utc", started);
             report.put("ended_utc", ended);
             report.put("outcome", outcome);
             report.put("truncated", truncated);
             report.put("observations", data);
-            pendingExport = report.toString(2);
+            return report;
+    }
+    static String referenceLabels(JSONObject row) {
+        List<String> labels=new ArrayList<>();
+        JSONArray ids=row.optJSONArray("manufacturer_ids");
+        if(ids!=null) for(int i=0;i<Math.min(32,ids.length());i++){
+            int id=ids.optInt(i,-1);
+            labels.add("Company "+id+": "+COMPANIES.getOrDefault(id,"unmapped"));
+        }
+        for(String key:new String[]{"service_uuids","service_data_uuids"}){
+            JSONArray services=row.optJSONArray(key);
+            if(services!=null)for(int i=0;i<Math.min(32,services.length());i++){
+                String id=services.optString(i);
+                if(id.matches("[0-9a-fA-F-]{36}"))labels.add(key+" "+SERVICES.getOrDefault(id,id));
+            }
+        }
+        return labels.isEmpty()?"No public assignment recorded":String.join(" | ",labels);
+    }
+    private void exportReport() {
+        if (scanning || started.isEmpty()) return;
+        try {
+            pendingExport = buildReport().toString(2);
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("application/json");
             intent.putExtra(Intent.EXTRA_TITLE, "dd-pocket-ble-" + System.currentTimeMillis() + ".json");
@@ -369,7 +422,9 @@ public final class MainActivity extends Activity {
         }
         pendingExport = null;
     }
+    @Override protected void onStart() {super.onStart();foreground=true;}
     @Override protected void onStop() {
+        foreground=false;
         finishScan("interrupted");
         super.onStop();
     }

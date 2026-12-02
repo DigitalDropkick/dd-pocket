@@ -9,7 +9,7 @@ if (!(backendId ==~ /[0-9a-f]{64}/)) throw new GradleException('Missing backend 
 def fixtureDir = layout.buildDirectory.dir('generated/dashboardTestResources')
 def dashboardFixtures = tasks.register('generateDashboardFixtures', Exec) {
     inputs.files(fileTree(new File(repo, 'scripts')), new File(repo, 'install.sh'),
-            new File(repo, 'tests/pcap_formats.py'), new File(repo, 'tests/dashboard_fixtures.py'))
+            new File(repo, 'tests/pcap_formats.py'), new File(repo, 'tests/radio-common.sh'), new File(repo, 'tests/dashboard_fixtures.py'))
     outputs.dir(fixtureDir)
     commandLine 'python3', new File(repo, 'tests/dashboard_fixtures.py'), fixtureDir.get().asFile
 }

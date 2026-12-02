@@ -72,6 +72,15 @@ def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sle
             state["status"] = status
             state["updated_utc"] = utc()
             save(folder, state)
+            reports = root.parents[2] / "DD-Pocket-Reports"
+            reports.mkdir(mode=0o700, exist_ok=True)
+            # Publish only pass summaries to the dashboard's scoped read-only folder.
+            public = dict(state, passes=[{key:value for key,value in row.items()
+                if key in ("pass","role","started_utc","ended_utc","recovery_verified","survey_id","reported_coverage")}
+                for row in state["passes"]])
+            with tempfile.NamedTemporaryFile("w", dir=reports, delete=False) as stage:
+                json.dump(public, stage)
+            Path(stage.name).replace(reports / "collection.json")
             print(f"{status} | {len(state['passes'])}/{args.rounds} passes started | {folder.name}", flush=True)
         due = clock()
         end = due + args.window_min * 60
@@ -127,6 +136,14 @@ def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sle
                 if child.returncode != 0 or not item["report_available"]:
                     update("partial_survey")
                     break
+                if args.import_verified:
+                    imported = subprocess.run(["bash", str(Path(__file__).resolve().with_name("moninventory")),
+                        "import", args.site, item["directory"]], capture_output=True, text=True)
+                    sid = re.search(r"^Survey ID: ([0-9]+)$",imported.stdout,re.M)
+                    if imported.returncode or not sid:
+                        update("import_failed")
+                        break
+                    item["survey_id"] = int(sid[1])
                 if index < args.rounds:
                     update("waiting")
             else:
@@ -155,6 +172,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", nargs="?")
     parser.add_argument("--status", action="store_true", help="Show saved sessions without touching the radio")
+    parser.add_argument("--import-verified", action="store_true", help="Import only completed, recovered passes")
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--interval-min", type=int, default=30)
     parser.add_argument("--window-min", type=int, default=105)

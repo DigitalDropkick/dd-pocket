@@ -48,3 +48,19 @@ with tempfile.TemporaryDirectory() as temporary:
         (folder / "2412.log").write_text(log)
         run("bash", prefix / "bin/monreport", folder)
         (destination / (name + ".json")).write_bytes((folder / "inventory.json").read_bytes())
+
+    # Use the same production converters and recovery function as the handset.
+    for i in range(1,5):
+        folder=base/f"20260101-00000{i}-fixture"
+        folder.mkdir()
+        (folder/"coverage.csv").write_text("frequency_mhz,status\n2412,attempted\n5200,tune_failed\n")
+        addr=f"02:00:00:00:00:{1 if i<4 else 2:02d}"
+        (folder/"2412.log").write_text((f"00:00:01 2412 MHz -47dBm signal BSSID:{addr} Beacon (Fixture) ESS\n")*6)
+        run("bash",prefix/"bin/monreport",folder)
+        run("bash",prefix/"bin/moninventory","import","fixture",folder)
+    run("bash",prefix/"bin/monbaseline","create","fixture","quiet","--holdout-id","4","--training-ids","1","2","3","--approve")
+    run(sys.executable,prefix/"bin/monreview","fixture","quiet","--survey-id","4")
+    (destination/"site-review.json").write_bytes((home/"DD-Pocket-Reports/site-review.json").read_bytes())
+    # The shell regression exports only its explicitly synthetic diagnostic receipt.
+    subprocess.run(["bash",repo/"tests/radio-common.sh"],env={**environment,"DD_TEST_RECEIPT":str(destination/"recovery-failed.json")},
+                   check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

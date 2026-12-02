@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 scripts = Path(__file__).resolve().parents[1] / "scripts"
 mod = runpy.run_path(str(scripts / "moncollect"))
-args = SimpleNamespace(site="fixture", rounds=4, interval_min=3, window_min=12)
+args = SimpleNamespace(site="fixture", rounds=4, interval_min=3, window_min=12, import_verified=False)
 
 
 def case(root, behavior):
@@ -69,11 +69,55 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringI
     base = Path(tmp)
     for behavior, expected in dict(ok="completed", failure="recovery_unverified", partial="partial_survey",
             decline="cancelled", expire="window_ended", limit="window_ended", interrupt="cancelled").items():
-        assert case(base/behavior, behavior) == expected
-    active = base/"ok/collection-sessions/active.lock"
+        assert case(base/behavior/".local/share/dd-pocket", behavior) == expected
+    active = base/"ok/.local/share/dd-pocket/collection-sessions/active.lock"
     with active.open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
-        try: case(base/"ok", "decline")
+        try: case(base/"ok/.local/share/dd-pocket", "decline")
         except ValueError as e: assert "active" in str(e)
         else: raise AssertionError("second session accepted")
 print("PASS: bounded series, progress, stop, in-pass deadline and recovery, partial evidence and exclusive scheduling")
+
+# Exercise the foreground entry point, a real private manifest, an actual inventory
+# transaction and cancellation between observations. The only child survey is a fixture.
+import pty
+import select
+import shutil
+import signal
+import subprocess
+import time
+with tempfile.TemporaryDirectory() as tmp:
+    base=Path(tmp); home=base/"home"; bin_dir=base/"bin"; bin_dir.mkdir(); home.mkdir()
+    for tool in ("moncollect","moninventory"): shutil.copy2(scripts/tool,bin_dir/tool)
+    fixture=bin_dir/"monscan"
+    fixture.write_text("""#!/bin/bash
+set -eu
+[[ $# == 1 && $1 == --authorized ]]
+d="$HOME/.local/share/dd-pocket/rf-surveys/20260101-000001-fixture"
+mkdir -p "$d"
+echo "Survey directory: $d"
+echo '{"schema":"dd-pocket-recovery-v1","driver":"verified","android_wifi":"verified","association":"verified","global_ip":"verified","outcome":"verified"}' > "$d/recovery.json"
+echo '{"coverage":[{"frequency_mhz":2412,"valid_beacons":0,"status":"no_verified_beacons"}],"observations":[]}' > "$d/inventory.json"
+""")
+    fixture.chmod(0o755)
+    env={k:v for k,v in os.environ.items() if not k.startswith("SSH_")};env["HOME"]=str(home)
+    master,slave=pty.openpty()
+    proc=subprocess.Popen([sys.executable,bin_dir/"moncollect","fixture","--rounds","4","--interval-min","3",
+        "--window-min","12","--import-verified"],stdin=slave,stdout=slave,stderr=slave,env=env)
+    os.close(slave)
+    def until(needle):
+        data=b""; end=time.monotonic()+8
+        while needle not in data and time.monotonic()<end:
+            if select.select([master],[],[],0.2)[0]: data+=os.read(master,8192)
+        assert needle in data, data
+    try:
+        until(b"Type SCAN now");assert not (home/".local/share/dd-pocket/inventory.sqlite3").exists()
+        os.write(master,b"SCAN\n");until(b"waiting | 1/4")
+        proc.send_signal(signal.SIGINT);assert proc.wait(timeout=5)==1
+        state=json.loads((home/"DD-Pocket-Reports/collection.json").read_text())
+        assert state["status"]=="cancelled" and state["passes"][0]["survey_id"]==1
+        assert not (home/".local/share/dd-pocket/baselines").exists()
+    finally:
+        if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
+        os.close(master)
+print("PASS: actual terminal confirmation, verified inventory import, cancel while waiting and dashboard progress")
