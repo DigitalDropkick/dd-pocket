@@ -44,6 +44,11 @@ dd_read_managed_stages() {
     driver=unknown; android=unknown; association=unknown; ip=unknown; power=null
     mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode' 3) || mode=""
     info=$(dd_root "$iw_bin dev wlan0 info" 3) || info=""
+    case "$mode" in 0|4) driver_mode=$mode ;; *) driver_mode=null ;; esac
+    interface_type=unknown
+    if [[ "$info" =~ (^|[[:space:]])type[[:space:]]+(managed|monitor)([[:space:]]|$) ]]; then
+        interface_type=${BASH_REMATCH[2]}
+    fi
     if [[ "$mode" == 0 ]] && grep -Eq '^[[:space:]]*type managed[[:space:]]*$' <<< "$info"; then
         driver=verified
     elif [[ -n "$mode" && -n "$info" ]]; then driver=unverified; fi
@@ -65,7 +70,7 @@ dd_read_managed_stages() {
 }
 
 dd_restore() {
-    local folder=${1:-} mode="" iw_bin
+    local folder=${1:-} mode="" iw_bin enable_request=not_attempted driver_mode=null interface_type=unknown
     local driver=unknown android=unknown association=unknown ip=unknown power=null
     local attempt=0 start=$SECONDS outcome=unverified reason=setup records="" row="" file
     if [[ -z "$folder" ]]; then
@@ -91,12 +96,13 @@ dd_restore() {
         if [[ "$mode" == 0 ]]; then
             reason=android_enable_request
             if dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi enable' 3 >/dev/null; then
+                enable_request=accepted
                 echo "Waiting for managed Wi-Fi association and an IP address..."
                 while (( attempt < 15 && SECONDS - start < 50 )); do
                     attempt=$((attempt+1))
                     dd_read_managed_stages
-                    row=$(printf '{"poll":%d,"elapsed_s":%d,"driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","tx_power_dbm":%s}' \
-                        "$attempt" "$((SECONDS-start))" "$driver" "$android" "$association" "$ip" "$power")
+                    row=$(printf '{"poll":%d,"elapsed_s":%d,"driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","tx_power_dbm":%s}' \
+                        "$attempt" "$((SECONDS-start))" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power")
                     records+="${records:+,}$row"
                     if [[ "$driver/$android/$association/$ip" == verified/verified/verified/verified ]]; then
                         outcome=verified; reason=complete; break
@@ -104,11 +110,16 @@ dd_restore() {
                     reason=stage_timeout
                     (( attempt >= 15 || SECONDS - start >= 50 )) || sleep 2
                 done
+            else
+                enable_request=failed
+                dd_read_managed_stages
             fi
+        else
+            dd_read_managed_stages
         fi
     fi
-    if ! (umask 077; printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"%s","reason":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s,"polls":[%s]}\n' \
-            "$(date -u +%FT%TZ)" "$outcome" "$reason" "$driver" "$android" "$association" "$ip" "$power" "$records" > "$file.tmp" && mv -- "$file.tmp" "$file"); then
+    if ! (umask 077; printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"%s","reason":"%s","elapsed_s":%d,"enable_request":"%s","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s,"polls":[%s]}\n' \
+            "$(date -u +%FT%TZ)" "$outcome" "$reason" "$((SECONDS-start))" "$enable_request" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power" "$records" > "$file.tmp" && mv -- "$file.tmp" "$file"); then
         echo "Recovery receipt unavailable; stop and check locally." >&2
         return 1
     fi
@@ -142,12 +153,12 @@ dd_begin() {
         return 1
     fi
     if [[ "${1:-}" == require-managed ]]; then
-        local iw_bin driver android association ip power
+        local iw_bin driver android association ip power driver_mode interface_type
         iw_bin=$(command -v iw) || return 1
         dd_read_managed_stages
         if [[ "$driver/$android/$association/$ip" != verified/verified/verified/verified ]]; then
-            dd_publish_health <(printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"unverified","reason":"preflight","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s}\n' \
-                "$(date -u +%FT%TZ)" "$driver" "$android" "$association" "$ip" "$power") || :
+            dd_publish_health <(printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"unverified","reason":"preflight","enable_request":"not_attempted","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s}\n' \
+                "$(date -u +%FT%TZ)" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power") || :
             echo "Starting association/IP unverified. Native survey refused before any radio change." >&2
             return 1
         fi

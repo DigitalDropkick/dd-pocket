@@ -129,6 +129,10 @@ final class FieldDashboard {
             for(String[] stage:new String[][]{{"Driver / managed interface","driver"},{"Android Wi-Fi","android_wifi"},
                     {"Association","association"},{"Global IP","global_ip"},{"Internet reachability","internet"}})
                 s.append("\n").append(stage[0]).append(": ").append(j.optString(stage[1],"unknown"));
+            if(!j.isNull("driver_mode"))s.append("\nDriver mode: ").append(j.getInt("driver_mode"));
+            if(j.has("interface_type"))s.append(" | interface ").append(j.getString("interface_type"));
+            if(j.has("enable_request"))s.append("\nAndroid enable request: ").append(j.getString("enable_request"));
+            if(j.has("elapsed_s"))s.append("\nRecovery elapsed: ").append(j.getInt("elapsed_s")).append(" s");
             if(!j.isNull("tx_power_dbm"))s.append("\nReported transmit power: ").append(j.getDouble("tx_power_dbm")).append(" dBm");
             if(!"verified".equals(j.optString("outcome")))s.append("\nPause native collection until recovery is verified locally.");
         }else if(schema.equals("dd-pocket-collection-v1")){

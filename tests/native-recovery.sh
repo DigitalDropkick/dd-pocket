@@ -56,7 +56,8 @@ assert health==json.loads((Path.home()/"DD-Pocket-Reports/instrument-health.json
 data=json.loads((survey/"inventory.json").read_text())
 assert len(data["coverage"])==sum(e["valid_beacons"] for e in data["coverage"])==12
 assert health["driver"]==health["android_wifi"]=="verified" and health["tx_power_dbm"]==0
-assert health["internet"]=="not_tested"
+assert health["internet"]=="not_tested" and health["enable_request"]=="accepted"
+assert health["driver_mode"]==0 and health["interface_type"]=="managed"
 assert health["association"]==("unverified" if case=="lost" else "verified")
 assert health["global_ip"]==("verified" if case=="ok" else "unverified")
 assert len(health["polls"])==(1 if case=="ok" else 15)

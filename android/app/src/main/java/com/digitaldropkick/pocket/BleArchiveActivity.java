@@ -50,7 +50,7 @@ public final class BleArchiveActivity extends Activity {
                     detail.setText(files.isEmpty()?"No saved surveys on this page.":"Select a saved survey.");
                     for(Path p:files) {
                         String name=p.getFileName().toString();
-                        String when=Instant.ofEpochMilli(Long.parseLong(name.substring(0,name.indexOf('-')))).toString();
+                        String when=Instant.ofEpochMilli(Long.parseLong(name.substring(0,name.indexOf('-',1)))).toString();
                         add(choices,when+(name.endsWith(".pending")?" | unfinished":" | saved"),()->open(p));
                     }
                 });
@@ -72,8 +72,12 @@ public final class BleArchiveActivity extends Activity {
                     for(int i=0;i<Math.min(rows.length(),60);i++){
                         JSONObject row=rows.getJSONObject(i);
                         s.append("\n").append(row.getString("address")).append(" | ").append(row.getInt("samples"))
-                         .append(" samples | ").append(row.getDouble("rssi_avg")).append(" dBm\n")
-                         .append(MainActivity.referenceLabels(row)).append("\n");
+                         .append(" samples | RSSI ").append(row.getInt("rssi_min")).append(" / ")
+                         .append(row.getDouble("rssi_avg")).append(" / ").append(row.getInt("rssi_max")).append(" dBm\n")
+                         .append("Local bond: ").append(bond(row.optInt("local_bond_state",-1)))
+                         .append(" | incomplete samples: ").append(row.isNull("incomplete_data_samples")?"unknown":String.valueOf(row.getInt("incomplete_data_samples")))
+                         .append("\n").append(MainActivity.referenceLabels(row)).append("\n");
+                        if(row.optBoolean("identifier_lists_limited"))s.append("Identifier display limited during collection.\n");
                     }
                     if(rows.length()>60)s.append("First 60 addresses shown. Export includes all rows.");
                     value=s.toString();
@@ -82,6 +86,9 @@ public final class BleArchiveActivity extends Activity {
                     detail.setText(result); selected=full?p:null; export.setEnabled(full); }});
             } catch(Exception e){ message("Could not read this saved survey."); }
         });
+    }
+    private static String bond(int state) {
+        switch(state){case 10:return "none";case 11:return "bonding";case 12:return "bonded";default:return "unknown";}
     }
     private void pick(boolean writing){
         Intent i=new Intent(writing?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
