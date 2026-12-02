@@ -49,3 +49,13 @@ with sqlite3.connect(Path.home()/".local/share/dd-pocket/inventory.sqlite3") as 
     assert db.execute("SELECT SUM(valid_beacons) FROM coverage").fetchone()[0] == 4
 print("PASS: generated native report imports into SQLite")
 PY
+
+mkdir "$fixture/empty"
+cp "$fixture/coverage.csv" "$fixture/empty/"
+: > "$fixture/empty/2412.log"
+bash "$here/../scripts/monreport" "$fixture/empty" > "$fixture/empty-result"
+grep -Fq "Insufficient observations: zero verified beacons" "$fixture/empty-result"
+grep -Fq "Frequencies with verified beacons: 0/3" "$fixture/empty-result"
+grep -Fq "5200 MHz: missing_log" "$fixture/empty-result"
+grep -Fq "5220 MHz: tune_failed" "$fixture/empty-result"
+echo "PASS: empty native report explains missing and failed coverage"

@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+def repo = rootProject.projectDir.parentFile
+def backendId = providers.exec {
+    commandLine 'bash', new File(repo, 'scripts/dd-pocket-backend'), 'source-id'
+}.standardOutput.asText.get().trim()
+if (!(backendId ==~ /[0-9a-f]{64}/)) throw new GradleException('Missing backend fingerprint')
+
+def fixtureDir = layout.buildDirectory.dir('generated/dashboardTestResources')
+def dashboardFixtures = tasks.register('generateDashboardFixtures', Exec) {
+    inputs.files(fileTree(new File(repo, 'scripts')), new File(repo, 'install.sh'),
+            new File(repo, 'tests/pcap_formats.py'), new File(repo, 'tests/dashboard_fixtures.py'))
+    outputs.dir(fixtureDir)
+    commandLine 'python3', new File(repo, 'tests/dashboard_fixtures.py'), fixtureDir.get().asFile
+}
+
+android {
+    namespace 'com.digitaldropkick.pocket'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.digitaldropkick.pocket.dashboard'
+        minSdk 31
+        targetSdk 34
+        versionCode 3
+        versionName '0.5.0-preview'
+        buildConfigField 'String', 'BACKEND_ID', '"' + backendId + '"'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.test.resources.srcDir(fixtureDir)
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.configureEach {
+    if (name.startsWith('process') && name.endsWith('UnitTestJavaRes')) dependsOn(dashboardFixtures)
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+}

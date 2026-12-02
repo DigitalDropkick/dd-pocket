@@ -146,7 +146,7 @@ try:
     elif args.action == "compare":
         ss = surveys(args.site)
         if len(ss) < 2:
-            print("Two surveys of this site are required. Baseline retained.")
+            print("Insufficient observations: two surveys of this site are required for comparison.")
         else:
             newer, older = ss[:2]
             a, b = observations(older["id"]), observations(newer["id"])
@@ -154,6 +154,11 @@ try:
             verified = {r[0] for r in db.execute("SELECT frequency FROM coverage WHERE survey_id=? AND status='observed'", (newer["id"],))}
             previous_verified = {r[0] for r in db.execute("SELECT frequency FROM coverage WHERE survey_id=? AND status='observed'", (older["id"],))}
             print(f"Site {args.site}: {older['captured']} -> {newer['captured']} (local time)")
+            shared = sorted(previous_verified & verified)
+            if shared:
+                print("Frequencies verified in both surveys (MHz):", ", ".join(map(str, shared)))
+            else:
+                print("Insufficient observations for comparison: no frequency had verified beacons in both surveys.")
             print("New observations on previously verified frequencies:")
             for k in sorted(b.keys()-a.keys()):
                 if k[1] in previous_verified:

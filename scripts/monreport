@@ -80,6 +80,10 @@ with (folder / "inventory.csv").open("w", newline="") as f:
             safe["ssid"] = "'" + safe["ssid"]
         writer.writerow(safe)
 print("\nDD POCKET // NATIVE RF INVENTORY\n")
+verified = sum(c["status"] == "observed" for c in coverage)
+print(f"Frequencies with verified beacons: {verified}/{len(coverage)}")
+if not rows:
+    print("Insufficient observations: zero verified beacons. See the frequency coverage below.")
 for d in rows:
     ssid = ascii(d["ssid"]) if d["ssid"] else "[Empty SSID]"
     print(f'{d["rssi_avg"]:6.1f} dBm  {d["frequency_mhz"]} MHz  {ssid}')

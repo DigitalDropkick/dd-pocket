@@ -27,6 +27,10 @@ The capture is streamed in classic PCAP format through the parser with a 256-byt
 
 ## Validation boundary
 
-The new source and synthetic tests are committed; they have not yet been executed. Validate the offline analyzer against saved monlab captures first. Validate the live streaming path separately against the owned GL.iNet lab. Main and BLE branches are not modified. No actual user capture or network identifiers are committed.
+Run `bash tests/monpcap.sh` on the Acer with Python, Bash and tcpdump available. The suite generates synthetic captures and uses tcpdump's offline reader. It compares both byte orders with both timestamp units, file/stream results, a known timestamp, signal, frequency and the original bytes. Malformed records, unsupported link types and PCAPNG must fail. The driver-specific and live streaming paths need separate authorized physical checks.
+
+Each capture in `dd-pocket-pcap-metadata-v1` now includes `observation_status` and `observation_reason`. A usable in-scope frame yields `observed` and a null reason. A valid header with zero records yields `insufficient_observations` and `empty_capture`. Records present but entirely excluded or undecodable yield `insufficient_observations` and `no_usable_frames`. The existing counters explain the exclusions. One observed frame establishes reception only for that sample.
+
+Valid insufficient captures still produce a report and exit 0. A malformed input returns an error before the requested JSON is created. In multi-file reports the status applies to each individual capture. Readers of older v1 reports can fall back to the AP array and record counts. The streaming radio wrapper continues to require actual frames at the expected frequency for success.
 
 Technical references: https://radiotap.org/fields/defined and https://www.tcpdump.org/manpages/pcap-savefile.5.html
