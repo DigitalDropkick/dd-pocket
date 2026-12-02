@@ -18,13 +18,14 @@ android {
     namespace 'com.digitaldropkick.pocket'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.digitaldropkick.pocket.dashboard'
+        applicationId 'com.digitaldropkick.pocket.internal'
         minSdk 31
         targetSdk 34
-        versionCode 3
-        versionName '0.5.0-preview'
+        versionCode 1
+        versionName '0.6.0-rc1'
         buildConfigField 'String', 'BACKEND_ID', '"' + backendId + '"'
     }
+    buildTypes { debug { applicationIdSuffix '.debug' } }
     buildFeatures { buildConfig true }
     sourceSets.test.resources.srcDir(fixtureDir)
     compileOptions {

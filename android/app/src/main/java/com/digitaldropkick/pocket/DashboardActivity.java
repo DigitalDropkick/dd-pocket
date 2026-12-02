@@ -75,7 +75,7 @@ public final class DashboardActivity extends Activity {
         content.setBackgroundColor(Color.rgb(15,24,34));
         scroll.addView(content); setContentView(scroll);
         label("DD POCKET / INTERNAL SECURITY", 23);
-        label("Dashboard 0.5.0 preview | Local diagnostics", 14);
+        label("DD Pocket " + BuildConfig.VERSION_NAME + " | Local diagnostics", 14);
         status=label("No live result loaded. Tools require the installed Termux backend.", 14);
         backendStatus = label(getString(R.string.backend_unverified), 14);
         button("Check Termux backend", this::checkBackend);
