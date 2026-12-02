@@ -47,3 +47,4 @@ grep -Fq "Labeled APs not observed on verified frequencies: 1" "$tmp/result"
 grep -Fq "Labeled APs not comparable due to coverage: 1" "$tmp/result"
 [[ "$(sha256sum "$ref")" == "$before" ]]
 echo "PASS: explicit approval, frozen baseline, minimum surveys, coverage-aware comparison and no automatic learning"
+python "$here/baseline_coverage.py" "$tmp"

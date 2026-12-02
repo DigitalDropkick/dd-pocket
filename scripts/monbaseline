@@ -8,6 +8,7 @@ import json
 import re
 import sqlite3
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
@@ -46,8 +47,27 @@ def observations(db, sid):
     return {(r["bssid"],r["frequency"]):dict(r) for r in db.execute(
         "SELECT * FROM observations WHERE survey_id=?", (sid,))}
 def coverage(db, sid):
-    return {r[0] for r in db.execute(
-        "SELECT frequency FROM coverage WHERE survey_id=? AND status='observed'", (sid,))}
+    return dict(db.execute(
+        "SELECT frequency, status FROM coverage WHERE survey_id=? ORDER BY frequency", (sid,)))
+
+def format_coverage(channels):
+    return ", ".join(f"{freq} {status}" for freq, status in channels.items()) or "no frequencies recorded"
+
+def reference_coverage(db, surveys, details):
+    verified_counts = Counter()
+    for survey in surveys:
+        channels = coverage(db, survey["id"])
+        for freq, status in channels.items():
+            verified_counts[freq] += int(status == "observed")
+        if details:
+            count = sum(status == "observed" for status in channels.values())
+            print(" ", survey["captured"], Path(survey["source"]).name,
+                  f"| {count}/{len(channels)} frequencies verified |", format_coverage(channels))
+    frequencies = ", ".join(f"{freq} ({n}/{len(surveys)})" for freq, n in sorted(verified_counts.items()))
+    print("Reference frequencies (MHz, surveys with verified beacons):", frequencies or "none recorded")
+    if max(verified_counts.values(), default=0) == 1:
+        print("Limited reference coverage: no frequency had verified beacons in two surveys.")
+    return verified_counts
 
 try:
     if args.action == "list":
@@ -55,7 +75,10 @@ try:
             print(path.stem)
         sys.exit(0)
     path = store / (args.name + ".json")
-    db = sqlite3.connect((base / "inventory.sqlite3").resolve().as_uri() + "?mode=ro", uri=True)
+    inventory = base / "inventory.sqlite3"
+    if args.action == "create" and not inventory.exists():
+        raise ValueError(f"Insufficient observations: no inventory available. Import {args.count} surveys of this site first.")
+    db = sqlite3.connect(inventory.resolve().as_uri() + "?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     with db:
         db.execute("BEGIN")
@@ -64,12 +87,13 @@ try:
             if path.exists():
                 raise ValueError("Baseline already exists. Use a new name for a revised baseline.")
             if len(surveys) < args.count:
-                raise ValueError(f"Need {args.count} imported surveys of this site; have {len(surveys)}.")
+                raise ValueError(f"Insufficient observations: need {args.count} imported surveys of this site, have {len(surveys)}.")
             chosen = surveys[:args.count]
             print("Selected surveys (local timestamps):")
-            for s in reversed(chosen):
-                print(" ",s["captured"],Path(s["source"]).name)
+            covered = reference_coverage(db, list(reversed(chosen)), details=True)
             sys.stdout.flush()
+            if not any(covered.values()):
+                raise ValueError("Insufficient observations: selected surveys contain zero verified beacons.")
             if args.confirm:
                 try:
                     with open("/dev/tty", "r") as tty_in, open("/dev/tty", "w") as tty_out:
@@ -102,33 +126,52 @@ try:
         byid={s["id"]:s for s in surveys}
         if len(ids)<3 or any(m["id"] not in byid or byid[m["id"]]["digest"]!=m["digest"] or byid[m["id"]]["captured"]!=m["captured"] for m in members):
             raise ValueError("Baseline references missing or changed surveys.")
+        selected = [s for s in reversed(surveys) if s["id"] in ids]
         historical={}
-        covered={}
-        for sid in ids:
-            for f in coverage(db,sid):
-                covered[f]=covered.get(f,0)+1
-            for key,row in observations(db,sid).items():
+        for survey in selected:
+            for key,row in observations(db,survey["id"]).items():
                 historical.setdefault(key,[]).append(row)
         print(f"\nDD POCKET / {args.site} / BASELINE {args.name}")
         print(f"Frozen surveys: {len(ids)} | observed AP/frequency pairs: {len(historical)}")
-        print("Reference frequencies:",", ".join(f"{f} ({n}/{len(ids)})" for f,n in sorted(covered.items())))
+        covered = reference_coverage(db, selected, details=args.action == "show")
+        if not any(covered.values()):
+            print("Insufficient observations: frozen reference contains zero verified beacons. Review a new reference.")
         if args.action=="show":
-            for m in members:
-                print(" ",m["captured"],"local time")
             sys.exit(0)
         latest=surveys[0]
         if latest["id"] in ids or latest["captured"]<=max(m["captured"] for m in members):
+            print("Comparison status: insufficient_observations")
             print("No later survey available. Reference is unchanged.")
             sys.exit(0)
         current=observations(db,latest["id"])
-        verified=coverage(db,latest["id"])
+        channels = coverage(db, latest["id"])
+        verified = {freq for freq, status in channels.items() if status == "observed"}
+        repeated_frequencies = {freq for freq, hits in covered.items() if hits >= 2}
+        comparable = sorted(verified & repeated_frequencies)
+        print("Current survey:", latest["captured"], "local time")
+        print("Current frequency coverage (MHz):", format_coverage(channels))
+        gaps_now = sorted(repeated_frequencies - verified)
+        if gaps_now:
+            print("Repeated reference frequencies without verified current coverage (MHz):", ", ".join(map(str, gaps_now)))
+        if comparable:
+            print("Comparison status: comparable_on_listed_frequencies")
+            print("Priority review covers these frequencies (MHz):", ", ".join(map(str, comparable)))
+        else:
+            print("Comparison status: insufficient_observations")
+            if verified:
+                print("Insufficient observations for priority review: no current frequency was verified in two reference surveys.")
+            else:
+                print("Insufficient observations: the current survey contains zero verified beacons.")
         names=dict(db.execute("SELECT bssid,name FROM labels WHERE site=?",(args.site,)))
         new_review=[]; new_limited=[]; repeat=[]; missing=[]; gaps=[]; signal_changes=[]
         for key,row in sorted(current.items()):
             if key not in historical:
                 # A review queue, not a threat score. Sample cutoff is a simple heuristic.
-                target=new_review if covered.get(key[1],0)>=2 and row["samples"]>=5 else new_limited
-                target.append(describe(key,row,names))
+                detail = describe(key, row, names)
+                if key[1] in comparable and row["samples"] >= 5:
+                    new_review.append(detail)
+                else:
+                    new_limited.append(f"{detail} | frequency verified in {covered[key[1]]}/{len(ids)} reference surveys")
             else:
                 repeat.append(key)
                 prior=historical[key]
@@ -141,10 +184,9 @@ try:
                 continue
             text=describe(key,prior[0],names)
             (missing if key[1] in verified else gaps).append(text)
-        print("Current survey:",latest["captured"],"local time")
         print("Repeated AP/frequency observations:",len(repeat))
-        print("Current frequencies with decoded beacons:",", ".join(map(str,sorted(verified))))
-        show_rows("Review: new AP observations on repeatedly observed frequencies (5+ samples)",new_review)
+        if comparable:
+            show_rows("Review: new AP observations on repeatedly observed frequencies (5+ samples)",new_review)
         show_rows("Limited evidence: other new observations",new_limited)
         show_rows("Labeled APs not observed on verified frequencies",missing)
         show_rows("Labeled APs not comparable due to coverage",gaps)

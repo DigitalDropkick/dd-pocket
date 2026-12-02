@@ -52,3 +52,4 @@ assert "PRIVATE_PAYLOAD" not in raw and "02:00:00:00:00:03" not in raw
 assert json.loads((p/"stream.json").read_text())["captures"][0]["access_points"]==r["access_points"]
 print("PASS: radiotap PCAP, scoped aggregation, stream parity, bad FCS, retry flags, payload exclusion and malformed-file rejection")
 PY
+python "$here/pcap_formats.py" "$tmp"

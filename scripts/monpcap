@@ -130,7 +130,7 @@ def finish(g):
     return g
 
 def analyze(f,name):
-    counts=collections.Counter()
+    counts=collections.Counter(pcap_records=0, analyzed_frames=0)
     groups={}
     bins=collections.Counter()
     first=last=None
@@ -198,14 +198,23 @@ def analyze(f,name):
     rows=[]
     for (address,freq),g in sorted(groups.items(),key=lambda item:(item[0][0],item[0][1] or 0)):
         rows.append(dict(bssid=address,frequency_mhz=freq,**finish(g)))
+    reason = None
+    if not rows:
+        reason = "no_usable_frames" if counts["pcap_records"] else "empty_capture"
     return {"source":name,"counts":dict(counts),"first_epoch":first,"last_epoch":last,
+            "observation_status":"observed" if rows else "insufficient_observations","observation_reason":reason,
             "observed_span_seconds":round(last-first,3) if first is not None else None,
             "access_points":rows,"ten_second_bins":[{"start_epoch":k,"frames":v} for k,v in sorted(bins.items())]}
 
 def render(report):
     for item in report["captures"]:
         print("\nCapture:",ascii(item["source"]))
-        print("Observed span:",item["observed_span_seconds"],"sec")
+        if item["observation_reason"] == "empty_capture":
+            print("Insufficient observations: the capture contains zero packet records.")
+        elif item["observation_reason"] == "no_usable_frames":
+            print("Insufficient observations: zero usable frames in scope. See the record counts.")
+        if item["observed_span_seconds"] is not None:
+            print("Observed span:",item["observed_span_seconds"],"sec")
         print("Record counts:",json.dumps(item["counts"],sort_keys=True))
         for g in item["access_points"]:
             print(f"\nAP {g['bssid']} | {g['frequency_mhz']} MHz | {ascii(g['advertised'].get('ssid',''))}")
