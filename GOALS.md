@@ -14,10 +14,12 @@ The current collectors supply the first kind of evidence. The other two require 
 
 ## How the tool should support a decision
 
-- Show whether collection completed and which frequencies had usable observations. An interrupted scan or an empty reference deserves a visible **insufficient coverage** result.
+- Show whether collection completed and which frequencies had usable observations. If a capture contains zero usable frames, or a later Wi-Fi survey has no frequency verified in at least two reference surveys, show **insufficient observations** and explain why. Record partial results for the frequencies actually seen. Repeat the missing coverage before relying on the comparison to resume sensitive work.
 - Identify what changed, how often it was seen, and the independent check that could resolve it. A repeated unexplained change can warrant a targeted recheck before the next sensitive task. Addam owns the decision to pause or escalate.
 - Keep approval of site baselines and equipment labels explicit. Preserve the original surveys and frozen references when evaluating a change.
 - Collect only authorized observations. Work with broadcast announcements and scoped metadata. Keep communication contents, private identifiers, captures, inventories, credentials and signing material out of the shared repository. Limit shared validation records to versions, methods, aggregates and outcomes.
+
+A BLE scan can establish that advertising addresses were heard during its collection window. A locally bonded observation describes this handset's pairing history. An external tracker check with zero findings describes that check's result. Each answers a different question from whether an account accessed an owned system. [Physical evidence and limits](DEVICE.md)
 
 ## Continuity
 
