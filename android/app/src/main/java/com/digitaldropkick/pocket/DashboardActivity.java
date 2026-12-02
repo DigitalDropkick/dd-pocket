@@ -164,17 +164,36 @@ public final class DashboardActivity extends Activity {
         String clean=s.replaceAll("[\\p{Cc}\\p{Cf}]","?");
         return clean.length()>120 ? clean.substring(0,120)+"..." : clean;
     }
-    private static String summarize(JSONObject j) throws Exception {
+    static String summarize(JSONObject j) throws Exception {
         String schema=j.optString("schema");
         StringBuilder s=new StringBuilder("Saved report (not live)\n");
         if("dd-pocket-pcap-metadata-v1".equals(schema)) {
             JSONArray captures=j.getJSONArray("captures");
             s.append("Wireless captures: ").append(captures.length()).append("\n");
-            int shown=0;
-            for(int i=0;i<captures.length() && shown<60;i++) {
+            if (captures.length() == 0) s.append("Insufficient observations: no captures in this report.\n");
+            int shown=0, insufficient=0;
+            boolean displayLimited = false;
+            for(int i=0;i<captures.length();i++) {
                 JSONObject c=captures.getJSONObject(i);
-                s.append("\nSpan: ").append(c.optString("observed_span_seconds")).append(" sec\n");
                 JSONArray aps=c.getJSONArray("access_points");
+                boolean unusable = aps.length() == 0
+                        || "insufficient_observations".equals(c.optString("observation_status"));
+                if (unusable) insufficient++;
+                if (shown >= 60 || (unusable && insufficient > 60)) {
+                    displayLimited = true;
+                    continue;
+                }
+                s.append("\nCapture ").append(i + 1).append("\n");
+                if (unusable) {
+                    JSONObject counts = c.optJSONObject("counts");
+                    boolean empty = "empty_capture".equals(c.optString("observation_reason"))
+                            || (counts != null && (counts.length() == 0 || counts.optLong("pcap_records", -1) == 0));
+                    s.append(empty ? "Insufficient observations: empty capture.\n"
+                                   : "Insufficient observations: no usable frame evidence for this scope.\n");
+                }
+                if (!c.isNull("observed_span_seconds"))
+                    s.append("Span: ").append(c.optString("observed_span_seconds")).append(" sec\n");
+                if (aps.length() > 60 - shown) displayLimited = true;
                 for(int a=0;a<aps.length() && shown<60;a++,shown++) {
                     JSONObject o=aps.getJSONObject(a);
                     s.append(safe(o.optString("bssid"))).append(" | ").append(o.optInt("frequency_mhz")).append(" MHz\n");
@@ -182,7 +201,10 @@ public final class DashboardActivity extends Activity {
                     s.append("Average RSSI ").append(o.optString("rssi_avg_dbm","unavailable")).append(" dBm | retry flags ").append(o.optString("observed_data_retry_pct","unavailable")).append("%\n");
                 }
             }
-            if(shown==60) s.append("\nDisplay limited to 60 AP summaries.");
+            if (insufficient > 0)
+                s.append("\nCaptures with insufficient observations: ").append(insufficient)
+                        .append("/").append(captures.length()).append("\n");
+            if (displayLimited) s.append("\nDisplay limited to 60 AP summaries and 60 insufficient-capture details.");
             s.append("\nCaptured samples only, not throughput or a threat finding.");
         } else if(schema.startsWith("dd-pocket-ble-v") || (j.has("observations") && j.has("coverage"))) {
             JSONArray rows=j.getJSONArray("observations");
@@ -192,6 +214,13 @@ public final class DashboardActivity extends Activity {
                 JSONArray coverage=j.getJSONArray("coverage"); int observed=0;
                 for(int i=0;i<coverage.length();i++) if("observed".equals(coverage.getJSONObject(i).optString("status"))) observed++;
                 s.append("Frequencies with verified beacons: ").append(observed).append("/").append(coverage.length()).append("\n");
+                if (observed == 0 || rows.length() == 0) s.append("Insufficient observations for a Wi-Fi survey comparison.\n");
+                else if (observed < coverage.length()) s.append("Partial coverage. Only frequencies with verified beacons can be compared.\n");
+            } else {
+                if (rows.length() == 0) s.append("Insufficient observations: no usable BLE observations in this report.\n");
+                if (j.optBoolean("truncated")) s.append("Partial coverage. The BLE collector reached its address limit.\n");
+                if (j.has("outcome") && !"completed".equals(j.optString("outcome")))
+                    s.append("Partial coverage. Full BLE scan completion is unconfirmed.\n");
             }
             for(int i=0;i<Math.min(60,rows.length());i++) {
                 JSONObject o=rows.getJSONObject(i);

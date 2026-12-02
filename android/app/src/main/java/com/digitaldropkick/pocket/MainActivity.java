@@ -229,8 +229,11 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == PERMISSIONS) {
             if (hasPermissions()) beginScan();
-            else status.setText("Nearby devices and precise location permissions are required. Check app settings.");
+            else showMissingPermissions();
         }
+    }
+    private void showMissingPermissions() {
+        status.setText("Nearby devices and precise location permissions are required. Check app settings.");
     }
     private final Runnable deadline = () -> finishScan("completed");
     private final Runnable refresh = new Runnable() {
@@ -278,6 +281,9 @@ public final class MainActivity extends Activity {
             main.postDelayed(deadline, SCAN_MS);
             main.post(refresh);
             controls();
+        } catch (SecurityException e) {
+            if (scanning) finishScan("start_permission_denied");
+            else showMissingPermissions();
         } catch (RuntimeException e) {
             if (scanning) finishScan("start_failed");
             else status.setText("Cannot start scan: " + e.getClass().getSimpleName());
@@ -303,6 +309,7 @@ public final class MainActivity extends Activity {
         ScanCallback old = callback;
         callback = null;
         try { if (scanner != null && old != null) scanner.stopScan(old); }
+        catch (SecurityException e) { reason += "_stop_permission_denied"; }
         catch (RuntimeException e) { reason += "_stop_error"; }
         scanner = null;
         ended = Instant.now().toString();
