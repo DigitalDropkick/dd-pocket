@@ -10,6 +10,10 @@ Survey five finished the listening sequence. Managed Wi-Fi verification failed t
 
 Addam also reported that separately authorized infrastructure records resolved earlier discrepancies and corroborated a likely owned device. Specific private inventory and addresses remain with the operator. The new Android package, extended BLE durations and frozen reference have no reported physical acceptance yet. The Acer did not connect to the handset in this pass. [Candidate recovery and field procedure](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/field-candidate.md) · [BLE acceptance](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/bluetooth-validation.md)
 
+## Backend update access check on December 2
+
+Addam authorized an Acer-to-OnePlus Tailscale SSH session for the backed-up, normal-Termux-user backend update and fingerprint check. The named Android peer appeared online, and its SSH service answered on the operator-confirmed port 8022. The Acer had no pinned host key for this endpoint. Only the public SSH handshake was performed at this checkpoint. An authenticated login, installed backend receipt and operator-confirmed Internal APK install are pending. The earlier Termius login uses a separate client credential. The operator can also run the verified local updater from Termux using the existing file-transfer path. Keep private keys and operational reports on their respective systems.
+
 ## Earlier results reported by Addam, recorded 2026-12-02 UTC
 
 Addam relayed these results from ChatGPT's work on the OnePlus. The Acer review used the supplied aggregates, with no device session, raw export, capture or device identifiers. The recorded date is the handoff date.
