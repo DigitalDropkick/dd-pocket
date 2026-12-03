@@ -1,5 +1,47 @@
 # DD Pocket status
 
+## December 3 · RC3 mobile RF command center
+
+**Owner-signable candidate.** Product `b6a56c07fe5ad213906e920cb5157eece673a780`, DD Pocket Internal `0.6.0-rc3`, code 3. Both Acer builds and the downloaded GitHub Actions artifact have unsigned SHA-256 `fc5d5196e1ad52edd791fffa1395a5b5db2b37ae736e0c030cfda525377ba7c5`. The embedded Termux fingerprint is `bfa4043a81bfc566245695ad368d35cd076b1a9c98d957743433255087510472`. The verifier checked the package, version, release flags, alignment and unsigned input. The Acer Desktop owner kit contains the same APK. Owner signing and physical RC3 acceptance remain pending. [Private review #4](https://github.com/DigitalDropkick/dd-pocket/pull/4) · [Exact build and artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47230867769) · [Owner signing, install and rollback](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
+
+| Evidence | Confirmed boundary |
+| --- | --- |
+| Source integration | Exact RC2 branch point `a8a5f0a`. Audit and byte-identical fallback `2b0629a`. Bounded USB owner and native dwell feed `6013bf4`. Local evidence, frozen-reference projection and station adapter `40b5ad9`. Command center and GPS option `ea094f1`. Archive routing and snapshot first-seen summary `b6a56c0`. |
+| Acer and CI | Nine shell suites and the dashboard compatibility check passed, including four PCAP formats, untouched-reference checks, partial native recovery, guarded commands and checksum verification of the seven original LoRa tools. The real Meshtastic 2.7.11 Protobuf library processed synthetic fragmented USB transfers, a nonce, an absent SNR field, detach, same-radio reconnect and different-radio rejection. All 22 Android JVM tests passed. Debug lint reported 0 errors and 35 warnings. |
+| Android 13 emulator | Code 2 → 3 preserved the RC2 private 75-address synthetic BLE report and stock Termux folder grant. The original launcher component reached Live. The stock Termux service returned the exact installed backend fingerprint. The new UI read the old-dated survey as a completed receipt. The emulator exercised all five tabs, USB configuration, touch selection of a plotted mark, filters, pause/resume, local snapshots, comparisons, large text and landscape. |
+| Screen-off interruption boundary | A 30-second foreground session closed at 30.015 s with zero verified RF rows and an explicit insufficient outcome. The private session receipt persisted and the foreground service and CPU lock were released. Android suspends the unfiltered BLE scan when the screen is off. Power use and USB stability still require the OnePlus. |
+| MeshDeck contract | The actual Android document picker wrote 22 eligible packet records. The reviewed MeshDeck importer at `cb42d3b` accepted all 22 into an isolated SQLite store, then added zero on reimport. A separate synthetic test preserved relayed evidence and attached explicitly opted-in GPS only to the receiving node, without claiming it transmitted. Production station synchronization remains operator-controlled. |
+| Independent visual review | Twelve original emulator screenshots and an eight-second H.264 recording show the synthetic scenario. The review commit is `743b1d4cff402680d34b4f4e2dac3422b66c00b0`. [Walkthrough](https://github.com/DigitalDropkick/dd-pocket/tree/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3) |
+
+**Measurements and remaining work.** Live RF requires a matching source session, recent source receipt and an actual recent measurement. Termux field projections can miss rows during a high-rate burst or while unobserved. The full USB journal is retained. The operator's v0.2 hardware results remain the physical reference. RC3 USB grants, detach/replug, screen-off GPS/vehicle work, complete Wi-Fi recovery and the owner-signed update need handset proof. Messaging, active traceroutes and official-app transport sharing require a separately validated single-owner design. [Architecture audit](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/architecture.md)
+
+## December 3 · Daily-use UI candidate
+
+DD Pocket Internal `0.6.0-rc2` is ready for owner review. Source `a8a5f0a3d155d104a5884500c51029784b8b4754` is stacked on the RC1 field candidate at `85ca782`. The permanent package is `com.digitaldropkick.pocket.internal`, version code `2`. [Private review PR](https://github.com/DigitalDropkick/dd-pocket/pull/3) · [Exact product commit](https://github.com/DigitalDropkick/dd-pocket/commit/a8a5f0a3d155d104a5884500c51029784b8b4754)
+
+| Check | Confirmed result |
+| --- | --- |
+| Release build | Acer and GitHub Actions independently produced the same unsigned APK SHA-256, `4d76cf6c54e649520de24332414a67d7db014f1066929ba639e1ace92a00f739`. The public verifier checked alignment, package, version, non-debuggable status and unsigned contents. Backend fingerprint `0efaef2410721b784776cb95813f27fa3b7740a2aaf925e283722ae52ce240c2`. [Build and artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47214994964) |
+| Acer source tests | Eight synthetic shell suites, the Python dashboard compatibility test, installer preflight and 18 Android JVM tests passed. Debug lint had 0 errors and 21 warnings covering English UI strings, the fixed Termux paths and backup-rule metadata. Both release and debug APKs assembled. |
+| Android 13 update | The isolated debug installation went from RC1 code 1 to RC2 code 2 in place. An existing BLE v1 report and the read grant to the exact stock Termux report folder survived. A 75-row synthetic v2 report exposed its final observation through search and expanded its exact evidence. Filter, sample sort and paging worked. Its exported JSON matched the original. The query survived rotation and a change to 130% system text, including consecutive Activity recreations. |
+| Termux and cancellation | Stock Termux 0.118.3 returned the matching installed fingerprint. An empty-site review returned success. A missing reference returned failure. A real scheduler waiting at its first handset prompt received the GUI's session-specific stop request and published `cancelled` with zero passes. Independent CLI interruption also passed. |
+| BLE lifecycle | The virtual scanner displayed elapsed progress, saved an operator stop, met its 30-second deadline and archived an interrupted session when sent to the background. Sample and coverage measurements from this emulator carry no physical RF significance. |
+
+The initial daily interface landed at `1cd2550`. Emulator review led to the prominent active Stop control and visible expanded evidence at `93d76cb`. The final product commit `a8a5f0a` carries the active filter through consecutive Android configuration changes.
+
+The walkthrough and nine emulator screenshots are pinned at `66e72bb`. [Android 13 walkthrough and screenshots](https://github.com/DigitalDropkick/dd-pocket/blob/66e72bb4f0d4bc1b5498d54e2237c72a16c1e325/docs/ui-review/README.md)
+
+The Acer used an isolated temporary HOME and PREFIX for the backend suites. The checks ran from the candidate root.
+
+```bash
+for suite in tests/*.sh; do bash "$suite"; done
+python3 tests/dashboard_backend.py
+bash install.sh --check
+gradle -p android --offline --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebug
+```
+
+The owner controls signing and installation. The matching Termux helper update is separate. Existing OnePlus collection counts, its failed fifth survey and owner-reported key backup checks retain their original sources and dates in the historical record below. Handset reception, power, real managed recovery and same-owner-signer installation remain physical acceptance items.
+
 ## December 2 · Internal release candidate for operator signing
 
 The next reviewable source is `6ce7039e2661856e0931c085d6ad82fc1d5ca247` on `feature/internal-field-candidate`, stacked on the unchanged integration branch. The approved `15fd8e8` source, earlier test record and PR #1 remain available. The four canonical handoff documents are mirrored on `docs/project-handoff`. [New candidate](https://github.com/DigitalDropkick/dd-pocket/pull/2) · [Exact source](https://github.com/DigitalDropkick/dd-pocket/commit/6ce7039e2661856e0931c085d6ad82fc1d5ca247)

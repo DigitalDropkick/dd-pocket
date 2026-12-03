@@ -2,6 +2,18 @@
 
 The dedicated OnePlus is the physical validation target. The Acer is the development host. The discovery and observation-quality development sessions ran on the Acer. The physical results below came from a separate session.
 
+## December 3 · USB receiver baseline and RC3 validation boundary
+
+Addam reports physical OnePlus validation of the native v0.2 USB descriptor and CDC/libusb exchange, binary Meshtastic configuration handshake with SDK 2.7.11, passive packet persistence, antenna labels, independent GPS, GPS-correlated RF, screen-off collection and vehicle surveying. The seven fallback programs were checksummed against `be2134e84e1037149011681d5dcdc05cb230cd46`. The original baseline is available for recovery. [Hardware-validated source](https://github.com/DigitalDropkick/dd-pocket/tree/be2134e84e1037149011681d5dcdc05cb230cd46/lora/baselines/v0.2)
+
+RC3 `b6a56c0` has source, synthetic USB, stock Termux and Android 13 emulator evidence. A debug update preserved RC2 private data and its SAF grant. The emulator's bounded screen-off session closed as insufficient with no verified RF and released its CPU lock. Synthetic coordinates and packet data were used throughout development. No RC3 signature, install, physical survey, current draw, physical reconnect, OnePlus SSH session or Dell service operation was performed by this engineering pass. Current handset state remains operator-reported. [Exact physical acceptance list](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
+
+## December 3 · Android 13 emulator acceptance
+
+The UI team used an isolated x86_64 AOSP API 33 emulator on the Acer, with a 1080 × 2400 display at 420 dpi and stock Termux 0.118.3. The app retained a synthetic RC1 archive entry and its Termux folder grant through the RC2 debug update. Termux callbacks, cancellation at a local confirmation prompt and BLE foreground lifecycle checks ran on this virtual device. The handset, its operational reports and the owner signing key stayed outside this exercise.
+
+On the OnePlus, the pending checks are the owner-signed package update, archive retention, actual phone readability and permissions, BLE reception and power, and managed Wi-Fi recovery during one separately authorized pass. Android service success, scheduler cancellation and final radio recovery are three distinct outcomes. [Android 13 walkthrough and screenshots](https://github.com/DigitalDropkick/dd-pocket/blob/66e72bb4f0d4bc1b5498d54e2237c72a16c1e325/docs/ui-review/README.md) · [Exact RC2 source](https://github.com/DigitalDropkick/dd-pocket/commit/a8a5f0a3d155d104a5884500c51029784b8b4754)
+
 ## December 2 home collection and recovery failure
 
 Addam reported a six-survey schedule at approximately 30-minute intervals under `home-quiet`. Four surveys completed and imported successfully. They recorded 6,195 valid beacons and 226 cumulative AP/frequency observations. Each verified 10 of the 12 selected frequencies. Eleven frequencies were verified at least twice across those four. The figures are operator-confirmed aggregates. The Acer session did not open the original inventory, logs or partial directory.
