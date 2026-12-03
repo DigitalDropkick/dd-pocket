@@ -1,6 +1,6 @@
 # DD Pocket Android dashboard and BLE companion
 
-The integration candidate builds the dashboard against the Termux utilities in this same checkout. Its application ID is `com.digitaldropkick.pocket.dashboard`. The working preview and the status of owner-controlled signing are documented in the [shared handoff](https://github.com/DigitalDropkick/dd-pocket/blob/docs/project-handoff/STATUS.md).
+The integration candidate builds the dashboard against the Termux utilities in this same checkout. The permanent release application ID is `com.digitaldropkick.pocket.internal`. RC2 is version code 2. The daily dashboard opens Wi-Fi, Bluetooth, Baselines, Inventory and Reports. The working preview and the status of owner-controlled signing are documented in the [shared handoff](https://github.com/DigitalDropkick/dd-pocket/blob/docs/project-handoff/STATUS.md).
 
 ## Build
 
@@ -12,13 +12,13 @@ From the repository root, run the following on Linux with Bash, Python 3, GNU co
     gradle --version
     gradle :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
-The candidate artifact is `app/build/outputs/apk/release/app-release-unsigned.apk`. CI records its SHA-256, source commit, package version and backend fingerprint. Keep the release unsigned until the owner-controlled signing procedure is in place. `assembleDebug` is available for disposable development tests.
+The candidate artifact is `app/build/outputs/apk/release/app-release-unsigned.apk`. CI records its SHA-256, source commit, package version and backend fingerprint. The owner signs the approved unsigned artifact with the release helper in the same checkout. `assembleDebug` is available for disposable development tests.
 
 ## Check the installed backend
 
-Use **Check Termux backend → Copy status command**, run `dd-pocket-backend status` in local Termux, then paste the one-line result back into the check dialog. The helper reads the named installed DD Pocket utilities in its own bin directory to compute a SHA-256 fingerprint. It reports a missing or unusable utility. Older installations can continue to use manual copy and saved reports.
+Open **Dashboard → Integration → Check installed backend**. Choose **Request check** for an operator-authorized read-only compatibility check, or run `dd-pocket-backend status` in local Termux and paste its one-line result. The helper reads the named installed DD Pocket utilities in its own bin directory to compute a SHA-256 fingerprint. It reports a missing or unusable utility. Older installations can continue to use manual copy and saved reports.
 
-A match applies to the exact tool set represented in this APK and lasts for this activity. For optional direct execution, the dashboard sends the approved command and its built-in fingerprint to the helper. Termux rechecks the installed files and accepts only literal commands in its fixed list. The receipt describes compatibility. It contains no device identity and provides no attestation about a rooted host or its operator. Termux permission, confirmation and existing radio locks still apply. The actual command outcome appears in Termux.
+A match applies to the exact tool set represented in this APK and lasts for this activity. For optional direct execution, the dashboard sends the approved command and its built-in fingerprint to the helper. Termux rechecks the installed files and accepts only literal commands in its fixed list. The receipt describes compatibility. It contains no device identity and provides no attestation about a rooted host or its operator. Termux permission, confirmation and existing radio locks still apply. Status checks, site reviews and stop requests can return an exit result to the dashboard. Foreground radio commands remain operator-present in Termux. The dashboard reads recorded recovery stages from the linked reports folder.
 
 ## Original BLE collector validation procedure
 

@@ -1,0 +1,179 @@
+package com.digitaldropkick.pocket;
+
+import org.json.*;
+import java.util.*;
+
+/** Presentation of recorded evidence. Classification is scoped to the original source. */
+final class ReportModel {
+    static final String KNOWN="Operator-labeled", PARTIAL="Partial ID", UNKNOWN="Unidentified", LIMIT="Coverage", RECORD="Record", CHANGE="Change";
+    static final String SITE="dd-pocket-site-review-v1", HEALTH="dd-pocket-recovery-v1", SESSION="dd-pocket-collection-v1",
+        BASELINE="dd-pocket-baseline-check-v1", PCAP="dd-pocket-pcap-metadata-v1";
+    static final class Row {
+        final String title, category, summary, detail;
+        final long samples;
+        Row(String title,String category,String summary,String detail,long samples){
+            this.title=title;this.category=category;this.summary=summary;this.detail=detail;this.samples=samples;
+        }
+        boolean matches(String term){return (title+" "+summary+" "+detail+" "+category).toLowerCase(Locale.ROOT).contains(term);}
+    }
+    final List<Row> rows=new ArrayList<>();
+    String title, subtitle="", note="";
+    static String value(JSONObject o,String key,String fallback){
+        if(o==null||o.isNull(key))return fallback;
+        String s=DashboardActivity.safe(o.optString(key)).trim();return s.isEmpty()?fallback:s;
+    }
+    static String power(JSONObject j){
+        double p=j.optDouble("tx_power_dbm",Double.NaN);
+        return Double.isFinite(p)?String.format(Locale.US,"%.2f dBm",p):"unknown";
+    }
+    static String human(String s){return s.replace('_',' ');}
+    static String stamp(JSONObject j){
+        for(String k:new String[]{"ended_utc","updated_utc","reviewed_utc","started_utc"})
+            if(!j.isNull(k))return value(j,k,"");
+        return "";
+    }
+    static boolean ble(String schema){return schema.equals("dd-pocket-ble-v1")||schema.equals("dd-pocket-ble-v2");}
+    static boolean active(String state){return Arrays.asList("waiting","awaiting_operator","observing","restoring").contains(state);}
+    static String kind(JSONObject j){
+        switch(j.optString("schema")){
+            case SITE:return "Site review"; case HEALTH:return "Wi-Fi recovery"; case SESSION:return "Wi-Fi session";
+            case BASELINE:return "Baseline comparison"; case PCAP:return "PCAP statistics";
+            case "dd-pocket-ble-v1":case "dd-pocket-ble-v2":return "Bluetooth survey";
+            case "":if(j.has("coverage")&&j.has("observations"))return "Wi-Fi survey";break;
+        }
+        throw new IllegalArgumentException("Unsupported report type");
+    }
+    static List<Row> select(List<Row> rows,String query,String filter,String sort){
+        String term=query.trim().toLowerCase(Locale.ROOT);
+        List<Row> result=new ArrayList<>();
+        for(Row r:rows)if((filter.equals("All")||r.category.equals(filter))&&r.matches(term))result.add(r);
+        if(sort.equals("Name"))result.sort(Comparator.comparing(r->r.title,String.CASE_INSENSITIVE_ORDER));
+        if(sort.equals("Samples"))result.sort(Comparator.comparingLong((Row r)->r.samples).reversed());
+        return result;
+    }
+    static JSONArray array(JSONObject j,String key){JSONArray a=j.optJSONArray(key);return a==null?new JSONArray():a;}
+    static String timestamp(String s){
+        try{return java.time.format.DateTimeFormatter.ofPattern("MMM d yyyy, HH:mm z",Locale.getDefault())
+            .withZone(java.time.ZoneId.systemDefault()).format(java.time.OffsetDateTime.parse(s).toInstant());}
+        catch(RuntimeException e){return DashboardActivity.safe(s);}
+    }
+    static Row wifi(JSONObject o,boolean labeledSource){
+        String label=labeledSource?value(o,"operator_label",""):"", name=value(o,"ssid",""), addr=value(o,"bssid","Address unavailable");
+        String category=!label.isEmpty()?KNOWN:!name.isEmpty()?PARTIAL:UNKNOWN;
+        String freq=value(o,"frequency_mhz","?")+" MHz", samples=value(o,"samples","unknown")+" samples";
+        return new Row(!label.isEmpty()?label:!name.isEmpty()?name:addr,category,freq+" · "+samples,
+            "BSSID  "+addr+"\nAdvertised SSID  "+(name.isEmpty()?"unreported":name)+"\n"+signal(o)+
+            (label.isEmpty()?"":"\nLabel source  Operator’s site inventory"),o.optLong("samples",0));
+    }
+    static String signal(JSONObject o){return "RSSI min / mean / max  "+value(o,"rssi_min","?")+" / "+
+        value(o,"rssi_avg","?")+" / "+value(o,"rssi_max","?")+" dBm";}
+    static Row bluetooth(JSONObject o){
+        String addr=value(o,"address","Address unavailable"), name=value(o,"name",""), refs=MainActivity.referenceLabels(o);
+        boolean clues=!name.isEmpty();
+        JSONArray companies=array(o,"manufacturer_ids");
+        for(int i=0;i<Math.min(companies.length(),32);i++)clues|=AssignedNumbers.COMPANIES.containsKey(companies.optInt(i,-1));
+        for(String key:new String[]{"service_uuids","service_data_uuids"}){
+            JSONArray services=array(o,key);
+            for(int i=0;i<Math.min(services.length(),32);i++)clues|=AssignedNumbers.SERVICES.containsKey(services.optString(i).toLowerCase(Locale.ROOT));
+        }
+        int bond=o.optInt("local_bond_state",-1);
+        String relation=bond==12?"bonded":bond==10?"none":bond==11?"bonding":"unknown";
+        return new Row(name.isEmpty()?addr:name,clues?PARTIAL:UNKNOWN,value(o,"samples","?")+" samples · "+value(o,"rssi_avg","?")+" dBm mean",
+            "Address  "+addr+"\nLocal bond  "+relation+"\n"+signal(o)+"\nIncomplete samples  "+value(o,"incomplete_data_samples","unknown")+
+            "\nConnectable samples  "+value(o,"connectable_samples","unknown")+"\nFirst seen  "+value(o,"first_seen_utc","unknown")+
+            "\nLast seen  "+value(o,"last_seen_utc","unknown")+"\n"+refs+(o.optBoolean("identifier_lists_limited")?"\nIdentifier list reached its collection limit.":""),o.optLong("samples",0));
+    }
+    static JSONObject measuredWifi(JSONObject site){
+        if(site==null)return null;
+        JSONArray history=array(site,"history");
+        for(int i=0;i<history.length();i++){
+            JSONObject r=history.optJSONObject(i);
+            if(r!=null&&r.optInt("beacons")>0&&r.optInt("verified")>0)
+                return r;
+        }
+        return null;
+    }
+    static String latestWifi(JSONObject site){
+        JSONObject r=measuredWifi(site);if(r==null)return "";
+        return value(site,"site","")+" · ID "+value(r,"id","?")+" · "+value(r,"captured","unknown")+" local\n"+
+            r.optInt("beacons")+" beacons · "+r.optInt("verified")+"/"+r.optInt("frequencies")+" frequencies";
+    }
+    static ReportModel inventory(JSONObject site)throws JSONException{
+        ReportModel m=new ReportModel();m.title="Inventory";
+        m.subtitle=value(site,"site","")+" · latest import "+value(site,"observation_survey_id","unavailable");
+        m.note="Site labels come from the operator. Observed addresses show radio visibility. Network membership requires separate evidence.";
+        if(!site.has("equipment"))m.note+=" This earlier review has no equipment details. Refresh the site review with the matching backend.";
+        JSONArray known=array(site,"equipment"),obs=array(site,"observations");
+        for(int i=0;i<known.length();i++){
+            JSONObject k=known.getJSONObject(i);m.rows.add(new Row(value(k,"name","Labeled equipment"),KNOWN,"Site inventory · saved label",
+                "BSSID  "+value(k,"bssid","unknown")+"\nSource  Operator’s label for "+value(site,"site","this site"),0));
+        }
+        for(int i=0;i<obs.length();i++)m.rows.add(wifi(obs.getJSONObject(i),true));
+        if(known.length()<site.optInt("equipment_count")||obs.length()<site.optInt("observation_count"))
+            m.note+=" Summary includes "+known.length()+"/"+site.optInt("equipment_count")+" labels and "+obs.length()+"/"+site.optInt("observation_count")+" observation rows.";
+        return m;
+    }
+    static ReportModel from(JSONObject j)throws Exception{
+        ReportModel m=new ReportModel();m.title=kind(j);m.subtitle=timestamp(stamp(j));String schema=j.optString("schema");
+        if(ble(schema)){
+            BleArchive.Summary s=new BleArchive.Summary(j);
+            m.subtitle=human(s.outcome)+" · "+m.subtitle;String summary=s.text();m.note=summary.substring(summary.indexOf('\n')+1);
+            if(j.has("requested_seconds"))m.note+="\nRequested "+value(j,"requested_seconds","?")+" s · elapsed "+(j.isNull("elapsed_ms")?"unknown":j.optLong("elapsed_ms")/1000+" s");
+            if(!s.outcome.equals("completed")||s.limited)m.note+="\nPartial coverage. Review the scan outcome.";
+            m.note+="\nAdvertised identifiers are clues. A local bond describes this handset only.";
+            JSONArray a=j.getJSONArray("observations");for(int i=0;i<a.length();i++)m.rows.add(bluetooth(a.getJSONObject(i)));
+        }else if(schema.isEmpty()){
+            JSONArray frequencies=j.getJSONArray("coverage"),obs=j.getJSONArray("observations");int verified=0;
+            for(int i=0;i<frequencies.length();i++){
+                JSONObject f=frequencies.getJSONObject(i);if(f.optString("status").equals("observed"))verified++;
+                else m.rows.add(new Row(value(f,"frequency_mhz","?")+" MHz",LIMIT,human(value(f,"status","unverified")),"No verified beacon coverage on this frequency.",0));
+            }
+            m.note=verified+"/"+frequencies.length()+" frequencies with verified beacons · "+obs.length()+" AP/frequency observations";
+            for(int i=0;i<obs.length();i++)m.rows.add(wifi(obs.getJSONObject(i),false));
+        }else if(schema.equals(PCAP)){
+            JSONArray captures=j.getJSONArray("captures");m.note=captures.length()+" scoped captures. Counts describe captured frames.";
+            if(captures.length()==0)m.note+=" Insufficient observations.";
+            for(int i=0;i<captures.length();i++){
+                JSONObject c=captures.getJSONObject(i);JSONArray aps=c.getJSONArray("access_points");String cap="Capture "+(i+1);
+                if(aps.length()==0||"insufficient_observations".equals(c.optString("observation_status")))m.rows.add(new Row(cap,LIMIT,"Insufficient observations",human(value(c,"observation_reason","No usable access-point records")),0));
+                for(int k=0;k<aps.length();k++){JSONObject a=aps.getJSONObject(k);m.rows.add(new Row(value(a,"bssid","Address unavailable"),UNKNOWN,cap+" · "+value(a,"frames","?")+" frames",
+                    "Frequency  "+value(a,"frequency_mhz","?")+" MHz\nData frames  "+value(a,"data_frames","?")+"\nBeacons  "+value(a,"beacons","?")+
+                    "\nMean RSSI  "+value(a,"rssi_avg_dbm","?")+" dBm\nRetry flags  "+value(a,"observed_data_retry_pct","?")+"%",a.optLong("frames",0)));}
+            }
+        }else if(schema.equals(HEALTH)){
+            m.note="Recorded recovery · "+human(j.getString("outcome"))+"\nMode "+value(j,"driver_mode","unknown")+" · interface "+value(j,"interface_type","unknown")+" · TX "+power(j);
+            String[][] stages={{"Driver restoration","driver"},{"Android Wi-Fi","android_wifi"},{"Association","association"},{"Global IP","global_ip"},{"Internet reachability","internet"}};
+            for(String[] stage:stages){String v=value(j,stage[1],"unknown");m.rows.add(new Row(stage[0],v.equals("verified")?RECORD:LIMIT,human(v),
+                "Recorded "+value(j,"ended_utc","unknown")+"\nAndroid enable request  "+value(j,"enable_request","unknown")+"\nElapsed  "+value(j,"elapsed_s","?")+" s",0));}
+        }else if(schema.equals(SESSION)){
+            JSONArray passes=j.getJSONArray("passes");
+            m.note=value(j,"site","")+" · "+human(j.getString("status"))+"\n"+passes.length()+"/"+j.getInt("rounds")+" passes started · "+value(j,"window_min","?")+" minute window";
+            for(int i=0;i<passes.length();i++){JSONObject p=passes.getJSONObject(i);
+                m.rows.add(new Row("Pass "+p.getInt("pass"),p.optBoolean("recovery_verified")?RECORD:LIMIT,value(p,"role","")+" · recovery "+(p.optBoolean("recovery_verified")?"verified":"unconfirmed"),
+                    "Survey ID  "+value(p,"survey_id","no confirmed import")+"\nStarted  "+value(p,"started_utc","unknown")+"\nEnded  "+value(p,"ended_utc","unknown"),0));}
+        }else if(schema.equals(SITE)){
+            m.note=value(j,"site","")+" · "+human(j.getString("status"))+"\nFrozen references  "+j.getJSONArray("references").join(", ").replace("\"",""); if(j.getJSONArray("references").length()==0)m.note+="none";
+            if(j.optJSONObject("comparison")!=null)m.comparison(j.getJSONObject("comparison"));
+            JSONArray a=j.getJSONArray("history");
+            for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);m.rows.add(new Row("Survey "+r.getInt("id"),RECORD,
+                r.getInt("beacons")+" beacons · "+r.getInt("verified")+"/"+r.getInt("frequencies")+" frequencies",
+                "Captured  "+value(r,"captured","unknown")+" local\nOnly verified frequencies support comparison.",r.getInt("beacons")));}
+        }else m.comparison(j);
+        return m;
+    }
+    private void comparison(JSONObject j)throws JSONException{
+        note+="\n"+value(j,"name","Reference")+" · "+human(j.getString("status"))+" · comparison survey "+j.getInt("survey_id")+
+            "\nTraining IDs  "+j.getJSONArray("reference_ids")+" · Comparable MHz  "+j.getJSONArray("comparable_mhz");
+        JSONObject groups=j.getJSONObject("groups");
+        String[][] definitions={{"New for review","new_for_review",CHANGE},{"Signal changes","signal_changes",CHANGE},
+            {"Labeled missing","labeled_missing",CHANGE},{"Coverage gaps","coverage_gaps",LIMIT},{"Limited observations","limited_new",LIMIT}};
+        for(String[] g:definitions){
+            JSONObject group=groups.optJSONObject(g[1]);if(group==null)continue;
+            JSONArray first=group.getJSONArray("first");StringBuilder details=new StringBuilder();
+            for(int i=0;i<first.length();i++)details.append(DashboardActivity.safe(first.optString(i))).append('\n');
+            int count=group.getInt("count");
+            if(count>first.length())details.append(first.length()).append(" of ").append(count).append(" details in this report.");
+            rows.add(new Row(g[0],g[2],count+" recorded",details.length()==0?"No entries in this group.":details.toString().trim(),count));
+        }
+    }
+}

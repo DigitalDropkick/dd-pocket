@@ -24,11 +24,28 @@ public final class DashboardActivity extends Activity {
     private static final String PERMISSION = "com.termux.permission.RUN_COMMAND";
     private static final String PREFIX = "/data/data/com.termux/files/usr/bin/";
     private static final String HOME = "/data/data/com.termux/files/home";
-    private static final int PICK = 20, GRANT = 21, MAX_REPORT_BYTES = 1024 * 1024;
+    private static final int GRANT = 21, MAX_REPORT_BYTES = 1024 * 1024;
+    PocketUi ui;
+    LocalReports library;
     private LinearLayout content;
-    private TextView status, report, backendStatus;
+    private String page="Home", latestBle="", message="", pendingResult="";
+    private Bundle inventoryState;
+    private ObservationList inventoryList;
+    private String inventorySource="Wi-Fi";
+    private ReportModel bluetoothInventory;
+    private boolean readingInventory;
+    private boolean resumed;
+    private int libraryGeneration;
+    private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable poll=new Runnable(){public void run(){
+        if(!resumed)return;
+        consumeResult();
+        if(field!=null)field.refresh();
+        boolean active=field!=null&&field.records[1]!=null&&ReportModel.active(field.records[1].optString("status"));
+        handler.postDelayed(this,!pendingResult.isEmpty()?1000:active?5000:30000);
+    }};
+    private TextView status;
     private boolean backendMatches;
-    private int reportRequest;
     private FieldDashboard field;
 
     enum Tool {
@@ -53,77 +70,212 @@ public final class DashboardActivity extends Activity {
         return ("dd-pocket-backend-v1 " + BuildConfig.BACKEND_ID).equals(line.trim());
     }
 
-    private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
-    TextView label(String s, int size) {
-        TextView t=new TextView(this); t.setText(s); t.setTextSize(size);
-        t.setTextColor(Color.rgb(218,231,242)); t.setPadding(0,dp(5),0,dp(5));
-        content.addView(t); return t;
-    }
-    void button(String name, Runnable action) {
-        Button b=new Button(this); b.setText(name); b.setAllCaps(false);
-        b.setOnClickListener(v -> action.run()); content.addView(b);
-    }
-    private void tool(Tool t) {
-        button(t.title, () -> choose(t));
-        label(t.note, 12);
-    }
-
-    @Override public void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        ScrollView scroll=new ScrollView(this);
-        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16),dp(16),dp(16),dp(24));
-        content.setBackgroundColor(Color.rgb(15,24,34));
-        scroll.addView(content); setContentView(scroll);
-        label("DD POCKET / INTERNAL SECURITY", 23);
-        label("DD Pocket " + BuildConfig.VERSION_NAME + " | Local diagnostics", 14);
-        status=label("No live result loaded. Tools require the installed Termux backend.", 14);
-        backendStatus = label(getString(R.string.backend_unverified), 14);
-        button("Check Termux backend", this::checkBackend);
-        field=new FieldDashboard(this);
-        field.mount();
-        label("BLUETOOTH",18);
-        button("Open BLE collector",() -> startActivity(new Intent(this,MainActivity.class)));
-        button("Saved BLE surveys / import",() -> startActivity(new Intent(this,BleArchiveActivity.class)));
-        label("Other Termux tools",18);
-        tool(Tool.OBSERVE_24);
-        tool(Tool.OBSERVE_5);
-        tool(Tool.HOME_SURVEY);
-        tool(Tool.REGENERATE);
-        tool(Tool.PCAP);
-        label("BASELINES",18);
-        tool(Tool.HISTORY);
-        tool(Tool.BASELINE);
-        label("RECOVERY",18);
-        tool(Tool.RECOVER);
-        button("Open Termux",this::openTermux);
-        label("LOCAL REPORT VIEWER",18);
-        button("Open saved JSON report",this::pickReport);
-        report=label("Select a local DD Pocket JSON report. No file is uploaded.",14);
-        report.setTextIsSelectable(true);
-        button("Clear displayed report",() -> { reportRequest++; report.setText("No report loaded."); });
-        label("Direct command dispatch is optional. Copy and open Termux is the default. No background scanning, automatic trust or external data transfer.",12);
+        if(state!=null){page=state.getString("page","Home");pendingResult=state.getString("pending","");inventoryState=state.getBundle("inventory");inventorySource=state.getString("source","Wi-Fi");}
+        library=new LocalReports(getFilesDir().toPath());field=new FieldDashboard(this);draw();
     }
-
+    @Override protected void onSaveInstanceState(Bundle b){
+        super.onSaveInstanceState(b);b.putString("page",page);b.putString("pending",pendingResult);b.putString("source",inventorySource);
+        if(inventoryList!=null){inventoryState=new Bundle();inventoryList.save(inventoryState);}
+        if(inventoryState!=null)b.putBundle("inventory",inventoryState);
+    }
+    @Override public void onBackPressed(){if(page.equals("Home"))super.onBackPressed();else navigate("Home");}
+    private void navigate(String next){page=next;message="";inventoryState=null;draw();}
+    private void draw(){
+        inventoryList=null;
+        ui=new PocketUi(this,page.equals("Home")?"Dashboard":page,page.equals("Home")?null:()->navigate("Home"));
+        content=ui.body;content.setFocusableInTouchMode(true);status=ui.info(content,message);
+        status.setVisibility(message.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
+        switch(page){
+            case "Wi-Fi":wifi();break;
+            case "Baselines":baselines();break;
+            case "Inventory":inventory();break;
+            case "Integration":integration();break;
+            default:home();
+        }
+        ui.divider(ui.root);LinearLayout nav=ui.row();nav.setBackgroundColor(PocketUi.BG);ui.root.addView(nav);
+        for(String route:new String[]{"Home","Baselines","Inventory","Reports"}){
+            boolean current=page.equals(route);
+            TextView tab=ui.text(route,14,current?PocketUi.ACCENT:PocketUi.MUTED,current);
+            tab.setGravity(android.view.Gravity.CENTER);tab.setMinimumHeight(ui.dp(54));tab.setSelected(current);
+            ui.touch(tab,current?PocketUi.GREEN:PocketUi.BG,0,()->{if(route.equals("Reports"))archive(false);else navigate(route);});
+            nav.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+        }
+    }
+    void notice(String value){message=value;status.setText(value);status.setVisibility(android.view.View.VISIBLE);status.announceForAccessibility(value);}
+    private void archive(boolean bleOnly){startActivity(new Intent(this,BleArchiveActivity.class).putExtra("ble_only",bleOnly));}
+    private void bluetooth(){startActivity(new Intent(this,MainActivity.class));}
+    private static String v(JSONObject j,String key,String none){return ReportModel.value(j,key,none);}
+    private void health(LinearLayout parent,boolean stages){
+        JSONObject h=field.records[0];String outcome=v(h,"outcome","unknown");
+        boolean verified="verified".equals(outcome);
+        for(String k:new String[]{"driver","android_wifi","association","global_ip"})verified&="verified".equals(v(h,k,"unknown"));
+        LinearLayout card=ui.panel(parent);card.addView(ui.text("INSTRUMENT HEALTH",12,PocketUi.MUTED,true));
+        String title=h==null?"Recovery unknown":verified?"Managed Wi-Fi restored":outcome.equals("pending")?"Recovery in progress":"Recovery unverified";
+        card.addView(ui.text(title,23,verified?PocketUi.ACCENT:h==null?PocketUi.INK:PocketUi.AMBER,true));
+        if(h==null){ui.info(card,field.folderStatus);return;}
+        ui.info(card,"Last receipt · "+ReportModel.timestamp(ReportModel.stamp(h)));
+        if(stages){
+            ui.gap(card,8);
+            String[][] names={{"Driver / managed mode","driver"},{"Android Wi-Fi","android_wifi"},{"Association","association"},{"Global IP","global_ip"},{"Internet reachability","internet"}};
+            for(String[] pair:names){LinearLayout row=ui.row();card.addView(row);
+                row.addView(ui.text(pair[0],14,PocketUi.INK,false),new LinearLayout.LayoutParams(0,-2,1));
+                String val=v(h,pair[1],"unknown");row.addView(ui.text(ReportModel.human(val),14,val.equals("unverified")?PocketUi.AMBER:PocketUi.MUTED,true));}
+            if(!verified&&!outcome.equals("pending"))ui.info(card,"Confirm managed Wi-Fi locally before starting another native pass.");
+            ui.gap(card,6);ui.info(card,"Mode "+v(h,"driver_mode","?")+" · "+v(h,"interface_type","unknown")+" · TX "+ReportModel.power(h));
+        }else if(!verified)ui.info(card,"Open Wi-Fi to review the recovery stages.");
+    }
+    private void home(){
+        health(content,false);
+        ui.section(content,"Quick actions");
+        ui.pair(content,"Wi-Fi sessions",()->navigate("Wi-Fi"),"Bluetooth survey",this::bluetooth);
+        ui.tile(content,"Collection status",sessionLine(),()->navigate("Wi-Fi"));
+        ui.section(content,"Last successful measurements");
+        LinearLayout card=ui.panel(content);
+        card.addView(ui.text("Wi-Fi  /  verified beacon import",15,PocketUi.INK,true));String wifi=getPreferences(0).getString("last_wifi","");
+        ui.info(card,wifi.isEmpty()?"No verified import recorded.":wifi);ui.gap(card,7);ui.divider(card);ui.gap(card,7);
+        card.addView(ui.text("Bluetooth  /  completed survey",15,PocketUi.INK,true));
+        ui.info(card,latestBle.isEmpty()?"No completed survey with samples recorded.":latestBle);
+        ui.section(content,"Instrument");
+        ui.tile(content,"Integration",field.folderStatus,()->navigate("Integration"));
+    }
+    private String sessionLine(){
+        JSONObject c=field.records[1];if(c==null)return "No collection receipt available";
+        return v(c,"site","")+" · "+ReportModel.human(v(c,"status","unknown"))+" · "+ReportModel.array(c,"passes").length()+"/"+c.optInt("rounds")+" passes started";
+    }
+    private void wifi(){
+        ui.button(content,"Configure session",true,()->field.form("series"));
+        ui.section(content,"Collection status");LinearLayout panel=ui.panel(content);ui.info(panel,sessionLine());
+        JSONObject c=field.records[1];
+        if(c!=null){
+            int passes=ReportModel.array(c,"passes").length();
+            android.widget.ProgressBar bar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(Math.max(1,c.optInt("rounds")));bar.setProgress(passes);bar.setContentDescription(passes+" passes started");panel.addView(bar);
+            ui.info(panel,"Last receipt · "+ReportModel.timestamp(ReportModel.stamp(c)));
+            if(ReportModel.active(c.optString("status"))){
+                String sid=c.optString("session_id",""),site=c.optString("site","");
+                if(sid.matches("session-[a-z0-9_]{8}")&&site.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))
+                    ui.button(panel,"Cancel this session",false,()->chooseField(FieldDashboard.arguments("cancel",site,sid,"","")));
+                else ui.button(panel,"Open Termux to stop",false,this::openTermux);
+                ui.info(panel,"In local Termux, STOP at the prompt or Ctrl+C also requests recovery.");
+            }
+            ui.button(panel,"View pass details",false,()->openRecord(c));
+        }
+        ui.section(content,"Recovery");health(content,true);ui.gap(content,7);
+        ui.button(content,"Review Wi-Fi recovery command",false,()->choose(Tool.RECOVER));
+        ui.pair(content,"Refresh receipts",field::refresh,"Integration",()->navigate("Integration"));
+        ui.section(content,"Troubleshooting");
+        for(Tool t:new Tool[]{Tool.OBSERVE_24,Tool.OBSERVE_5,Tool.HOME_SURVEY,Tool.REGENERATE})ui.tile(content,t.title,t.note,()->choose(t));
+    }
+    private void baselines(){
+        JSONObject site=field.records[2];ui.button(content,"Review site or compare holdout",true,()->field.form("review"));
+        if(site==null)ui.info(ui.panel(content),field.folderStatus+" · No site review loaded.");
+        else{
+            LinearLayout p=ui.panel(content);p.addView(ui.text(v(site,"site","Site"),20,PocketUi.INK,true));
+            ui.info(p,ReportModel.human(v(site,"status","unknown"))+" · "+ReportModel.timestamp(ReportModel.stamp(site)));
+            JSONArray refs=ReportModel.array(site,"references");java.util.List<String> names=new java.util.ArrayList<>();
+            for(int i=0;i<refs.length();i++)names.add(safe(refs.optString(i)));
+            ui.info(p,"Frozen references · "+(names.isEmpty()?"none":String.join(", ",names)));
+            JSONObject check=site.optJSONObject("comparison");
+            if(check!=null){
+                ui.section(content,"Held-out comparison");
+                try{ReportModel m=ReportModel.from(check);ui.info(content,m.note.trim());
+                    for(ReportModel.Row r:m.rows){LinearLayout line=ui.row();ui.pad(line,0,4,0,4);content.addView(line);
+                        line.addView(ui.text(r.title,15,PocketUi.INK,false),new LinearLayout.LayoutParams(0,-2,1));
+                        line.addView(ui.text(r.summary,15,r.samples>0?PocketUi.AMBER:PocketUi.MUTED,true));}
+                }catch(Exception e){ui.info(content,"Comparison details unavailable.");}
+                ui.button(content,"Inspect comparison evidence",false,()->openRecord(check));
+            }
+            ui.tile(content,"Survey history",ReportModel.array(site,"history").length()+" recent imports in this review",()->openRecord(site));
+        }
+        ui.section(content,"Reference approval");
+        ui.button(content,"Select training and held-out surveys",false,()->field.form("reference"));
+        ui.info(content,"Termux shows the selected IDs and coverage before asking you to freeze a new reference.");
+    }
+    private void inventory(){
+        ui.pair(content,"Wi-Fi inventory",()->source("Wi-Fi"),"Bluetooth inventory",()->source("Bluetooth"));
+        if(inventorySource.equals("Bluetooth")){
+            if(bluetoothInventory==null){
+                ui.info(content,"Reading latest Bluetooth archive entry…");readBluetoothInventory();
+            }else{
+                ui.info(ui.panel(content),bluetoothInventory.subtitle+"\n"+bluetoothInventory.note);
+                ui.section(content,"Bluetooth observations");inventoryList=new ObservationList(ui,content,bluetoothInventory.rows,inventoryState);
+            }
+            return;
+        }
+        JSONObject site=field.records[2];
+        if(site==null){ui.info(ui.panel(content),"No site inventory loaded. Review a site to read its equipment labels and latest survey.");
+            ui.button(content,"Review site",true,()->field.form("review"));return;}
+        try{ReportModel m=ReportModel.inventory(site);ui.info(ui.panel(content),m.subtitle+"\n"+m.note);
+            ui.section(content,"Equipment and observations");inventoryList=new ObservationList(ui,content,m.rows,inventoryState);
+        }catch(Exception e){ui.info(content,"Inventory details unavailable.");}
+    }
+    private void source(String source){inventoryState=null;inventorySource=source;draw();}
+    private void readBluetoothInventory(){
+        if(readingInventory)return;readingInventory=true;
+        new Thread(()->{
+            ReportModel result=new ReportModel();result.subtitle="Bluetooth archive";result.note="No local BLE survey recorded.";
+            try{
+                java.util.List<java.nio.file.Path> files=library.list(true);
+                if(!files.isEmpty()){
+                    java.nio.file.Path p=files.get(0);
+                    if(p.toString().endsWith(".pending"))result.note="Latest session unfinished. Sample count unknown. Earlier surveys are available in Reports.";
+                    else result=ReportModel.from(LocalReports.read(p,true));
+                }
+            }catch(Exception e){result.note="Latest survey unavailable. Open Reports to review earlier entries.";}
+            ReportModel loaded=result;runOnUiThread(()->{
+                readingInventory=false;if(isDestroyed())return;bluetoothInventory=loaded;
+                if(page.equals("Inventory")&&inventorySource.equals("Bluetooth"))redraw();
+            });
+        }).start();
+    }
+    private void integration(){
+        ui.section(content,"Saved results");ui.info(ui.panel(content),field.folderStatus);ui.gap(content,6);
+        ui.pair(content,"Link reports folder",field::pickFolder,"Refresh receipts",field::refresh);
+        ui.section(content,"Termux commands");ui.info(ui.panel(content),backendMatches?"Installed backend matched this build. Each direct action is rechecked in Termux.":
+            "Manual mode. Direct execution requires your permission and a matching installed backend.");
+        ui.gap(content,6);ui.button(content,"Check installed backend",true,this::checkBackend);ui.pair(content,"Copy status command",()->copyAndOpen("dd-pocket-backend status"),"Open Termux",this::openTermux);
+        for(Tool t:new Tool[]{Tool.PCAP,Tool.HISTORY,Tool.BASELINE})ui.tile(content,t.title,t.note,()->choose(t));
+        ui.info(content,"DD Pocket Internal · "+BuildConfig.VERSION_NAME+" · code "+BuildConfig.VERSION_CODE);
+    }
+    private void openRecord(JSONObject j){
+        new Thread(()->{try{java.nio.file.Path p=library.save(j);runOnUiThread(()->{if(!isDestroyed()&&resumed)ReportActivity.open(this,p);});}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed())notice("Could not open this saved result.");});}}).start();
+    }
+    void receiptsChanged(){
+        JSONObject site=field.records[2],survey=ReportModel.measuredWifi(site);
+        if(survey!=null){
+            String date=v(survey,"captured","");String previous=getPreferences(0).getString("last_wifi_time","");
+            if(!date.isEmpty()&&date.compareTo(previous)>=0)
+                getPreferences(0).edit().putString("last_wifi_time",date).putString("last_wifi",ReportModel.latestWifi(site)).apply();
+        }
+        redraw();
+    }
+    private void redraw(){
+        if(inventoryList!=null){inventoryState=new Bundle();inventoryList.save(inventoryState);}
+        int position=ui.scroll.getScrollY();draw();ui.scroll.post(()->ui.scroll.scrollTo(0,position));
+    }
     private void checkBackend() {
         // Rechecking revokes the prior match, including when the dialog is canceled.
         backendMatches = false;
-        backendStatus.setText(R.string.backend_unverified);
+        pendingResult="";redraw();
         EditText input = new EditText(this);
         input.setSingleLine();
         input.setHint("Paste the status line from Termux");
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});
-        new AlertDialog.Builder(this).setTitle("Check installed Termux utilities")
-            .setMessage("Run dd-pocket-backend status in local Termux. Paste its single status line here. This check reads only the installed DD Pocket utility files.")
+        AlertDialog.Builder check = new AlertDialog.Builder(this).setTitle("Check installed Termux utilities")
+            .setMessage("Paste a status line from dd-pocket-backend status, or request the read-only check. Direct integration requires Termux command permission and allow-external-apps. This grants broad Termux access.")
             .setView(input)
-            .setNeutralButton("Copy status command", (d,w) -> copyAndOpen("dd-pocket-backend status"))
+            .setNeutralButton("Request check", (d,w) -> requestBackendResult(new String[]{"status"},"status"))
             .setPositiveButton("Check status", (d,w) -> {
                 backendMatches = matchesBackend(input.getText().toString());
-                backendStatus.setText(backendMatches
+                redraw();notice(backendMatches
                     ? "Installed utility fingerprints match this dashboard. Termux rechecks them before direct execution."
                     : "Missing or different backend. Review commands manually in Termux. Saved reports are available.");
             })
-            .setNegativeButton("Cancel", null).show();
+            .setNegativeButton("Cancel", null);
+        check.show();
     }
 
     private void choose(Tool t) {
@@ -142,36 +294,70 @@ public final class DashboardActivity extends Activity {
         invocation[0]="field"; invocation[1]=BuildConfig.BACKEND_ID;
         System.arraycopy(args,0,invocation,2,args.length);
         String command="dd-pocket-backend "+String.join(" ",invocation);
-        String note=args[0].equals("series")?"Confirm each pass at the handset. Wi-Fi disconnects briefly. Stop with Ctrl+C. Only recovered, completed passes are imported.":
+        String note=args[0].equals("cancel")?"Request a cooperative stop for this exact session. Check the final recovery receipt.":args[0].equals("series")?"Confirm each pass at the handset. Wi-Fi disconnects briefly. Stop with Ctrl+C. Only recovered, completed passes are imported.":
             args[0].equals("reference")?"Local Termux shows the exact coverage and requires YES to freeze this reference.":
             "Reads this site's saved inventory and refreshes the local site review.";
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Review field action")
             .setMessage(note+"\n\n"+command).setPositiveButton("Copy & open Termux",(d,w)->copyAndOpen(command))
             .setNegativeButton("Cancel",null);
-        if(backendMatches)dialog.setNeutralButton("Run in Termux",(d,w)->new AlertDialog.Builder(this)
+        if(backendMatches&&(args[0].equals("review")||args[0].equals("cancel")))
+            dialog.setNeutralButton(args[0].equals("review")?"Run site review":"Request stop",(d,w)->requestBackendResult(invocation,args[0]));
+        else if(backendMatches)dialog.setNeutralButton("Run in Termux",(d,w)->new AlertDialog.Builder(this)
             .setTitle("Confirm Termux execution").setMessage("Termux command permission grants broad access. Run the reviewed command in a visible Termux session?")
             .setPositiveButton("Run",(a,b)->dispatchArgs(invocation,args[0])).setNegativeButton("Cancel",null).show());
         dialog.show();
     }
-    @Override protected void onResume(){super.onResume();if(field!=null)field.refresh();}
+    @Override protected void onResume(){
+        super.onResume();resumed=true;handler.post(poll);
+        bluetoothInventory=null;if(page.equals("Inventory")&&inventorySource.equals("Bluetooth"))readBluetoothInventory();
+        int generation=++libraryGeneration;
+        new Thread(()->{try{String last=library.latestBle(library.list(true));
+            runOnUiThread(()->{if(!isDestroyed()&&generation==libraryGeneration&&!last.equals(latestBle)){latestBle=last;if(page.equals("Home"))redraw();}});
+        }catch(Exception ignored){}}).start();
+    }
+    @Override protected void onPause(){resumed=false;handler.removeCallbacks(poll);super.onPause();}
+    private void requestBackendResult(String[] args,String action){
+        if(!action.equals("status")&&!backendMatches){notice("Check the installed backend first.");return;}
+        if(checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{PERMISSION},GRANT);notice("Retry the reviewed action after granting Termux command permission.");return;
+        }
+        Intent i=new Intent("com.termux.RUN_COMMAND").setClassName("com.termux","com.termux.app.RunCommandService");
+        i.putExtra("com.termux.RUN_COMMAND_PATH",PREFIX+"dd-pocket-backend");i.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",args);
+        i.putExtra("com.termux.RUN_COMMAND_WORKDIR",HOME);i.putExtra("com.termux.RUN_COMMAND_BACKGROUND",true);
+        pendingResult=TermuxResult.prepare(this,i,action);
+        handler.removeCallbacks(poll);handler.postDelayed(poll,400);
+        try{if(startService(i)==null)throw new IllegalStateException();notice("Request sent · waiting for Termux.");}
+        catch(RuntimeException e){pendingResult="";notice("Termux request unavailable. Use the manual command.");}
+    }
+    private void consumeResult(){
+        if(pendingResult.isEmpty())return;
+        android.content.SharedPreferences p=getSharedPreferences(TermuxResult.PREF,0);
+        if(pendingResult.equals(p.getString("returned",""))){
+            pendingResult="";boolean ok=p.getBoolean("ok",false);String action=p.getString("action","");
+            if(action.equals("status")){backendMatches=ok;redraw();notice(ok?"Installed backend matches this build.":"Backend check failed or differed. Manual mode is available.");}
+            else {notice(ok?(action.equals("cancel")?"Stop requested. Wait for the final collection and recovery receipts.":"Site review finished. Refreshing the saved result."):"Termux reported failure. Review the local command and saved receipts.");field.refresh();}
+        }else if(android.os.SystemClock.elapsedRealtime()-p.getLong("since",0)>60000){
+            pendingResult="";notice("No completion received from Termux. Check its notification or use manual mode.");
+        }
+    }
     private void copyAndOpen(String command) {
         ClipboardManager clipboard=getSystemService(ClipboardManager.class);
-        if (clipboard == null) { status.setText(R.string.clipboard_unavailable); return; }
+        if (clipboard == null) { notice(getString(R.string.clipboard_unavailable)); return; }
         try {
             clipboard.setPrimaryClip(ClipData.newPlainText("DD Pocket command",command));
         } catch (SecurityException e) {
-            status.setText(R.string.clipboard_unavailable);
+            notice(getString(R.string.clipboard_unavailable));
             return;
         }
-        status.setText("Command copied. Paste and execute in Termux when ready.");
+        notice("Command copied. Paste and execute in Termux when ready.");
         openTermux();
     }
     private void openTermux() {
         try {
             Intent i=getPackageManager().getLaunchIntentForPackage("com.termux");
-            if(i==null) { status.setText("Termux launch activity not found. Open Termux manually."); return; }
+            if(i==null) { notice("Termux launch activity not found. Open Termux manually."); return; }
             startActivity(i);
-        } catch(RuntimeException ex) { status.setText("Open Termux manually."); }
+        } catch(RuntimeException ex) { notice("Open Termux manually."); }
     }
     private void confirmDirect(Tool t) {
         new AlertDialog.Builder(this).setTitle("Optional privileged integration")
@@ -183,9 +369,9 @@ public final class DashboardActivity extends Activity {
         dispatchArgs(new String[]{"run",BuildConfig.BACKEND_ID,t.command},t.command);
     }
     private void dispatchArgs(String[] args,String label) {
-        if (!backendMatches) { backendStatus.setText(R.string.backend_check_first); return; }
+        if (!backendMatches) { notice(getString(R.string.backend_check_first)); return; }
         if(checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED) {
-            status.setText("Direct integration not authorized. Grant only if you accept the risk; then retry. Copy mode still works.");
+            notice("Direct integration not authorized. Grant only if you accept the risk; then retry. Copy mode still works.");
             requestPermissions(new String[]{PERMISSION},GRANT);
             return;
         }
@@ -198,46 +384,20 @@ public final class DashboardActivity extends Activity {
             i.putExtra("com.termux.RUN_COMMAND_BACKGROUND",false);
             i.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION","0");
             if(startService(i)==null) throw new IllegalStateException("Service not available");
-            status.setText("Requested: "+label+". Check Termux or its notification for actual execution and recovery status.");
+            notice("Requested: "+label+". Check Termux or its notification for actual execution and recovery status.");
         } catch(RuntimeException ex) {
-            status.setText("Direct request failed. Use Copy & open Termux; no completion was verified.");
+            notice("Direct request failed. Use Copy & open Termux; no completion was verified.");
         }
     }
-    private void pickReport() {
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
-        i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/json");
-        try { startActivityForResult(i,PICK); }
-        catch(RuntimeException e) { report.setText("Document picker unavailable."); }
-    }
-    @Override protected void onActivityResult(int request,int result,Intent data) {
+    @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if (request==FieldDashboard.PICK_FOLDER) {
-            if(result==RESULT_OK&&data!=null&&data.getData()!=null)field.selected(data.getData());
-            return;
-        }
-        if (request != PICK) return;
-        if (result != RESULT_OK || data == null || data.getData() == null) {
-            status.setText(R.string.report_selection_canceled);
-            return;
-        }
-        final int selected = ++reportRequest;
-        android.net.Uri uri=data.getData();
-        report.setText("Reading selected report...");
-        new Thread(()->{
-            String summary;
-            try(InputStream in=getContentResolver().openInputStream(uri)) {
-                if(in==null) throw new IllegalArgumentException("No input stream");
-                summary = readReport(in);
-            } catch (ReportTooLarge e) { summary = "Report exceeds the 1 MiB preview limit."; }
-            catch (SecurityException e) { summary = "The selected provider denied access to this report."; }
-            catch (Exception e) { summary = "Unable to read a supported DD Pocket JSON report."; }
-            final String text=summary;
-            runOnUiThread(()->{ if(selected == reportRequest && !isDestroyed() && !isFinishing()) report.setText(text); });
-        }).start();
+        if(request==FieldDashboard.PICK_FOLDER&&result==RESULT_OK&&data!=null&&data.getData()!=null)field.selected(data.getData());
     }
     static final class ReportTooLarge extends java.io.IOException {}
     static String readReport(InputStream input) throws Exception {
+        return summarize(readObject(input));
+    }
+    static JSONObject readObject(InputStream input) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         int n;
@@ -245,7 +405,7 @@ public final class DashboardActivity extends Activity {
             if (n > MAX_REPORT_BYTES - bytes.size()) throw new ReportTooLarge();
             bytes.write(chunk, 0, n);
         }
-        return summarize(new JSONObject(bytes.toString(StandardCharsets.UTF_8.name())));
+        return new JSONObject(bytes.toString(StandardCharsets.UTF_8.name()));
     }
     static String safe(String s) {
         String clean=s.replaceAll("[\\p{Cc}\\p{Cf}]","?");

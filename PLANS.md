@@ -1,6 +1,15 @@
 # DD Pocket engineering plan
 
-## Next operator decisions
+## Next review and owner acceptance · December 3
+
+1. Review the RC2 dashboard and the staged RC2 change on PR #3 above PR #2. Use the gallery to check whether the failed recovery, coverage limitations, operator labels and last usable measurement are easy to distinguish. [Android 13 walkthrough and screenshots](https://github.com/DigitalDropkick/dd-pocket/blob/66e72bb4f0d4bc1b5498d54e2237c72a16c1e325/docs/ui-review/README.md) · [Review branch](https://github.com/DigitalDropkick/dd-pocket/pull/3)
+2. If accepted, choose the verified unsigned code-2 artifact and sign it in the owner's private terminal with the existing key. Compare its public certificate pin with the owner record. If Internal RC1 is installed, use the in-place update path and verify a pre-existing report. [Build record](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47214994964) · [RC2 signing procedure](https://github.com/DigitalDropkick/dd-pocket/blob/a8a5f0a3d155d104a5884500c51029784b8b4754/docs/internal-signing.md)
+3. Check navigation, import/search/export, the linked summary folder and recovery-stage display with synthetic reports. Approve the matching Termux bundle separately if direct commands are wanted. The older bundle can coexist with saved-report review. The guarded RC2 actions require the RC2 backend fingerprint.
+4. For physical radio acceptance, use one operator-present pass with the existing shared lock and recovery path. Record the outcome at each stage. Retain partial surveys and freeze references only after independent review of training, held-out coverage and recovery. Longer BLE power and lifecycle checks follow. [Field procedure](https://github.com/DigitalDropkick/dd-pocket/blob/a8a5f0a3d155d104a5884500c51029784b8b4754/docs/field-candidate.md)
+
+For rollback, keep the installed app and archives. A subsequent APK using known-good code needs a higher version code and the same owner signer for a routine in-place update. Independent Termux utilities and the separately installed previews remain available.
+
+## December 2 operator decisions
 
 1. Sign the integrated Android candidate from PR #2 with Addam's persistent local key. The approved permanent ID is `com.digitaldropkick.pocket.internal`; version code 1 starts its independent upgrade line. Pin the reviewed unsigned APK hash, independently verify the public certificate and retain offline backups. Then authorize a side-by-side handset install with synthetic data. [Signing and installation](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/internal-signing.md)
 2. Review the four successful imports. Use the first three reviewed chronological successes for a new explicitly approved training reference and the fourth as the independent comparison. Inspect the fifth partial only under the operator’s local authority. The reported sixth scheduled pass contributes no evidence. [Coverage and change review](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/field-candidate.md)

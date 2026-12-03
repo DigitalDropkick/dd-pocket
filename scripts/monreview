@@ -32,11 +32,35 @@ try:
         with sqlite3.connect(dbfile.resolve().as_uri()+"?mode=ro",uri=True) as db:
             db.row_factory=sqlite3.Row
             hist=db.execute("""SELECT s.id,s.captured,COUNT(c.frequency) AS frequencies,
-                SUM(c.status='observed') AS verified, COALESCE(SUM(c.valid_beacons),0) AS beacons
+                COALESCE(SUM(c.status='observed'),0) AS verified, COALESCE(SUM(c.valid_beacons),0) AS beacons
                 FROM surveys s LEFT JOIN coverage c ON c.survey_id=s.id WHERE s.site=?
                 GROUP BY s.id ORDER BY s.captured DESC,s.id DESC LIMIT 50""",(a.site,))
             doc["history"]=[dict(row) for row in hist]
+            # A site label is an operator assertion. Radio rows describe the latest import only.
+            limit = 300
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "labels" in tables:
+                equipment = db.execute("SELECT bssid,name FROM labels WHERE site=? ORDER BY name,bssid LIMIT ?",
+                                       (a.site, limit))
+                doc["equipment"] = [dict(row) for row in equipment]
+                doc["equipment_count"] = db.execute("SELECT COUNT(*) FROM labels WHERE site=?", (a.site,)).fetchone()[0]
+            if doc["history"] and "observations" in tables:
+                sid = doc["history"][0]["id"]
+                rows = db.execute("""SELECT bssid,frequency AS frequency_mhz,substr(ssid,1,120) AS ssid,
+                    samples,rssi_min,rssi_avg,rssi_max FROM observations WHERE survey_id=?
+                    ORDER BY samples DESC,bssid,frequency LIMIT ?""", (sid,limit))
+                doc["observations"] = [dict(row) for row in rows]
+                if "labels" in tables:
+                    labels = dict(db.execute("""SELECT l.bssid,l.name FROM labels l WHERE l.site=? AND l.bssid IN
+                        (SELECT bssid FROM observations WHERE survey_id=? ORDER BY samples DESC,bssid,frequency LIMIT ?)""",
+                        (a.site,sid,limit)))
+                    for row in doc["observations"]:
+                        row["operator_label"] = labels.get(row["bssid"])
+                doc["observation_survey_id"] = sid
+                doc["observation_count"] = db.execute("SELECT COUNT(*) FROM observations WHERE survey_id=?", (sid,)).fetchone()[0]
             doc["status"]="reviewed" if doc["history"] else "no_imports"
+    else:
+        doc.update(equipment=[], equipment_count=0, observations=[], observation_count=0)
     doc["references"]=sorted(f.stem for f in (root/"baselines"/a.site).glob("*.json"))[:100]
     if a.name:
         with tempfile.TemporaryDirectory() as temp:

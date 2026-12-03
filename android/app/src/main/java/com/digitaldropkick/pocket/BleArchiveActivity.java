@@ -3,121 +3,75 @@ package com.digitaldropkick.pocket;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.*;
 import android.widget.*;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
+import java.nio.file.Path;
 import java.time.Instant;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.*;
+import java.util.concurrent.*;
 
+/** Shared local library, including files written by the original BLE collector. */
 public final class BleArchiveActivity extends Activity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private BleArchive archive;
-    private LinearLayout choices;
-    private TextView detail;
-    private int offset, generation;
-    private Path selected;
-    private Button export;
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        archive=new BleArchive(getFilesDir().toPath().resolve("ble-surveys"));
-        ScrollView scroll=new ScrollView(this); LinearLayout body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL); scroll.addView(body); setContentView(scroll);
-        add(body,"Return to dashboard",this::finish);
-        add(body,"Import BLE v1 or v2 JSON",()->pick(false));
-        export=add(body,"Export selected survey",()->pick(true)); export.setEnabled(false);
-        detail=new TextView(this); detail.setTextIsSelectable(true); body.addView(detail);
-        choices=new LinearLayout(this); choices.setOrientation(LinearLayout.VERTICAL); body.addView(choices);
-        add(body,"Newer surveys",()->{offset=Math.max(0,offset-25); reload();});
-        add(body,"Older surveys",()->{offset+=25; reload();});
-        reload();
+    private PocketUi ui;
+    private LocalReports library;
+    private LinearLayout entries;
+    private TextView status;
+    private EditText search;
+    private List<Path> files=Collections.emptyList();
+    private boolean bleOnly;
+    private int page;
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);bleOnly=getIntent().getBooleanExtra("ble_only",true);library=new LocalReports(getFilesDir().toPath());
+        ui=new PocketUi(this,bleOnly?"Bluetooth archive":"Reports",this::finish);ui.body.setFocusableInTouchMode(true);
+        ui.button(ui.body,bleOnly?"Import BLE report":"Import local report",true,this::pick);
+        search=new EditText(this);search.setSingleLine();search.setHint("Search reports by type or date");search.setMinHeight(ui.dp(48));ui.body.addView(search);
+        if(b!=null){page=b.getInt("page");search.setText(b.getString("search",""));}
+        status=ui.info(ui.body,"");entries=ui.column();ui.body.addView(entries);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){page=0;draw();}
+            public void afterTextChanged(Editable e){}
+        });reload(null);
     }
-    private Button add(LinearLayout parent,String label,Runnable onClick) {
-        Button b=new Button(this); b.setText(label); parent.addView(b); b.setOnClickListener(v->onClick.run()); return b;
+    private void reload(String message){
+        io.execute(()->{try{List<Path> saved=library.list(bleOnly);runOnUiThread(()->{if(!isDestroyed()){files=saved;draw();if(message!=null)status.setText(message);}});}
+            catch(IOException e){message("Private report library unavailable.");}});
     }
-    private void reload() {
-        int ticket=++generation, page=offset;
+    private void draw(){
+        entries.removeAllViews();List<Path> matching=new ArrayList<>();
+        String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        for(Path p:files)if((LocalReports.name(p)+" "+when(p)).toLowerCase(Locale.ROOT).contains(q))matching.add(p);
+        page=Math.min(page,Math.max(0,(matching.size()-1)/20));int start=page*20,end=Math.min(start+20,matching.size());
+        status.setText(matching.isEmpty()?(files.isEmpty()?"No saved reports. Choose a local JSON report to begin.":"No matching reports."):(start+1)+"–"+end+" of "+matching.size()+" reports");
+        ui.gap(entries,8);
+        for(int i=start;i<end;i++){Path p=matching.get(i);String date=p.getParent().equals(library.folder(true))?"Observed ":"Saved ";
+            ui.tile(entries,LocalReports.name(p),date+when(p),()->ReportActivity.open(this,p));}
+        if(page>0)ui.button(entries,"Previous reports",false,()->{page--;draw();ui.scroll.scrollTo(0,0);});
+        if(end<matching.size())ui.button(entries,"More reports",false,()->{page++;draw();ui.scroll.scrollTo(0,0);});
+    }
+    private String when(Path p){return ReportModel.timestamp(Instant.ofEpochMilli(LocalReports.date(p)).toString());}
+    private void message(String m){runOnUiThread(()->{if(!isDestroyed())status.setText(m);});}
+    private void pick(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+        i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);try{startActivityForResult(i,1);}catch(RuntimeException e){message("Local document picker unavailable.");}
+    }
+    @Override public void onActivityResult(int req,int result,Intent data){
+        super.onActivityResult(req,result,data);if(req!=1||result!=RESULT_OK||data==null||data.getData()==null)return;
         io.execute(()->{
-            try {
-                List<Path> files=archive.recent(page);
-                runOnUiThread(()->{
-                    if(isDestroyed()||ticket!=generation)return;
-                    choices.removeAllViews(); selected=null; export.setEnabled(false);
-                    detail.setText(files.isEmpty()?"No saved surveys on this page.":"Select a saved survey.");
-                    for(Path p:files) {
-                        String name=p.getFileName().toString();
-                        String when=Instant.ofEpochMilli(Long.parseLong(name.substring(0,name.indexOf('-',1)))).toString();
-                        add(choices,when+(name.endsWith(".pending")?" | unfinished":" | saved"),()->open(p));
-                    }
-                });
-            } catch(Exception e){ message("Could not read the local archive."); }
+            try(InputStream in=getContentResolver().openInputStream(data.getData())){
+                if(in==null)throw new IOException();
+                byte[] bytes=BleArchive.read(in);
+                JSONObject j=new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                if(!ReportModel.ble(j.optString("schema"))&&bytes.length>1024*1024)throw new DashboardActivity.ReportTooLarge();
+                if(bleOnly&&!ReportModel.ble(j.optString("schema")))throw new IOException();
+                Path p=library.save(j);
+                runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){page=0;reload("Import saved in the private library.");ReportActivity.open(this,p);}});
+            }catch(Exception e){message("Import failed. Choose supported JSON within 16 MiB for BLE or 1 MiB for field reports.");}
         });
     }
-    private void message(String value){runOnUiThread(()->{if(!isDestroyed())detail.setText(value);});}
-    private void open(Path p) {
-        int ticket=++generation;
-        selected=null; export.setEnabled(false);
-        io.execute(()->{
-            try(InputStream stream=Files.newInputStream(p)) {
-                String value=new String(BleArchive.read(stream), StandardCharsets.UTF_8);
-                boolean full=p.toString().endsWith(".json");
-                if(full) {
-                    JSONObject j=new JSONObject(value);
-                    StringBuilder s=new StringBuilder(new BleArchive.Summary(j).text()).append("\n");
-                    JSONArray rows=j.getJSONArray("observations");
-                    for(int i=0;i<Math.min(rows.length(),60);i++){
-                        JSONObject row=rows.getJSONObject(i);
-                        s.append("\n").append(row.getString("address")).append(" | ").append(row.getInt("samples"))
-                         .append(" samples | RSSI ").append(row.getInt("rssi_min")).append(" / ")
-                         .append(row.getDouble("rssi_avg")).append(" / ").append(row.getInt("rssi_max")).append(" dBm\n")
-                         .append("Local bond: ").append(bond(row.optInt("local_bond_state",-1)))
-                         .append(" | incomplete samples: ").append(row.isNull("incomplete_data_samples")?"unknown":String.valueOf(row.getInt("incomplete_data_samples")))
-                         .append("\n").append(MainActivity.referenceLabels(row)).append("\n");
-                        if(row.optBoolean("identifier_lists_limited"))s.append("Identifier display limited during collection.\n");
-                    }
-                    if(rows.length()>60)s.append("First 60 addresses shown. Export includes all rows.");
-                    value=s.toString();
-                }
-                String result=value; runOnUiThread(()->{if(ticket==generation&&!isDestroyed()){
-                    detail.setText(result); selected=full?p:null; export.setEnabled(full); }});
-            } catch(Exception e){ message("Could not read this saved survey."); }
-        });
-    }
-    private static String bond(int state) {
-        switch(state){case 10:return "none";case 11:return "bonding";case 12:return "bonded";default:return "unknown";}
-    }
-    private void pick(boolean writing){
-        Intent i=new Intent(writing?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
-        i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
-        i.setType("application/json"); i.addCategory(Intent.CATEGORY_OPENABLE);
-        if(writing)i.putExtra(Intent.EXTRA_TITLE,"dd-pocket-ble.json");
-        try{startActivityForResult(i,writing?2:1);}catch(RuntimeException e){message("Document picker unavailable.");}
-    }
-    @Override protected void onActivityResult(int req,int result,Intent data){
-        super.onActivityResult(req,result,data);
-        if(result!=RESULT_OK||data==null||data.getData()==null)return;
-        android.net.Uri uri=data.getData(); Path source=selected;
-        io.execute(()->{
-            try {
-                if(req==1) {
-                    try(InputStream in=getContentResolver().openInputStream(uri)){
-                        if(in==null)throw new IOException();
-                        archive.save(new JSONObject(new String(BleArchive.read(in),StandardCharsets.UTF_8)));
-                    }
-                    runOnUiThread(()->{if(!isDestroyed()){offset=0;reload();}});
-                } else if(req==2 && source!=null) {
-                    try(InputStream in=Files.newInputStream(source);OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
-                        if(out==null)throw new IOException();
-                        out.write(BleArchive.read(in));
-                    }
-                    message("Selected survey exported.");
-                }
-            }catch(Exception e){message("File operation failed. Check the document, available space and permissions.");}
-        });
-    }
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);b.putString("search",search.getText().toString());}
     @Override protected void onDestroy(){io.shutdown();super.onDestroy();}
 }
