@@ -4,7 +4,7 @@ DD Pocket is Digital Dropkick's private defensive instrument for a home that is 
 
 ## Current operational objective
 
-Put the permanently identified internal Android app in the operator’s hands with an owner-controlled signing key. The dashboard is the primary place to configure sessions, inspect instrument health, open reports and review changes. Independent Termux tools provide the same measurements and a troubleshooting path. A failed recovery ends acquisition and leaves the last confirmed stage and partial evidence visible. Accept the signed base instrument on the OnePlus before extending tracker, Classic or cross-source identification. [Current candidate](https://github.com/DigitalDropkick/dd-pocket/pull/2) · [Owner signing](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/internal-signing.md)
+Make the OnePlus dashboard the daily operating interface. An operator can review the last recorded recovery, start a bounded session, find a historical report, inspect identification evidence and see the coverage behind a baseline change. Keep the independent Termux tools available for troubleshooting and explicit handset authorization. The RC2 acceptance target is the same owner-signed package, existing reports intact, and verified recovery after one supervised pass. [Android 13 walkthrough and screenshots](https://github.com/DigitalDropkick/dd-pocket/blob/66e72bb4f0d4bc1b5498d54e2237c72a16c1e325/docs/ui-review/README.md) · [RC2 review](https://github.com/DigitalDropkick/dd-pocket/pull/3) · [Owner signing](https://github.com/DigitalDropkick/dd-pocket/blob/a8a5f0a3d155d104a5884500c51029784b8b4754/docs/internal-signing.md)
 
 ## What would justify a finding?
 

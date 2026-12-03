@@ -1,5 +1,32 @@
 # DD Pocket status
 
+## December 3 · Daily-use UI candidate
+
+DD Pocket Internal `0.6.0-rc2` is ready for owner review. Source `a8a5f0a3d155d104a5884500c51029784b8b4754` is stacked on the RC1 field candidate at `85ca782`. The permanent package is `com.digitaldropkick.pocket.internal`, version code `2`. [Private review PR](https://github.com/DigitalDropkick/dd-pocket/pull/3) · [Exact product commit](https://github.com/DigitalDropkick/dd-pocket/commit/a8a5f0a3d155d104a5884500c51029784b8b4754)
+
+| Check | Confirmed result |
+| --- | --- |
+| Release build | Acer and GitHub Actions independently produced the same unsigned APK SHA-256, `4d76cf6c54e649520de24332414a67d7db014f1066929ba639e1ace92a00f739`. The public verifier checked alignment, package, version, non-debuggable status and unsigned contents. Backend fingerprint `0efaef2410721b784776cb95813f27fa3b7740a2aaf925e283722ae52ce240c2`. [Build and artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47214994964) |
+| Acer source tests | Eight synthetic shell suites, the Python dashboard compatibility test, installer preflight and 18 Android JVM tests passed. Debug lint had 0 errors and 21 warnings covering English UI strings, the fixed Termux paths and backup-rule metadata. Both release and debug APKs assembled. |
+| Android 13 update | The isolated debug installation went from RC1 code 1 to RC2 code 2 in place. An existing BLE v1 report and the read grant to the exact stock Termux report folder survived. A 75-row synthetic v2 report exposed its final observation through search and expanded its exact evidence. Filter, sample sort and paging worked. Its exported JSON matched the original. The query survived rotation and a change to 130% system text, including consecutive Activity recreations. |
+| Termux and cancellation | Stock Termux 0.118.3 returned the matching installed fingerprint. An empty-site review returned success. A missing reference returned failure. A real scheduler waiting at its first handset prompt received the GUI's session-specific stop request and published `cancelled` with zero passes. Independent CLI interruption also passed. |
+| BLE lifecycle | The virtual scanner displayed elapsed progress, saved an operator stop, met its 30-second deadline and archived an interrupted session when sent to the background. Sample and coverage measurements from this emulator carry no physical RF significance. |
+
+The initial daily interface landed at `1cd2550`. Emulator review led to the prominent active Stop control and visible expanded evidence at `93d76cb`. The final product commit `a8a5f0a` carries the active filter through consecutive Android configuration changes.
+
+The walkthrough and nine emulator screenshots are pinned at `66e72bb`. [Android 13 walkthrough and screenshots](https://github.com/DigitalDropkick/dd-pocket/blob/66e72bb4f0d4bc1b5498d54e2237c72a16c1e325/docs/ui-review/README.md)
+
+The Acer used an isolated temporary HOME and PREFIX for the backend suites. The checks ran from the candidate root.
+
+```bash
+for suite in tests/*.sh; do bash "$suite"; done
+python3 tests/dashboard_backend.py
+bash install.sh --check
+gradle -p android --offline --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebug
+```
+
+The owner controls signing and installation. The matching Termux helper update is separate. Existing OnePlus collection counts, its failed fifth survey and owner-reported key backup checks retain their original sources and dates in the historical record below. Handset reception, power, real managed recovery and same-owner-signer installation remain physical acceptance items.
+
 ## December 2 · Internal release candidate for operator signing
 
 The next reviewable source is `6ce7039e2661856e0931c085d6ad82fc1d5ca247` on `feature/internal-field-candidate`, stacked on the unchanged integration branch. The approved `15fd8e8` source, earlier test record and PR #1 remain available. The four canonical handoff documents are mirrored on `docs/project-handoff`. [New candidate](https://github.com/DigitalDropkick/dd-pocket/pull/2) · [Exact source](https://github.com/DigitalDropkick/dd-pocket/commit/6ce7039e2661856e0931c085d6ad82fc1d5ca247)
