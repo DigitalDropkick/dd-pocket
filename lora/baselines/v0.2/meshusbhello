@@ -1,0 +1,202 @@
+#!/data/data/com.termux/files/usr/bin/python
+
+import ctypes as C
+import os
+import sys
+import types
+import time
+import struct
+import secrets
+from collections import Counter
+
+# Android compatibility
+compat = types.ModuleType("serial.tools.list_ports_posix")
+compat.comports = lambda *a, **k: []
+sys.modules[compat.__name__] = compat
+
+from meshtastic.protobuf import mesh_pb2
+
+lib = C.CDLL(os.environ["PREFIX"] + "/lib/libusb-1.0.so")
+
+P = C.c_void_p
+I = C.c_int
+U = C.c_uint
+
+lib.libusb_wrap_sys_device.argtypes = [
+    P, C.c_ssize_t, C.POINTER(P)
+]
+
+lib.libusb_claim_interface.argtypes = [P, I]
+lib.libusb_release_interface.argtypes = [P, I]
+
+lib.libusb_bulk_transfer.argtypes = [
+    P, C.c_ubyte, P, I, C.POINTER(I), U
+]
+
+lib.libusb_control_transfer.argtypes = [
+    P, C.c_uint8, C.c_uint8,
+    C.c_uint16, C.c_uint16,
+    P, C.c_uint16, U
+]
+
+lib.libusb_close.argtypes = [P]
+lib.libusb_exit.argtypes = [P]
+
+fd = int(sys.argv[1])
+ctx, dev = P(), P()
+claimed = []
+
+def check(label, n):
+    if n < 0:
+        raise RuntimeError(f"{label}: USB error {n}")
+    return n
+
+def write(data):
+    buf = C.create_string_buffer(data)
+    sent = I()
+    check("Bulk write", lib.libusb_bulk_transfer(
+        dev, 0x01, buf, len(data),
+        C.byref(sent), 3000
+    ))
+    if sent.value != len(data):
+        raise RuntimeError("Incomplete USB write")
+    print("TX bytes:", sent.value, flush=True)
+
+def send(message):
+    payload = message.SerializeToString()
+    write(b"\x94\xc3" + struct.pack(">H", len(payload)) + payload)
+
+check("Discovery", lib.libusb_set_option(None, 2))
+check("Init", lib.libusb_init(C.byref(ctx)))
+
+try:
+    check("Wrap", lib.libusb_wrap_sys_device(
+        ctx, fd, C.byref(dev)
+    ))
+
+    descriptor = C.create_string_buffer(18)
+    n = check("Device ID", lib.libusb_control_transfer(
+        dev, 0x80, 6, 0x0100, 0,
+        descriptor, 18, 2000
+    ))
+
+    if n != 18 or descriptor.raw[8:12] != bytes.fromhex("9a232980"):
+        raise RuntimeError("Unexpected USB device")
+
+    print("DDM1 USB ID VERIFIED", flush=True)
+
+    for interface in (0, 1):
+        check("Claim interface", lib.libusb_claim_interface(
+            dev, interface
+        ))
+        claimed.append(interface)
+        print("Claimed interface:", interface, flush=True)
+
+    coding = struct.pack("<IBBB", 115200, 0, 0, 8)
+
+    check("Line coding", lib.libusb_control_transfer(
+        dev, 0x21, 0x20, 0, 0,
+        C.create_string_buffer(coding), 7, 2000
+    ))
+
+    check("DTR/RTS", lib.libusb_control_transfer(
+        dev, 0x21, 0x22, 3, 0,
+        None, 0, 2000
+    ))
+
+    print("CDC SERIAL READY", flush=True)
+    time.sleep(0.5)
+
+    nonce = secrets.randbelow(1000000000) + 100000
+    request = mesh_pb2.ToRadio()
+    request.want_config_id = nonce
+
+    write(b"\x94" * 4)
+    send(request)
+
+    print("Configuration requested:", nonce, flush=True)
+
+    pending = bytearray()
+    counts = Counter()
+    deadline = time.monotonic() + 60
+    complete = False
+
+    while time.monotonic() < deadline and not complete:
+        buf = C.create_string_buffer(64)
+        received = I()
+
+        rc = lib.libusb_bulk_transfer(
+            dev, 0x82, buf, 64,
+            C.byref(received), 1000
+        )
+
+        if rc not in (0, -7):
+            check("Bulk read", rc)
+
+        pending.extend(buf.raw[:received.value])
+
+        while True:
+            start = pending.find(b"\x94\xc3")
+
+            if start < 0:
+                pending[:] = pending[-1:]
+                break
+
+            del pending[:start]
+
+            if len(pending) < 4:
+                break
+
+            size = int.from_bytes(pending[2:4], "big")
+
+            if size > 512:
+                del pending[0]
+                continue
+
+            if len(pending) < size + 4:
+                break
+
+            payload = bytes(pending[4:4 + size])
+            del pending[:4 + size]
+
+            response = mesh_pb2.FromRadio()
+
+            try:
+                response.ParseFromString(payload)
+            except Exception:
+                continue
+
+            kind = response.WhichOneof("payload_variant")
+
+            if kind:
+                counts[kind] += 1
+
+                if counts[kind] == 1:
+                    print("RX:", kind, flush=True)
+
+            if kind == "config_complete_id":
+                if response.config_complete_id == nonce:
+                    complete = True
+                    break
+
+    print("\n=== FRAME SUMMARY ===")
+
+    for kind, count in counts.items():
+        print(f"{kind}: {count}")
+
+    if complete:
+        print("\nMESHTASTIC HANDSHAKE: VERIFIED")
+        goodbye = mesh_pb2.ToRadio()
+        goodbye.disconnect = True
+        send(goodbye)
+    else:
+        print("\nHANDSHAKE: NOT CONFIRMED")
+
+finally:
+    if dev.value:
+        for interface in reversed(claimed):
+            lib.libusb_release_interface(dev, interface)
+        lib.libusb_close(dev)
+
+    lib.libusb_exit(ctx)
+    print("USB resources released")
