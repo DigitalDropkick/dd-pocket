@@ -1,0 +1,53 @@
+#!/data/data/com.termux/files/usr/bin/python
+
+import ctypes as C
+import os
+import sys
+
+lib = C.CDLL(os.environ["PREFIX"] + "/lib/libusb-1.0.so")
+fd = int(sys.argv[1])
+ctx = C.c_void_p()
+dev = C.c_void_p()
+
+def check(name, result):
+    print(f"{name}: {result}", flush=True)
+    if result < 0:
+        raise RuntimeError(f"{name} failed: {result}")
+
+os.fstat(fd)
+print("USB FD:", fd, flush=True)
+
+lib.libusb_wrap_sys_device.argtypes = [
+    C.c_void_p, C.c_ssize_t,
+    C.POINTER(C.c_void_p)
+]
+
+check("Disable discovery", lib.libusb_set_option(None, 2))
+check("Initialize", lib.libusb_init(C.byref(ctx)))
+
+try:
+    check("Wrap USB", lib.libusb_wrap_sys_device(
+        ctx, fd, C.byref(dev)
+    ))
+
+    print("USB HANDLE: OPEN", flush=True)
+
+    buf = C.create_string_buffer(18)
+
+    n = lib.libusb_control_transfer(
+        dev, 0x80, 6, 0x0100, 0,
+        buf, 18, 2000
+    )
+
+    check("Read descriptor", n)
+
+    if n == 18:
+        vid = int.from_bytes(buf.raw[8:10], "little")
+        pid = int.from_bytes(buf.raw[10:12], "little")
+        print(f"USB ID: {vid:04x}:{pid:04x}")
+        print("DIRECT USB ACCESS: VERIFIED")
+
+finally:
+    if dev.value:
+        lib.libusb_close(dev)
+    lib.libusb_exit(ctx)
