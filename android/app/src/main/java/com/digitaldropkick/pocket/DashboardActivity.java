@@ -77,7 +77,8 @@ public final class DashboardActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("page",page);b.putString("pending",pendingResult);b.putString("source",inventorySource);
-        if(inventoryList!=null){Bundle state=new Bundle();inventoryList.save(state);b.putBundle("inventory",state);}
+        if(inventoryList!=null){inventoryState=new Bundle();inventoryList.save(inventoryState);}
+        if(inventoryState!=null)b.putBundle("inventory",inventoryState);
     }
     @Override public void onBackPressed(){if(page.equals("Home"))super.onBackPressed();else navigate("Home");}
     private void navigate(String next){page=next;message="";inventoryState=null;draw();}

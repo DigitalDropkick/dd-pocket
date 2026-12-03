@@ -14,13 +14,17 @@ public final class ReportActivity extends Activity {
     private Path file;
     private boolean ble;
     private ObservationList list;
+    private Bundle browserState;
     private TextView status;
     static void open(Activity app,Path p){
         app.startActivity(new Intent(app,ReportActivity.class).putExtra("file",p.getFileName().toString())
             .putExtra("ble",p.getParent().getFileName().toString().equals("ble-surveys")));
     }
     @Override public void onCreate(Bundle saved){
-        super.onCreate(saved);ui=new PocketUi(this,"Saved report",this::finish);ui.body.setFocusableInTouchMode(true);
+        super.onCreate(saved);
+        browserState=saved==null?null:saved.getBundle("browser");
+        if(browserState==null)browserState=new Bundle();
+        ui=new PocketUi(this,"Saved report",this::finish);ui.body.setFocusableInTouchMode(true);
         status=ui.info(ui.body,"Reading local report…");
         ble=getIntent().getBooleanExtra("ble",false);
         new Thread(()->{
@@ -43,17 +47,22 @@ public final class ReportActivity extends Activity {
                         });
                         if(inventory)try{
                             ReportModel site=ReportModel.inventory(j);ui.title.setText("Saved inventory");ui.info(ui.body,site.note);
-                            ui.section(ui.body,"Equipment and observations");list=new ObservationList(ui,ui.body,site.rows,saved);
+                            ui.section(ui.body,"Equipment and observations");list=new ObservationList(ui,ui.body,site.rows,browserState);
                         }catch(Exception e){status.setText("Inventory details unavailable.");}
                     }
-                    if(list==null){ui.section(ui.body,"Evidence");list=new ObservationList(ui,ui.body,m.rows,saved);}
-                    if(saved!=null)ui.scroll.post(()->ui.scroll.scrollTo(0,saved.getInt("scroll")));
+                    if(list==null){ui.section(ui.body,"Evidence");list=new ObservationList(ui,ui.body,m.rows,browserState);}
+                    ui.scroll.post(()->ui.scroll.scrollTo(0,browserState.getInt("scroll")));
                 });
             }catch(Exception e){display(()->status.setText("This entry could not be read. The saved file is available in its original location."));}
         }).start();
     }
     private void display(Runnable action){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())action.run();});}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(list!=null)list.save(b);b.putInt("scroll",ui.scroll.getScrollY());}
+    @Override protected void onSaveInstanceState(Bundle b){
+        super.onSaveInstanceState(b);
+        // A second configuration change can arrive while the private file is still loading.
+        if(list!=null){list.save(browserState);browserState.putInt("scroll",ui.scroll.getScrollY());}
+        b.putBundle("browser",browserState);
+    }
     private void export(){
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
         i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);i.putExtra(Intent.EXTRA_TITLE,"dd-pocket-report.json");
