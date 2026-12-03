@@ -1,0 +1,153 @@
+#!/data/data/com.termux/files/usr/bin/python
+"""Bounded, single-owner scheduler for the Android-authorized USB collector."""
+import fcntl
+import importlib.metadata
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from dd_rf_store import (ANTENNA, ROOT, SID, TERMINAL, control, db_open, event, export_session,
+                         gps_fix, publish, survey, transition)
+
+
+def list_devices():
+    result=subprocess.run(["termux-usb","-l"],capture_output=True,timeout=4,check=True)
+    devices=json.loads(result.stdout)
+    if not isinstance(devices,list) or len(devices)!=1:return []
+    return [d for d in devices if isinstance(d,str) and re.fullmatch(r"/dev/bus/usb/[0-9]{3}/[0-9]{3}",d)]
+
+
+def gps_loop(sid,stop):
+    db=db_open()
+    try:
+        while not stop.is_set():
+            row=survey(db,sid)
+            if row["state"]!="paused" and row["ended"] is None and row["control"] not in ("pause","stop"):
+                try:
+                    p=subprocess.run(["termux-location","-p","gps","-r","once"],capture_output=True,timeout=12,check=True)
+                    now=time.time();fix=gps_fix(json.loads(p.stdout),now)
+                    if fix and not stop.is_set():
+                        with db:event(db,sid,"fix",fix["time"],fix)
+                except (OSError,ValueError,subprocess.SubprocessError):pass
+            stop.wait(5)
+    finally:db.close()
+
+
+def close_transport(db,sid,child):
+    with db:db.execute("UPDATE surveys SET token='' WHERE id=?",(sid,))
+    if child and child.poll() is None:
+        try:child.wait(timeout=1.5)
+        except subprocess.TimeoutExpired:
+            try:os.killpg(child.pid,signal.SIGTERM)
+            except ProcessLookupError:pass
+            try:child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:os.killpg(child.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
+                child.wait(timeout=3)
+
+
+def collect(db,sid,duration,antenna,gps,devices=list_devices,spawn=subprocess.Popen,dependencies=True):
+    child=None;worker=None;halt=threading.Event();gps_stop=threading.Event()
+    lock=(ROOT/"survey.lock").open("a")
+    try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close();raise ValueError("A survey already owns USB")
+    start=time.time();deadline=time.monotonic()+duration
+    if survey(db,sid) is not None:
+        lock.close();raise ValueError("Session ID already exists")
+    previous=db.execute("SELECT id FROM surveys WHERE ended IS NULL").fetchall()
+    for row in previous:
+        transition(db,row[0],"interrupted","Previous supervisor exited without a final receipt");export_session(db,row[0])
+    with db:db.execute("INSERT INTO surveys(id,started,seconds,antenna,gps,state,heartbeat) VALUES(?,?,?,?,?,'opening',?)",
+                       (sid,start,duration,antenna,gps,start))
+    if threading.current_thread() is threading.main_thread():
+        for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,lambda *_:halt.set())
+    allow_prompt=True;next_open=0.;last_push=0.;backoff=2;opened=0.
+    try:
+        if dependencies:
+            ready=shutil.which("termux-usb") and (Path(os.environ["PREFIX"])/"lib/libusb-1.0.so").is_file()
+            try:ready=ready and importlib.metadata.version("meshtastic")=="2.7.11"
+            except importlib.metadata.PackageNotFoundError:ready=False
+            if not ready or (gps and not shutil.which("termux-location")):
+                transition(db,sid,"unavailable","Check Termux:API, libusb and Meshtastic SDK 2.7.11 prerequisites")
+                return
+        if gps:
+            worker=threading.Thread(target=gps_loop,args=(sid,gps_stop),daemon=True);worker.start()
+        while time.monotonic()<deadline and not halt.is_set():
+            now=time.monotonic();s=survey(db,sid);cmd=s["control"]
+            if s["state"] in TERMINAL:break
+            if cmd=="stop":break
+            if cmd in ("pause","resume","authorize"):
+                with db:db.execute("UPDATE surveys SET control='' WHERE id=? AND control=?",(sid,cmd))
+                if cmd=="pause":
+                    close_transport(db,sid,child);child=None;transition(db,sid,"paused","Operator paused reception")
+                else:
+                    allow_prompt=True;next_open=now;backoff=2;transition(db,sid,"opening","Operator resumed USB acquisition")
+                s=survey(db,sid)
+            if child and (child.poll() is not None or (s["state"]=="handshake" and now-opened>65)):
+                close_transport(db,sid,child);child=None
+                if s["state"]!="disconnected":transition(db,sid,"disconnected","USB callback ended; awaiting permitted reconnect")
+                next_open=now+backoff;backoff=min(20,backoff*2)
+            if child is None and s["state"]!="paused" and now>=next_open:
+                try:found=devices()
+                except (subprocess.SubprocessError,OSError,ValueError):found=[]
+                if found:
+                    token=secrets.token_hex(16)
+                    with db:db.execute("UPDATE surveys SET token=? WHERE id=?",(token,sid))
+                    transition(db,sid,"handshake","Waiting for Android USB grant and configuration nonce")
+                    argv=["termux-usb"]+(["-r"] if allow_prompt else [])+["-e",str(Path(__file__).with_name("dd-lora-usb")),found[0]]
+                    child=spawn(argv,env={**os.environ,"DDP_LORA_SESSION":sid,"DDP_LORA_TOKEN":token},
+                                start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                    allow_prompt=False;opened=now
+                else:
+                    transition(db,sid,"disconnected" if s["segments"] else "awaiting_usb","Waiting for exactly one supported USB radio")
+                    next_open=now+min(backoff,10)
+            if now-last_push>=1.5:
+                with db:db.execute("UPDATE surveys SET heartbeat=? WHERE id=?",(time.time(),sid))
+                publish(db,sid);last_push=now
+            halt.wait(.25)
+        s=survey(db,sid)
+        if s["state"] not in TERMINAL:
+            outcome="stopped" if s["control"]=="stop" else "interrupted" if halt.is_set() else "complete" if s["state"]=="listening" and db.execute("SELECT 1 FROM events WHERE sid=? AND kind='packet' LIMIT 1",(sid,)).fetchone() else "insufficient"
+            transition(db,sid,outcome,"Operator stop" if outcome=="stopped" else "Final collection state: "+s["state"])
+    except BaseException:
+        transition(db,sid,"failed","Supervisor stopped with an error; partial observations retained")
+        raise
+    finally:
+        gps_stop.set()
+        try:
+            close_transport(db,sid,child)
+            if worker:worker.join(14)
+            export_session(db,sid);publish(db,sid)
+        finally:lock.close()
+
+
+def main(args):
+    if len(args)<2 or not SID.fullmatch(args[1]):raise ValueError("Expected an exact session ID")
+    op,sid,*rest=args
+    if op=="start":
+        if len(rest)!=3 or not re.fullmatch(r"[1-9][0-9]{1,3}",rest[0]) or not 15<=int(rest[0])<=3600 or not ANTENNA.fullmatch(rest[1]) or rest[2] not in ("0","1"):
+            raise ValueError("Choose 15–3600 seconds, an antenna label and a GPS setting")
+    elif op not in ("pause","resume","stop","authorize","export") or rest:raise ValueError("Unknown control")
+    db=db_open()
+    try:
+        if op=="start":
+            collect(db,sid,int(rest[0]),rest[1],int(rest[2]))
+            if survey(db,sid)["state"] in ("failed","unavailable","wrong_radio","interrupted"):return 1
+        elif op=="export":export_session(db,sid)
+        else:control(db,sid,op)
+    finally:db.close()
+
+
+if __name__=="__main__":
+    os.umask(0o077)
+    try:sys.exit(main(sys.argv[1:]))
+    except (ValueError,OSError) as error:sys.exit(str(error))

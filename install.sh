@@ -21,7 +21,7 @@ esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bin="$PREFIX/bin"
 [[ -d "$bin" && -w "$bin" ]] || { echo "Termux bin directory unavailable." >&2; exit 1; }
-tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview fieldkit dd-pocket-backend)
+tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py fieldkit dd-pocket-backend)
 
 echo "DD Pocket — source preflight"
 for name in "${tools[@]}"; do
@@ -32,7 +32,7 @@ for name in "${tools[@]}"; do
         [[ -f "$dst" && ! -L "$dst" ]] || { echo "Unsafe destination: $dst" >&2; exit 1; }
     fi
     case "$name" in
-        moncollect|monreview) python -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' "$src" ;;
+        moncollect|monreview|dd-lora|dd-lora-usb|dd_rf_store.py) python -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' "$src" ;;
         *) bash -n "$src" ;;
     esac
     echo "Syntax OK: $name"

@@ -1,10 +1,10 @@
 name: DD Pocket integration
 on:
   push:
-    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, dev]
+    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, feature/rc3-rf-command-center, dev]
     paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', 'release/**', '.github/workflows/integration.yml']
   pull_request:
-    branches: [dev, integration/dashboard-backend, feature/internal-field-candidate]
+    branches: [dev, integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui]
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +37,11 @@ jobs:
           bash install.sh --check
           for suite in tests/*.sh; do bash "$suite"; done
           python3 tests/dashboard_backend.py
+      - name: Exercise the USB worker with synthetic transfers and the pinned Meshtastic SDK
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lora-sdk"
+          "$RUNNER_TEMP/lora-sdk/bin/pip" install meshtastic==2.7.11
+          PYTHONDONTWRITEBYTECODE=1 "$RUNNER_TEMP/lora-sdk/bin/python" tests/field_lora.py --sdk
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -60,7 +65,7 @@ jobs:
           backend=$(bash scripts/dd-pocket-backend source-id)
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 2
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 3
           printf '%s\n' "source_commit=$GITHUB_SHA" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
           sha256sum "$apk" > SHA256SUMS

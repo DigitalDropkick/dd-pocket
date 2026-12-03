@@ -4,6 +4,8 @@ set -euo pipefail
 umask 077
 exec python - "$@" <<'PY'
 import csv
+import os
+import tempfile
 import json
 import re
 import sys
@@ -11,9 +13,14 @@ from pathlib import Path
 from statistics import mean
 
 base = Path.home() / ".local/share/dd-pocket/rf-surveys"
-if len(sys.argv) > 2:
+feed = len(sys.argv)==4 and sys.argv[1]=="--field-channel"
+if feed:
+    folder=Path(sys.argv[2])
+    if folder.parent.resolve()!=base.resolve() or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9]+",folder.name) or not re.fullmatch(r"[0-9]{4}",sys.argv[3]):
+        sys.exit("Invalid channel summary")
+elif len(sys.argv) > 2:
     sys.exit("Usage: monreport [survey-directory]")
-if len(sys.argv) == 2:
+elif len(sys.argv) == 2:
     folder = Path(sys.argv[1])
 else:
     folders = sorted(p for p in base.glob("*") if p.is_dir() and (p / "coverage.csv").is_file())
@@ -25,6 +32,8 @@ if not (folder / "coverage.csv").is_file():
     sys.exit("Missing survey coverage.csv")
 with (folder / "coverage.csv").open(newline="") as f:
     coverage = list(csv.DictReader(f))
+if feed:
+    coverage=[c for c in coverage if c["frequency_mhz"]==sys.argv[3]]
 devices = {}
 for channel in coverage:
     freq = int(channel["frequency_mhz"])
@@ -66,6 +75,25 @@ for d in devices.values():
     d.update(samples=len(signals), rssi_min=min(signals), rssi_max=max(signals), rssi_avg=round(mean(signals), 1))
     rows.append(d)
 rows.sort(key=lambda d: (-d["rssi_avg"], d["bssid"], d["frequency_mhz"]))
+if feed:
+    # Reopening an old log cannot refresh the timestamp of its channel dwell.
+    if not coverage: sys.exit(1)
+    source=folder/(sys.argv[3]+".log")
+    channel=coverage[0];channel["time"]=source.stat().st_mtime if source.is_file() else (folder/"coverage.csv").stat().st_mtime
+    channel["observations"]=[dict(r,ssid=r["ssid"][:64]) for r in rows[:128]]
+    channel["total_rows"]=len(rows)
+    reports=Path.home()/"DD-Pocket-Reports";reports.mkdir(mode=0o700,exist_ok=True)
+    out=reports/"rf-wifi.json"
+    doc={"schema":"dd-pocket-wifi-field-v1","survey":folder.name,"channels":{}}
+    try:
+        previous=json.loads(out.read_text())
+        if previous["survey"]==folder.name:doc["channels"]=previous["channels"]
+    except (OSError,ValueError,KeyError):pass
+    doc["channels"][sys.argv[3]]=channel
+    with tempfile.NamedTemporaryFile("w",dir=reports,delete=False) as temp:
+        json.dump(doc,temp,separators=(",",":"));temp.flush();os.fsync(temp.fileno())
+    Path(temp.name).replace(out)
+    sys.exit(0)
 fields = ["bssid", "ssid", "frequency_mhz", "samples", "rssi_min", "rssi_max", "rssi_avg"]
 with (folder / "inventory.json").open("w") as f:
     json.dump({"observations": rows, "coverage": coverage}, f, indent=2, ensure_ascii=True)
