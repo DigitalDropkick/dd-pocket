@@ -1,5 +1,6 @@
 """Capture the synthetic RC3 walkthrough on an explicitly selected disposable emulator."""
 import os
+import math
 import re
 import subprocess
 import sys
@@ -51,6 +52,14 @@ try:
     shell("input","keyevent","KEYCODE_WAKEUP");shell("wm","dismiss-keyguard")
     shell("settings","put","system","font_scale","1.0");shell("settings","put","system","accelerometer_rotation","0");shell("settings","put","system","user_rotation","0")
     launch();find("SIMULATED  /  RC3");find("Signal scope");shot("live")
+    bounds=find("Relative RSSI scope.",partial=True).get("bounds");left,top,right,bottom=map(int,re.findall(r"\d+",bounds))
+    dp=int(re.findall(r"(\d+)",shell("wm","density"))[-1])/160
+    radius=min((right-left)/2-25*dp,(bottom-top)/2-11*dp)
+    key="Android Wi-Fi|02:00:01:00:00:00||2412";slot=0
+    for c in key:slot=(31*slot+ord(c))&0xffffffff
+    angle=(((slot*0x9e3779b9)&0xffffffff)%36000)*math.pi/18000
+    shell("input","tap",round((right+left)/2+math.cos(angle)*radius*15/80),round((bottom+top)/2+math.sin(angle)*radius*15/80))
+    find("Measured",partial=True);shot("signal-evidence");tap("Done")
     tap("Pause view");find("Resume view");tap("Resume view");tap("All sources");tap("LoRa");find("LoRa");tap("LoRa");tap("All")
     tap("Collection controls");find("Native Wi-Fi",partial=True);shot("radios")
     tap("LoRa / Meshtastic",partial=True);find("!f0000001",partial=True);shot("lora");tap("New survey");find("Antenna label");shot("configure");tap("Cancel")

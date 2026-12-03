@@ -21,7 +21,7 @@ final class RfLedger extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL(
                 "CREATE TABLE observation(src TEXT NOT NULL,k TEXT NOT NULL,identity TEXT NOT"
-                    + " NULL,t INTEGER NOT NULL,row TEXT NOT NULL,PRIMARY KEY(src,k))");
+                        + " NULL,t INTEGER NOT NULL,row TEXT NOT NULL,PRIMARY KEY(src,k))");
         db.execSQL("CREATE INDEX by_time ON observation(t DESC)");
         db.execSQL("CREATE INDEX by_identity ON observation(identity,t)");
         db.execSQL("CREATE TABLE receipt(name TEXT PRIMARY KEY,row TEXT NOT NULL)");
@@ -33,7 +33,7 @@ final class RfLedger extends SQLiteOpenHelper {
     private void createRuns(SQLiteDatabase db) {
         db.execSQL(
                 "CREATE TABLE field_run(id TEXT PRIMARY KEY,started INTEGER,duration"
-                    + " INTEGER,sources TEXT,state TEXT,ended INTEGER,measured INTEGER)");
+                        + " INTEGER,sources TEXT,state TEXT,ended INTEGER,measured INTEGER)");
     }
 
     @Override
@@ -60,7 +60,7 @@ final class RfLedger extends SQLiteOpenHelper {
         getWritableDatabase()
                 .execSQL(
                         "UPDATE field_run SET state=?,ended=?,measured=? WHERE id=? AND"
-                            + " state='collecting'",
+                                + " state='collecting'",
                         new Object[] {state, ended, samples, id});
     }
 
@@ -95,7 +95,7 @@ final class RfLedger extends SQLiteOpenHelper {
                 getReadableDatabase()
                         .rawQuery(
                                 "SELECT id,started,duration,sources,state,ended,measured FROM"
-                                    + " field_run ORDER BY started DESC LIMIT 32",
+                                        + " field_run ORDER BY started DESC LIMIT 32",
                                 null)) {
             while (c.moveToNext())
                 sessions.put(
@@ -117,8 +117,8 @@ final class RfLedger extends SQLiteOpenHelper {
                 getReadableDatabase()
                         .rawQuery(
                                 "SELECT o.row,(SELECT MIN(t) FROM observation a WHERE"
-                                    + " a.identity=o.identity) FROM observation o WHERE o.t>=?"
-                                    + " ORDER BY o.t DESC,o.rowid DESC LIMIT ?",
+                                        + " a.identity=o.identity) FROM observation o WHERE o.t>=?"
+                                        + " ORDER BY o.t DESC,o.rowid DESC LIMIT ?",
                                 new String[] {Long.toString(since), Integer.toString(max)})) {
             while (c.moveToNext())
                 rows.add(new JSONObject(c.getString(0)).put("first", c.getLong(1)));
@@ -214,6 +214,7 @@ final class RfLedger extends SQLiteOpenHelper {
                 && RfEvidence.validFix(f)
                 && RfEvidence.recent(RfEvidence.ms(f, "time"), now, 15000))
             snap.put("receiver_fix", f);
+        snap.put("first_seen_ids", new JSONArray(firstSeen(snap)));
         return snap;
     }
 
@@ -235,6 +236,19 @@ final class RfLedger extends SQLiteOpenHelper {
             while (c.moveToNext()) out.add(new JSONObject(c.getString(0)));
         }
         return out;
+    }
+
+    static Set<String> firstSeen(JSONObject snap) {
+        Set<String> keys = new TreeSet<>();
+        JSONArray rows = snap.optJSONArray("observations");
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject e = rows.optJSONObject(i);
+            if (e != null
+                    && RfEvidence.localRf(e)
+                    && RfEvidence.recent(e.optLong("first"), snap.optLong("at"), RfEvidence.WINDOW))
+                keys.add(RfEvidence.addressKey(e));
+        }
+        return keys;
     }
 
     static Set<String> members(JSONObject s) {

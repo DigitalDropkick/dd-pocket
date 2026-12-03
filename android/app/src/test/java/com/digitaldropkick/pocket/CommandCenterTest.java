@@ -142,8 +142,10 @@ public class CommandCenterTest {
                         .put("lora-feed", new JSONObject().put("fixes", new JSONArray().put(fix)));
         List<JSONObject> rows =
                 Arrays.asList(e, wifi, new JSONObject(e.toString()).put("at", now - 400000));
+        e.put("first", now - 1000);
         JSONObject snap = RfLedger.snapshot(rows, health, now, false, false, false, false);
         assertEquals(2, snap.getJSONArray("observations").length());
+        assertEquals(1, snap.getJSONArray("first_seen_ids").length());
         assertFalse(snap.toString().contains("accuracy_m"));
         assertEquals(1, snap.getJSONObject("signal_bins").getJSONArray(RfEvidence.LORA).getInt(1));
         assertEquals(2, RfLedger.members(snap).size());

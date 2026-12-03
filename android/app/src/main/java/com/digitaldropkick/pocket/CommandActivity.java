@@ -306,7 +306,7 @@ public final class CommandActivity extends Activity {
             notice("Training view · the private report archive is isolated.");
             return;
         }
-        startActivity(new Intent(this, BleArchiveActivity.class));
+        startActivity(new Intent(this, BleArchiveActivity.class).putExtra("ble_only", false));
     }
 
     void dialog(String title, String body) {
@@ -1102,6 +1102,11 @@ public final class CommandActivity extends Activity {
                         s.has("receiver_fix")
                                 ? "one measured receiver fix"
                                 : "omitted or no fresh fix");
+        Set<String> first = RfLedger.firstSeen(s);
+        b.append("\nFirst recorded in this window: ")
+                .append(first.size())
+                .append(" scoped identifiers");
+        if (!first.isEmpty()) b.append("\n").append(String.join("\n", take(first, 5)));
         b.append("\nFrozen reference: ").append(val(s, "reference", "none selected"));
         Map<String, Integer> refs = new TreeMap<>();
         for (int i = 0; obs != null && i < obs.length(); i++) {
@@ -1219,7 +1224,7 @@ public final class CommandActivity extends Activity {
         positions.setEnabled(s.optInt("gps") == 1);
         positions.setText(
                 "The handset and USB radio traveled together. Include precise receiver fixes paired"
-                    + " with fresh RF.");
+                        + " with fresh RF.");
         ui.pad(positions, 18, 6, 12, 6);
         new AlertDialog.Builder(this)
                 .setTitle("Prepare MeshDeck station file")
