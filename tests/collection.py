@@ -22,7 +22,7 @@ def case(root, behavior):
     killed = []
     def sleep(seconds):
         t[0] += seconds
-    def confirm(index, role, cutoff):
+    def confirm(index, role, cutoff, stopped):
         asked.append(role)
         if behavior == "expire":
             t[0] = cutoff
@@ -113,7 +113,14 @@ echo '{"coverage":[{"frequency_mhz":2412,"valid_beacons":0,"status":"no_verified
     try:
         until(b"Type SCAN now");assert not (home/".local/share/dd-pocket/inventory.sqlite3").exists()
         os.write(master,b"SCAN\n");until(b"waiting | 1/4")
-        proc.send_signal(signal.SIGINT);assert proc.wait(timeout=5)==1
+        public = json.loads((home/"DD-Pocket-Reports/collection.json").read_text())
+        def cancel(site, session):
+            return subprocess.run([sys.executable,bin_dir/"moncollect",site,"--cancel",session],
+                                  env=env,capture_output=True,text=True)
+        session = public["session_id"]
+        assert cancel("other",session).returncode and cancel("fixture","../bad").returncode
+        assert cancel("fixture",session).returncode == 0 and proc.wait(timeout=5)==1
+        assert cancel("fixture",session).returncode
         state=json.loads((home/"DD-Pocket-Reports/collection.json").read_text())
         assert state["status"]=="cancelled" and state["passes"][0]["survey_id"]==1
         assert not (home/".local/share/dd-pocket/baselines").exists()
@@ -121,3 +128,29 @@ echo '{"coverage":[{"frequency_mhz":2412,"valid_beacons":0,"status":"no_verified
         if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
         os.close(master)
 print("PASS: actual terminal confirmation, verified inventory import, cancel while waiting and dashboard progress")
+
+# An unconfirmed first pass can be stopped through the typed dashboard request or local Ctrl+C.
+for trigger in ("dashboard", "keyboard"):
+    with tempfile.TemporaryDirectory() as tmp:
+        home=Path(tmp)
+        env={k:v for k,v in os.environ.items() if not k.startswith("SSH_")}
+        env["HOME"]=str(home)
+        master,slave=pty.openpty()
+        proc=subprocess.Popen([sys.executable,scripts/"moncollect","fixture"],stdin=slave,stdout=slave,stderr=slave,env=env)
+        os.close(slave)
+        try:
+            until(b"Type SCAN now")
+            receipt=home/"DD-Pocket-Reports/collection.json"
+            current=json.loads(receipt.read_text())
+            assert current["status"]=="awaiting_operator"
+            if trigger=="dashboard":
+                subprocess.run([sys.executable,scripts/"moncollect","fixture","--cancel",current["session_id"]],check=True,env=env)
+            else:
+                proc.send_signal(signal.SIGINT)
+            assert proc.wait(timeout=5)==1
+            final=json.loads(receipt.read_text())
+            assert final["status"]=="cancelled" and final["passes"]==[]
+        finally:
+            if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
+            os.close(master)
+print("PASS: dashboard cancellation at first confirmation and independent local interrupt leave zero passes")

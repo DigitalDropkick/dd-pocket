@@ -6,7 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <queries><package android:name="com.termux" /></queries>
-    <application android:label="DD Pocket Internal" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:icon="@drawable/pocket_mark" android:label="DD Pocket Internal" android:allowBackup="false" android:theme="@style/PocketTheme">
+        <receiver android:name=".TermuxResult" android:exported="false" />
+        <activity android:name=".ReportActivity" android:exported="false" />
         <activity android:name=".BleArchiveActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".DashboardActivity" android:exported="true">

@@ -59,6 +59,10 @@ public final class MainActivity extends Activity {
     private String started = "", ended = "", outcome = "idle", pendingExport;
     private Button start, stop, export;
     private TextView status, results;
+    private android.widget.ProgressBar progress;
+    private PocketUi ui;
+    private java.nio.file.Path savedReport;
+    private Button inspect;
 
     private static final Map<Integer,String> COMPANIES = AssignedNumbers.COMPANIES;
     private static final Map<String,String> SERVICES = AssignedNumbers.SERVICES;
@@ -173,33 +177,28 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         archive = new BleArchive(getFilesDir().toPath().resolve("ble-surveys"));
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        layout.setPadding(pad, pad, pad, pad);
-        TextView title = new TextView(this);
-        title.setText("DD POCKET / BLE SWEEPER PREVIEW");
-        title.setTextSize(22);
-        layout.addView(title);
-        Button back = new Button(this);
-        back.setText("Return to Dashboard");
-        layout.addView(back);
-        back.setOnClickListener(v -> { finishScan("stopped_for_dashboard"); finish(); });
-        status = new TextView(this);
-        status.setText("Scan only at an authorized site. Location permission is used for BLE discovery; no GPS coordinates are collected.");
-        layout.addView(status);
-        duration=new android.widget.Spinner(this);
-        duration.setContentDescription("BLE observation duration");
-        duration.setAdapter(new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"30 seconds","2 minutes","5 minutes","15 minutes"}));
-        layout.addView(duration);
-        start = new Button(this); start.setText("Start BLE observation");
-        stop = new Button(this); stop.setText("Stop scan");
-        export = new Button(this); export.setText("Export local JSON");
-        layout.addView(start); layout.addView(stop); layout.addView(export);
-        Button tracker = new Button(this);
-        tracker.setText("Unwanted tracker check");
-        layout.addView(tracker);
+        ui=new PocketUi(this,"Bluetooth",()->{finishScan("stopped_for_dashboard");finish();});
+        LinearLayout panel=ui.panel(ui.body);panel.addView(ui.text("Observation duration",17,PocketUi.INK,true));
+        int selected=Math.min(3,Math.max(0,getPreferences(0).getInt("duration_index",0)));
+        duration=ui.options(panel,"BLE observation duration",new String[]{"30 seconds","2 minutes","5 minutes","15 minutes"},selected);
+        duration.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> v){}
+            public void onItemSelected(android.widget.AdapterView<?> v,android.view.View w,int pos,long id){
+                getPreferences(0).edit().putInt("duration_index",pos).apply();
+            }
+        });
+        start=ui.button(panel,"Start observation",true,this::requestScan);
+        stop=ui.button(panel,"Stop observation",false,()->finishScan("stopped"));
+        progress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);panel.addView(progress);
+        status=ui.info(panel,"Ready · foreground collection");ui.gap(ui.body,8);
+        ui.info(ui.body,"Keep this screen open during collection. Leaving it saves a partial survey.");
+        ui.section(ui.body,"Observations");results=ui.info(ui.body,"No samples in this session.");
+        inspect=ui.button(ui.body,"Inspect saved observations",false,()->{if(savedReport!=null)ReportActivity.open(this,savedReport);});
+        ui.section(ui.body,"Saved surveys");ui.button(ui.body,"Browse or import BLE reports",false,()->{
+            finishScan("interrupted");startActivity(new Intent(this,BleArchiveActivity.class));
+        });
+        export=ui.button(ui.body,"Export this session",false,this::exportReport);
+        Button tracker=ui.button(ui.body,"Android tracker check",false,()->{});
         tracker.setOnClickListener(v -> {
             finishScan("stopped_for_tracker_check");
             new AlertDialog.Builder(this).setTitle("Android tracker safety")
@@ -207,19 +206,13 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Open Settings", (d, w) -> startActivity(new Intent(Settings.ACTION_SETTINGS)))
                 .setNegativeButton("Close", null).show();
         });
-        ScrollView scroll = new ScrollView(this);
-        results = new TextView(this);
-        results.setTextIsSelectable(true);
-        scroll.addView(results);
-        layout.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(layout);
-        start.setOnClickListener(v -> requestScan());
-        stop.setOnClickListener(v -> finishScan("stopped"));
-        export.setOnClickListener(v -> exportReport());
         controls();
     }
     private void controls() {
         duration.setEnabled(!scanning);
+        stop.setVisibility(scanning?android.view.View.VISIBLE:android.view.View.GONE);
+        progress.setVisibility(scanning?android.view.View.VISIBLE:android.view.View.GONE);
+        inspect.setVisibility(!scanning&&savedReport!=null?android.view.View.VISIBLE:android.view.View.GONE);
         start.setEnabled(!scanning);
         stop.setEnabled(scanning);
         export.setEnabled(!scanning && !started.isEmpty());
@@ -271,7 +264,7 @@ public final class MainActivity extends Activity {
             catch(Exception e){status.setText("Cannot record session start. Check private storage.");return;}
             rows.clear();
             started=nextStart;
-            archiveStatus="";
+            archiveStatus=""; savedReport=null;
             startElapsed=android.os.SystemClock.elapsedRealtime();
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ended = "";
@@ -340,7 +333,7 @@ public final class MainActivity extends Activity {
         elapsed=android.os.SystemClock.elapsedRealtime()-startElapsed;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
-            archive.save(buildReport());
+            savedReport=archive.save(buildReport());
             archiveStatus=" | saved locally";
             java.nio.file.Files.deleteIfExists(pending);
         } catch(Exception e){archiveStatus=" | archive write incomplete; use Export to retain this report";}
@@ -354,17 +347,20 @@ public final class MainActivity extends Activity {
     }
     private void render() {
         long seconds=(scanning?android.os.SystemClock.elapsedRealtime()-startElapsed:elapsed)/1000;
-        status.setText(outcome + " | "+seconds+"/"+requestedSeconds+" s"+archiveStatus+" | " + rows.size() + " observed addresses" + (truncated ? " | address limit reached" : ""));
-        StringBuilder text = new StringBuilder();
-        int shown = 0;
-        for (Observation o : sorted()) {
-            if (++shown > 200) { text.append("More observations in JSON export.\n"); break; }
-            String name = o.name.isEmpty() ? "[No advertised name]" : o.name.replaceAll("[\\p{Cc}\\p{Cf}]", "?");
-            text.append(String.format(java.util.Locale.US, "%.1f dBm avg | %d samples\n%s\n%s\nCompany assignments: %s\nServices: %s\nConnectable samples: %d/%d | Local bond: %s\n\n",
-                o.average(), o.count, name, o.address, o.companySummary(), o.serviceSummary(),
-                o.connectableCount, o.count, o.localBondState == BluetoothDevice.BOND_BONDED ? "bonded" : o.localBondState == BluetoothDevice.BOND_NONE ? "not bonded" : "unknown or bonding"));
+        progress.setMax(requestedSeconds);progress.setProgress((int)seconds);
+        status.setText(ReportModel.human(outcome)+" · "+seconds+" / "+requestedSeconds+" s"+archiveStatus);
+        long samples=0;for(Observation o:rows.values())samples+=o.count;
+        StringBuilder summary=new StringBuilder(rows.size()+" addresses · "+samples+" samples");
+        if(truncated)summary.append(" · address limit reached");
+        if(rows.isEmpty())summary.append("\nInsufficient observations.");
+        int shown=0;
+        for(Observation o:sorted()){
+            if(shown++==4)break;
+            summary.append("\n").append(o.name.isEmpty()?o.address:DashboardActivity.safe(o.name)).append("  ·  ")
+                .append(o.count).append(" samples  ·  ").append(Math.round(o.average())).append(" dBm");
         }
-        results.setText(text);
+        if(rows.size()>4)summary.append("\nFour strongest shown. Inspect the saved survey for all observations.");
+        results.setText(summary);
     }
     private JSONObject buildReport() throws Exception {
             JSONArray data = new JSONArray();
@@ -393,7 +389,7 @@ public final class MainActivity extends Activity {
             JSONArray services=row.optJSONArray(key);
             if(services!=null)for(int i=0;i<Math.min(32,services.length());i++){
                 String id=services.optString(i);
-                if(id.matches("[0-9a-fA-F-]{36}"))labels.add(key+" "+SERVICES.getOrDefault(id,id));
+                if(id.matches("[0-9a-fA-F-]{36}"))labels.add(key+" "+SERVICES.getOrDefault(id.toLowerCase(java.util.Locale.ROOT),id));
             }
         }
         return labels.isEmpty()?"No public assignment recorded":String.join(" | ",labels);

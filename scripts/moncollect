@@ -2,6 +2,7 @@
 """Foreground, per-pass operator authorization for native Wi-Fi survey series."""
 import argparse
 import csv
+from contextlib import ExitStack
 import fcntl
 import json
 import os
@@ -59,13 +60,18 @@ def survey_details(log, base):
 def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sleep, runner=None):
     sessions = root / "collection-sessions"
     sessions.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (sessions / "active.lock").open("a") as lock:
+    with (sessions / "active.lock").open("a") as lock, ExitStack() as resources:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise ValueError("Another collection series is active.") from exc
         folder = Path(tempfile.mkdtemp(prefix="session-", dir=sessions))
-        state = {"schema": "dd-pocket-collection-v1", "site": args.site, "started_utc": utc(),
+        session_lock = resources.enter_context((folder / "running.lock").open("x"))
+        fcntl.flock(session_lock, fcntl.LOCK_EX)
+        signal_stop = stopped
+        def stopped():
+            return signal_stop() or (folder / "cancel.request").exists()
+        state = {"session_id": folder.name, "schema": "dd-pocket-collection-v1", "site": args.site, "started_utc": utc(),
                  "rounds": args.rounds, "interval_min": args.interval_min, "window_min": args.window_min,
                  "status": "waiting", "passes": []}
         def update(status):
@@ -98,7 +104,7 @@ def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sle
                     break
                 role = "holdout" if index == args.rounds else "training"
                 update("awaiting_operator")
-                decision = authorize(index, role, end - MIN_REMAINING)
+                decision = authorize(index, role, end - MIN_REMAINING, stopped)
                 if decision != "scan" or stopped() or clock() + MIN_REMAINING >= end:
                     update("window_ended" if clock() + MIN_REMAINING >= end else "cancelled")
                     break
@@ -154,6 +160,23 @@ def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sle
         return state
 
 
+def request_cancel(root, site, session):
+    if not re.fullmatch(r"session-[a-z0-9_]{8}", session):
+        raise ValueError("Invalid session ID.")
+    folder = root / "collection-sessions" / session
+    with (folder / "running.lock").open("r") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            state = json.loads((folder / "progress.json").read_text())
+            if state.get("site") != site or state.get("session_id") != session or state.get("status") not in ACTIVE:
+                raise ValueError("Session or site no longer active.")
+            (folder / "cancel.request").touch(mode=0o600, exist_ok=True)
+            print("Cancellation requested. Check the final collection and recovery receipts.")
+            return
+        raise ValueError("Session is no longer running.")
+
+
 def show(root):
     sessions = root / "collection-sessions"
     if not sessions.exists():
@@ -176,6 +199,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--interval-min", type=int, default=30)
     parser.add_argument("--window-min", type=int, default=105)
+    parser.add_argument("--cancel", metavar="SESSION", help="Request a cooperative stop for this site and session")
     args = parser.parse_args()
     root = Path.home() / ".local/share/dd-pocket"
     if args.status:
@@ -183,6 +207,9 @@ def main():
         return 0
     if not re.fullmatch(SITE, args.site or ""):
         parser.error("A short site label is required.")
+    if args.cancel is not None:
+        request_cancel(root, args.site, args.cancel)
+        return 0
     if not (4 <= args.rounds <= 11 and 3 <= args.interval_min <= 120 and 12 <= args.window_min <= 360
             and (args.rounds - 1) * args.interval_min + 2 < args.window_min):
         parser.error("Use 4–11 rounds, 3–120 minute intervals and a 12–360 minute window with time for the final pass.")
@@ -195,10 +222,10 @@ def main():
     signal.signal(signal.SIGINT, cancel)
     signal.signal(signal.SIGTERM, cancel)
     signal.signal(signal.SIGHUP, cancel)
-    def authorize(index, role, cutoff):
+    def authorize(index, role, cutoff, stopped):
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
         print(f"Pass {index}/{args.rounds} ({role}) disconnects Wi-Fi briefly. Type SCAN now, or STOP to cancel.", flush=True)
-        while not cancelled and time.monotonic() < cutoff:
+        while not stopped() and time.monotonic() < cutoff:
             if select.select([sys.stdin], [], [], 0.25)[0]:
                 return "scan" if sys.stdin.readline().strip() == "SCAN" else "stop"
         return "stop"

@@ -59,6 +59,7 @@ with tempfile.TemporaryDirectory() as temporary:
         run("bash",prefix/"bin/monreport",folder)
         run("bash",prefix/"bin/moninventory","import","fixture",folder)
     run("bash",prefix/"bin/monbaseline","create","fixture","quiet","--holdout-id","4","--training-ids","1","2","3","--approve")
+    run("bash",prefix/"bin/moninventory","label","fixture","02:00:00:00:00:01","Bench access point")
     run(sys.executable,prefix/"bin/monreview","fixture","quiet","--survey-id","4")
     (destination/"site-review.json").write_bytes((home/"DD-Pocket-Reports/site-review.json").read_bytes())
     # The shell regression exports only its explicitly synthetic diagnostic receipt.
