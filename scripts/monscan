@@ -27,29 +27,51 @@ BASE="$HOME/.local/share/dd-pocket/rf-surveys"
 mkdir -p -- "$BASE" || exit 1
 OUT=$(mktemp -d "$BASE/$(date +%Y%m%d-%H%M%S)-XXXXXX") || exit 1
 echo "Survey directory: $OUT"
-dd_begin || exit 1
-dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable" || exit 1
+finish_survey() {
+    local rc=$? recovered=0 reported=0
+    trap - EXIT
+    trap '' INT TERM HUP
+    echo "Restoring managed Wi-Fi before processing saved observations..."
+    if dd_restore "$OUT"; then recovered=1; else rc=1; fi
+    if [[ -s "$OUT/coverage.csv" ]] && monreport "$OUT"; then reported=1; else rc=1; fi
+    if (( ! recovered )); then
+        echo "Recovery unverified. Partial survey retained in $OUT; no inventory import." >&2
+    elif (( rc != 0 )); then
+        echo "Survey partial: check coverage and recovery receipts." >&2
+    elif (( reported )); then
+        echo "Survey finished; inspect coverage for channels without verified observations."
+        if [[ -n "$site" ]]; then
+            moninventory import "$site" "$OUT" && moninventory compare "$site" || rc=1
+        fi
+    fi
+    exit "$rc"
+}
+dd_begin require-managed || exit 1
+trap finish_survey EXIT
+trap 'exit 129' HUP
+dd_pending_health || exit 1
+dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable" 5 || exit 1
 sleep 3
-status=$(dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status") || exit 1
+status=$(dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status" 4) || exit 1
 grep -qi "wifi is disabled" <<< "$status" || exit 1
-dd_root "ip link set wlan0 down" || :
-dd_root "echo 4 > /sys/module/wlan/parameters/con_mode" || exit 1
+dd_root "ip link set wlan0 down" 4 || :
+dd_root "echo 4 > /sys/module/wlan/parameters/con_mode" 4 || exit 1
 sleep 3
-dd_root "ip link set wlan0 up" || exit 1
-info=$(dd_root "$IW dev wlan0 info") || exit 1
+dd_root "ip link set wlan0 up" 4 || exit 1
+info=$(dd_root "$IW dev wlan0 info" 4) || exit 1
 grep -Eq "^[[:space:]]*type monitor[[:space:]]*$" <<< "$info" || exit 1
 printf "frequency_mhz,status\n" > "$OUT/coverage.csv" || exit 1
 failed=0
 # Selected non-DFS frequencies; not exhaustive spectrum coverage.
 for freq in 2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805; do
     echo "Listening on $freq MHz..."
-    if ! dd_root "$IW dev wlan0 set freq $freq" > "$OUT/$freq.tune.txt"; then
+    if ! dd_root "$IW dev wlan0 set freq $freq" 4 > "$OUT/$freq.tune.txt"; then
         printf "%s,tune_failed\n" "$freq" >> "$OUT/coverage.csv"
         failed=1
         continue
     fi
     sleep 2
-    dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -n -e -l 'type mgt subtype beacon'" > "$OUT/$freq.log"
+    dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -n -e -l 'type mgt subtype beacon'" 14 > "$OUT/$freq.log"
     rc=$?
     if (( rc != 0 && rc != 124 )); then
         printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"
@@ -58,16 +80,4 @@ for freq in 2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805; do
     fi
     printf "%s,attempted\n" "$freq" >> "$OUT/coverage.csv"
 done
-echo "Restoring normal Wi-Fi before generating inventory..."
-if ! dd_restore; then
-    echo "Recovery not verified; partial logs saved in $OUT" >&2
-    exit 1
-fi
-trap - EXIT
-monreport "$OUT" || exit 1
-if (( failed )); then echo "Survey partial: check coverage.csv" >&2; exit 1; fi
-echo "Survey finished; inspect coverage for channels without verified observations."
-if [[ -n "$site" ]]; then
-    moninventory import "$site" "$OUT" || exit 1
-    moninventory compare "$site" || exit 1
-fi
+exit "$failed"

@@ -2,7 +2,19 @@
 
 The dedicated OnePlus is the physical validation target. The Acer is the development host. The discovery and observation-quality development sessions ran on the Acer. The physical results below came from a separate session.
 
-## Results reported by Addam, recorded 2026-12-02 UTC
+## December 2 home collection and recovery failure
+
+Addam reported a six-survey schedule at approximately 30-minute intervals under `home-quiet`. Four surveys completed and imported successfully. They recorded 6,195 valid beacons and 226 cumulative AP/frequency observations. Each verified 10 of the 12 selected frequencies. Eleven frequencies were verified at least twice across those four. The figures are operator-confirmed aggregates. The Acer session did not open the original inventory, logs or partial directory.
+
+Survey five finished the listening sequence. Managed Wi-Fi verification failed twice. The reported driver mode was 0, interface type was managed and reported transmit power was 0.00 dBm. Association and a global IP were unverified. The operator retained the partial directory, and the collection loop stopped. Android service enablement and internet reachability during the failure were not established by the supplied report. Survey six has no confirmed collection or import. The cause and the effectiveness of the candidate recovery code on this handset remain open.
+
+Addam also reported that separately authorized infrastructure records resolved earlier discrepancies and corroborated a likely owned device. Specific private inventory and addresses remain with the operator. The new Android package, extended BLE durations and frozen reference have no reported physical acceptance yet. The Acer did not connect to the handset in this pass. [Candidate recovery and field procedure](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/field-candidate.md) · [BLE acceptance](https://github.com/DigitalDropkick/dd-pocket/blob/6ce7039e2661856e0931c085d6ad82fc1d5ca247/docs/bluetooth-validation.md)
+
+## Backend update access check on December 2
+
+Addam authorized an Acer-to-OnePlus Tailscale SSH session for the backed-up, normal-Termux-user backend update and fingerprint check. The named Android peer appeared online, and its SSH service answered on the operator-confirmed port 8022. The Acer had no pinned host key for this endpoint. Only the public SSH handshake was performed at this checkpoint. An authenticated login, installed backend receipt and operator-confirmed Internal APK install are pending. The earlier Termius login uses a separate client credential. The operator can also run the verified local updater from Termux using the existing file-transfer path. Keep private keys and operational reports on their respective systems.
+
+## Earlier results reported by Addam, recorded 2026-12-02 UTC
 
 Addam relayed these results from ChatGPT's work on the OnePlus. The Acer review used the supplied aggregates, with no device session, raw export, capture or device identifiers. The recorded date is the handoff date.
 
@@ -57,7 +69,7 @@ Use Android Settings → Apps to read the version of a named DD Pocket package i
 
 **Screen lock.** With the usual credential-encrypted Termux storage, unlock Android once after reboot. Relocking leaves that storage available. An ordinary SSH session can then work with the screen off if the daemon and network remain available. Android idle restrictions can interrupt connectivity. Testing a dashboard button, picker or permission prompt needs an unlocked screen. The Acer candidate and local-operator survey procedure require no new SSH credential. [Android Direct Boot](https://developer.android.com/privacy-and-security/direct-boot) · [Android idle networking](https://developer.android.com/training/monitoring-device-state/doze-standby)
 
-**Field baseline.** Run the bounded Wi-Fi surveys in local Termux with the operator at the phone. Record each recovery and the return to the expected network before starting another pass. A separately managed AP supplies association counts. Keep the working installation, operational evidence and raw identifiers local. [Four-round collection and legacy coverage check](https://github.com/DigitalDropkick/dd-pocket/blob/15fd8e866b91aedef23d3cc92b40f1d8e448f178/docs/home-baseline.md)
+**Prior field procedure.** After the December 2 failure, review the four existing imports first. A fresh native pass requires a separately approved recovery acceptance test. The original procedure was to run the bounded Wi-Fi surveys in local Termux with the operator at the phone. Record each recovery and the return to the expected network before starting another pass. A separately managed AP supplies association counts. Keep the working installation, operational evidence and raw identifiers local. [Four-round collection and legacy coverage check](https://github.com/DigitalDropkick/dd-pocket/blob/15fd8e866b91aedef23d3cc92b40f1d8e448f178/docs/home-baseline.md)
 
 ## Later physical acceptance
 

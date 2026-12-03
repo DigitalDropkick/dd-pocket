@@ -3,7 +3,11 @@
 
 dd_root() (
     set -o pipefail
-    su -c "$1" </dev/null 2>&1 | cat
+    if [[ -n "${2:-}" ]]; then
+        timeout --preserve-status -k 1 "$2" su -c "$1" </dev/null 2>&1 | cat
+    else
+        su -c "$1" </dev/null 2>&1 | cat
+    fi
 )
 
 dd_lock() {
@@ -21,47 +25,119 @@ dd_lock() {
     fi
 }
 
-dd_restore() {
-    local mode info addresses status iw_bin attempt
-    iw_bin=$(command -v iw) || return 1
-    mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode') || return 1
-    if [[ "$mode" != 0 ]]; then
-        dd_root 'ip link set wlan0 down' >/dev/null 2>&1 || :
-        dd_root 'echo 0 > /sys/module/wlan/parameters/con_mode' || return 1
-        sleep 2
+# A receipt contains only bounded enums and numeric measurements. Never include
+# raw iw/cmd/ip output, SSIDs, addresses, or a reachable-network assertion.
+dd_publish_health() {
+    local folder="$HOME/DD-Pocket-Reports" stage
+    (umask 077; mkdir -p -- "$folder") || return 1
+    stage=$(mktemp "$folder/.health-XXXXXX") || return 1
+    cat -- "$1" > "$stage" && mv -f -- "$stage" "$folder/instrument-health.json"
+}
+
+dd_pending_health() {
+    dd_publish_health <(printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"pending","internet":"not_tested"}\n' "$(date -u +%FT%TZ)")
+}
+
+# Writes the caller's stage variables using only read-only queries. Preserve unknown on tool failure.
+dd_read_managed_stages() {
+    local info status link addresses
+    driver=unknown; android=unknown; association=unknown; ip=unknown; power=null
+    mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode' 3) || mode=""
+    info=$(dd_root "$iw_bin dev wlan0 info" 3) || info=""
+    case "$mode" in 0|4) driver_mode=$mode ;; *) driver_mode=null ;; esac
+    interface_type=unknown
+    if [[ "$info" =~ (^|[[:space:]])type[[:space:]]+(managed|monitor)([[:space:]]|$) ]]; then
+        interface_type=${BASH_REMATCH[2]}
     fi
+    if [[ "$mode" == 0 ]] && grep -Eq '^[[:space:]]*type managed[[:space:]]*$' <<< "$info"; then
+        driver=verified
+    elif [[ -n "$mode" && -n "$info" ]]; then driver=unverified; fi
+    if [[ "$info" =~ (^|[[:space:]])txpower[[:space:]]+(-?(0|[1-9][0-9]{0,2})([.][0-9]{1,3})?)[[:space:]]+dBm ]]; then
+        power=${BASH_REMATCH[2]}
+    fi
+    if status=$(dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status' 3); then
+        if grep -Eqi 'wi-?fi is enabled' <<< "$status"; then android=verified
+        elif grep -Eqi 'wi-?fi is disabled' <<< "$status"; then android=unverified; fi
+    fi
+    if link=$(dd_root "$iw_bin dev wlan0 link" 3); then
+        if grep -Eq '^[[:space:]]*Connected to ([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}([[:space:]]|$)' <<< "$link"; then association=verified
+        elif grep -Eqi '^[[:space:]]*Not connected' <<< "$link"; then association=unverified; fi
+    fi
+    if addresses=$(dd_root 'ip -o addr show dev wlan0 scope global' 3); then
+        if grep -E '[[:space:]]inet6?[[:space:]]' <<< "$addresses" | grep -Ev ' (tentative|dadfailed)( |$)' >/dev/null; then ip=verified
+        else ip=unverified; fi
+    fi
+}
 
-    dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi enable' || return 1
-    echo "Waiting for managed Wi-Fi association and an IP address..."
-
-    for ((attempt=1; attempt<=15; attempt++)); do
-        mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode') || mode=""
-        info=$(dd_root "$iw_bin dev wlan0 info") || info=""
-        addresses=$(dd_root 'ip -o addr show dev wlan0 scope global') || addresses=""
-        status=$(dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status') || status=""
-        if [[ "$mode" == 0 ]] &&
-           grep -qi 'wifi is enabled' <<< "$status" &&
-           grep -Eq '^[[:space:]]*type managed[[:space:]]*$' <<< "$info" &&
-           grep -Eq '^[[:space:]]*ssid .+' <<< "$info" &&
-           grep -Eq '[[:space:]]inet6?[[:space:]]' <<< "$addresses"; then
-            echo "Wi-Fi recovery verified: mode 0, managed interface, association and IP address."
-            echo "Internet reachability was not tested."
-            return 0
+dd_restore() {
+    local folder=${1:-} mode="" iw_bin enable_request=not_attempted driver_mode=null interface_type=unknown
+    local driver=unknown android=unknown association=unknown ip=unknown power=null
+    local attempt=0 start=$SECONDS outcome=unverified reason=setup records="" row="" file
+    if [[ -z "$folder" ]]; then
+        local state="$HOME/.local/state/dd-pocket/recoveries"
+        (umask 077; mkdir -p -- "$state") || return 1
+        folder=$(mktemp -d "$state/recovery-XXXXXXXX") || return 1
+    fi
+    file="$folder/recovery.json"
+    iw_bin=$(command -v iw) || iw_bin=""
+    if [[ -n "$iw_bin" ]] && command -v timeout >/dev/null; then
+        mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode' 3) || mode=""
+        reason=driver_mode
+        # Only the two hardware modes already validated on this platform are writable here.
+        if [[ "$mode" == 4 ]]; then
+            dd_root 'ip link set wlan0 down' 3 >/dev/null || :
+            if dd_root 'echo 0 > /sys/module/wlan/parameters/con_mode' 3 >/dev/null; then
+                sleep 2
+                mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode' 3) || mode=""
+            else
+                mode=""
+            fi
         fi
-        sleep 2
-    done
-    echo "Wi-Fi enable requested but association/IP verification timed out." >&2
-    echo "Driver mode: $mode" >&2
-    echo "$info" >&2
-    echo "$addresses" >&2
-    echo "Check Android Wi-Fi settings, retry wifiup, or reboot normally." >&2
+        if [[ "$mode" == 0 ]]; then
+            reason=android_enable_request
+            if dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi enable' 3 >/dev/null; then
+                enable_request=accepted
+                echo "Waiting for managed Wi-Fi association and an IP address..."
+                while (( attempt < 15 && SECONDS - start < 50 )); do
+                    attempt=$((attempt+1))
+                    dd_read_managed_stages
+                    row=$(printf '{"poll":%d,"elapsed_s":%d,"driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","tx_power_dbm":%s}' \
+                        "$attempt" "$((SECONDS-start))" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power")
+                    records+="${records:+,}$row"
+                    if [[ "$driver/$android/$association/$ip" == verified/verified/verified/verified ]]; then
+                        outcome=verified; reason=complete; break
+                    fi
+                    reason=stage_timeout
+                    (( attempt >= 15 || SECONDS - start >= 50 )) || sleep 2
+                done
+            else
+                enable_request=failed
+                dd_read_managed_stages
+            fi
+        else
+            dd_read_managed_stages
+        fi
+    fi
+    if ! (umask 077; printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"%s","reason":"%s","elapsed_s":%d,"enable_request":"%s","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s,"polls":[%s]}\n' \
+            "$(date -u +%FT%TZ)" "$outcome" "$reason" "$((SECONDS-start))" "$enable_request" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power" "$records" > "$file.tmp" && mv -- "$file.tmp" "$file"); then
+        echo "Recovery receipt unavailable; stop and check locally." >&2
+        return 1
+    fi
+    dd_publish_health "$file" || echo "Dashboard health copy unavailable; use the private recovery receipt." >&2
+    echo "Recovery receipt: $file"
+    echo "Driver=$driver Android_Wi-Fi=$android association=$association global_IP=$ip tx_power_dBm=$power internet=not_tested"
+    if [[ "$outcome" == verified ]]; then
+        echo "Wi-Fi recovery verified: mode 0, managed interface, association and IP address."
+        return 0
+    fi
+    echo "Recovery unverified. Collection stopped. Check Wi-Fi at the handset." >&2
     return 1
 }
 
 dd_cleanup() {
     local rc=$?
     trap - EXIT
-    if ! dd_restore; then
+    if ! dd_restore "${1:-}"; then
         echo "Automatic Wi-Fi recovery could not be verified." >&2
         (( rc != 0 )) || rc=1
     fi
@@ -71,10 +147,21 @@ dd_cleanup() {
 dd_begin() {
     local mode
     dd_lock || return 1
-    mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode') || return 1
+    mode=$(dd_root 'cat /sys/module/wlan/parameters/con_mode' 3) || return 1
     if [[ "$mode" != 0 ]]; then
         echo "Unexpected starting radio mode: $mode. Run wifiup first." >&2
         return 1
+    fi
+    if [[ "${1:-}" == require-managed ]]; then
+        local iw_bin driver android association ip power driver_mode interface_type
+        iw_bin=$(command -v iw) || return 1
+        dd_read_managed_stages
+        if [[ "$driver/$android/$association/$ip" != verified/verified/verified/verified ]]; then
+            dd_publish_health <(printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"unverified","reason":"preflight","enable_request":"not_attempted","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s}\n' \
+                "$(date -u +%FT%TZ)" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power") || :
+            echo "Starting association/IP unverified. Native survey refused before any radio change." >&2
+            return 1
+        fi
     fi
     trap dd_cleanup EXIT
     trap 'exit 130' INT

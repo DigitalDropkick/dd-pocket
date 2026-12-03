@@ -5,6 +5,8 @@ umask 077
 exec python - "$@" <<'PY'
 import argparse
 import json
+import os
+import tempfile
 import re
 import sqlite3
 import sys
@@ -19,8 +21,13 @@ for action in ("create", "show", "check"):
     q = sub.add_parser(action)
     q.add_argument("site")
     q.add_argument("name")
+    if action == "check":
+        q.add_argument("--report-json", type=Path, help="Write a new local comparison report")
+        q.add_argument("--survey-id", type=int, help="Compare one explicit later survey of this site")
     if action == "create":
+        q.add_argument("--holdout-id", type=int, help="Select training surveys strictly before this site's held-out survey")
         q.add_argument("--count", type=int, default=3, choices=range(3, 11), metavar="3-10")
+        q.add_argument("--training-ids", nargs="+", type=int, help="Use these exact training IDs with --holdout-id")
         approval=q.add_mutually_exclusive_group()
         approval.add_argument("--approve", action="store_true", help="Confirm you have reviewed the selected surveys")
         approval.add_argument("--confirm", action="store_true", help="Review exact selected surveys and confirm interactively")
@@ -61,7 +68,7 @@ def reference_coverage(db, surveys, details):
             verified_counts[freq] += int(status == "observed")
         if details:
             count = sum(status == "observed" for status in channels.values())
-            print(" ", survey["captured"], Path(survey["source"]).name,
+            print(" ", f"ID {survey['id']}", survey["captured"], Path(survey["source"]).name,
                   f"| {count}/{len(channels)} frequencies verified |", format_coverage(channels))
     frequencies = ", ".join(f"{freq} ({n}/{len(surveys)})" for freq, n in sorted(verified_counts.items()))
     print("Reference frequencies (MHz, surveys with verified beacons):", frequencies or "none recorded")
@@ -86,6 +93,19 @@ try:
         if args.action == "create":
             if path.exists():
                 raise ValueError("Baseline already exists. Use a new name for a revised baseline.")
+            if args.holdout_id is not None:
+                held = next((s for s in surveys if s["id"] == args.holdout_id), None)
+                if held is None:
+                    raise ValueError("Unknown holdout survey ID for this site.")
+                surveys = [s for s in surveys if s["captured"] < held["captured"]]
+                print(f"Reserved holdout ID {held['id']}. Training ends before {held['captured']}.")
+            if args.training_ids is not None:
+                wanted = set(args.training_ids)
+                if args.holdout_id is None or len(wanted) != args.count or len(args.training_ids) != args.count:
+                    raise ValueError("Supply --holdout-id and exactly --count distinct training IDs.")
+                surveys = [s for s in surveys if s["id"] in wanted]
+                if len(surveys) != args.count:
+                    raise ValueError("Training IDs must belong to this site and precede the holdout.")
             if len(surveys) < args.count:
                 raise ValueError(f"Insufficient observations: need {args.count} imported surveys of this site, have {len(surveys)}.")
             chosen = surveys[:args.count]
@@ -111,10 +131,20 @@ try:
             baseline = dict(schema="dd-pocket-baseline-v1",site=args.site,name=args.name,
                 created_utc=datetime.now(timezone.utc).isoformat(),
                 surveys=[dict(id=s["id"],captured=s["captured"],digest=s["digest"]) for s in chosen])
+            if args.holdout_id is not None:
+                baseline["reserved_holdout"] = dict(id=held["id"], captured=held["captured"], digest=held["digest"])
             store.mkdir(parents=True,exist_ok=True,mode=0o700)
-            with path.open("x") as out:
-                json.dump(baseline,out,indent=2)
-                out.write("\n")
+            # Publish only complete bytes. Concurrent approvals cannot replace an existing name.
+            with tempfile.NamedTemporaryFile("w", dir=store, delete=False) as out:
+                staged = Path(out.name)
+                try:
+                    json.dump(baseline, out, indent=2)
+                    out.write("\n")
+                    out.flush()
+                    os.fsync(out.fileno())
+                    os.link(staged, path)
+                finally:
+                    staged.unlink(missing_ok=True)
             print("Saved frozen reference:",path)
             print("Baseline membership is not approval of individual equipment.")
             sys.exit(0)
@@ -138,17 +168,29 @@ try:
             print("Insufficient observations: frozen reference contains zero verified beacons. Review a new reference.")
         if args.action=="show":
             sys.exit(0)
-        latest=surveys[0]
+        latest = surveys[0] if args.survey_id is None else byid.get(args.survey_id)
+        if latest is None:
+            raise ValueError("Unknown comparison survey ID for this site.")
+        def write_review(status, comparable=(), groups=None):
+            if args.report_json:
+                payload = dict(schema="dd-pocket-baseline-check-v1", site=args.site, name=args.name,
+                    reviewed_utc=datetime.now(timezone.utc).isoformat(), reference_ids=sorted(ids),
+                    survey_id=latest["id"], captured_local=latest["captured"], status=status,
+                    comparable_mhz=comparable, groups={key: {"count":len(rows), "first":rows[:20]}
+                    for key,rows in (groups or {}).items()})
+                with args.report_json.open("x") as out:
+                    json.dump(payload,out)
         if latest["id"] in ids or latest["captured"]<=max(m["captured"] for m in members):
             print("Comparison status: insufficient_observations")
             print("No later survey available. Reference is unchanged.")
+            write_review("no_later_survey")
             sys.exit(0)
         current=observations(db,latest["id"])
         channels = coverage(db, latest["id"])
         verified = {freq for freq, status in channels.items() if status == "observed"}
         repeated_frequencies = {freq for freq, hits in covered.items() if hits >= 2}
         comparable = sorted(verified & repeated_frequencies)
-        print("Current survey:", latest["captured"], "local time")
+        print("Current survey:", latest["captured"], "local time | ID", latest["id"])
         print("Current frequency coverage (MHz):", format_coverage(channels))
         gaps_now = sorted(repeated_frequencies - verified)
         if gaps_now:
@@ -191,6 +233,9 @@ try:
         show_rows("Labeled APs not observed on verified frequencies",missing)
         show_rows("Labeled APs not comparable due to coverage",gaps)
         show_rows("Labeled AP signal outside reference range by more than 10 dB",signal_changes)
+        write_review("comparable_on_listed_frequencies" if comparable else "insufficient_observations",
+            comparable, {"new_for_review":new_review, "limited_new":new_limited, "labeled_missing":missing,
+                         "coverage_gaps":gaps, "signal_changes":signal_changes})
         print("\nReference unchanged. Labels are not authentication. These are observation changes, not intrusion or location findings.")
         print("No finding does not certify the environment is free of recording devices.")
 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:

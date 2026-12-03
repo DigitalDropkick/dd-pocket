@@ -1,10 +1,10 @@
 name: DD Pocket integration
 on:
   push:
-    branches: [integration/dashboard-backend, dev]
-    paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', '.github/workflows/integration.yml']
+    branches: [integration/dashboard-backend, feature/internal-field-candidate, dev]
+    paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', 'release/**', '.github/workflows/integration.yml']
   pull_request:
-    branches: [dev]
+    branches: [dev, integration/dashboard-backend]
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
           backend=$(bash scripts/dd-pocket-backend source-id)
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          "$build_tools/zipalign" -c 4 "$apk"
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 1
           printf '%s\n' "source_commit=$GITHUB_SHA" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
           sha256sum "$apk" > SHA256SUMS

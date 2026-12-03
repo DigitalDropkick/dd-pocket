@@ -14,6 +14,7 @@ done
 cat > "$fixture/bin/dd-pocket-radio-common" <<'MOCK'
 sleep() { :; }
 dd_begin() { :; }
+dd_pending_health() { :; }
 dd_restore() { [[ "${MOCK_RECOVERY:-ok}" == ok ]]; }
 dd_root() {
     case "$1" in
@@ -48,4 +49,5 @@ if MOCK_TUNE=fail run --authorized --site lab; then exit 1; fi
 [[ ! -e "$HOME/imported" ]]
 if MOCK_RECOVERY=fail run --authorized --site lab; then exit 1; fi
 [[ ! -e "$HOME/imported" ]]
+[[ -s "$(cat "$HOME/reported")/coverage.csv" ]]
 echo "PASS: explicit site, exact survey path, no import on failed tuning/recovery, standalone mode"
