@@ -1,0 +1,31 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+set -e
+umask 077
+
+SECONDS_ARG="${1:-120}"
+ANTENNA="${2:-Original antenna}"
+
+mkdir -p "$HOME/mesh-survey"
+
+DEV=$(termux-usb -l | jq -r \
+    'if length == 1 then .[0] else empty end')
+
+if [ -z "$DEV" ]; then
+    echo "Connect exactly one USB device."
+    exit 1
+fi
+
+jq -n \
+    --argjson seconds "$SECONDS_ARG" \
+    --arg antenna "$ANTENNA" \
+    '{seconds:$seconds, antenna:$antenna}' \
+    > "$HOME/mesh-survey/session.json"
+
+echo "=== DD POCKET MESH SURVEY ==="
+echo "Duration: $SECONDS_ARG seconds"
+echo "Antenna: $ANTENNA"
+echo "USB: $DEV"
+
+termux-usb -r -e \
+    "$PREFIX/bin/meshusbcollect2" "$DEV"

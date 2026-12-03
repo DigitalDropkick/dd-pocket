@@ -250,6 +250,9 @@ public final class MainActivity extends Activity {
     };
     private void beginScan() {
         if (scanning) return;
+        if(getSharedPreferences(FieldCaptureService.PREF,0).getLong("androidEnd",0)>android.os.SystemClock.elapsedRealtime()){
+            status.setText("Finish the active Android observation session in Radios first.");return;
+        }
         try {
             BluetoothManager manager = getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();

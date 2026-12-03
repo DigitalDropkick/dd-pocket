@@ -1,0 +1,15 @@
+#!/data/data/com.termux/files/usr/bin/python
+
+import sys
+import types
+
+if sys.platform == "android":
+    compat = types.ModuleType(
+        "serial.tools.list_ports_posix"
+    )
+    compat.comports = lambda *args, **kwargs: []
+    sys.modules[compat.__name__] = compat
+
+from meshtastic.__main__ import main
+
+main()

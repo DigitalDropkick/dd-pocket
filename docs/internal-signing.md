@@ -1,6 +1,6 @@
 # Internal release and handset acceptance
 
-The operator approved `com.digitaldropkick.pocket.internal`. The reviewed RC1 begins the update sequence at code 1. This UI candidate is 0.6.0-rc2, code 2. Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. The new app creates its own private archive. A Termux utility update is a separate operation shared by all dashboards.
+The operator approved `com.digitaldropkick.pocket.internal`. The reviewed RC1 begins the update sequence at code 1. The RC3 command center is 0.6.0-rc3, code 3. RC2 used code 2. Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. The new app creates its own private archive. A Termux utility update is a separate operation shared by all dashboards.
 
 ## Short path for the owner
 
@@ -10,9 +10,9 @@ With a backed-up owner key, the reviewed unsigned SHA-256 and the independently 
 bash release/sign-local.sh "$unsigned" "$reviewed_sha" "$cert_sha" "$signed"
 ```
 
-For a first key, run `keytool -genkeypair -keystore "$owner_keystore" -alias dd-pocket -keyalg RSA -keysize 4096 -validity 10000` yourself on the signing workstation and back it up. Read the **public** SHA-256 using `keytool -list -v -keystore "$owner_keystore" -alias dd-pocket`. Remove the colon separators for the helper. Set `ANDROID_HOME` or `ANDROID_BUILD_TOOLS` to the installed SDK. Keep passwords out of shell arguments and the repository.
+Use the backed-up owner key and independently confirmed public certificate fingerprint. Set `ANDROID_HOME` or `ANDROID_BUILD_TOOLS` to the reviewed Android Build Tools 34.0.0. The Acer owner kit configures its local tools when available. [RC3 acceptance and rollback](rc3/acceptance.md)
 
-When you authorize the physical install, transfer only the verified signed APK over your normal trusted local path, open it in Files on the OnePlus and choose **Install** for **DD Pocket Internal**. The earlier previews keep their own packages and data. First launch can exercise the BLE archive and saved reports on its own. Updating Termux is a separate acceptance step.
+When you authorize the physical install, transfer only the verified signed APK over your normal trusted local path, open it in Files on the OnePlus and choose **Update** for an existing DD Pocket Internal installation or **Install** for its first installation. The earlier previews keep their own packages and data. First launch can exercise the BLE archive and saved reports on its own. Updating Termux is a separate acceptance step.
 
 ## Verification and recovery details
 
@@ -23,17 +23,17 @@ When you authorize the physical install, transfer only the verified signed APK o
 ```bash
 set -e
 umask 077
-bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" 2
+bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" 3
 test ! -e "$signed"
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$owner_keystore" --ks-key-alias "$owner_alias" \
   --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
   --v4-signing-enabled false --out "$signed" "$unsigned"
-bash release/verify-apk.sh signed "$signed" "$cert_sha" 2 "$unsigned"
+bash release/verify-apk.sh signed "$signed" "$cert_sha" 3 "$unsigned"
 ```
 
 Keep signed and unsigned hashes, public certificate pin, version, source revision and backend fingerprint as the release receipt. The verifier checks alignment, package, version, debuggability, modern signature, single signer and identical uncompressed entries to the reviewed input. CI receives only unsigned builds. Increment the version code for every subsequent update under this ID.
 
-4. After separate owner approval, install side-by-side at the handset, first with the existing backend. Exercise view/import/export, return to dashboard and refusal of mismatched direct commands using synthetic reports. Approve and review a backed-up Termux update separately before radio tests. Validate a higher-version same-signer update retaining a synthetic archive row before operational reliance. Record only public build metadata and test outcomes.
+4. After owner approval, update the Internal package in place or install it alongside the older previews, initially with the existing backend. Exercise view/import/export, return to dashboard and refusal of mismatched direct commands using synthetic reports. Approve and review a backed-up Termux update separately before radio tests. Validate a higher-version same-signer update retaining a synthetic archive row before operational reliance. Record only public build metadata and test outcomes.
 5. For rollback, return to the existing preview from the launcher. Preserve the Internal installation and its private archive. If a backend replacement was separately authorized, use the installer's specific backup to restore only replaced scripts. A package uninstall erases that package's private data. A lower version code is unsuitable for routine in-place rollback; use the reviewed prior code in a higher version signed by the owner.
 
 Android's signing tool documents signature schemes and verification. [Android apksigner](https://developer.android.com/tools/apksigner) · [Android app signing](https://developer.android.com/studio/publish/app-signing)

@@ -1,0 +1,426 @@
+#!/data/data/com.termux/files/usr/bin/python
+
+import ctypes as C
+import os
+import sys
+import types
+import time
+import struct
+import secrets
+from collections import Counter
+
+# Android compatibility
+compat = types.ModuleType("serial.tools.list_ports_posix")
+compat.comports = lambda *a, **k: []
+sys.modules[compat.__name__] = compat
+
+from meshtastic.protobuf import mesh_pb2
+
+lib = C.CDLL(os.environ["PREFIX"] + "/lib/libusb-1.0.so")
+
+P = C.c_void_p
+I = C.c_int
+U = C.c_uint
+
+lib.libusb_wrap_sys_device.argtypes = [
+    P, C.c_ssize_t, C.POINTER(P)
+]
+
+lib.libusb_claim_interface.argtypes = [P, I]
+lib.libusb_release_interface.argtypes = [P, I]
+
+lib.libusb_bulk_transfer.argtypes = [
+    P, C.c_ubyte, P, I, C.POINTER(I), U
+]
+
+lib.libusb_control_transfer.argtypes = [
+    P, C.c_uint8, C.c_uint8,
+    C.c_uint16, C.c_uint16,
+    P, C.c_uint16, U
+]
+
+lib.libusb_close.argtypes = [P]
+lib.libusb_exit.argtypes = [P]
+
+fd = int(sys.argv[1])
+ctx, dev = P(), P()
+claimed = []
+local_node = None
+gps_stop = None
+gps_thread = None
+
+def check(label, n):
+    if n < 0:
+        raise RuntimeError(f"{label}: USB error {n}")
+    return n
+
+def write(data):
+    buf = C.create_string_buffer(data)
+    sent = I()
+    check("Bulk write", lib.libusb_bulk_transfer(
+        dev, 0x01, buf, len(data),
+        C.byref(sent), 3000
+    ))
+    if sent.value != len(data):
+        raise RuntimeError("Incomplete USB write")
+    print("TX bytes:", sent.value, flush=True)
+
+def send(message):
+    payload = message.SerializeToString()
+    write(b"\x94\xc3" + struct.pack(">H", len(payload)) + payload)
+
+check("Discovery", lib.libusb_set_option(None, 2))
+check("Init", lib.libusb_init(C.byref(ctx)))
+
+try:
+    check("Wrap", lib.libusb_wrap_sys_device(
+        ctx, fd, C.byref(dev)
+    ))
+
+    descriptor = C.create_string_buffer(18)
+    n = check("Device ID", lib.libusb_control_transfer(
+        dev, 0x80, 6, 0x0100, 0,
+        descriptor, 18, 2000
+    ))
+
+    if n != 18 or descriptor.raw[8:12] != bytes.fromhex("9a232980"):
+        raise RuntimeError("Unexpected USB device")
+
+    print("DDM1 USB ID VERIFIED", flush=True)
+
+    for interface in (0, 1):
+        check("Claim interface", lib.libusb_claim_interface(
+            dev, interface
+        ))
+        claimed.append(interface)
+        print("Claimed interface:", interface, flush=True)
+
+    coding = struct.pack("<IBBB", 115200, 0, 0, 8)
+
+    check("Line coding", lib.libusb_control_transfer(
+        dev, 0x21, 0x20, 0, 0,
+        C.create_string_buffer(coding), 7, 2000
+    ))
+
+    check("DTR/RTS", lib.libusb_control_transfer(
+        dev, 0x21, 0x22, 3, 0,
+        None, 0, 2000
+    ))
+
+    print("CDC SERIAL READY", flush=True)
+    time.sleep(0.5)
+
+    nonce = secrets.randbelow(1000000000) + 100000
+    request = mesh_pb2.ToRadio()
+    request.want_config_id = nonce
+
+    write(b"\x94" * 4)
+    send(request)
+
+    print("Configuration requested:", nonce, flush=True)
+
+    pending = bytearray()
+    counts = Counter()
+    deadline = time.monotonic() + 60
+    complete = False
+
+    while time.monotonic() < deadline and not complete:
+        buf = C.create_string_buffer(64)
+        received = I()
+
+        rc = lib.libusb_bulk_transfer(
+            dev, 0x82, buf, 64,
+            C.byref(received), 1000
+        )
+
+        if rc not in (0, -7):
+            check("Bulk read", rc)
+
+        pending.extend(buf.raw[:received.value])
+
+        while True:
+            start = pending.find(b"\x94\xc3")
+
+            if start < 0:
+                pending[:] = pending[-1:]
+                break
+
+            del pending[:start]
+
+            if len(pending) < 4:
+                break
+
+            size = int.from_bytes(pending[2:4], "big")
+
+            if size > 512:
+                del pending[0]
+                continue
+
+            if len(pending) < size + 4:
+                break
+
+            payload = bytes(pending[4:4 + size])
+            del pending[:4 + size]
+
+            response = mesh_pb2.FromRadio()
+
+            try:
+                response.ParseFromString(payload)
+            except Exception:
+                continue
+
+            kind = response.WhichOneof("payload_variant")
+
+            if kind == "my_info":
+                local_node = response.my_info.my_node_num
+
+            if kind:
+                counts[kind] += 1
+
+                if counts[kind] == 1:
+                    print("RX:", kind, flush=True)
+
+            if kind == "config_complete_id":
+                if response.config_complete_id == nonce:
+                    complete = True
+                    break
+
+    print("\n=== FRAME SUMMARY ===")
+
+    for kind, count in counts.items():
+        print(f"{kind}: {count}")
+
+    if complete:
+        print("\nMESHTASTIC HANDSHAKE: VERIFIED")
+        import json
+        from pathlib import Path
+        from datetime import datetime, timezone
+
+        os.umask(0o077)
+
+        folder = Path.home() / "mesh-survey" / "packets"
+        folder.mkdir(parents=True, exist_ok=True)
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        path = folder / f"DDM1-{stamp}.jsonl"
+
+        import subprocess
+        import threading
+
+        settings = Path.home() / "mesh-survey" / "session.json"
+        cfg = json.loads(settings.read_text()) if settings.exists() else {}
+
+        duration = int(cfg.get("seconds", 120))
+        if not 15 <= duration <= 3600:
+            raise ValueError("Duration must be 15-3600 seconds")
+
+        antenna = str(cfg.get("antenna", "Unspecified"))
+        session_start = time.time()
+
+        gps_path = folder.parent / "gps" / f"DDM1-{stamp}.jsonl"
+        gps_path.parent.mkdir(parents=True, exist_ok=True)
+
+        meta_path = folder / f"DDM1-{stamp}.meta.json"
+
+        meta = {
+            "version": "0.2",
+            "observer": "DDM1",
+            "node_id": local_node,
+            "antenna": antenna,
+            "started_at": session_start,
+            "requested_seconds": duration
+        }
+
+        meta_path.write_text(json.dumps(meta, indent=2))
+
+        gps_stop = threading.Event()
+        latest = [None]
+
+        def gps_worker():
+            with gps_path.open("x", buffering=1) as out:
+                while not gps_stop.is_set():
+                    try:
+                        result = subprocess.run(
+                            ["termux-location", "-p", "gps", "-r", "once"],
+                            capture_output=True,
+                            text=True,
+                            timeout=12
+                        )
+                        fix = json.loads(result.stdout)
+                        if "latitude" in fix and "longitude" in fix:
+                            sample = {
+                                "received_epoch": time.time(),
+                                **{
+                                    k: fix[k] for k in (
+                                        "latitude", "longitude",
+                                        "altitude", "accuracy",
+                                        "vertical_accuracy", "speed",
+                                        "bearing", "provider"
+                                    ) if k in fix
+                                }
+                            }
+                            latest[0] = sample
+                            out.write(json.dumps(sample) + "\n")
+                    except (OSError, ValueError, subprocess.TimeoutExpired):
+                        pass
+
+                    gps_stop.wait(5)
+
+        gps_thread = threading.Thread(
+            target=gps_worker, daemon=True
+        )
+        gps_thread.start()
+
+        deadline = time.monotonic() + duration
+        total = 0
+
+        print("\nDD POCKET LORA COLLECTOR v0.2")
+        print(f"Listening for {duration} seconds")
+        print("Antenna:", antenna)
+        print("GPS sampling: ENABLED")
+        print("Output:", path, flush=True)
+
+        with path.open("x", buffering=1) as log:
+            while time.monotonic() < deadline:
+                buf = C.create_string_buffer(64)
+                received = I()
+
+                rc = lib.libusb_bulk_transfer(
+                    dev, 0x82, buf, 64,
+                    C.byref(received), 1000
+                )
+
+                if rc not in (0, -7):
+                    check("Bulk read", rc)
+
+                pending.extend(buf.raw[:received.value])
+
+                while True:
+                    start = pending.find(b"\x94\xc3")
+
+                    if start < 0:
+                        pending[:] = pending[-1:]
+                        break
+
+                    del pending[:start]
+
+                    if len(pending) < 4:
+                        break
+
+                    size = int.from_bytes(pending[2:4], "big")
+
+                    if size > 512:
+                        del pending[0]
+                        continue
+
+                    if len(pending) < size + 4:
+                        break
+
+                    payload = bytes(pending[4:4+size])
+                    del pending[:4+size]
+
+                    response = mesh_pb2.FromRadio()
+
+                    try:
+                        response.ParseFromString(payload)
+                    except Exception:
+                        continue
+
+                    if response.WhichOneof("payload_variant") != "packet":
+                        continue
+
+                    p = response.packet
+
+                    fields = {f.name for f, v in p.ListFields()}
+
+                    row = {
+                        "observer": "DDM1",
+                        "observed_at": datetime.now(
+                            timezone.utc
+                        ).isoformat(),
+                        "source": f"!{getattr(p, 'from'):08x}",
+                        "packet_id": p.id,
+                        "rx_time": p.rx_time or None,
+                        "rssi": p.rx_rssi if "rx_rssi" in fields else None,
+                        "snr": p.rx_snr if "rx_rssi" in fields else None,
+                        "hop_start": p.hop_start,
+                        "hop_limit": p.hop_limit,
+                        "via_mqtt": p.via_mqtt,
+                        "transport": p.transport_mechanism
+                    }
+
+                    now = time.time()
+                    transport = int(p.transport_mechanism)
+                    rssi = row["rssi"]
+
+                    row["antenna"] = antenna
+                    row["observed_epoch"] = now
+                    row["snr_field_present"] = "rx_snr" in fields
+                    row["transport"] = transport
+
+                    if p.via_mqtt or transport == 5:
+                        provenance = "mqtt-reported"
+                    elif local_node is not None and getattr(p, "from") == local_node:
+                        provenance = "local-origin"
+                    elif transport in (1, 2, 3, 4) and rssi is not None:
+                        provenance = "lora-reception"
+                    elif rssi is None:
+                        provenance = "no-rf-measurement"
+                    else:
+                        provenance = "unknown"
+
+                    row["provenance"] = provenance
+
+                    rx_age = now - p.rx_time if p.rx_time else None
+                    row["rx_age_seconds"] = rx_age
+
+                    fresh = (
+                        provenance == "lora-reception"
+                        and rx_age is not None
+                        and -2 <= rx_age <= 10
+                        and p.rx_time >= session_start - 1
+                    )
+
+                    row["fresh_rf_candidate"] = fresh
+                    row["observer_gps"] = None
+
+                    fix = latest[0]
+
+                    if fresh and fix is not None:
+                        age = abs(p.rx_time - fix["received_epoch"])
+                        if age <= 15:
+                            row["observer_gps"] = dict(fix)
+                            row["gps_rx_time_delta"] = age
+
+                    log.write(json.dumps(row) + "\n")
+                    total += 1
+
+                    print(
+                        f"[{total:03d}] {row['source']} "
+                        f"RSSI={row['rssi']} "
+                        f"SNR={row['snr']} "
+                        f"MQTT={row['via_mqtt']}",
+                        flush=True
+                    )
+
+        print("\nCOLLECTION COMPLETE")
+        print("Packet records:", total)
+        print("Saved:", path)
+        goodbye = mesh_pb2.ToRadio()
+        goodbye.disconnect = True
+        send(goodbye)
+    else:
+        print("\nHANDSHAKE: NOT CONFIRMED")
+
+finally:
+    if dev.value:
+        for interface in reversed(claimed):
+            lib.libusb_release_interface(dev, interface)
+        lib.libusb_close(dev)
+
+    lib.libusb_exit(ctx)
+    print("USB resources released")
+    if gps_stop is not None:
+        gps_stop.set()
+    if gps_thread is not None:
+        gps_thread.join(timeout=13)

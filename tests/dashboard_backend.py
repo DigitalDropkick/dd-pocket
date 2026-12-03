@@ -83,6 +83,11 @@ with tempfile.TemporaryDirectory() as temporary:
                  ["field",fingerprint,"review","fixture","quiet","-1"],["field",fingerprint,"reference","fixture","quiet","4","2"],
                  ["field",fingerprint,"series","fixture","4","30","105;echo"],["field",fingerprint,"unknown","fixture"]):
         run("bash",guard,*args,success=False,environment=env)
+    for args in (["lora","0"*64,"start","a"*32,"30","Bench","0"],["lora",fingerprint,"start","../invalid","30","Bench","0"],
+                 ["lora",fingerprint,"start","a"*32,"9999","Bench","0"],["lora",fingerprint,"start","a"*32,"30","A;exit","0"],
+                 ["lora",fingerprint,"start","a"*32,"30","Bench","2"],["lora",fingerprint,"other","a"*32]):
+        run("bash",guard,*args,success=False,environment=env)
+    assert not (home/".local/share/dd-pocket/lora-rc3").exists()
     assert not (home/"DD-Pocket-Reports").exists()
     run("bash",guard,"field",fingerprint,"review","fixture",environment=env)
     import json

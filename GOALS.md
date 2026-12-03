@@ -1,8 +1,14 @@
-# DD Pocket goals
+# DD Pocket goals · RC3
+
+## RC3 operational objective
+
+Operate the OnePlus as a local observation station. Live, Radios, Map, History and System should let an operator see what was measured, when it arrived, what coverage was available and whether action is justified. Link observations to approved equipment only through explicit evidence. Keep GPS consent per survey, USB ownership exclusive and the original CLI and v0.2 radio tools available. With RC3 product `b6a56c0` prepared, the next goal is one owner-signed update followed by an operator-present receiver and recovery acceptance run. [RC3 walkthrough](https://github.com/DigitalDropkick/dd-pocket/tree/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3) · [Acceptance matrix](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
+
+---
 
 DD Pocket is Digital Dropkick's private defensive instrument for a home that is also a working MSP office. Its purpose is to help Addam decide when to pause sensitive work and investigate. Reliability, evidence quality and recovery take priority over dashboard polish.
 
-## Current operational objective
+## RC2 daily operations objective
 
 Make the OnePlus dashboard the daily operating interface. An operator can review the last recorded recovery, start a bounded session, find a historical report, inspect identification evidence and see the coverage behind a baseline change. Keep the independent Termux tools available for troubleshooting and explicit handset authorization. The RC2 acceptance target is the same owner-signed package, existing reports intact, and verified recovery after one supervised pass. [Android 13 walkthrough and screenshots](https://github.com/DigitalDropkick/dd-pocket/blob/66e72bb4f0d4bc1b5498d54e2237c72a16c1e325/docs/ui-review/README.md) · [RC2 review](https://github.com/DigitalDropkick/dd-pocket/pull/3) · [Owner signing](https://github.com/DigitalDropkick/dd-pocket/blob/a8a5f0a3d155d104a5884500c51029784b8b4754/docs/internal-signing.md)
 

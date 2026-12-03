@@ -1,0 +1,1525 @@
+package com.digitaldropkick.pocket;
+
+import static com.digitaldropkick.pocket.RfPlot.*;
+
+import android.app.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.view.*;
+import android.widget.*;
+
+import org.json.*;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+public final class CommandActivity extends Activity {
+    static final int LIMIT = 1000;
+    final Handler main = new Handler(Looper.getMainLooper());
+    final ExecutorService worker = Executors.newSingleThreadExecutor();
+    CommandUi ui;
+    FieldControls controls;
+    SharedPreferences pref;
+    RfLedger db;
+    RfFeed feed;
+    String page = "Live", filter = "All", message = "", linkStatus = "Reading local receipts";
+    boolean demo, paused, visible, busy, linked, clipped;
+    long clock, fixtureClock;
+    int density;
+    JSONObject health = new JSONObject(), displayHealth = new JSONObject();
+    List<JSONObject> rows = new ArrayList<>(), snaps = new ArrayList<>();
+    String lastContent = "";
+    final Runnable poll =
+            new Runnable() {
+                public void run() {
+                    if (visible) {
+                        refresh();
+                        main.postDelayed(this, 2500);
+                    }
+                }
+            };
+    String exportId = "", exportType = "";
+    File staged;
+    boolean exportBusy;
+
+    @Override
+    public void onCreate(Bundle b) {
+        super.onCreate(b);
+        pref = getSharedPreferences("command-center", 0);
+        demo = BuildConfig.DEBUG && new File(getFilesDir(), "rf-fixture.json").isFile();
+        db = new RfLedger(this, demo);
+        feed = new RfFeed(this, db);
+        controls = new FieldControls(this);
+        if (b != null) {
+            page = b.getString("page", "Live");
+            exportId = b.getString("exportId", "");
+            exportType = b.getString("exportType", "");
+        }
+        filter = pref.getString("filter", "All");
+        density = pref.getInt("density", 36);
+        clock = System.currentTimeMillis();
+        staged =
+                new File(
+                        getCacheDir(),
+                        "rf-export-"
+                                + (b == null
+                                        ? UUID.randomUUID().toString()
+                                        : b.getString("stage", UUID.randomUUID().toString())));
+        if (demo)
+            worker.execute(
+                    () -> {
+                        try {
+                            loadFixture();
+                        } catch (Exception e) {
+                            runOnUiThread(() -> notice("Training fixture unreadable."));
+                        }
+                    });
+        draw(false);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putString("page", page);
+        b.putString("exportId", exportId);
+        b.putString("exportType", exportType);
+        b.putString("stage", staged.getName().substring(10));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+        main.post(poll);
+    }
+
+    @Override
+    protected void onPause() {
+        visible = false;
+        main.removeCallbacks(poll);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacks(poll);
+        worker.execute(() -> db.close());
+        worker.shutdown();
+        super.onDestroy();
+    }
+
+    private void loadFixture() throws Exception {
+        try (InputStream in = new FileInputStream(new File(getFilesDir(), "rf-fixture.json"))) {
+            JSONObject j = new JSONObject(RfFeed.read(in));
+            if (!"dd-pocket-synthetic-v1".equals(j.optString("schema"))) throw new IOException();
+            fixtureClock = j.getLong("at");
+            JSONObject docs = j.getJSONObject("files");
+            for (Iterator<String> it = docs.keys(); it.hasNext(); ) {
+                String k = it.next();
+                feed.ingest(k, docs.getJSONObject(k));
+            }
+            JSONArray events = j.getJSONArray("android");
+            for (int i = 0; i < events.length(); i++) db.add(events.getJSONObject(i));
+        }
+    }
+
+    void refresh() {
+        controls.results();
+        if (busy) return;
+        busy = true;
+        worker.execute(
+                () -> {
+                    try {
+                        feed.refresh();
+                        long t =
+                                demo && fixtureClock > 0
+                                        ? fixtureClock
+                                        : System.currentTimeMillis();
+                        JSONObject h =
+                                db.receipts()
+                                        .put("lora_readable", feed.loraReadable)
+                                        .put("wifi_readable", feed.wifiReadable);
+                        List<JSONObject> latest = db.latest(0, LIMIT + 1),
+                                history = db.snapshots(25);
+                        boolean cap = latest.size() > LIMIT;
+                        if (cap) latest.remove(LIMIT);
+                        boolean ok = feed.linked;
+                        String status = feed.status;
+                        String signature =
+                                h.toString().hashCode()
+                                        + "/"
+                                        + latest.size()
+                                        + "/"
+                                        + (latest.isEmpty() ? "" : latest.get(0).optString("key"))
+                                        + "/"
+                                        + (history.isEmpty() ? "" : history.get(0).optString("id"))
+                                        + "/"
+                                        + status
+                                        + "/"
+                                        + (t / 10000);
+                        runOnUiThread(
+                                () -> {
+                                    busy = false;
+                                    if (isDestroyed() || !visible) return;
+                                    boolean updated = !signature.equals(lastContent);
+                                    lastContent = signature;
+                                    health = h;
+                                    linked = ok;
+                                    linkStatus = status;
+                                    snaps = history;
+                                    if (!paused || !page.equals("Live")) {
+                                        rows = latest;
+                                        clock = t;
+                                        displayHealth = h;
+                                        clipped = cap;
+                                    }
+                                    if (updated && !(paused && page.equals("Live"))) draw(true);
+                                });
+                    } catch (Exception failure) {
+                        runOnUiThread(
+                                () -> {
+                                    busy = false;
+                                    if (visible)
+                                        notice(
+                                                "Evidence store unavailable · retained readings may"
+                                                        + " be stale.");
+                                });
+                    }
+                });
+    }
+
+    void go(String next) {
+        page = next;
+        paused = false;
+        message = "";
+        draw(false);
+        refresh();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (page.equals("LoRa survey")) go("Radios");
+        else if (!page.equals("Live")) go("Live");
+        else super.onBackPressed();
+    }
+
+    void notice(String msg) {
+        message = msg;
+        if (visible && !isDestroyed()) {
+            draw(true);
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    void draw(boolean keep) {
+        int top = keep && ui != null ? ui.scroll.getScrollY() : 0;
+        String sub =
+                page.equals("Live")
+                        ? "Environmental observations"
+                        : page.equals("Radios")
+                                ? "Collection sources and controls"
+                                : page.equals("LoRa survey")
+                                        ? "Meshtastic · Android-authorized USB"
+                                        : page.equals("Map")
+                                                ? "Receiver positions and measured coverage"
+                                                : page.equals("History")
+                                                        ? "Environmental snapshots and survey"
+                                                                + " records"
+                                                        : "Instrument health and integration";
+        ui = new CommandUi(this, page, sub, demo);
+        if (!message.isEmpty()) ui.label(ui.body, message, 14, AMBER);
+        switch (page) {
+            case "Live":
+                live();
+                break;
+            case "Radios":
+                radios();
+                break;
+            case "LoRa survey":
+                lora();
+                break;
+            case "Map":
+                map();
+                break;
+            case "History":
+                history();
+                break;
+            default:
+                system();
+        }
+        if (top > 0) {
+            ScrollView s = ui.scroll;
+            s.post(() -> s.scrollTo(0, top));
+        }
+    }
+
+    String at(long t) {
+        return t <= 0
+                ? "time unavailable"
+                : new java.text.SimpleDateFormat("MMM d, HH:mm:ss", Locale.US).format(new Date(t));
+    }
+
+    String age(long t) {
+        long diff = (clock - t) / 1000;
+        if (t <= 0) return "age unknown";
+        if (t > clock) return "clock ahead";
+        return diff < 60
+                ? diff + " s ago"
+                : diff < 3600 ? diff / 60 + " min ago" : diff / 3600 + " h ago";
+    }
+
+    static String val(JSONObject o, String key, String fallback) {
+        return o == null || o.isNull(key) || o.optString(key).isEmpty()
+                ? fallback
+                : RfEvidence.bounded(o.optString(key));
+    }
+
+    static String num(double x, String unit) {
+        return Double.isFinite(x) ? String.format(Locale.US, "%.1f %s", x, unit) : "unavailable";
+    }
+
+    String state(String src) {
+        return RfEvidence.state(src, displayHealth, rows, clock, demo, linked);
+    }
+
+    List<JSONObject> filtered() {
+        List<JSONObject> out = new ArrayList<>();
+        for (JSONObject e : rows)
+            if (filter.equals("All") || filter.equals(e.optString("src"))) out.add(e);
+        return out;
+    }
+
+    void legacy(String name) {
+        if (demo) {
+            notice("Training view · operational tools are available in the field build.");
+            return;
+        }
+        startActivity(new Intent(this, DashboardActivity.class).putExtra("page", name));
+    }
+
+    void archive() {
+        if (demo) {
+            notice("Training view · the private report archive is isolated.");
+            return;
+        }
+        startActivity(new Intent(this, BleArchiveActivity.class).putExtra("ble_only", false));
+    }
+
+    void dialog(String title, String body) {
+        TextView text = new TextView(this);
+        text.setText(body);
+        text.setTextIsSelectable(true);
+        text.setTextColor(TEXT);
+        text.setTextSize(15);
+        ui.pad(text, 20, 10, 20, 10);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(text);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(scroll)
+                .setPositiveButton("Done", null)
+                .show();
+    }
+
+    void plot(
+            LinearLayout parent,
+            String mode,
+            List<JSONObject> data,
+            int height,
+            RfPlot.Pick tap,
+            boolean motion,
+            String description) {
+        RfPlot chart = new RfPlot(this, mode, tap);
+        parent.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(height)));
+        chart.set(data, clock, motion, paused, density);
+        chart.setContentDescription(description);
+    }
+
+    void metrics(LinearLayout parent, String... pairs) {
+        LinearLayout row = ui.row(parent);
+        ui.pad(row, 0, 5, 0, 5);
+        for (int i = 0; i < pairs.length; i += 2) {
+            LinearLayout cell = ui.col();
+            ui.weighted(row, cell);
+            ui.mono(cell, pairs[i], 19, TEXT);
+            ui.label(cell, pairs[i + 1], 12, DIM);
+        }
+    }
+
+    private void live() {
+        List<JSONObject> selected = filtered();
+        int[] bands = new int[4];
+        int count = 0, samples = 0, newIds = 0, signalCount = 0;
+        double sum = 0;
+        Set<String> ids = new HashSet<>();
+        for (JSONObject e : selected)
+            if (RfEvidence.recent(e.optLong("at"), clock, RfEvidence.WINDOW)
+                    && RfEvidence.localRf(e)) {
+                count++;
+                samples += e.optInt("samples");
+                try {
+                    String proof = RfEvidence.provenance(e, displayHealth.optJSONObject("site"));
+                    e.put(
+                            "evidence_mark",
+                            proof.startsWith("Operator labeled")
+                                    || proof.startsWith("Locally bonded"));
+                } catch (JSONException ignored) {
+                }
+                if (ids.add(RfEvidence.addressKey(e))
+                        && RfEvidence.recent(e.optLong("first"), clock, RfEvidence.WINDOW))
+                    newIds++;
+                if (RfEvidence.signal(e.optDouble("rssi"))) {
+                    double v = e.optDouble("rssi");
+                    sum += v;
+                    signalCount++;
+                    bands[v < -100 ? 0 : v < -80 ? 1 : v < -60 ? 2 : 3]++;
+                }
+            }
+        boolean incoming = demo;
+        for (String src : RfEvidence.SOURCES)
+            if ((filter.equals("All") || filter.equals(src)) && state(src).equals("Live"))
+                incoming = true;
+        LinearLayout c = ui.card(), top = ui.row(c);
+        TextView heading = ui.text("Signal scope", 19, TEXT, true);
+        ui.weighted(top, heading);
+        ui.label(
+                top,
+                paused
+                        ? "PAUSED"
+                        : demo ? "SIMULATED" : count == 0 ? "NO RECENT RF" : "5 MIN WINDOW",
+                11,
+                paused || demo ? AMBER : CYAN);
+        plot(
+                c,
+                "scope",
+                selected,
+                242,
+                this::evidence,
+                count > 0 && incoming,
+                "Relative RSSI scope. The selectable observations are listed below.");
+        ui.label(c, "Radial scale: received dBm. Angle is layout only.", 13, DIM);
+        ui.mono(c, "● LoRa   ■ Wi-Fi   ▲ BLE", 12, TEXT);
+        ui.label(c, "Amber ring · first in 30 s    White tick · labeled or bonded", 12, DIM);
+        metrics(
+                c,
+                Integer.toString(count),
+                "RF rows",
+                Integer.toString(newIds),
+                "New IDs / 5 min",
+                signalCount == 0 ? "—" : String.format(Locale.US, "%.0f", sum / signalCount),
+                "Mean dBm / row");
+        LinearLayout r = ui.row(c);
+        ui.button(r, filter.equals("All") ? "All sources" : filter, CYAN, this::filters);
+        ui.button(
+                r,
+                paused ? "Resume view" : "Pause view",
+                TEXT,
+                () -> {
+                    paused = !paused;
+                    draw(true);
+                    if (!paused) refresh();
+                });
+        ui.actions(
+                ui.body,
+                "Take snapshot",
+                this::snapshot,
+                "Collection controls",
+                () -> go("Radios"));
+        ui.section("Recent activity");
+        LinearLayout act = ui.card();
+        ui.mono(act, at(clock) + " · " + samples + " local RF samples / 5 min", 12, DIM);
+        plot(
+                act,
+                "activity",
+                selected,
+                62,
+                null,
+                false,
+                "RF observation rows per 12.5 second interval in the past five minutes");
+        addRows(act, selected, 6);
+        ui.section("RSSI distribution");
+        LinearLayout distribution = ui.card();
+        String[] names = {"Below −100", "−100 to <−80", "−80 to <−60", "−60 and above"};
+        for (int i = 0; i < bands.length; i++) {
+            LinearLayout line = ui.row(distribution);
+            ui.weighted(line, ui.text(names[i] + " dBm", 13, DIM, false));
+            ProgressBar bar =
+                    new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(Math.max(1, signalCount));
+            bar.setProgress(bands[i]);
+            ui.weighted(line, bar);
+            ui.mono(line, "  " + bands[i], 13, TEXT);
+        }
+        ui.label(distribution, "Local RF rows · 5 minute window · " + at(clock), 12, DIM);
+        ui.label(
+                act,
+                "Recent journal projection · up to 1,000 rows. LoRa feed: latest 96 packets per"
+                        + " read. Native Wi-Fi: up to 128 AP rows per dwell.",
+                12,
+                DIM);
+    }
+
+    void filters() {
+        String[] choices = {
+            "All", RfEvidence.LORA, RfEvidence.NATIVE, RfEvidence.WIFI, RfEvidence.BLE
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Scope source")
+                .setSingleChoiceItems(
+                        choices,
+                        Arrays.asList(choices).indexOf(filter),
+                        (dialog, n) -> {
+                            filter = choices[n];
+                            pref.edit().putString("filter", filter).apply();
+                            dialog.dismiss();
+                            draw(true);
+                        })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    void addRows(LinearLayout c, List<JSONObject> list, int n) {
+        int shown = 0;
+        for (JSONObject e : list) {
+            if (shown >= n) break;
+            String src = e.optString("src");
+            ui.rule(c);
+            ui.entry(
+                    c,
+                    val(e, "name", e.optString("addr")),
+                    src
+                            + " · "
+                            + e.optString("class")
+                            + " · "
+                            + num(e.optDouble("rssi"), "dBm")
+                            + " · "
+                            + age(e.optLong("at")),
+                    color(src),
+                    () -> evidence(e));
+            shown++;
+        }
+        if (shown == 0)
+            ui.label(c, "Awaiting observations. Choose a collector under Radios.", 14, DIM);
+    }
+
+    void evidence(JSONObject e) {
+        String src = e.optString("src");
+        String path = "";
+        if (src.equals(RfEvidence.LORA)) {
+            int hs = e.optInt("hop_start", -1), hl = e.optInt("hop_limit", -1);
+            path =
+                    "\nHop evidence  "
+                            + (!"fresh".equals(e.optString("class")) || hl < 0 || hs < hl || hs > 7
+                                    ? "unknown"
+                                    : hs == hl
+                                            ? "direct reception (equal counters)"
+                                            : (hs - hl) + " relays from hop counters")
+                            + "\nSNR  "
+                            + num(e.optDouble("snr"), "dB")
+                            + "\nDelivered  "
+                            + at(e.optLong("received"));
+        }
+        dialog(
+                val(e, "name", "Observation"),
+                src
+                        + " · "
+                        + e.optString("class")
+                        + "\n"
+                        + e.optString("addr")
+                        + "\nMeasured  "
+                        + at(e.optLong("at"))
+                        + "\nRSSI  "
+                        + num(e.optDouble("rssi"), "dBm")
+                        + "\nSamples  "
+                        + e.optInt("samples")
+                        + (e.has("mhz") ? "\nFrequency  " + e.optInt("mhz") + " MHz" : "")
+                        + path
+                        + "\nFirst in this journal  "
+                        + at(e.optLong("first"))
+                        + "\n"
+                        + RfEvidence.provenance(e, health.optJSONObject("site"))
+                        + "\n"
+                        + RfEvidence.baseline(e, health.optJSONObject("site")));
+    }
+
+    JSONObject loraFeed() {
+        return health.optJSONObject("lora-feed");
+    }
+
+    JSONObject session() {
+        JSONObject f = loraFeed();
+        return f == null ? null : f.optJSONObject("session");
+    }
+
+    int remaining() {
+        JSONObject s = session();
+        if (s == null) return 0;
+        long end = RfEvidence.ms(s, "started") + s.optInt("seconds") * 1000L;
+        return (int) Math.max(0, (end - clock + 999) / 1000);
+    }
+
+    void radios() {
+        LinearLayout l = ui.card();
+        ui.entry(
+                l,
+                "LoRa / Meshtastic",
+                state(RfEvidence.LORA) + " · USB radio, GPS and survey controls",
+                GREEN,
+                () -> go("LoRa survey"));
+        LinearLayout w = ui.card();
+        ui.entry(
+                w,
+                "Native Wi-Fi",
+                state(RfEvidence.NATIVE) + " · verified beacon dwell and managed recovery",
+                CYAN,
+                () -> legacy("Wi-Fi"));
+        JSONObject wf = health.optJSONObject("wifi-feed"),
+                ch = wf == null ? null : wf.optJSONObject("channels");
+        if (ch != null) {
+            int verified = 0;
+            ArrayList<String> summary = new ArrayList<>();
+            for (Iterator<String> it = ch.keys(); it.hasNext(); ) {
+                String k = it.next();
+                JSONObject c = ch.optJSONObject(k);
+                if (c == null) continue;
+                boolean ok = c.optString("status").equals("observed");
+                if (ok) verified++;
+                summary.add(
+                        (ok ? "■ " : "□ ")
+                                + k
+                                + " MHz · "
+                                + c.optString("status")
+                                + " · "
+                                + c.optInt("valid_beacons")
+                                + " beacons · "
+                                + at(RfEvidence.ms(c, "time")));
+            }
+            final String detail = String.join("\n", summary);
+            ui.entry(
+                    w,
+                    "Frequency coverage",
+                    verified + " / " + ch.length() + " reported dwells verified · 12 configured",
+                    TEXT,
+                    () -> dialog("Native beacon coverage", detail));
+        }
+        LinearLayout a = ui.card();
+        ui.entry(
+                a,
+                "Android observations",
+                "Bluetooth LE · "
+                        + state(RfEvidence.BLE)
+                        + "\nAndroid Wi-Fi · "
+                        + state(RfEvidence.WIFI),
+                VIOLET,
+                controls::androidSession);
+        ui.actions(
+                a,
+                controls.activeAndroid() ? "Stop Android session" : "Configure Android session",
+                controls::androidSession,
+                null,
+                null);
+        ui.section("Independent tools");
+        LinearLayout c = ui.card();
+        ui.entry(
+                c,
+                "BLE survey and imports",
+                "30 s to 15 min · identification evidence and bonded state",
+                VIOLET,
+                () -> {
+                    if (demo) {
+                        notice("Training data is isolated.");
+                        return;
+                    }
+                    startActivity(new Intent(this, MainActivity.class));
+                });
+        ui.rule(c);
+        ui.entry(
+                c,
+                "Wi-Fi collection and recovery",
+                "Local Termux confirmation · single radio lock",
+                CYAN,
+                () -> legacy("Wi-Fi"));
+        ui.label(
+                c,
+                "Managed Android Wi-Fi can be unavailable during native monitor dwells. Verified"
+                        + " beacons appear after each finished dwell.",
+                13,
+                DIM);
+    }
+
+    void lora() {
+        JSONObject s = session(), f = loraFeed();
+        String state = state(RfEvidence.LORA), sid = val(s, "id", "");
+        LinearLayout c = ui.card();
+        ui.mono(
+                c,
+                "USB / " + state.toUpperCase(Locale.ROOT),
+                14,
+                state.equals("Disconnected") || state.equals("Wrong radio") ? AMBER : GREEN);
+        ui.entry(
+                c,
+                val(s, "node", "No verified radio"),
+                "Firmware "
+                        + val(s, "firmware", "unavailable")
+                        + " · "
+                        + val(s, "antenna", "antenna unset"),
+                TEXT,
+                null);
+        if (s != null) {
+            ui.label(
+                    c,
+                    val(s, "detail", "Receipt available")
+                            + " · "
+                            + at(RfEvidence.ms(s, "heartbeat")),
+                    13,
+                    DIM);
+            metrics(
+                    c,
+                    s.optString("packets", "0"),
+                    "Packets / survey",
+                    s.optString("segments", "0"),
+                    "USB segments",
+                    s.optInt("seconds") + " s",
+                    "Time limit");
+            long start = RfEvidence.ms(s, "started"),
+                    end = s.isNull("ended") ? clock : RfEvidence.ms(s, "ended");
+            ProgressBar bar =
+                    new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(Math.max(1, s.optInt("seconds")));
+            bar.setProgress((int) Math.max(0, Math.min(bar.getMax(), (end - start) / 1000)));
+            c.addView(bar);
+            ui.mono(
+                    c,
+                    at(start)
+                            + " · "
+                            + val(s, "state", "unknown")
+                            + " · "
+                            + bar.getProgress()
+                            + " s elapsed",
+                    12,
+                    DIM);
+        }
+        ui.actions(c, "New survey", controls::startLora, "Check backend", controls::check);
+        boolean active = s != null && s.isNull("ended");
+        if (active) {
+            ui.actions(
+                    c,
+                    s.optString("state").equals("paused") ? "Resume USB" : "Pause USB",
+                    () ->
+                            controls.command(
+                                    s.optString("state").equals("paused") ? "resume" : "pause",
+                                    sid),
+                    "Stop survey",
+                    () -> controls.command("stop", sid));
+            if (Arrays.asList("awaiting_usb", "disconnected").contains(s.optString("state")))
+                ui.actions(
+                        c,
+                        "Request USB grant",
+                        () -> controls.command("authorize", sid),
+                        null,
+                        null);
+        }
+        ui.section("Reception history");
+        LinearLayout r = ui.card();
+        JSONArray packets = f == null ? null : f.optJSONArray("packets");
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        List<JSONObject> lrows = new ArrayList<>();
+        for (int i = 0; packets != null && i < Math.min(96, packets.length()); i++)
+            try {
+                lrows.add(RfEvidence.packet(packets.getJSONObject(i), sid));
+            } catch (JSONException ignored) {
+            }
+        for (int i = 0; packets != null && i < packets.length(); i++) {
+            JSONObject p = packets.optJSONObject(i);
+            if (p != null) {
+                String k = p.optString("class");
+                counts.put(k, counts.getOrDefault(k, 0) + 1);
+            }
+        }
+        ui.label(
+                r,
+                "Latest "
+                        + (packets == null ? 0 : packets.length())
+                        + " packet receipts · up to 96",
+                13,
+                DIM);
+        ArrayList<String> labels = new ArrayList<>();
+        for (String k :
+                new String[] {
+                    "fresh",
+                    "historical",
+                    "local",
+                    "mqtt",
+                    "undated",
+                    "unverified",
+                    "clock_uncertain"
+                }) if (counts.containsKey(k)) labels.add(k.replace('_', ' ') + " " + counts.get(k));
+        ui.mono(
+                r,
+                labels.isEmpty() ? "Awaiting packet evidence" : String.join("  ·  ", labels),
+                13,
+                TEXT);
+        plot(
+                r,
+                "snr",
+                lrows,
+                76,
+                null,
+                false,
+                "Mean SNR per time bin for fresh LoRa reception in the last five minutes");
+        ui.label(r, "Mean SNR (dB) · fresh packets per 12.5 s bin", 12, DIM);
+        addRows(r, lrows, 3);
+        ui.section("GPS and interruptions");
+        LinearLayout g = ui.card();
+        JSONArray fixes = f == null ? null : f.optJSONArray("fixes");
+        JSONObject fix = fixes == null ? null : fixes.optJSONObject(0);
+        ui.entry(g, "Receiver GPS", gpsStatus(fix, s), GREEN, () -> go("Map"));
+        JSONArray receipts = f == null ? null : f.optJSONArray("receipts");
+        for (int i = 0; receipts != null && i < Math.min(4, receipts.length()); i++) {
+            JSONObject e = receipts.optJSONObject(i);
+            if (e != null)
+                ui.label(
+                        g,
+                        at(RfEvidence.ms(e, "time"))
+                                + " · "
+                                + val(e, "state", "")
+                                + " · "
+                                + val(e, "detail", ""),
+                        13,
+                        DIM);
+        }
+        ui.actions(g, "Survey exports", () -> go("History"), "Back to radios", () -> go("Radios"));
+    }
+
+    String gpsStatus(JSONObject f, JSONObject s) {
+        return RfEvidence.validFix(f)
+                ? num(f.optDouble("accuracy_m"), "m accuracy")
+                        + " · "
+                        + age(RfEvidence.ms(f, "time"))
+                : s != null && s.optInt("gps") == 1
+                        ? "Requested · waiting for a measured fix"
+                        : "Off or unavailable";
+    }
+
+    void map() {
+        JSONObject f = loraFeed(), s = session();
+        JSONArray fixes = f == null ? null : f.optJSONArray("fixes");
+        List<JSONObject> geo = new ArrayList<>();
+        if (fixes != null)
+            for (int i = 0; i < fixes.length(); i++) {
+                JSONObject p = fixes.optJSONObject(i);
+                if (RfEvidence.validFix(p)) geo.add(p);
+            }
+        int correlated = 0;
+        for (JSONObject e : rows) {
+            JSONObject fix = e.optJSONObject("fix");
+            if (s != null
+                    && s.optString("id").equals(e.optString("session"))
+                    && RfEvidence.validFix(fix)) {
+                try {
+                    geo.add(new JSONObject(fix.toString()).put("signal", e.getDouble("rssi")));
+                    correlated++;
+                } catch (JSONException ignored) {
+                }
+            }
+        }
+        geo.sort((a, b) -> Long.compare(RfEvidence.ms(b, "time"), RfEvidence.ms(a, "time")));
+        LinearLayout c = ui.card();
+        ui.mono(c, "RECEIVER TRACK   /   GPS", 13, GREEN);
+        ui.label(c, gpsStatus(geo.isEmpty() ? null : geo.get(0), s), 13, DIM);
+        plot(
+                c,
+                "map",
+                geo,
+                270,
+                this::fixDetail,
+                false,
+                "Local receiver GPS points. Coordinates, accuracy and time are available in the"
+                        + " list.");
+        ui.label(c, "● GPS fix   ◉ Latest   ◌ Accuracy radius   ◆ RF-correlated fix", 12, DIM);
+        metrics(
+                c,
+                Integer.toString(geo.size() - correlated),
+                "GPS fixes",
+                Integer.toString(correlated),
+                "RF matches");
+        ui.label(
+                c,
+                "Local east/north projection · receiver positions only. Blank areas have untested"
+                        + " coverage.",
+                13,
+                DIM);
+        ui.section("Measured positions");
+        LinearLayout list = ui.card();
+        if (geo.isEmpty())
+            ui.entry(
+                    list,
+                    "No GPS observations",
+                    "Enable receiver GPS when starting an authorized LoRa survey.",
+                    DIM,
+                    () -> go("LoRa survey"));
+        for (int i = 0; i < Math.min(8, geo.size()); i++) {
+            JSONObject p = geo.get(i);
+            ui.entry(
+                    list,
+                    p.has("signal") ? "RF-correlated receiver fix" : "Receiver fix",
+                    at(RfEvidence.ms(p, "time"))
+                            + " · "
+                            + num(p.optDouble("accuracy_m"), "m accuracy"),
+                    p.has("signal") ? AMBER : GREEN,
+                    () -> fixDetail(p));
+        }
+    }
+
+    void fixDetail(JSONObject f) {
+        dialog(
+                "Receiver position",
+                String.format(Locale.US, "%.6f°, %.6f°", f.optDouble("lat"), f.optDouble("lon"))
+                        + "\nGPS · "
+                        + at(RfEvidence.ms(f, "time"))
+                        + "\nAccuracy  "
+                        + num(f.optDouble("accuracy_m"), "m")
+                        + (f.has("signal")
+                                ? "\nReceiver RSSI  " + num(f.optDouble("signal"), "dBm")
+                                : ""));
+    }
+
+    void snapshot() {
+        CheckBox gps = new CheckBox(this);
+        gps.setText("Include one fresh receiver GPS fix");
+        ui.pad(gps, 18, 6, 12, 6);
+        new AlertDialog.Builder(this)
+                .setTitle("Save environmental snapshot?")
+                .setMessage(
+                        "Save the latest five minutes across all sources, including coverage limits"
+                                + " and reference evidence. Stored privately on this phone.")
+                .setView(gps)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(
+                        "Save snapshot",
+                        (d, w) -> {
+                            final boolean allow = gps.isChecked(), wasPaused = paused;
+                            final long t =
+                                    paused
+                                            ? clock
+                                            : (demo ? fixtureClock : System.currentTimeMillis());
+                            final List<JSONObject> captured = new ArrayList<>(rows);
+                            final JSONObject h = paused ? displayHealth : health;
+                            final boolean connection = linked;
+                            worker.execute(
+                                    () -> {
+                                        try {
+                                            List<JSONObject> observations =
+                                                    wasPaused
+                                                            ? captured
+                                                            : db.latest(
+                                                                    t - RfEvidence.WINDOW,
+                                                                    LIMIT + 1);
+                                            boolean cut =
+                                                    wasPaused
+                                                            ? clipped
+                                                                    && captured.size() == LIMIT
+                                                                    && !captured.isEmpty()
+                                                                    && RfEvidence.recent(
+                                                                            captured.get(
+                                                                                            captured
+                                                                                                            .size()
+                                                                                                    - 1)
+                                                                                    .optLong("at"),
+                                                                            t,
+                                                                            RfEvidence.WINDOW)
+                                                            : observations.size() > LIMIT;
+                                            if (observations.size() > LIMIT)
+                                                observations.remove(LIMIT);
+                                            db.save(
+                                                    RfLedger.snapshot(
+                                                            observations,
+                                                            h,
+                                                            t,
+                                                            demo,
+                                                            connection,
+                                                            allow,
+                                                            cut));
+                                            runOnUiThread(
+                                                    () -> {
+                                                        if (!isDestroyed()) {
+                                                            go("History");
+                                                            notice(
+                                                                    "Snapshot saved to private"
+                                                                            + " history.");
+                                                        }
+                                                    });
+                                        } catch (Exception e) {
+                                            runOnUiThread(
+                                                    () -> notice("Snapshot could not be saved."));
+                                        }
+                                    });
+                        })
+                .show();
+    }
+
+    void history() {
+        LinearLayout c = ui.card();
+        ui.actions(c, "Take snapshot", this::snapshot, "Report archive", this::archive);
+        ui.section("Environmental snapshots");
+        LinearLayout box = ui.card();
+        if (snaps.isEmpty())
+            ui.label(box, "No snapshots saved. Capture a measurement window from Live.", 14, DIM);
+        for (JSONObject s : snaps) {
+            JSONArray obs = s.optJSONArray("observations");
+            ui.entry(
+                    box,
+                    at(s.optLong("at")),
+                    (s.optBoolean("simulated") ? "Simulated · " : "")
+                            + (obs == null ? 0 : obs.length())
+                            + " rows · "
+                            + RfLedger.members(s).size()
+                            + " local RF identifiers",
+                    TEXT,
+                    () -> snapshotDetail(s));
+            ui.rule(box);
+        }
+        ui.section("LoRa survey journal");
+        LinearLayout surveys = ui.card();
+        JSONObject f = loraFeed();
+        JSONArray hist = f == null ? null : f.optJSONArray("history");
+        if (hist == null || hist.length() == 0)
+            ui.entry(
+                    surveys,
+                    "No survey receipts",
+                    "Link the Termux report folder to read finished surveys.",
+                    DIM,
+                    () -> go("System"));
+        for (int i = 0; hist != null && i < hist.length(); i++) {
+            JSONObject s = hist.optJSONObject(i);
+            if (s == null) continue;
+            ui.entry(
+                    surveys,
+                    val(s, "antenna", "Antenna unset") + " · " + val(s, "state", "unknown"),
+                    at(RfEvidence.ms(s, "started"))
+                            + " · "
+                            + s.optInt("packets")
+                            + " packets · "
+                            + s.optInt("segments")
+                            + " segments",
+                    GREEN,
+                    () -> surveyDetail(s));
+            ui.rule(surveys);
+        }
+        JSONObject ar = health.optJSONObject("android_history");
+        JSONArray runs = ar == null ? null : ar.optJSONArray("runs");
+        if (runs != null && runs.length() > 0) {
+            ui.section("Android field sessions");
+            LinearLayout log = ui.card();
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject item = runs.optJSONObject(i);
+                String outcome = item.optString("state");
+                if (outcome.equals("collecting") && !FieldCaptureService.observing)
+                    outcome = "interrupted · end unverified";
+                ui.entry(
+                        log,
+                        item.optString("sources") + " · " + outcome,
+                        at(item.optLong("started"))
+                                + " · "
+                                + item.optInt("seconds")
+                                + " s limit · "
+                                + (outcome.equals("collecting")
+                                        ? "in progress"
+                                        : item.optInt("measured") + " verified rows at close"),
+                        TEXT,
+                        null);
+            }
+        }
+        ui.section("References and equipment");
+        LinearLayout refs = ui.card();
+        ui.entry(
+                refs,
+                "Station synchronization",
+                "Local MeshDeck spool and owner-controlled transfer",
+                GREEN,
+                () ->
+                        dialog(
+                                "Station synchronization",
+                                "Select a finished LoRa survey and choose MeshDeck export. Pick"
+                                    + " local phone storage. That file contains fresh RF metadata"
+                                    + " without GPS.\n\n"
+                                    + "After you transfer it to your trusted station, run there:\n"
+                                    + "meshdeck import-observations FILE --station DD-Pocket\n\n"
+                                    + "MeshDeck deduplicates stable observation IDs. Its stations"
+                                    + " command shows the receipt. This phone has no Dell"
+                                    + " credentials or automatic transfer."));
+        ui.entry(
+                refs,
+                "Frozen Wi-Fi baselines",
+                "Held-out comparison and explicit approval",
+                CYAN,
+                () -> legacy("Baselines"));
+        ui.entry(
+                refs,
+                "Equipment inventory",
+                "Operator labels and public identification evidence",
+                TEXT,
+                () -> legacy("Inventory"));
+    }
+
+    void snapshotDetail(JSONObject s) {
+        JSONArray obs = s.optJSONArray("observations");
+        JSONObject states = s.optJSONObject("sources"),
+                bins = s.optJSONObject("signal_bins"),
+                coverage = s.optJSONObject("coverage");
+        StringBuilder b =
+                new StringBuilder(
+                        at(s.optLong("at"))
+                                + " · 5 minutes\n"
+                                + (obs == null ? 0 : obs.length())
+                                + " observation rows"
+                                + (s.optBoolean("clipped") ? " · limited to newest 1,000" : "")
+                                + "\n");
+        for (String src : RfEvidence.SOURCES)
+            b.append("\n")
+                    .append(src)
+                    .append(" · ")
+                    .append(val(states, src, "unavailable"))
+                    .append(" · ")
+                    .append(bins == null ? "—" : bins.optString(src));
+        b.append(
+                "\n"
+                    + "RSSI row counts in dBm: below −100 / −100 to <−80 / −80 to <−60 / −60 and"
+                    + " above.\n");
+        JSONObject frequencies =
+                coverage == null ? null : coverage.optJSONObject("native_channels");
+        b.append("\nNative coverage: ")
+                .append(
+                        frequencies == null
+                                ? "unavailable"
+                                : frequencies.length() + " reported channel dwells");
+        b.append("\nGPS: ")
+                .append(
+                        s.has("receiver_fix")
+                                ? "one measured receiver fix"
+                                : "omitted or no fresh fix");
+        Set<String> first = RfLedger.firstSeen(s);
+        b.append("\nFirst recorded in this window: ")
+                .append(first.size())
+                .append(" scoped identifiers");
+        if (!first.isEmpty()) b.append("\n").append(String.join("\n", take(first, 5)));
+        b.append("\nFrozen reference: ").append(val(s, "reference", "none selected"));
+        Map<String, Integer> refs = new TreeMap<>();
+        for (int i = 0; obs != null && i < obs.length(); i++) {
+            String r = obs.optJSONObject(i).optString("reference");
+            refs.put(r, refs.getOrDefault(r, 0) + 1);
+        }
+        for (Map.Entry<String, Integer> e : refs.entrySet())
+            b.append("\n").append(e.getKey()).append(" · ").append(e.getValue());
+        AlertDialog.Builder dlg =
+                new AlertDialog.Builder(this)
+                        .setTitle("Snapshot evidence")
+                        .setMessage(b.toString())
+                        .setNegativeButton("Done", null)
+                        .setNeutralButton("Local export", (d, w) -> prepareExport("snapshot", s));
+        if (snaps.size() > 1) dlg.setPositiveButton("Compare…", (d, w) -> compare(s));
+        dlg.show();
+    }
+
+    void compare(JSONObject current) {
+        List<JSONObject> other = new ArrayList<>();
+        for (JSONObject s : snaps)
+            if (!s.optString("id").equals(current.optString("id"))) other.add(s);
+        String[] names = new String[other.size()];
+        for (int i = 0; i < names.length; i++)
+            names[i] =
+                    at(other.get(i).optLong("at"))
+                            + " · "
+                            + other.get(i).optString("id").substring(0, 6);
+        new AlertDialog.Builder(this)
+                .setTitle("Compare selected snapshot against")
+                .setItems(
+                        names,
+                        (d, w) -> {
+                            JSONObject ref = other.get(w);
+                            Set<String> a = RfLedger.members(current),
+                                    b = RfLedger.members(ref),
+                                    only = new TreeSet<>(a),
+                                    missing = new TreeSet<>(b);
+                            only.removeAll(b);
+                            missing.removeAll(a);
+                            StringBuilder body =
+                                    new StringBuilder(
+                                            "Selected "
+                                                    + at(current.optLong("at"))
+                                                    + "\nReference "
+                                                    + at(ref.optLong("at"))
+                                                    + "\n");
+                            for (String src : RfEvidence.SOURCES)
+                                body.append("\n")
+                                        .append(src)
+                                        .append(": ")
+                                        .append(val(ref.optJSONObject("sources"), src, "unknown"))
+                                        .append(" → ")
+                                        .append(
+                                                val(
+                                                        current.optJSONObject("sources"),
+                                                        src,
+                                                        "unknown"));
+                            body.append("\n\nSeen only in selected window: ")
+                                    .append(only.size())
+                                    .append("\n")
+                                    .append(String.join("\n", take(only, 12)));
+                            body.append("\n\nSeen only in comparison window: ")
+                                    .append(missing.size())
+                                    .append("\n")
+                                    .append(String.join("\n", take(missing, 12)));
+                            body.append(
+                                    "\n\n"
+                                        + "A missing observation can reflect sampling or coverage."
+                                        + " Display limited to 12 identifiers per group.");
+                            dialog("Snapshot comparison", body.toString());
+                        })
+                .show();
+    }
+
+    static List<String> take(Set<String> set, int n) {
+        List<String> result = new ArrayList<>(set);
+        return result.subList(0, Math.min(n, result.size()));
+    }
+
+    void surveyDetail(JSONObject s) {
+        String info =
+                at(RfEvidence.ms(s, "started"))
+                        + " · "
+                        + val(s, "state", "unknown")
+                        + "\nAntenna: "
+                        + val(s, "antenna", "unknown")
+                        + "\nRadio: "
+                        + val(s, "node", "unavailable")
+                        + "\nFirmware: "
+                        + val(s, "firmware", "unavailable")
+                        + "\nVerified USB segments: "
+                        + s.optInt("segments")
+                        + "\nPacket receipts: "
+                        + s.optInt("packets")
+                        + "\nGPS selection: "
+                        + (s.optInt("gps") == 1 ? "enabled" : "off")
+                        + "\n\n"
+                        + "The station file contains fresh RF packet measurements. The full local"
+                        + " survey can include precise receiver GPS. Transfer to the Dell is a"
+                        + " separate operator action.";
+        AlertDialog.Builder b =
+                new AlertDialog.Builder(this)
+                        .setTitle("Survey summary")
+                        .setMessage(info)
+                        .setNegativeButton("Done", null);
+        if (!demo && !s.isNull("ended"))
+            b.setPositiveButton("MeshDeck export", (d, w) -> stationOptions(s))
+                    .setNeutralButton("Full local survey", (d, w) -> prepareExport("survey", s));
+        b.show();
+    }
+
+    void stationOptions(JSONObject s) {
+        CheckBox positions = new CheckBox(this);
+        positions.setEnabled(s.optInt("gps") == 1);
+        positions.setText(
+                "The handset and USB radio traveled together. Include precise receiver fixes paired"
+                        + " with fresh RF.");
+        ui.pad(positions, 18, 6, 12, 6);
+        new AlertDialog.Builder(this)
+                .setTitle("Prepare MeshDeck station file")
+                .setMessage(
+                        "Default export includes verified RF packet metadata. The optional"
+                            + " positions below belong to the receiving station. Choose local phone"
+                            + " storage.")
+                .setView(positions)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(
+                        "Prepare file",
+                        (d, w) ->
+                                prepareExport(positions.isChecked() ? "station-gps" : "station", s))
+                .show();
+    }
+
+    void system() {
+        LinearLayout c = ui.card();
+        Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int lvl = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery == null ? 0 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, 0),
+                status = battery == null ? 0 : battery.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
+        boolean charging =
+                status == BatteryManager.BATTERY_STATUS_CHARGING
+                        || status == BatteryManager.BATTERY_STATUS_FULL;
+        long available = new StatFs(getFilesDir().getPath()).getAvailableBytes();
+        File dbfile = getDatabasePath(demo ? "rf-training-v1.db" : "rf-field-v1.db");
+        long size =
+                dbfile.length()
+                        + new File(dbfile + "-wal").length()
+                        + new File(dbfile + "-shm").length();
+        ui.mono(c, "ANDROID  /  " + at(System.currentTimeMillis()), 12, DIM);
+        metrics(
+                c,
+                lvl < 0 || scale <= 0 ? "—" : Math.round(lvl * 100f / scale) + "%",
+                charging ? "Phone · charging" : "Phone · on battery",
+                String.format(Locale.US, "%.1f GB", available / 1e9),
+                "Free local storage");
+        ui.label(
+                c,
+                String.format(
+                        Locale.US,
+                        "RF journal: %.1f KiB · USB radio power draw unmeasured.",
+                        size / 1024.0),
+                13,
+                DIM);
+        JSONObject radio = loraFeed();
+        if (radio != null && radio.has("journal_bytes"))
+            ui.label(
+                    c,
+                    "Termux USB journal: "
+                            + num(radio.optLong("journal_bytes") / 1024.0, "KiB")
+                            + " · "
+                            + at(session() == null ? 0 : RfEvidence.ms(session(), "heartbeat")),
+                    13,
+                    DIM);
+        JSONObject fault = health.optJSONObject("journal_fault");
+        if (fault != null)
+            ui.label(
+                    c,
+                    "Journal error · "
+                            + at(fault.optLong("at"))
+                            + " · "
+                            + val(fault, "detail", "write unavailable"),
+                    14,
+                    RED);
+        ui.section("Collector health");
+        LinearLayout list = ui.card();
+        for (String src : RfEvidence.SOURCES) {
+            JSONObject h = health.optJSONObject(src);
+            String detail = state(src);
+            if (h != null)
+                detail +=
+                        " · "
+                                + at(h.optLong("at"))
+                                + (h.optString("detail").isEmpty()
+                                        ? ""
+                                        : " · " + h.optString("detail"));
+            ui.entry(
+                    list,
+                    src,
+                    detail,
+                    color(src),
+                    () -> go(src.equals(RfEvidence.LORA) ? "LoRa survey" : "Radios"));
+            ui.rule(list);
+        }
+        JSONObject recovery = health.optJSONObject("recovery");
+        ui.entry(
+                list,
+                "Managed Wi-Fi recovery",
+                recovery == null
+                        ? "Awaiting recovery receipt"
+                        : val(recovery, "outcome", "unknown")
+                                + " · "
+                                + val(recovery, "ended_utc", "time unavailable"),
+                recovery != null && "failed".equals(recovery.optString("outcome")) ? RED : TEXT,
+                () -> {
+                    if (recovery == null) legacy("Wi-Fi");
+                    else
+                        try {
+                            dialog("Managed Wi-Fi recovery", FieldDashboard.summary(recovery));
+                        } catch (Exception e) {
+                            notice("Recovery receipt unreadable.");
+                        }
+                });
+        ui.section("Local integration");
+        LinearLayout local = ui.card();
+        ui.entry(local, "Termux report folder", linkStatus, CYAN, this::link);
+        ui.entry(local, "Backend fingerprint", controls.guard(), TEXT, controls::check);
+        ui.entry(
+                local,
+                "RC2 dashboard and CLI tools",
+                "Inventory, PCAP reports, BLE archives and operator recovery",
+                TEXT,
+                () -> legacy("Home"));
+        ui.section("Display");
+        LinearLayout settings = ui.card();
+        ui.entry(
+                settings,
+                "Scope density",
+                density + " identifiers maximum",
+                TEXT,
+                () -> {
+                    int[] v = {16, 36, 72};
+                    new AlertDialog.Builder(this)
+                            .setTitle("Scope density")
+                            .setItems(
+                                    new String[] {"Sparse · 16", "Standard · 36", "Dense · 72"},
+                                    (d, w) -> {
+                                        density = v[w];
+                                        pref.edit().putInt("density", density).apply();
+                                        draw(true);
+                                    })
+                            .show();
+                });
+        ui.label(
+                settings,
+                "System animation settings control the sweep. Observation history remains readable"
+                        + " with motion disabled.",
+                13,
+                DIM);
+    }
+
+    void link() {
+        if (demo) {
+            notice("The simulated view uses bundled test receipts.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Link Termux reports")
+                .setMessage(
+                        "Choose Termux → DD-Pocket-Reports. DD Pocket reads the named field"
+                                + " receipts and the survey you explicitly select for export.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(
+                        "Choose folder",
+                        (d, w) -> {
+                            Intent i =
+                                    new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                            .addFlags(
+                                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                                            | Intent
+                                                                    .FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                            i.putExtra(
+                                    DocumentsContract.EXTRA_INITIAL_URI,
+                                    DocumentsContract.buildDocumentUri(
+                                            RfFeed.AUTH, RfFeed.DIRECTORY));
+                            try {
+                                startActivityForResult(i, 80);
+                            } catch (RuntimeException e) {
+                                notice("Android document picker unavailable.");
+                            }
+                        })
+                .show();
+    }
+
+    void prepareExport(String type, JSONObject record) {
+        if (exportBusy) {
+            notice("An export is being prepared.");
+            return;
+        }
+        exportBusy = true;
+        exportId = record.optString("id");
+        exportType = type;
+        final String id = exportId;
+        worker.execute(
+                () -> {
+                    try (FileOutputStream out = new FileOutputStream(staged)) {
+                        if (type.equals("snapshot"))
+                            out.write(record.toString(2).getBytes(StandardCharsets.UTF_8));
+                        else {
+                            int n =
+                                    feed.export(
+                                            id,
+                                            type.startsWith("station"),
+                                            type.equals("station-gps"),
+                                            out);
+                            if (type.startsWith("station") && n == 0)
+                                throw new IOException("No eligible fresh RF records");
+                        }
+                        runOnUiThread(
+                                () -> {
+                                    exportBusy = false;
+                                    if (isDestroyed()) return;
+                                    Intent i =
+                                            new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                                    .addCategory(Intent.CATEGORY_OPENABLE)
+                                                    .setType("application/octet-stream");
+                                    i.putExtra(
+                                            Intent.EXTRA_TITLE,
+                                            "dd-pocket-"
+                                                    + type
+                                                    + "-"
+                                                    + id
+                                                    + (type.equals("snapshot")
+                                                            ? ".json"
+                                                            : ".jsonl"));
+                                    try {
+                                        startActivityForResult(i, 81);
+                                    } catch (RuntimeException e) {
+                                        staged.delete();
+                                        notice("Local document picker unavailable.");
+                                    }
+                                });
+                    } catch (Exception e) {
+                        staged.delete();
+                        runOnUiThread(
+                                () -> {
+                                    exportBusy = false;
+                                    notice(
+                                            "Export unavailable · check the sealed local survey and"
+                                                    + " eligible records.");
+                                });
+                    }
+                });
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri uri = data == null ? null : data.getData();
+        if (result != RESULT_OK || uri == null) {
+            if (request == 81) staged.delete();
+            return;
+        }
+        if (request == 80) {
+            try {
+                if (!RfFeed.allowed(uri)) throw new SecurityException();
+                getContentResolver()
+                        .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getSharedPreferences("DashboardActivity", 0)
+                        .edit()
+                        .putString("termux_report_folder", uri.toString())
+                        .apply();
+                notice("Termux report folder linked.");
+                refresh();
+            } catch (RuntimeException e) {
+                notice("Choose exactly Termux → DD-Pocket-Reports.");
+            }
+        } else if (request == 81) {
+            if (!"content".equals(uri.getScheme())
+                    || !Arrays.asList(
+                                    "com.android.externalstorage.documents",
+                                    "com.android.providers.downloads.documents")
+                            .contains(uri.getAuthority())) {
+                staged.delete();
+                notice("Choose local phone storage in the document picker.");
+                return;
+            }
+            worker.execute(
+                    () -> {
+                        boolean ok = false;
+                        try (InputStream in = new FileInputStream(staged);
+                                OutputStream out =
+                                        getContentResolver().openOutputStream(uri, "wt")) {
+                            if (out == null) throw new IOException();
+                            byte[] b = new byte[8192];
+                            int n;
+                            while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                            out.flush();
+                            ok = true;
+                        } catch (Exception e) {
+                            ok = false;
+                        } finally {
+                            staged.delete();
+                        }
+                        boolean success = ok;
+                        runOnUiThread(
+                                () ->
+                                        notice(
+                                                success
+                                                        ? "Export saved to the selected local file."
+                                                        : "Export failed · the selected file may be"
+                                                                + " partial."));
+                    });
+        }
+    }
+}

@@ -44,6 +44,9 @@ finish_survey() {
             moninventory import "$site" "$OUT" && moninventory compare "$site" || rc=1
         fi
     fi
+    local outcome=complete
+    if (( ! recovered )); then outcome=recovery_unverified; elif (( rc != 0 )); then outcome=partial; fi
+    DD_FIELD_SITE="$site" "$TIMEOUT" 2 bash "$(dirname -- "${BASH_SOURCE[0]}")/monreport" --field-end "$OUT" "$outcome" >/dev/null 2>&1 || :
     exit "$rc"
 }
 dd_begin require-managed || exit 1
@@ -61,12 +64,16 @@ dd_root "ip link set wlan0 up" 4 || exit 1
 info=$(dd_root "$IW dev wlan0 info" 4) || exit 1
 grep -Eq "^[[:space:]]*type monitor[[:space:]]*$" <<< "$info" || exit 1
 printf "frequency_mhz,status\n" > "$OUT/coverage.csv" || exit 1
+publish_channel() {
+    DD_FIELD_SITE="$site" "$TIMEOUT" 2 bash "$(dirname -- "${BASH_SOURCE[0]}")/monreport" --field-channel "$OUT" "$freq" >/dev/null 2>&1 || :
+}
 failed=0
 # Selected non-DFS frequencies; not exhaustive spectrum coverage.
 for freq in 2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805; do
     echo "Listening on $freq MHz..."
     if ! dd_root "$IW dev wlan0 set freq $freq" 4 > "$OUT/$freq.tune.txt"; then
         printf "%s,tune_failed\n" "$freq" >> "$OUT/coverage.csv"
+        publish_channel
         failed=1
         continue
     fi
@@ -75,9 +82,12 @@ for freq in 2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805; do
     rc=$?
     if (( rc != 0 && rc != 124 )); then
         printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"
+        publish_channel
         failed=1
         continue
     fi
     printf "%s,attempted\n" "$freq" >> "$OUT/coverage.csv"
+    # The optional beacon summary cannot gate recovery or inventory import.
+    publish_channel
 done
 exit "$failed"

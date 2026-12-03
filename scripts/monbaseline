@@ -178,6 +178,10 @@ try:
                     survey_id=latest["id"], captured_local=latest["captured"], status=status,
                     comparable_mhz=comparable, groups={key: {"count":len(rows), "first":rows[:20]}
                     for key,rows in (groups or {}).items()})
+                # Only repeated verified frequencies support a new-to-reference conclusion.
+                pairs=sorted((mac,freq) for mac,freq in historical if covered.get(freq,0)>=2)
+                payload["rf_reference"]=dict(through=datetime.fromisoformat(max(m["captured"] for m in members)).strftime("%Y%m%d-%H%M%S"), frequencies=sorted(f for f,n in covered.items() if n>=2),
+                    pairs=[[mac,freq] for mac,freq in pairs[:4096]],complete=len(pairs)<=4096 and bool(covered))
                 with args.report_json.open("x") as out:
                     json.dump(payload,out)
         if latest["id"] in ids or latest["captured"]<=max(m["captured"] for m in members):

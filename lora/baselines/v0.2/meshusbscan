@@ -1,0 +1,78 @@
+#!/data/data/com.termux/files/usr/bin/python
+
+import ctypes as C
+import os
+import sys
+
+lib = C.CDLL(os.environ["PREFIX"] + "/lib/libusb-1.0.so")
+fd = int(sys.argv[1])
+ctx = C.c_void_p()
+dev = C.c_void_p()
+
+lib.libusb_wrap_sys_device.argtypes = [
+    C.c_void_p, C.c_ssize_t,
+    C.POINTER(C.c_void_p)
+]
+
+def check(n):
+    if n < 0:
+        raise RuntimeError(f"USB error: {n}")
+    return n
+
+check(lib.libusb_set_option(None, 2))
+check(lib.libusb_init(C.byref(ctx)))
+
+try:
+    check(lib.libusb_wrap_sys_device(
+        ctx, fd, C.byref(dev)
+    ))
+
+    buf = C.create_string_buffer(4096)
+
+    n = check(lib.libusb_control_transfer(
+        dev, 0x80, 6, 0x0200, 0,
+        buf, 4096, 3000
+    ))
+
+    data = buf.raw[:n]
+    print("Descriptor bytes:", n)
+    print("=== USB INTERFACES ===")
+
+    i = 0
+    while i + 2 <= len(data):
+        size, kind = data[i:i+2]
+        if size < 2 or i + size > len(data):
+            break
+
+        d = data[i:i+size]
+
+        if kind == 4 and size >= 9:
+            print(
+                f"\nInterface {d[2]}"
+                f" Alt={d[3]}"
+                f" Class=0x{d[5]:02x}"
+                f" Subclass=0x{d[6]:02x}"
+                f" Protocol=0x{d[7]:02x}"
+            )
+
+        elif kind == 5 and size >= 7:
+            direction = "IN" if d[2] & 128 else "OUT"
+            types = ["Control", "Isochronous",
+                     "Bulk", "Interrupt"]
+            packet = int.from_bytes(d[4:6], "little")
+
+            print(
+                f"  Endpoint 0x{d[2]:02x}"
+                f" {direction}"
+                f" {types[d[3] & 3]}"
+                f" MaxPacket={packet}"
+            )
+
+        i += size
+
+    print("\nUSB ENDPOINT SCAN COMPLETE")
+
+finally:
+    if dev.value:
+        lib.libusb_close(dev)
+    lib.libusb_exit(ctx)

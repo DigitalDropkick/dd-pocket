@@ -1,0 +1,1 @@
+{"seq":42,"kind":"packet","time":1734008399.0,"source":"!f0000099","rx_time":1734008398.0,"class":"fresh","transport":1,"via_mqtt":false,"rssi":-83,"snr":2.5,"hop_start":3,"hop_limit":2,"observer_gps":{"lat":0.02,"lon":-0.018,"accuracy_m":7,"time":1734008398}}

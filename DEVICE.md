@@ -1,4 +1,12 @@
-# OnePlus 9 device record
+# OnePlus 9 device record · RC3
+
+## December 3 · USB receiver baseline and RC3 validation boundary
+
+Addam reports physical OnePlus validation of the native v0.2 USB descriptor and CDC/libusb exchange, binary Meshtastic configuration handshake with SDK 2.7.11, passive packet persistence, antenna labels, independent GPS, GPS-correlated RF, screen-off collection and vehicle surveying. The seven fallback programs were checksummed against `be2134e84e1037149011681d5dcdc05cb230cd46`. The original baseline is available for recovery. [Hardware-validated source](https://github.com/DigitalDropkick/dd-pocket/tree/be2134e84e1037149011681d5dcdc05cb230cd46/lora/baselines/v0.2)
+
+RC3 `b6a56c0` has source, synthetic USB, stock Termux and Android 13 emulator evidence. A debug update preserved RC2 private data and its SAF grant. The emulator's bounded screen-off session closed as insufficient with no verified RF and released its CPU lock. Synthetic coordinates and packet data were used throughout development. No RC3 signature, install, physical survey, current draw, physical reconnect, OnePlus SSH session or Dell service operation was performed by this engineering pass. Current handset state remains operator-reported. [Exact physical acceptance list](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
+
+---
 
 The dedicated OnePlus is the physical validation target. The Acer is the development host. The discovery and observation-quality development sessions ran on the Acer. The physical results below came from a separate session.
 
