@@ -208,7 +208,8 @@ final class RfFeed {
      * Re-read a complete sealed survey for explicit export. Never send the receiver fix as node
      * position.
      */
-    int export(String sid, boolean station, OutputStream out) throws Exception {
+    int export(String sid, boolean station, boolean receiverGps, OutputStream out)
+            throws Exception {
         if (db.demo) throw new IOException("Training data is isolated");
         try (BufferedReader r =
                         new BufferedReader(
@@ -227,12 +228,20 @@ final class RfFeed {
                 w.newLine();
             }
             int count = 0;
+            Set<String> writtenFixes = new HashSet<>();
             while ((line = readLine(r)) != null) {
                 JSONObject p = new JSONObject(line);
                 if (station) {
                     if (!"packet".equals(p.optString("kind"))) continue;
                     JSONObject rec = RfEvidence.stationRecord(p, sid, session.optString("antenna"));
                     if (rec == null) continue;
+                    JSONObject fix =
+                            receiverGps ? RfEvidence.receiverPosition(p, session, true) : null;
+                    if (fix != null && writtenFixes.add(fix.getString("ident"))) {
+                        w.write(fix.toString());
+                        w.newLine();
+                        count++;
+                    }
                     line = rec.toString();
                 }
                 w.write(line);

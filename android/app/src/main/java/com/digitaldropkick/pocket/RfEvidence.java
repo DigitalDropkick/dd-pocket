@@ -144,6 +144,41 @@ final class RfEvidence {
                                 .put("hop_limit", p.opt("hop_limit")));
     }
 
+    static JSONObject receiverPosition(JSONObject packet, JSONObject session, boolean consent)
+            throws JSONException {
+        if (!consent || session.optInt("gps") != 1) return null;
+        String receiver = session.optString("node"), sid = session.optString("id");
+        JSONObject fix = packet.optJSONObject("observer_gps");
+        if (!receiver.matches("![0-9a-f]{8}")
+                || !validFix(fix)
+                || stationRecord(packet, sid, session.optString("antenna")) == null) return null;
+        long t = ms(fix, "time"), rx = ms(packet, "rx_time"), delivery = ms(packet, "time");
+        if (Math.abs(rx - t) > 15000 || delivery < t || delivery - t > 15000) return null;
+        JSONObject pos =
+                new JSONObject()
+                        .put("latitude", fix.getDouble("lat"))
+                        .put("longitude", fix.getDouble("lon"));
+        return new JSONObject()
+                .put("record_type", "observation")
+                .put("ident", "ddp/" + sid + "/receiver/" + t)
+                .put("node", receiver)
+                .put("kind", "position")
+                .put("observed", fix.getDouble("time"))
+                .put("measurement_time", fix.getDouble("time"))
+                .put(
+                        "measurements",
+                        new JSONObject()
+                                .put("position", pos)
+                                .put("accuracy_m", fix.getDouble("accuracy_m"))
+                                .put("antenna_label", bounded(session.optString("antenna")))
+                                .put("survey_id", sid))
+                .put(
+                        "evidence",
+                        new JSONObject()
+                                .put("kind", "position")
+                                .put("label", "Co-located handset receiver GPS"));
+    }
+
     static String state(
             String src,
             JSONObject health,
@@ -224,7 +259,8 @@ final class RfEvidence {
     }
 
     static String provenance(JSONObject e, JSONObject site) {
-        if (e.optBoolean("bonded")) return "Locally bonded · Android bond table";
+        if (BLE.equals(e.optString("src")) && e.optBoolean("bonded"))
+            return "Locally bonded · Android bond table";
         if (site != null
                 && e.optString("src").equals(NATIVE)
                 && !e.optString("site").isEmpty()

@@ -19,6 +19,23 @@ public class CommandCenterTest {
         }
     }
 
+    @Test
+    public void optionalPositionsRequireFreshFixAndReceiverConsent() throws Exception {
+        JSONObject p = resource("packet.json"),
+                s =
+                        new JSONObject()
+                                .put("id", SID)
+                                .put("antenna", "Fixture-whip")
+                                .put("gps", 1)
+                                .put("node", "!f0000001");
+        assertNull(RfEvidence.receiverPosition(p, s, false));
+        sameObject(resource("receiver.jsonl"), RfEvidence.receiverPosition(p, s, true));
+        assertNull(RfEvidence.receiverPosition(p, s.put("gps", 0), true));
+        s.put("gps", 1);
+        p.getJSONObject("observer_gps").put("time", 1734008000);
+        assertNull(RfEvidence.receiverPosition(p, s, true));
+    }
+
     private void sameObject(JSONObject expected, JSONObject actual) throws Exception {
         assertEquals(expected.length(), actual.length());
         for (Iterator<String> it = expected.keys(); it.hasNext(); ) {

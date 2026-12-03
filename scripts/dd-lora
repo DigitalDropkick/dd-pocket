@@ -54,6 +54,13 @@ def close_transport(db,sid,child):
                 child.wait(timeout=3)
 
 
+def finish_state(row,halted,has_fresh):
+    if row["control"]=="stop":return "stopped"
+    if halted:return "interrupted"
+    if not has_fresh:return "insufficient"
+    return "complete" if row["state"]=="listening" else "partial"
+
+
 def collect(db,sid,duration,antenna,gps,devices=list_devices,spawn=subprocess.Popen,dependencies=True):
     child=None;worker=None;halt=threading.Event();gps_stop=threading.Event()
     lock=(ROOT/"survey.lock").open("a")
@@ -116,7 +123,9 @@ def collect(db,sid,duration,antenna,gps,devices=list_devices,spawn=subprocess.Po
             halt.wait(.25)
         s=survey(db,sid)
         if s["state"] not in TERMINAL:
-            outcome="stopped" if s["control"]=="stop" else "interrupted" if halt.is_set() else "complete" if s["state"]=="listening" and db.execute("SELECT 1 FROM events WHERE sid=? AND kind='packet' LIMIT 1",(sid,)).fetchone() else "insufficient"
+            has_fresh=any(json.loads(r[0]).get("class")=="fresh" for r in db.execute(
+                "SELECT body FROM events WHERE sid=? AND kind='packet' ORDER BY seq DESC",(sid,)))
+            outcome=finish_state(s,halt.is_set(),has_fresh)
             transition(db,sid,outcome,"Operator stop" if outcome=="stopped" else "Final collection state: "+s["state"])
     except BaseException:
         transition(db,sid,"failed","Supervisor stopped with an error; partial observations retained")

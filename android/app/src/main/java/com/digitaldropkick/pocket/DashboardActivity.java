@@ -72,6 +72,11 @@ public final class DashboardActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        if(Intent.ACTION_MAIN.equals(getIntent().getAction()) && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)){
+            startActivity(new Intent(this,CommandActivity.class));finish();return;
+        }
+        String entry=getIntent().getStringExtra("page");
+        if(java.util.Arrays.asList("Wi-Fi","Baselines","Inventory","Integration").contains(entry))page=entry;
         if(state!=null){page=state.getString("page","Home");pendingResult=state.getString("pending","");inventoryState=state.getBundle("inventory");inventorySource=state.getString("source","Wi-Fi");}
         library=new LocalReports(getFilesDir().toPath());field=new FieldDashboard(this);draw();
     }
@@ -127,6 +132,7 @@ public final class DashboardActivity extends Activity {
         }else if(!verified)ui.info(card,"Open Wi-Fi to review the recovery stages.");
     }
     private void home(){
+        ui.button(content,"Return to RF command center",true,()->{startActivity(new Intent(this,CommandActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish();});
         health(content,false);
         ui.section(content,"Quick actions");
         ui.pair(content,"Wi-Fi sessions",()->navigate("Wi-Fi"),"Bluetooth survey",this::bluetooth);
@@ -278,7 +284,14 @@ public final class DashboardActivity extends Activity {
         check.show();
     }
 
+    private boolean managedSessionActive(){
+        android.content.SharedPreferences p=getSharedPreferences(FieldCaptureService.PREF,0);
+        boolean active=p.getBoolean("managedSelected",false)&&p.getLong("androidEnd",0)>android.os.SystemClock.elapsedRealtime();
+        if(active)notice("Finish the Android Wi-Fi session under Radios before starting a native monitor operation.");
+        return active;
+    }
     private void choose(Tool t) {
+        if((t==Tool.OBSERVE_24||t==Tool.OBSERVE_5||t==Tool.HOME_SURVEY)&&managedSessionActive())return;
         String message = t.command + "\n\n" + t.note;
         if (t == Tool.OBSERVE_24 || t == Tool.OBSERVE_5 || t == Tool.HOME_SURVEY)
             message += "\n\nUse local Termux at an authorized site. Stop with Ctrl+C and verify Wi-Fi recovery.";
@@ -290,6 +303,7 @@ public final class DashboardActivity extends Activity {
         dialog.show();
     }
     void chooseField(String[] args) {
+        if(args[0].equals("series")&&managedSessionActive())return;
         String[] invocation=new String[args.length+2];
         invocation[0]="field"; invocation[1]=BuildConfig.BACKEND_ID;
         System.arraycopy(args,0,invocation,2,args.length);
@@ -308,7 +322,7 @@ public final class DashboardActivity extends Activity {
         dialog.show();
     }
     @Override protected void onResume(){
-        super.onResume();resumed=true;handler.post(poll);
+        super.onResume();if(isFinishing())return;resumed=true;handler.post(poll);
         bluetoothInventory=null;if(page.equals("Inventory")&&inventorySource.equals("Bluetooth"))readBluetoothInventory();
         int generation=++libraryGeneration;
         new Thread(()->{try{String last=library.latestBle(library.list(true));

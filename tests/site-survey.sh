@@ -28,7 +28,11 @@ dd_root() {
 MOCK
 cat > "$fixture/bin/monreport" <<'MOCK'
 #!/usr/bin/env bash
-printf "%s\n" "$1" > "$HOME/reported"
+case "$1" in
+    --field-channel) printf '%s %s\n' "$2" "$3" >> "$HOME/dwells";;
+    --field-end) printf '%s %s\n' "$2" "$3" > "$HOME/terminal";;
+    *) printf '%s\n' "$1" > "$HOME/reported";;
+esac
 MOCK
 cat > "$fixture/bin/moninventory" <<'MOCK'
 #!/usr/bin/env bash
@@ -44,10 +48,13 @@ run --authorized
 run --authorized --site lab
 grep -Fxq "import lab $(cat "$HOME/reported")" "$HOME/imported"
 grep -Fxq "compare lab" "$HOME/imported"
+grep -Fxq "$(cat "$HOME/reported") complete" "$HOME/terminal"
+grep -Fxq "$(cat "$HOME/reported") 2412" "$HOME/dwells"
 rm "$HOME/imported"
 if MOCK_TUNE=fail run --authorized --site lab; then exit 1; fi
 [[ ! -e "$HOME/imported" ]]
 if MOCK_RECOVERY=fail run --authorized --site lab; then exit 1; fi
 [[ ! -e "$HOME/imported" ]]
 [[ -s "$(cat "$HOME/reported")/coverage.csv" ]]
+grep -Fxq "$(cat "$HOME/reported") recovery_unverified" "$HOME/terminal"
 echo "PASS: explicit site, exact survey path, no import on failed tuning/recovery, standalone mode"

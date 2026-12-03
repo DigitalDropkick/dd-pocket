@@ -17,6 +17,10 @@ os.environ["HOME"]=sandbox.name
 os.environ["PREFIX"]=sandbox.name
 import dd_rf_store as store
 mod=runpy.run_path(str(scripts/"dd-lora"))
+finish=mod["finish_state"]
+assert finish({"control":"","state":"listening"},False,False)=="insufficient"
+assert finish({"control":"","state":"disconnected"},False,True)=="partial"
+assert finish({"control":"","state":"listening"},False,True)=="complete"
 sid="ab"*16
 db=store.db_open()
 assert store.classify(1,2,False,1,-80,101,105,100)=="fresh"

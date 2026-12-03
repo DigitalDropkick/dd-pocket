@@ -10,7 +10,7 @@ from pathlib import Path
 
 SID = re.compile(r"[0-9a-f]{32}")
 ANTENNA = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
-TERMINAL = {"complete", "stopped", "interrupted", "unavailable", "failed", "wrong_radio", "insufficient"}
+TERMINAL = {"complete", "stopped", "interrupted", "unavailable", "failed", "wrong_radio", "insufficient", "partial"}
 ACTIVE = ("opening", "listening", "disconnected", "awaiting_usb", "paused", "handshake")
 ROOT = Path.home() / ".local/share/dd-pocket/lora-rc3"
 REPORTS = Path.home() / "DD-Pocket-Reports"
@@ -124,6 +124,8 @@ def publish(db,sid,reports=REPORTS):
          "packets":rows(db,sid,"packet",96),"fixes":rows(db,sid,"fix",64),
          "receipts":rows(db,sid,"receipt",12),"history":[summary(db,r) for r in db.execute(
              "SELECT * FROM surveys ORDER BY started DESC LIMIT 32")]}
+    dbfile=Path(db.execute("PRAGMA database_list").fetchone()[2])
+    doc["journal_bytes"]=sum(p.stat().st_size for p in (dbfile,Path(str(dbfile)+"-wal"),Path(str(dbfile)+"-shm")) if p.is_file())
     atomic(reports/"lora-field.json",lambda f:json.dump(doc,f,separators=(",",":")))
 
 
