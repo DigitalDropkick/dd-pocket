@@ -1,6 +1,4 @@
-# DD Pocket status
-
-## December 3 · RC3 mobile RF command center
+# DD Pocket RC3 release status
 
 **Owner-signable candidate.** Product `b6a56c07fe5ad213906e920cb5157eece673a780`, DD Pocket Internal `0.6.0-rc3`, code 3. Both Acer builds and the downloaded GitHub Actions artifact have unsigned SHA-256 `fc5d5196e1ad52edd791fffa1395a5b5db2b37ae736e0c030cfda525377ba7c5`. The embedded Termux fingerprint is `bfa4043a81bfc566245695ad368d35cd076b1a9c98d957743433255087510472`. The verifier checked the package, version, release flags, alignment and unsigned input. The Acer Desktop owner kit contains the same APK. Owner signing and physical RC3 acceptance remain pending. [Private review #4](https://github.com/DigitalDropkick/dd-pocket/pull/4) · [Exact build and artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47230867769) · [Owner signing, install and rollback](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
 
@@ -14,6 +12,10 @@
 | Independent visual review | Twelve original emulator screenshots and an eight-second H.264 recording show the synthetic scenario. The review commit is `743b1d4cff402680d34b4f4e2dac3422b66c00b0`. [Walkthrough](https://github.com/DigitalDropkick/dd-pocket/tree/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3) |
 
 **Measurements and remaining work.** Live RF requires a matching source session, recent source receipt and an actual recent measurement. Termux field projections can miss rows during a high-rate burst or while unobserved. The full USB journal is retained. The operator's v0.2 hardware results remain the physical reference. RC3 USB grants, detach/replug, screen-off GPS/vehicle work, complete Wi-Fi recovery and the owner-signed update need handset proof. Messaging, active traceroutes and official-app transport sharing require a separately validated single-owner design. [Architecture audit](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/architecture.md)
+
+---
+
+# DD Pocket status
 
 ## December 3 · Daily-use UI candidate
 

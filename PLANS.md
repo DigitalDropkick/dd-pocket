@@ -1,12 +1,14 @@
-# DD Pocket engineering plan
-
-## RC3 owner handoff
+# DD Pocket RC3 owner handoff
 
 1. Review `b6a56c0`, the reproducible unsigned checksum and the synthetic Android 13 walkthrough. The candidate is stacked on the exact RC2 product. The owner chooses when to sign, transfer and install code 3 with the permanent key. [Review #4](https://github.com/DigitalDropkick/dd-pocket/pull/4) · [Build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47230867769)
 2. Open the existing archive and verify the same Termux folder grant. Review backend preflight from the exact source in local Termux with collectors idle. An authorized `--apply` backs up utility files. Check the new fingerprint before direct commands. Preserve the prior installation, captures, inventory and frozen baselines.
 3. Bench-test a short GPS-off USB survey, then a GPS-on survey with an owned transmitter. Record identity, firmware availability, elapsed time, fresh/MQTT/local history and nullable SNR. Verify pause/resume, same-radio replug, explicit grant retry, rejection of a different radio, preserved receipts and bounded stop.
 4. With the handset in hand and an independent recovery path, validate screen-off USB and GPS, a subsequent mobile run, phone power use and one separately supervised native Wi-Fi dwell/recovery cycle. Compare snapshots, review the held-out reference, and inspect the final receiver coordinates locally before any station transfer. [Physical gates and rollback](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
 5. After physical acceptance, evaluate the single-owner typed request queue for messaging and traceroutes. Test official-app single-client handover before any multi-client transport. Repeater planning belongs in MeshDeck. Compare like-for-like routes and antenna/elevation labels, distinguish measured from modeled coverage, and verify the proposed site's improvement with a later drive.
+
+---
+
+# DD Pocket engineering plan
 
 ## Next review and owner acceptance · December 3
 
