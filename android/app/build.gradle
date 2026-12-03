@@ -28,6 +28,7 @@ android {
     buildTypes { debug { applicationIdSuffix '.debug' } }
     buildFeatures { buildConfig true }
     sourceSets.test.resources.srcDir(fixtureDir)
+    sourceSets.test.resources.srcDir(new File(repo, "tests/fixtures/rc3"))
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

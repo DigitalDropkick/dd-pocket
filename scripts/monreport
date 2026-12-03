@@ -14,9 +14,10 @@ from statistics import mean
 
 base = Path.home() / ".local/share/dd-pocket/rf-surveys"
 feed = len(sys.argv)==4 and sys.argv[1]=="--field-channel"
-if feed:
+end = len(sys.argv)==4 and sys.argv[1]=="--field-end"
+if feed or end:
     folder=Path(sys.argv[2])
-    if folder.parent.resolve()!=base.resolve() or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9]+",folder.name) or not re.fullmatch(r"[0-9]{4}",sys.argv[3]):
+    if folder.parent.resolve()!=base.resolve() or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9]+",folder.name) or (feed and not re.fullmatch(r"[0-9]{4}",sys.argv[3])):
         sys.exit("Invalid channel summary")
 elif len(sys.argv) > 2:
     sys.exit("Usage: monreport [survey-directory]")
@@ -27,6 +28,24 @@ else:
     if not folders:
         sys.exit("No native surveys found.")
     folder = folders[-1]
+
+def write_feed(path,doc):
+    with tempfile.NamedTemporaryFile("w",dir=path.parent,delete=False) as temp:
+        json.dump(doc,temp,separators=(",",":"));temp.flush();os.fsync(temp.fileno())
+    Path(temp.name).replace(path)
+
+if end:
+    outcome=sys.argv[3]
+    if outcome not in ("complete","partial","recovery_unverified"):sys.exit("Invalid outcome")
+    reports=Path.home()/"DD-Pocket-Reports";reports.mkdir(mode=0o700,exist_ok=True)
+    out=reports/"rf-wifi.json"
+    doc={"schema":"dd-pocket-wifi-field-v1","survey":folder.name,"site":os.environ.get("DD_FIELD_SITE",""),"channels":{}}
+    if out.is_file():
+        previous=json.loads(out.read_text())
+        if previous.get("survey")==folder.name:doc=previous
+    doc["state"]=outcome
+    write_feed(out,doc)
+    sys.exit(0)
 
 if not (folder / "coverage.csv").is_file():
     sys.exit("Missing survey coverage.csv")
@@ -84,15 +103,14 @@ if feed:
     channel["total_rows"]=len(rows)
     reports=Path.home()/"DD-Pocket-Reports";reports.mkdir(mode=0o700,exist_ok=True)
     out=reports/"rf-wifi.json"
-    doc={"schema":"dd-pocket-wifi-field-v1","survey":folder.name,"channels":{}}
+    doc={"schema":"dd-pocket-wifi-field-v1","survey":folder.name,"site":os.environ.get("DD_FIELD_SITE",""),"channels":{}}
     try:
         previous=json.loads(out.read_text())
         if previous["survey"]==folder.name:doc["channels"]=previous["channels"]
     except (OSError,ValueError,KeyError):pass
     doc["channels"][sys.argv[3]]=channel
-    with tempfile.NamedTemporaryFile("w",dir=reports,delete=False) as temp:
-        json.dump(doc,temp,separators=(",",":"));temp.flush();os.fsync(temp.fileno())
-    Path(temp.name).replace(out)
+    doc["state"]="dwell"
+    write_feed(out,doc)
     sys.exit(0)
 fields = ["bssid", "ssid", "frequency_mhz", "samples", "rssi_min", "rssi_max", "rssi_avg"]
 with (folder / "inventory.json").open("w") as f:

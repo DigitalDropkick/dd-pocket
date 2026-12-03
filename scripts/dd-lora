@@ -142,7 +142,10 @@ def main(args):
         if op=="start":
             collect(db,sid,int(rest[0]),rest[1],int(rest[2]))
             if survey(db,sid)["state"] in ("failed","unavailable","wrong_radio","interrupted"):return 1
-        elif op=="export":export_session(db,sid)
+        elif op=="export":
+            row=survey(db,sid)
+            if row is None or row["ended"] is None:raise ValueError("Choose a finished survey for export")
+            export_session(db,sid)
         else:control(db,sid,op)
     finally:db.close()
 
