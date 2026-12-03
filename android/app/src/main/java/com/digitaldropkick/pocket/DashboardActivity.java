@@ -173,7 +173,9 @@ public final class DashboardActivity extends Activity {
         else{
             LinearLayout p=ui.panel(content);p.addView(ui.text(v(site,"site","Site"),20,PocketUi.INK,true));
             ui.info(p,ReportModel.human(v(site,"status","unknown"))+" · "+ReportModel.timestamp(ReportModel.stamp(site)));
-            JSONArray refs=ReportModel.array(site,"references");ui.info(p,"Frozen references · "+(refs.length()==0?"none":DashboardActivity.safe(refs.toString())));
+            JSONArray refs=ReportModel.array(site,"references");java.util.List<String> names=new java.util.ArrayList<>();
+            for(int i=0;i<refs.length();i++)names.add(safe(refs.optString(i)));
+            ui.info(p,"Frozen references · "+(names.isEmpty()?"none":String.join(", ",names)));
             JSONObject check=site.optJSONObject("comparison");
             if(check!=null){
                 ui.section(content,"Held-out comparison");

@@ -55,7 +55,7 @@ final class ObservationList {
     private void draw(){
         List<ReportModel.Row> rows=ReportModel.select(source,query.getText().toString(),selection(filter),selection(sort));
         page=Math.min(page,Math.max(0,(rows.size()-1)/PAGE));int start=page*PAGE,end=Math.min(rows.size(),start+PAGE);
-        count.setText(rows.isEmpty()?"No matching records":(start+1)+"–"+end+" of "+rows.size()+" records");
+        count.setText(rows.isEmpty()?(source.isEmpty()?"No records in this report.":"No matching records"):(start+1)+"–"+end+" of "+rows.size()+" records");
         results.removeAllViews();pager.removeAllViews();
         for(int i=start;i<end;i++){
             ReportModel.Row r=rows.get(i);LinearLayout card=ui.panel(results);
@@ -67,7 +67,12 @@ final class ObservationList {
             TextView title=ui.text(r.title,17,PocketUi.INK,true);card.addView(title);ui.info(card,r.summary);
             TextView details=ui.text(r.detail,14,PocketUi.INK,false);ui.pad(details,0,9,0,0);details.setTextIsSelectable(true);
             card.addView(details);details.setVisibility(View.GONE);
-            Runnable toggle=()->{boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);
+            Runnable toggle=()->{
+                android.view.inputmethod.InputMethodManager ime=ui.app.getSystemService(android.view.inputmethod.InputMethodManager.class);
+                if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);
+                query.clearFocus();
+                boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);
+                if(open)details.post(()->details.requestRectangleOnScreen(new android.graphics.Rect(0,0,details.getWidth(),details.getHeight()),true));
                 disclosure.setText(open?"Hide details":"Show details");card.setStateDescription(open?"Expanded":"Collapsed");};
             card.setStateDescription("Collapsed");ui.touch(card,PocketUi.PANEL,PocketUi.LINE,toggle);ui.pad(card,14,10,14,10);
             ui.gap(results,6);

@@ -188,7 +188,7 @@ public final class MainActivity extends Activity {
             }
         });
         start=ui.button(panel,"Start observation",true,this::requestScan);
-        stop=ui.button(panel,"Stop observation",false,()->finishScan("stopped"));
+        stop=ui.button(panel,"Stop observation",true,()->finishScan("stopped"));
         progress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);panel.addView(progress);
         status=ui.info(panel,"Ready · foreground collection");ui.gap(ui.body,8);
         ui.info(ui.body,"Keep this screen open during collection. Leaving it saves a partial survey.");
@@ -210,6 +210,7 @@ public final class MainActivity extends Activity {
     }
     private void controls() {
         duration.setEnabled(!scanning);
+        start.setVisibility(scanning?android.view.View.GONE:android.view.View.VISIBLE);
         stop.setVisibility(scanning?android.view.View.VISIBLE:android.view.View.GONE);
         progress.setVisibility(scanning?android.view.View.VISIBLE:android.view.View.GONE);
         inspect.setVisibility(!scanning&&savedReport!=null?android.view.View.VISIBLE:android.view.View.GONE);

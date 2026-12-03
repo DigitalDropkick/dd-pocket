@@ -54,7 +54,7 @@ final class ReportModel {
     static JSONArray array(JSONObject j,String key){JSONArray a=j.optJSONArray(key);return a==null?new JSONArray():a;}
     static String timestamp(String s){
         try{return java.time.format.DateTimeFormatter.ofPattern("MMM d yyyy, HH:mm z",Locale.getDefault())
-            .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(s));}
+            .withZone(java.time.ZoneId.systemDefault()).format(java.time.OffsetDateTime.parse(s).toInstant());}
         catch(RuntimeException e){return DashboardActivity.safe(s);}
     }
     static Row wifi(JSONObject o,boolean labeledSource){

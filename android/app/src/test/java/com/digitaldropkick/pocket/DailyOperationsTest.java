@@ -67,6 +67,7 @@ public class DailyOperationsTest {
         assertFalse(TermuxResult.succeeded(Integer.MIN_VALUE,0));
     }
     @Test public void stagingAndCancellationAreExplicitAndScoped()throws Exception{
+        assertEquals(ReportModel.timestamp("2026-01-01T00:00:00.123456Z"),ReportModel.timestamp("2026-01-01T00:00:00.123456+00:00"));
         ReportModel health=ReportModel.from(fixture("recovery-failed"));
         assertTrue(health.note.contains("0.00 dBm"));
         assertTrue(health.rows.stream().anyMatch(r->r.title.equals("Association")&&r.summary.equals("unverified")));
