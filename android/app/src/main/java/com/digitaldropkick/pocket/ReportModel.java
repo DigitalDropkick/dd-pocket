@@ -120,7 +120,7 @@ final class ReportModel {
             m.subtitle=human(s.outcome)+" · "+m.subtitle;String summary=s.text();m.note=summary.substring(summary.indexOf('\n')+1);
             if(j.has("requested_seconds"))m.note+="\nRequested "+value(j,"requested_seconds","?")+" s · elapsed "+(j.isNull("elapsed_ms")?"unknown":j.optLong("elapsed_ms")/1000+" s");
             if(!s.outcome.equals("completed")||s.limited)m.note+="\nPartial coverage. Review the scan outcome.";
-            m.note+="\nAdvertised identifiers are clues. A local bond describes this handset only.";
+            m.note+="\nCounts refer to advertising addresses. Addresses can rotate. First seen describes this observation window. A local bond describes this handset only.";
             JSONArray a=j.getJSONArray("observations");for(int i=0;i<a.length();i++)m.rows.add(bluetooth(a.getJSONObject(i)));
         }else if(schema.isEmpty()){
             JSONArray frequencies=j.getJSONArray("coverage"),obs=j.getJSONArray("observations");int verified=0;

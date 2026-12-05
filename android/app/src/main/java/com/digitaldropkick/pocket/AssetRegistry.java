@@ -10,17 +10,22 @@ import java.util.*;
 /** Operator-confirmed exact identities. No vendor or address rotation matching. */
 final class AssetRegistry {
     static final String SCHEMA = "dd-pocket-personal-registry-v1";
+    static final String NETWORK_SCHEMA = "dd-pocket-personal-registry-v2";
+    static final String CLIENT = "network_client";
+    static final String DEVICE_LIST_NETWORK = "dd-pocket-device-list-v2";
     static final String DEVICE_LIST = "dd-pocket-device-list-v1";
 
     /**
      * Normalize an external, owner-authored device list without joining entries by name or vendor.
      */
     static JSONObject importDocument(JSONObject document) throws JSONException {
-        if (SCHEMA.equals(document.optString("schema"))) {
+        if (SCHEMA.equals(document.optString("schema"))
+                || NETWORK_SCHEMA.equals(document.optString("schema"))) {
             validate(document);
             return document;
         }
-        if (!DEVICE_LIST.equals(document.optString("schema")))
+        boolean network = DEVICE_LIST_NETWORK.equals(document.optString("schema"));
+        if (!network && !DEVICE_LIST.equals(document.optString("schema")))
             throw new JSONException("Unknown registry format");
         String source = fieldText(document, "source", 80, true);
         long at = document.getLong("confirmed_at_ms");
@@ -36,13 +41,18 @@ final class AssetRegistry {
                                             .getBytes(java.nio.charset.StandardCharsets.UTF_8))
                             .toString();
             JSONArray assigned = new JSONArray();
-            for (String radio : new String[] {"bluetooth", "wifi", "lora"}) {
+            if (!network && device.has("network_clients"))
+                throw new JSONException("Network interfaces require a v2 device list");
+            for (String radio : new String[] {"bluetooth", "wifi", "lora", "network_clients"}) {
                 if (!device.has(radio)) continue;
                 JSONArray addresses = device.getJSONArray(radio);
                 if (addresses.length() > 8192) throw new JSONException("Identity limit exceeded");
                 for (int j = 0; j < addresses.length(); j++) {
                     JSONObject identity = addresses.getJSONObject(j);
-                    String protocol = radio.equals("bluetooth") ? "ble" : radio;
+                    String protocol =
+                            radio.equals("network_clients")
+                                    ? CLIENT
+                                    : radio.equals("bluetooth") ? "ble" : radio;
                     String addr = address(protocol, identity.getString("address"));
                     JSONObject proof =
                             new JSONObject()
@@ -51,6 +61,17 @@ final class AssetRegistry {
                                     .put("source_registry", source)
                                     .put("source_asset_id", key)
                                     .put("address_scope", scope(protocol, addr));
+                    if (CLIENT.equals(protocol)) {
+                        for (String k :
+                                new String[] {
+                                    "label",
+                                    "medium",
+                                    "network",
+                                    "recorded_ip",
+                                    "expected_band",
+                                    "allowed"
+                                }) if (identity.has(k)) proof.put(k, identity.get(k));
+                    }
                     assigned.put(
                             new JSONObject()
                                     .put("protocol", protocol)
@@ -68,7 +89,10 @@ final class AssetRegistry {
                             .put("name", fieldText(device, "name", 80, true))
                             .put("identities", assigned));
         }
-        JSONObject normalized = new JSONObject().put("schema", SCHEMA).put("assets", assets);
+        JSONObject normalized =
+                new JSONObject()
+                        .put("schema", network ? NETWORK_SCHEMA : SCHEMA)
+                        .put("assets", assets);
         validate(normalized);
         return normalized;
     }
@@ -91,13 +115,16 @@ final class AssetRegistry {
 
     static String address(String protocol, String input) throws JSONException {
         String canon = input.trim().toUpperCase(Locale.ROOT);
-        if (("ble".equals(protocol) || "wifi".equals(protocol))
+        if (("ble".equals(protocol) || "wifi".equals(protocol) || CLIENT.equals(protocol))
                 && canon.matches("([0-9A-F]{2}:){5}[0-9A-F]{2}")) return canon;
         if ("lora".equals(protocol) && canon.matches("![0-9A-F]{8}")) return canon;
         throw new JSONException("Invalid observed address");
     }
 
     static String scope(String protocol, String addr) {
+        if (CLIENT.equals(protocol))
+            return "Owner-recorded LAN interface. A current connection requires a dated"
+                       + " infrastructure record.";
         if ("ble".equals(protocol))
             return "Bluetooth address type unverified on Android 13. A private address can rotate.";
         if ("wifi".equals(protocol))
@@ -115,7 +142,7 @@ final class AssetRegistry {
         return t;
     }
 
-    private static String fieldText(JSONObject object, String key, int max, boolean required)
+    static String fieldText(JSONObject object, String key, int max, boolean required)
             throws JSONException {
         if (!required && !object.has(key)) return "";
         Object value = object.opt(key);
@@ -162,11 +189,20 @@ final class AssetRegistry {
         } finally {
             db.endTransaction();
         }
-        return new JSONObject().put("schema", SCHEMA).put("assets", assets);
+        boolean network = false;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONArray identities = assets.getJSONObject(i).getJSONArray("identities");
+            for (int j = 0; j < identities.length(); j++)
+                network |= CLIENT.equals(identities.getJSONObject(j).getString("protocol"));
+        }
+        return new JSONObject()
+                .put("schema", network ? NETWORK_SCHEMA : SCHEMA)
+                .put("assets", assets);
     }
 
     static void validate(JSONObject bundle) throws JSONException {
-        if (!SCHEMA.equals(bundle.optString("schema")))
+        boolean network = NETWORK_SCHEMA.equals(bundle.optString("schema"));
+        if (!network && !SCHEMA.equals(bundle.optString("schema")))
             throw new JSONException("Unsupported registry format");
         JSONArray assets = bundle.getJSONArray("assets");
         if (assets.length() > 2048) throw new JSONException("Asset limit exceeded");
@@ -189,11 +225,29 @@ final class AssetRegistry {
                 if (!Arrays.asList("verified", "probable", "unclassified")
                         .contains(m.getString("confidence")))
                     throw new JSONException("Unsupported confidence");
-                if (!fieldText(m, "hostname", 253, false).isEmpty() && !"wifi".equals(p))
+                if (!fieldText(m, "hostname", 253, false).isEmpty()
+                        && !"wifi".equals(p)
+                        && !CLIENT.equals(p))
                     throw new JSONException("Hostnames belong to Wi-Fi records");
                 JSONObject e = m.getJSONObject("evidence");
                 if (e.toString().length() > 16384 || e.optLong("confirmed_at") <= 0)
                     throw new JSONException("Invalid evidence");
+                if (CLIENT.equals(p)) {
+                    if (!network) throw new JSONException("Client interfaces require registry v2");
+                    fieldText(e, "label", 100, true);
+                    if (!Arrays.asList("wifi", "ethernet", "unknown")
+                                    .contains(fieldText(e, "medium", 16, true))
+                            || !(e.opt("allowed") instanceof Boolean))
+                        throw new JSONException("Invalid client interface role or approval");
+                    fieldText(e, "network", 32, false);
+                    String band = fieldText(e, "expected_band", 16, false);
+                    if (!band.isEmpty()
+                            && !Arrays.asList("2.4 GHz", "5 GHz", "6 GHz").contains(band))
+                        throw new JSONException("Invalid expected band");
+                    String ip = fieldText(e, "recorded_ip", 45, false);
+                    if (!ip.isEmpty() && !NetworkReports.numericIp(ip))
+                        throw new JSONException("Expected a numeric recorded IP address");
+                }
                 String note = fieldText(e, "note", 512, false);
                 JSONObject comparison = e.optJSONObject("comparison");
                 if (comparison != null) {
@@ -338,6 +392,6 @@ final class AssetRegistry {
                         .put("id", id)
                         .put("name", name)
                         .put("identities", new JSONArray().put(member));
-        return new JSONObject().put("schema", SCHEMA).put("assets", new JSONArray().put(asset));
+        return new JSONObject().put("schema", CLIENT.equals(p) ? NETWORK_SCHEMA : SCHEMA).put("assets", new JSONArray().put(asset));
     }
 }

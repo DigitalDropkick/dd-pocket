@@ -30,6 +30,10 @@ final class RadarPane extends LinearLayout {
     private final LongSupplier clock;
     private final RfPlot.Pick otherEvidence;
     private final RfPlot plot;
+    private android.app.Dialog expanded;
+    private RfPlot large;
+    private TextView largeStatus;
+    private long frameTime;
     private final TextView counts;
     private final TextView recent;
     private final Button choose;
@@ -76,15 +80,18 @@ final class RadarPane extends LinearLayout {
         this.otherEvidence = otherEvidence;
         setOrientation(VERTICAL);
         plot = new RfPlot(activity, "scope", this::pick);
+        plot.groupPick = rows -> choices(rows, "Signals at this point");
         plot.setContentDescription("Relative RSSI scope. Tap a point or use Select a radar point.");
         addView(plot, new LayoutParams(-1, dp(202)));
+        action(this, "Expand radar", this::expand);
         counts = label(this, "Waiting for the first radar frame.", 14);
         label(
                 this,
                 "RSSI rings · center ≥ −40 dBm, edge ≤ −120 dBm. Angle is layout only.  ● LoRa   ■"
                     + " Wi-Fi   ▲ BLE\n"
                     + "White outline · verified or familiar. Amber · probable. Gray · advertised"
-                    + " clue.",
+                    + " clue. A fresh halo marks the first local sighting of this address; BLE"
+                    + " addresses can rotate.",
                 13);
         choose = new Button(activity);
         choose.setAllCaps(false);
@@ -142,8 +149,13 @@ final class RadarPane extends LinearLayout {
         this.paused = paused;
         this.motion = motion;
         this.site = site;
+        if (large != null) {
+            large.frozen = paused;
+            large.motion = motion;
+            large.invalidate();
+        }
         plot.frozen = paused;
-        plot.motion = motion;
+        plot.motion = motion && expanded == null;
         plot.invalidate();
         if (resume) request();
     }
@@ -165,6 +177,7 @@ final class RadarPane extends LinearLayout {
     @Override
     protected void onDetachedFromWindow() {
         attached = false;
+        if (expanded != null) expanded.dismiss();
         generation++;
         RadarUpdates.remove(changed);
         main.removeCallbacks(heartbeat);
@@ -176,8 +189,8 @@ final class RadarPane extends LinearLayout {
                 || paused
                 || activity.isFinishing()
                 || activity.isDestroyed()
-                || !isShown()
-                || getWindowVisibility() != View.VISIBLE) return;
+                || ((!isShown() || getWindowVisibility() != View.VISIBLE)
+                        && (expanded == null || !expanded.isShowing()))) return;
         if (busy) {
             again = true;
             return;
@@ -216,7 +229,9 @@ final class RadarPane extends LinearLayout {
 
     private void applyFrame(RadarFrame next, long at) {
         frame = next;
+        frameTime = at;
         if (next == null) {
+            renderLarge();
             recent.setText("");
             choose.setEnabled(false);
             plot.onRendered = null;
@@ -273,29 +288,164 @@ final class RadarPane extends LinearLayout {
                                                 + hint);
                             });
                 };
-        plot.set(next.points, at, motion, paused, limit);
+        plot.set(next.points, at, motion && expanded == null, paused, limit);
+        renderLarge();
     }
 
     private void choices() {
-        List<JSONObject> shown = new ArrayList<>(plot.hits);
+        choices(new ArrayList<>(plot.hits), "Rendered radar points");
+    }
+
+    private void choices(List<JSONObject> shown, String title) {
         String[] items = new String[shown.size()];
         for (int i = 0; i < items.length; i++) {
             JSONObject e = shown.get(i);
-            items[i] = e.optString("addr") + " · " + description(e, clock.getAsLong());
+            items[i] =
+                    e.optString("addr")
+                            + " · "
+                            + description(e, clock.getAsLong())
+                            + (large == null ? "" : large.changeDescription(e));
         }
         new AlertDialog.Builder(activity)
-                .setTitle("Rendered radar points")
+                .setTitle(title)
                 .setItems(items, (dialog, i) -> pick(shown.get(i)))
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    private Button action(LinearLayout parent, String title, Runnable task) {
+        Button b = new Button(activity);
+        b.setAllCaps(false);
+        b.setText(title);
+        b.setMinHeight(dp(48));
+        b.setOnClickListener(v -> task.run());
+        if (parent.getOrientation() == HORIZONTAL) parent.addView(b, new LayoutParams(0, -2, 1));
+        else parent.addView(b);
+        return b;
+    }
+
+    private void expand() {
+        if (expanded != null) return;
+        android.app.Dialog dialog = new android.app.Dialog(activity);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(VERTICAL);
+        body.setBackgroundColor(RfPlot.BG);
+        LinearLayout top = new LinearLayout(activity);
+        body.addView(top);
+        action(top, "Back", dialog::dismiss);
+        action(
+                top,
+                "Signal list",
+                () -> {
+                    if (frame == null || frame.points.isEmpty()) {
+                        RegistryForms.error(activity, "Waiting for measured signals.");
+                        return;
+                    }
+                    choices(new ArrayList<>(frame.points), "Signals in this radar frame");
+                });
+        android.widget.CheckBox history = new android.widget.CheckBox(activity);
+        history.setText("Changes");
+        history.setMinHeight(dp(48));
+        history.setContentDescription("Show recent signal strength changes");
+        top.addView(history, new LayoutParams(0, -2, 1));
+        largeStatus = label(body, "Waiting for measured signals.", 16);
+        large = new RfPlot(activity, "scope", this::pick);
+        large.enableNavigation();
+        large.setContentDescription(
+                "Expanded signal strength radar. Pinch or use zoom controls. Signal list opens"
+                        + " every plotted identity.");
+        large.groupPick = rows -> choices(rows, "Signals at this point");
+        body.addView(large, new LayoutParams(-1, 0, 1));
+        LinearLayout controls = new LinearLayout(activity);
+        body.addView(controls);
+        action(controls, "−", () -> large.zoomBy(1 / 1.5f)).setContentDescription("Zoom out");
+        action(controls, "+", () -> large.zoomBy(1.5f)).setContentDescription("Zoom in");
+        action(controls, "Fit", () -> large.fit()).setContentDescription("Fit entire radar");
+        action(
+                controls,
+                "Pan",
+                () ->
+                        new AlertDialog.Builder(activity)
+                                .setTitle("Pan zoomed radar")
+                                .setItems(
+                                        new String[] {"Left", "Right", "Up", "Down"},
+                                        (d, i) -> {
+                                            if (large.zoomLevel() == 1) large.zoomBy(1.5f);
+                                            float step =
+                                                    Math.min(large.getWidth(), large.getHeight())
+                                                            * .28f;
+                                            large.pan(
+                                                    i == 0 ? step : i == 1 ? -step : 0,
+                                                    i == 2 ? step : i == 3 ? -step : 0);
+                                        })
+                                .setNegativeButton("Close", null)
+                                .show());
+        final RfPlot expandedPlot = large;
+        final TextView expandedStatus = largeStatus;
+        history.setOnCheckedChangeListener((v, enabled) -> expandedPlot.showChanges(enabled));
+        large.onRendered =
+                visible -> {
+                    RadarFrame drawn = frame;
+                    if (drawn == null) return;
+                    String info =
+                            String.format(
+                                    Locale.ROOT,
+                                    "%.1f× · %d visible · %s",
+                                    expandedPlot.zoomLevel(),
+                                    visible,
+                                    paused ? "Paused" : "Stronger toward center");
+                    expandedStatus.post(
+                            () -> {
+                                if (large == expandedPlot && frame == drawn)
+                                    expandedStatus.setText(
+                                            info
+                                                    + " · angle is layout only"
+                                                    + (history.isChecked()
+                                                            ? "\nHollow mark = previous strength"
+                                                            : ""));
+                            });
+                };
+        dialog.setContentView(body);
+        dialog.setOnDismissListener(
+                v -> {
+                    expanded = null;
+                    large = null;
+                    largeStatus = null;
+                    plot.motion = motion;
+                    plot.invalidate();
+                });
+        expanded = dialog;
+        plot.motion = false;
+        dialog.show();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setLayout(-1, -1);
+        }
+        renderLarge();
+        request();
+    }
+
+    private void renderLarge() {
+        if (large == null) return;
+        large.set(
+                frame == null ? java.util.Collections.emptyList() : frame.points,
+                frameTime,
+                motion,
+                paused,
+                limit);
+        if (frame == null && largeStatus != null)
+            largeStatus.setText("Waiting for measured signals.");
     }
 
     private String description(JSONObject e, long at) {
         String name = e.optString("asset_name");
         if (name.isEmpty()) name = e.optString("label");
         if (name.isEmpty()) name = e.optString("name");
+        String technology = e.optString("src");
         String summary =
-                (name.isEmpty() ? e.optString("src") : name)
+                (name.isEmpty() || name.equals(technology) ? technology : name + " · " + technology)
                         + " · "
                         + e.optInt("rssi")
                         + " dBm · "
@@ -329,6 +479,7 @@ final class RadarPane extends LinearLayout {
         generation++;
         if (locator != null) locator.dismiss();
         frame = null;
+        renderLarge();
         plot.onRendered = null;
         plot.set(java.util.Collections.emptyList(), clock.getAsLong(), false, false, limit);
         choose.setEnabled(false);

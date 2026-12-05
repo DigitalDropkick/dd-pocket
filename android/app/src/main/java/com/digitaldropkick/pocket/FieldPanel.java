@@ -408,6 +408,8 @@ final class FieldPanel {
     void inventory() {
         CommandUi u = a.ui;
         LinearLayout c = u.card();
+        if (!a.demo) u.entry(c, "Network evidence", "Compare saved AP clients and Wi-Fi signal reviews", RfPlot.CYAN,
+                () -> a.startActivity(new Intent(a, NetworkReviewActivity.class)));
         u.actions(
                 c,
                 query.isEmpty() ? "Search inventory" : query,

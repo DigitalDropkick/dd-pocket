@@ -27,6 +27,17 @@ final class RfPlot extends View {
         void show(JSONObject row);
     }
 
+    interface GroupPick {
+        void show(List<JSONObject> rows);
+    }
+
+    GroupPick groupPick;
+    boolean expanded;
+    private SignalChanges changes;
+    private float zoom = 1f, panX, panY, lastX, lastY, downX, downY;
+    private boolean moved;
+    private ScaleGestureDetector pinch;
+
     final String mode;
     final Pick pick;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -60,6 +71,7 @@ final class RfPlot extends View {
     void set(List<JSONObject> list, long t, boolean motion, boolean frozen, int density) {
         this.rows = list;
         this.now = t;
+        if (changes != null) changes.update(list, t);
         this.motion = motion;
         this.frozen = frozen;
         this.density = density;
@@ -90,7 +102,13 @@ final class RfPlot extends View {
         p.setColor(col);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(Typeface.MONOSPACE);
-        p.setTextSize(d(size));
+        p.setTextSize(
+                expanded
+                        ? android.util.TypedValue.applyDimension(
+                                android.util.TypedValue.COMPLEX_UNIT_SP,
+                                size + 3,
+                                getResources().getDisplayMetrics())
+                        : d(size));
         c.drawText(s, x, y, p);
     }
 
@@ -106,8 +124,7 @@ final class RfPlot extends View {
                 framePending = false;
                 onRendered.accept(hits.size());
             }
-        }
-        else if (mode.equals("map")) map(c);
+        } else if (mode.equals("map")) map(c);
         else chart(c);
     }
 
@@ -119,7 +136,8 @@ final class RfPlot extends View {
 
     private void scope(Canvas c) {
         grid(c);
-        float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx - d(25), cy - d(11));
+        float cx = getWidth() / 2f + panX, cy = getHeight() / 2f + panY;
+        float r = baseRadius() * zoom;
         for (int i = 1; i <= 4; i++) {
             circle(c, cx, cy, r * i / 4, i == 4 ? 0xff416471 : GRID, false, d(i == 4 ? 1.25f : 1));
         }
@@ -168,14 +186,23 @@ final class RfPlot extends View {
                     || !RfEvidence.recent(e.optLong("at"), now, RfEvidence.WINDOW)) continue;
             String k = RfEvidence.addressKey(e);
             if (!seen.add(k)) continue;
-            float rad = (float) Math.max(.065, Math.min(.975, (-e.optDouble("rssi") - 40) / 80));
+            float rad = signalRadius(e.optDouble("rssi"));
             double a =
                     (Integer.toUnsignedLong(k.hashCode() * 0x9e3779b9) % 36000) * Math.PI / 18000;
             float x = cx + (float) Math.cos(a) * r * rad, y = cy + (float) Math.sin(a) * r * rad;
+            if (expanded && (x < 0 || x > getWidth() || y < 0 || y > getHeight())) continue;
             int col = color(e.optString("src"));
             long age = now - e.optLong("at");
             int alpha = (int) (255 - 130f * age / RfEvidence.WINDOW);
             int ink = (col & 0xffffff) | (alpha << 24);
+            JSONObject previous = changes == null ? null : changes.previous(e, now);
+            if (previous != null) {
+                float priorRadius = r * signalRadius(previous.optDouble("rssi"));
+                float priorX = cx + (float) Math.cos(a) * priorRadius;
+                float priorY = cy + (float) Math.sin(a) * priorRadius;
+                line(c, priorX, priorY, x, y, DIM, d(1.5f));
+                circle(c, priorX, priorY, d(5), DIM, false, d(2));
+            }
             String confidence = SignalReading.evidence(e);
             if (confidence.equals("Verified") || confidence.equals("Familiar"))
                 circle(c, x, y, d(7), TEXT, false, d(1.5f));
@@ -198,15 +225,16 @@ final class RfPlot extends View {
             String src = e.optString("src");
             p.setColor(ink);
             p.setStyle(Paint.Style.FILL);
-            if (src.equals(RfEvidence.LORA)) circle(c, x, y, d(3.7f), ink, true, 1);
+            float mark = expanded ? d(7) : d(4);
+            if (src.equals(RfEvidence.LORA)) circle(c, x, y, mark, ink, true, 1);
             else if (src.equals(RfEvidence.BLE)) {
                 Path path = new Path();
-                path.moveTo(x, y - d(5));
-                path.lineTo(x + d(4), y + d(3));
-                path.lineTo(x - d(4), y + d(3));
+                path.moveTo(x, y - mark * 1.2f);
+                path.lineTo(x + mark, y + mark * .8f);
+                path.lineTo(x - mark, y + mark * .8f);
                 path.close();
                 c.drawPath(path, p);
-            } else c.drawRect(x - d(3), y - d(3), x + d(3), y + d(3), p);
+            } else c.drawRect(x - mark, y - mark, x + mark, y + mark, p);
             if (e.optBoolean("evidence_mark"))
                 line(c, x + d(5), y - d(4), x + d(8), y - d(7), TEXT, d(2));
             points.add(new PointF(x, y));
@@ -224,6 +252,7 @@ final class RfPlot extends View {
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
         labelsDirty = true;
+        if (expanded) viewport();
     }
 
     private void labelAssets(Canvas c) {
@@ -235,7 +264,7 @@ final class RfPlot extends View {
             labelPaint.setTextSize(
                     android.util.TypedValue.applyDimension(
                             android.util.TypedValue.COMPLEX_UNIT_SP,
-                            11,
+                            expanded ? 16 : 11,
                             getResources().getDisplayMetrics()));
             float height = labelPaint.descent() - labelPaint.ascent() + d(4);
             for (int i = 0; i < hits.size() && labelBoxes.size() < 6; i++) {
@@ -411,22 +440,138 @@ final class RfPlot extends View {
                 9);
     }
 
+    private float baseRadius() {
+        return Math.max(1, Math.min(getWidth() / 2f - d(25), getHeight() / 2f - d(11)));
+    }
+
+    private static float signalRadius(double dbm) {
+        return (float) Math.max(.065, Math.min(.975, (-dbm - 40) / 80));
+    }
+
+    void showChanges(boolean enabled) {
+        changes = enabled ? new SignalChanges() : null;
+        if (changes != null) changes.update(rows, now);
+        framePending = true;
+        invalidate();
+    }
+
+    String changeDescription(JSONObject row) {
+        JSONObject previous = changes == null ? null : changes.previous(row, now);
+        if (previous == null) return "";
+        int delta = row.optInt("rssi") - previous.optInt("rssi");
+        return " · "
+                + Math.abs(delta)
+                + " dB "
+                + (delta > 0 ? "stronger" : "weaker")
+                + " than previous reading";
+    }
+
+    float zoomLevel() {
+        return zoom;
+    }
+
+    void enableNavigation() {
+        expanded = true;
+        pinch =
+                new ScaleGestureDetector(
+                        getContext(),
+                        new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                            @Override
+                            public boolean onScale(ScaleGestureDetector e) {
+                                moved = true;
+                                magnify(e.getScaleFactor(), e.getFocusX(), e.getFocusY());
+                                return true;
+                            }
+                        });
+        pinch.setQuickScaleEnabled(false);
+    }
+
+    void fit() {
+        zoom = 1;
+        panX = 0;
+        panY = 0;
+        viewport();
+    }
+
+    void zoomBy(float factor) {
+        magnify(factor, getWidth() / 2f, getHeight() / 2f);
+    }
+
+    private void magnify(float factor, float anchorX, float anchorY) {
+        float next = Math.max(1, Math.min(6, zoom * factor)), scale = next / zoom;
+        panX = (anchorX - getWidth() / 2f) * (1 - scale) + panX * scale;
+        panY = (anchorY - getHeight() / 2f) * (1 - scale) + panY * scale;
+        zoom = next;
+        viewport();
+    }
+
+    void pan(float x, float y) {
+        panX += x;
+        panY += y;
+        viewport();
+    }
+
+    private void viewport() {
+        float bound = (zoom - 1) * baseRadius();
+        panX = Math.max(-bound, Math.min(bound, panX));
+        panY = Math.max(-bound, Math.min(bound, panY));
+        labelsDirty = true;
+        framePending = true;
+        invalidate();
+    }
+
     @Override
-    public boolean onTouchEvent(MotionEvent e) {
+    public boolean onTouchEvent(MotionEvent event) {
         if (pick == null) return false;
-        if (e.getAction() == MotionEvent.ACTION_UP) {
-            performClick();
-            float best = d(23);
-            JSONObject hit = null;
-            for (int i = 0; i < points.size(); i++) {
-                float dist =
-                        (float) Math.hypot(points.get(i).x - e.getX(), points.get(i).y - e.getY());
-                if (dist < best) {
-                    hit = hits.get(i);
-                    best = dist;
-                }
+        int action = event.getActionMasked();
+        float x = event.getX(), y = event.getY();
+        if (expanded) {
+            pinch.onTouchEvent(event);
+            if (action == MotionEvent.ACTION_DOWN) {
+                moved = false;
+                downX = lastX = x;
+                downY = lastY = y;
+                return true;
             }
-            if (hit != null) pick.show(hit);
+            if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                moved = true;
+                return true;
+            }
+            if (action == MotionEvent.ACTION_POINTER_UP) {
+                int remaining = event.getActionIndex() == 0 ? 1 : 0;
+                if (remaining < event.getPointerCount()) {
+                    lastX = event.getX(remaining);
+                    lastY = event.getY(remaining);
+                }
+                moved = true;
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (Math.hypot(x - downX, y - downY)
+                        > ViewConfiguration.get(getContext()).getScaledTouchSlop()) moved = true;
+                if (moved && event.getPointerCount() == 1 && !pinch.isInProgress())
+                    pan(x - lastX, y - lastY);
+                lastX = x;
+                lastY = y;
+                return true;
+            }
+            if (action == MotionEvent.ACTION_CANCEL || moved && action == MotionEvent.ACTION_UP)
+                return true;
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            performClick();
+            List<Integer> near = new ArrayList<>();
+            for (int i = 0; i < points.size(); i++)
+                if (Math.hypot(points.get(i).x - x, points.get(i).y - y) <= d(expanded ? 30 : 24))
+                    near.add(i);
+            near.sort(
+                    Comparator.comparingDouble(
+                            i -> Math.hypot(points.get(i).x - x, points.get(i).y - y)));
+            if (near.size() > 1 && groupPick != null) {
+                List<JSONObject> choices = new ArrayList<>();
+                for (int i : near) choices.add(hits.get(i));
+                groupPick.show(choices);
+            } else if (!near.isEmpty()) pick.show(hits.get(near.get(0)));
         }
         return true;
     }

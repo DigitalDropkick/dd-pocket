@@ -27,9 +27,10 @@
         <receiver android:name=".TermuxResult" android:exported="false" />
         <activity android:name=".ReportActivity" android:exported="false" />
         <activity android:name=".BleArchiveActivity" android:exported="false" />
-        <activity android:name=".MainActivity" android:exported="false" />
-        <activity android:name=".CommandActivity" android:exported="false" />
-        <activity android:name=".AwarenessActivity" android:exported="false" />
+        <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
+        <activity android:name=".CommandActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
+        <activity android:name=".AwarenessActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
+        <activity android:name=".NetworkReviewActivity" android:exported="false" />
         <activity android:name=".RegistryActivity" android:exported="false" />
         <activity android:name=".DashboardActivity" android:exported="true">
             <intent-filter>

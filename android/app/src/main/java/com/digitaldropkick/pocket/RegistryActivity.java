@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.*;
 
 import org.json.*;
@@ -53,6 +54,22 @@ public final class RegistryActivity extends Activity {
                 "Add an exact identity",
                 false,
                 () -> RegistryForms.assign(this, db, worker, null, null, null, this::refresh));
+        ui.button(
+                ui.body,
+                "Add a network interface",
+                false,
+                () ->
+                        RegistryForms.chooseAsset(
+                                this,
+                                db,
+                                worker,
+                                "Select equipment for this interface",
+                                this::networkInterface));
+        ui.button(
+                ui.body,
+                "Network evidence",
+                false,
+                () -> startActivity(new Intent(this, NetworkReviewActivity.class)));
         ui.section(ui.body, "Personal registry");
         status = ui.info(ui.body, "Opening local registry");
         list = ui.column();
@@ -102,12 +119,7 @@ public final class RegistryActivity extends Activity {
                                     String[] lines = new String[members.length()];
                                     for (int i = 0; i < lines.length; i++) {
                                         JSONObject m = members.optJSONObject(i);
-                                        lines[i] =
-                                                m.optString("protocol")
-                                                        + " · "
-                                                        + m.optString("address")
-                                                        + " · "
-                                                        + m.optString("confidence");
+                                        lines[i] = memberTitle(m);
                                     }
                                     new AlertDialog.Builder(this)
                                             .setTitle(a.optString("name"))
@@ -211,7 +223,144 @@ public final class RegistryActivity extends Activity {
                 .show();
     }
 
+    private void networkInterface(JSONObject asset) {
+        LinearLayout form = RegistryForms.form(this);
+        EditText name =
+                RegistryForms.input(
+                        form, "Equipment name", asset == null ? "" : asset.optString("name"));
+        name.setEnabled(asset == null);
+        EditText label = RegistryForms.input(form, "Interface label", "");
+        EditText mac = RegistryForms.input(form, "Exact client MAC", "");
+        Spinner medium =
+                RegistryForms.options(form, "Connection medium", "unknown", "wifi", "ethernet");
+        EditText ip = RegistryForms.input(form, "Recorded IP (optional)", "");
+        EditText network = RegistryForms.input(form, "Network scope (optional)", "");
+        EditText reason = RegistryForms.input(form, "Independent equipment evidence", "");
+        android.widget.CheckBox approved = new android.widget.CheckBox(this);
+        approved.setText("I approve this exact network interface");
+        form.addView(approved);
+        AlertDialog dialog =
+                new AlertDialog.Builder(this)
+                        .setTitle("Record network interface")
+                        .setView(RegistryForms.scroll(this, form))
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save interface", null)
+                        .create();
+        View.OnClickListener save =
+                v -> {
+                    try {
+                        if (!approved.isChecked())
+                            throw new org.json.JSONException(
+                                    "Confirm this exact interface before saving");
+                        JSONObject proof =
+                                new JSONObject()
+                                        .put("confirmed_at", System.currentTimeMillis())
+                                        .put("allowed", true)
+                                        .put(
+                                                "note",
+                                                AssetRegistry.text(
+                                                        reason.getText().toString(), 512, true))
+                                        .put("label", label.getText().toString().trim())
+                                        .put("medium", medium.getSelectedItem().toString())
+                                        .put("network", network.getText().toString().trim())
+                                        .put("recorded_ip", ip.getText().toString().trim());
+                        String id =
+                                asset == null
+                                        ? UUID.randomUUID().toString()
+                                        : asset.getString("id");
+                        JSONObject record =
+                                AssetRegistry.entry(
+                                        id,
+                                        AssetRegistry.text(name.getText().toString(), 80, true),
+                                        AssetRegistry.CLIENT,
+                                        mac.getText().toString(),
+                                        "verified",
+                                        "",
+                                        proof);
+                        AssetRegistry.validate(record);
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                        worker.execute(() -> saveInterface(record, dialog));
+                    } catch (Exception e) {
+                        RegistryForms.error(
+                                this,
+                                e.getMessage() == null
+                                        ? "Check the interface fields."
+                                        : e.getMessage());
+                    }
+                };
+        dialog.setOnShowListener(
+                v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save));
+        dialog.show();
+    }
+
+    private void saveInterface(JSONObject record, AlertDialog dialog) {
+        try {
+            AssetRegistry.merge(db.getWritableDatabase(), record);
+            runOnUiThread(
+                    () -> {
+                        if (isDestroyed()) return;
+                        dialog.dismiss();
+                        refresh();
+                    });
+        } catch (Exception failure) {
+            runOnUiThread(
+                    () -> {
+                        if (isDestroyed()) return;
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                        RegistryForms.error(
+                                this, "Could not save the interface. Check existing assignments.");
+                    });
+        }
+    }
+
+    static String memberTitle(JSONObject m) {
+        if (!AssetRegistry.CLIENT.equals(m.optString("protocol")))
+            return m.optString("protocol")
+                    + " · "
+                    + m.optString("address")
+                    + " · "
+                    + m.optString("confidence");
+        JSONObject e = m.optJSONObject("evidence");
+        return e.optString("label")
+                + " · "
+                + NetworkReports.medium(e.optString("medium"))
+                + "\n"
+                + m.optString("address")
+                + " · "
+                + NetworkReports.approval(m);
+    }
+
     private void review(JSONObject a, JSONObject m) {
+        if (AssetRegistry.CLIENT.equals(m.optString("protocol"))) {
+            JSONObject proof = m.optJSONObject("evidence");
+            String ip = proof.optString("recorded_ip"), network = proof.optString("network");
+            String when = java.time.Instant.ofEpochMilli(proof.optLong("confirmed_at")).toString();
+            new AlertDialog.Builder(this)
+                    .setTitle(a.optString("name"))
+                    .setMessage(
+                            memberTitle(m)
+                                    + (m.optString("hostname").isEmpty()
+                                            ? ""
+                                            : "\nRecorded hostname  " + m.optString("hostname"))
+                                    + "\nRecorded IP  "
+                                    + (ip.isEmpty() ? "Not supplied" : ip)
+                                    + "\nNetwork scope  "
+                                    + (network.isEmpty() ? "Unspecified" : network)
+                                    + (proof.optString("expected_band").isEmpty()
+                                            ? ""
+                                            : "\nExpected band  "
+                                                    + proof.optString("expected_band"))
+                                    + "\nInventory confirmed  "
+                                    + ReportModel.timestamp(when)
+                                    + "\n\n"
+                                    + proof.optString("note")
+                                    + "\n\n"
+                                    + "A timestamped AP or infrastructure record establishes"
+                                    + " connection status.")
+                    .setPositiveButton("Done", null)
+                    .show();
+            return;
+        }
         LinearLayout l = RegistryForms.form(this);
         JSONObject e = m.optJSONObject("evidence");
         RegistryForms.text(
@@ -415,12 +564,22 @@ public final class RegistryActivity extends Activity {
                 if ("verified".equals(ids.getJSONObject(j).getString("confidence"))) verified++;
             if (names.size() < 8) names.add(a.getString("name"));
         }
+        int clients = 0;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONArray ids = assets.getJSONObject(i).getJSONArray("identities");
+            for (int j = 0; j < ids.length(); j++)
+                if (AssetRegistry.CLIENT.equals(ids.getJSONObject(j).optString("protocol")))
+                    clients++;
+        }
         return assets.length()
                 + " assets · "
                 + total
                 + " exact identities · "
                 + verified
                 + " marked verified in this file.\n"
+                + (clients > 0
+                        ? clients + " LAN client interfaces · separate from radar assignments.\n"
+                        : "")
                 + String.join(", ", names)
                 + (assets.length() > 8 ? " …" : "")
                 + "\n"
