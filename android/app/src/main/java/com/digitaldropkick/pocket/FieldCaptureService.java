@@ -5,7 +5,7 @@ import android.app.*;
 import android.bluetooth.*;
 import android.bluetooth.le.*;
 import android.content.*;
-import android.net.wifi.WifiManager;
+
 import android.os.*;
 
 import org.json.*;
@@ -26,11 +26,12 @@ public final class FieldCaptureService extends Service {
     final Map<String, Slot> runs = new LinkedHashMap<>();
     BluetoothLeScanner scanner;
     ScanCallback full, filtered;
-    BroadcastReceiver wifiReceiver;
+    ManagedWifi wifiDiscovery;
+    long nextWifiScan;
     PhoneBluetooth phone;
     long loraEnd, lease;
     String loraId = "";
-    boolean refreshing, restored, closing;
+    boolean refreshing, restored, closing, locationForeground;
     static final String[] TYPES = {RfEvidence.BLE, RfEvidence.WIFI, PhoneBluetooth.CLASSIC};
 
     static final class Slot {
@@ -97,7 +98,15 @@ public final class FieldCaptureService extends Service {
                             1,
                             new Intent(this, FieldCaptureService.class).setAction("stopAndroid"),
                             PendingIntent.FLAG_IMMUTABLE));
-        startForeground(33, b.build());
+        int type = Build.VERSION.SDK_INT >= 34 ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
+        if (locationForeground && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                startForeground(33, b.build(), type | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+                return;
+            } catch (SecurityException restricted) { /* A background restart can lose while-in-use access. */ }
+        }
+        startForeground(33, b.build(), type);
     }
 
     long boot() {
@@ -106,6 +115,8 @@ public final class FieldCaptureService extends Service {
 
     @Override
     public int onStartCommand(Intent i, int flags, int start) {
+        locationForeground = runs.containsKey(RfEvidence.WIFI) || !prefs.getString("id/" + RfEvidence.WIFI, "").isEmpty()
+                || (i != null && "observe".equals(i.getAction()) && i.getBooleanExtra("wifi", false));
         notification("Checking collector state");
         if (!restored) {
             restored = true;
@@ -265,6 +276,7 @@ public final class FieldCaptureService extends Service {
                             continue;
                         }
                         end = Math.max(end, s.end);
+                        if (s.source.equals(RfEvidence.WIFI) && wifiDiscovery != null) updateWifi(s, now, false);
                         String detail = s.detail;
                         boolean screenOff =
                                 s.source.equals(RfEvidence.BLE)
@@ -415,71 +427,23 @@ public final class FieldCaptureService extends Service {
         scanner = null;
     }
 
-    static long wall(long us) {
-        long age = SystemClock.elapsedRealtime() - us / 1000;
-        return us > 0 && age >= 0 ? System.currentTimeMillis() - age : 0;
-    }
-
     void startWifi(Slot slot) {
-        WifiManager w = getApplicationContext().getSystemService(WifiManager.class);
-        wifiReceiver =
-                new BroadcastReceiver() {
-                    public void onReceive(Context c, Intent i) {
-                        if (runs.get(slot.source) != slot) return;
-                        slot.ready = w.isWifiEnabled();
-                        slot.detail =
-                                slot.ready
-                                        ? "Passive Android scan broadcasts"
-                                        : "Managed Wi-Fi disabled";
-                        if (WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(i.getAction())
-                                && i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false))
-                            wifi(slot, w, true);
-                    }
-                };
-        IntentFilter f = new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
-        f.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
-        registerReceiver(wifiReceiver, f);
-        slot.ready = w.isWifiEnabled();
-        slot.detail = slot.ready ? "Passive Android scan broadcasts" : "Managed Wi-Fi disabled";
-        if (slot.ready) wifi(slot, w, false);
+        wifiDiscovery = new ManagedWifi(this, slot.id, row -> {
+            if (runs.get(slot.source) != slot) return;
+            if (RfEvidence.localRf(row)) slot.last = Math.max(slot.last, row.optLong("at"));
+            record(row);
+        });
+        wifiDiscovery.open();
+        updateWifi(slot, SystemClock.elapsedRealtime(), true);
     }
 
-    void wifi(Slot slot, WifiManager w, boolean update) {
-        try {
-            for (android.net.wifi.ScanResult r : w.getScanResults()) {
-                long at = wall(r.timestamp);
-                if (at <= 0 || r.BSSID == null) continue;
-                boolean fresh = update && at >= slot.start;
-                if (fresh) slot.last = Math.max(slot.last, at);
-                record(
-                        RfEvidence.event(
-                                        RfEvidence.WIFI,
-                                        slot.id
-                                                + "/"
-                                                + r.BSSID
-                                                + "/"
-                                                + r.timestamp
-                                                + "/"
-                                                + r.frequency,
-                                        r.BSSID,
-                                        r.SSID == null ? "" : r.SSID,
-                                        at,
-                                        fresh ? "platform_update" : "platform_cache",
-                                        r.level,
-                                        1)
-                                .put("mhz", r.frequency)
-                                .put("channel_width", r.channelWidth)
-                                .put(
-                                        "capabilities",
-                                        RfEvidence.bounded(
-                                                r.capabilities == null ? "" : r.capabilities))
-                                .put("session", slot.id));
-            }
-        } catch (Exception e) {
-            slot.ready = false;
-            slot.detail = "Android scan results unavailable";
-            journal(slot, "unavailable", slot.detail);
+    void updateWifi(Slot slot, long now, boolean first) {
+        slot.ready = wifiDiscovery.prerequisite().isEmpty();
+        if (slot.ready && (first || now >= nextWifiScan)) {
+            nextWifiScan = now + ManagedWifi.SURVEY_INTERVAL;
+            wifiDiscovery.request();
         }
+        slot.detail = wifiDiscovery.health();
     }
 
     void record(JSONObject e) {
@@ -505,9 +469,10 @@ public final class FieldCaptureService extends Service {
             if (phone != null) phone.close();
             phone = null;
         }
-        if (src.equals(RfEvidence.WIFI) && wifiReceiver != null) {
-            unregisterReceiver(wifiReceiver);
-            wifiReceiver = null;
+        if (src.equals(RfEvidence.WIFI) && wifiDiscovery != null) {
+            s.detail = wifiDiscovery.health();
+            wifiDiscovery.close();
+            wifiDiscovery = null;
         }
         journal(s, state, s.detail);
         runs.remove(src);

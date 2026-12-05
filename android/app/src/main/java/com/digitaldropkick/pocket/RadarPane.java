@@ -349,6 +349,9 @@ final class RadarPane extends LinearLayout {
         history.setMinHeight(dp(48));
         history.setContentDescription("Show recent signal strength changes");
         top.addView(history, new LayoutParams(0, -2, 1));
+        if (activity instanceof CommandActivity && !((CommandActivity) activity).demo
+                && (source.equals("All") || source.equals(RfEvidence.WIFI)))
+            action(body, "Scan nearby Wi-Fi", () -> { dialog.dismiss(); ((CommandActivity) activity).openManagedWifi(); });
         largeStatus = label(body, "Waiting for measured signals.", 16);
         large = new RfPlot(activity, "scope", this::pick);
         large.enableNavigation();

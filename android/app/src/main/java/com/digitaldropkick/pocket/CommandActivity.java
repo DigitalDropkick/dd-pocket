@@ -441,10 +441,16 @@ public final class CommandActivity extends Activity {
         }
     }
 
+    void openManagedWifi() {
+        if (demo) { notice("Hardware discovery is available in the field view."); return; }
+        startActivity(new Intent(this, AwarenessActivity.class).putExtra("wifi_discovery", true));
+    }
+
     private void live() {
         LinearLayout card = ui.card(), top = ui.row(card);
         ui.weighted(top, ui.text("Signal scope", 19, TEXT, true));
         liveState = ui.label(top, "", 11, CYAN);
+        if (!demo) ui.button(ui.row(card), "Scan nearby Wi-Fi", CYAN, this::openManagedWifi);
         LinearLayout switches = ui.row(card);
         sourceControl = ui.button(switches, "", CYAN, this::filters);
         pauseControl = ui.button(switches, "", TEXT, () -> {
@@ -729,6 +735,7 @@ public final class CommandActivity extends Activity {
                 controls::androidSession,
                 null,
                 null);
+        ui.button(ui.row(a), "Scan nearby Wi-Fi", CYAN, this::openManagedWifi);
         ui.section("Independent tools");
         LinearLayout c = ui.card();
         ui.entry(
@@ -747,7 +754,7 @@ public final class CommandActivity extends Activity {
         ui.entry(
                 c,
                 "Wi-Fi collection and recovery",
-                "Local Termux confirmation · single radio lock",
+                "Advanced monitor mode · local Termux confirmation",
                 CYAN,
                 () -> legacy("Wi-Fi"));
         ui.label(

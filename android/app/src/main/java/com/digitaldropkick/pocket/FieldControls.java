@@ -73,12 +73,12 @@ final class FieldControls {
         ble.setChecked(a.pref.getBoolean("preferBle", true));
         f.addView(ble);
         CheckBox wifi = new CheckBox(a);
-        wifi.setText("Passive Android Wi-Fi scan results");
+        wifi.setText("Managed Android Wi-Fi discovery");
         wifi.setChecked(a.pref.getBoolean("preferWifi", true));
         f.addView(wifi);
         a.ui.label(
                 f,
-                "Android schedules Wi-Fi updates. Screen-off BLE uses a bounded set of advertising"
+                "DD Pocket requests a managed scan about once a minute. Android controls scan completion. Screen-off BLE uses a bounded set of advertising"
                     + " data types. Run native monitor Wi-Fi separately.",
                 14,
                 RfPlot.DIM);

@@ -16,10 +16,10 @@ final class FieldDashboard {
     private static final String AUTHORITY="com.termux.documents";
     private static final String DIRECTORY="/data/data/com.termux/files/home/DD-Pocket-Reports";
     private static final String PREF="termux_report_folder";
-    private static final String[] FILES={"instrument-health.json","collection.json","site-review.json"};
+    private static final String[] FILES={"instrument-health.json","collection.json","site-review.json","backend-install.json"};
     private final DashboardActivity app;
-    static final String[] SCHEMAS={ReportModel.HEALTH,ReportModel.SESSION,ReportModel.SITE};
-    final JSONObject[] records=new JSONObject[3];
+    static final String[] SCHEMAS={ReportModel.HEALTH,ReportModel.SESSION,ReportModel.SITE,BackendCheck.SCHEMA};
+    final JSONObject[] records=new JSONObject[FILES.length];
     String folderStatus="Link the Termux reports folder to read saved results.";
     private boolean reading;
     FieldDashboard(DashboardActivity app){this.app=app;}
@@ -131,7 +131,7 @@ final class FieldDashboard {
         String value=app.getPreferences(0).getString(PREF,null);if(value==null||reading)return;
         reading=true;
         new Thread(()->{
-            JSONObject[] found=new JSONObject[3];String info="Linked to Termux · saved receipts";
+            JSONObject[] found=new JSONObject[FILES.length];String info="Linked to Termux · saved receipts";
             try{
                 Uri tree=Uri.parse(value);
                 if(!AUTHORITY.equals(tree.getAuthority())||!DIRECTORY.equals(DocumentsContract.getTreeDocumentId(tree)))throw new IOException();
@@ -143,11 +143,11 @@ final class FieldDashboard {
                         try(InputStream in=app.getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree,rows.getString(0)))){
                             if(in==null)throw new IOException();
                             JSONObject j=DashboardActivity.readObject(in);if(!SCHEMAS[i].equals(j.optString("schema")))throw new IOException();
-                            if(!same(j,records[i]))ReportModel.from(j);found[i]=j;
+                            if(i<3&&!same(j,records[i]))ReportModel.from(j);found[i]=j;
                         }catch(Exception e){info="Unreadable saved receipt · "+FILES[i];}
                     }
                 }
-                for(int i=0;i<found.length;i++){
+                for(int i=0;i<3;i++){
                     JSONObject j=found[i];if(j==null||same(j,records[i]))continue;
                     boolean terminal=i==0?!j.optString("outcome").equals("pending"):i==1?!ReportModel.active(j.optString("status")):true;
                     if(terminal)try{app.library.save(j);}catch(Exception e){info="Receipt readable · private history save failed";}
@@ -157,7 +157,7 @@ final class FieldDashboard {
             app.runOnUiThread(()->{
                 reading=false;if(app.isDestroyed()||app.isFinishing())return;
                 boolean changed=!folderStatus.equals(result);
-                for(int i=0;i<3;i++){changed|=!same(records[i],found[i]);records[i]=found[i];}
+                for(int i=0;i<found.length;i++){changed|=!same(records[i],found[i]);records[i]=found[i];}
                 folderStatus=result;if(changed)app.receiptsChanged();
             });
         }).start();

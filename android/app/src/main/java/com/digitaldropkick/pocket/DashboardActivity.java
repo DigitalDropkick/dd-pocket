@@ -150,7 +150,16 @@ public final class DashboardActivity extends Activity {
         JSONObject c=field.records[1];if(c==null)return "No collection receipt available";
         return v(c,"site","")+" · "+ReportModel.human(v(c,"status","unknown"))+" · "+ReportModel.array(c,"passes").length()+"/"+c.optInt("rounds")+" passes started";
     }
+    private void openManagedWifi(){
+        startActivity(new Intent(this,AwarenessActivity.class).putExtra("wifi_discovery",true));
+    }
     private void wifi(){
+        ui.section(content,"Android managed Wi-Fi");
+        ui.info(content,"Discover nearby access points while the phone stays associated. Requires precise Location and Android Location.");
+        ui.button(content,"Scan nearby Wi-Fi",true,this::openManagedWifi);
+        ui.section(content,"Advanced monitor-mode surveys");
+        ui.info(content,"Termux interrupts managed Wi-Fi for a supervised survey. A verified alternate link and independent recovery guard are required.");
+        ui.button(content,"Backend setup",false,this::checkBackend);
         ui.button(content,"Configure session",true,()->field.form("series"));
         ui.section(content,"Collection status");LinearLayout panel=ui.panel(content);ui.info(panel,sessionLine());
         JSONObject c=field.records[1];
@@ -247,11 +256,28 @@ public final class DashboardActivity extends Activity {
         }).start();
     }
     private void integration(){
-        ui.section(content,"Saved results");ui.info(ui.panel(content),field.folderStatus);ui.gap(content,6);
+        ui.section(content,"Backend setup");
+        ui.info(content,"Only advanced Termux tools use this bridge. Ordinary Wi-Fi discovery works directly in Android.");
+        ui.button(content,"Scan nearby Wi-Fi",true,this::openManagedWifi);
+        String installed=null;
+        try{ installed=getPackageManager().getPackageInfo("com.termux",0).versionName; }
+        catch(PackageManager.NameNotFoundException ignored){ }
+        boolean grant=checkSelfPermission(PERMISSION)==PackageManager.PERMISSION_GRANTED;
+        ui.info(ui.panel(content),"Termux application · "+(installed==null?"Missing":installed)
+            +"\nAndroid run-command permission · "+(grant?"Granted":"Not granted")
+            +"\nBackend protocol v1 · expected fingerprint\n"+BuildConfig.BACKEND_ID);
+        ui.section(content,"Local installation");
+        ui.info(content,BackendCheck.receipt(field.records[3]));
+        ui.info(content,"The owner kit includes the version-matched installer. It backs up installed tools. Link Termux → DD-Pocket-Reports to see its local installation receipt.");
         ui.pair(content,"Link reports folder",field::pickFolder,"Refresh receipts",field::refresh);
-        ui.section(content,"Termux commands");ui.info(ui.panel(content),backendMatches?"Installed backend matched this build. Each direct action is rechecked in Termux.":
-            "Manual mode. Direct execution requires your permission and a matching installed backend.");
-        ui.gap(content,6);ui.button(content,"Check installed backend",true,this::checkBackend);ui.pair(content,"Copy status command",()->copyAndOpen("dd-pocket-backend status"),"Open Termux",this::openTermux);
+        ui.section(content,"Optional direct commands");
+        ui.info(content,backendMatches?BackendCheck.Result.MATCH.text:getPreferences(0).getString("backend_note","Direct access has not been verified."));
+        ui.info(content,"Termux disables external apps by default. Enabling its bridge grants broad command access. Leave it disabled for normal Android discovery.");
+        if(installed!=null)ui.button(content,"Request read-only direct check",false,()->new AlertDialog.Builder(this)
+            .setTitle("Check through Termux?").setMessage("Send the fixed status command. Termux may show a policy error if its external-app bridge is disabled.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Request check",(d,w)->requestBackendResult(new String[]{"status"},"status")).show());
+        ui.button(content,"Review local status line",false,this::localStatus);
+        ui.button(content,"Open Termux",false,this::openTermux);
         for(Tool t:new Tool[]{Tool.PCAP,Tool.HISTORY,Tool.BASELINE})ui.tile(content,t.title,t.note,()->choose(t));
         ui.info(content,"DD Pocket Internal · "+BuildConfig.VERSION_NAME+" · code "+BuildConfig.VERSION_CODE);
     }
@@ -273,25 +299,25 @@ public final class DashboardActivity extends Activity {
         int position=ui.scroll.getScrollY();draw();ui.scroll.post(()->ui.scroll.scrollTo(0,position));
     }
     private void checkBackend() {
-        // Rechecking revokes the prior match, including when the dialog is canceled.
-        backendMatches = false;
-        pendingResult="";redraw();
-        EditText input = new EditText(this);
-        input.setSingleLine();
-        input.setHint("Paste the status line from Termux");
+        backendMatches=false;
+        navigate("Integration");
+        field.refresh();
+    }
+    private void backendNote(String note){
+        getPreferences(0).edit().putString("backend_note",note).apply();
+        redraw();notice(note);
+    }
+    private void localStatus(){
+        EditText input=new EditText(this);
+        input.setSingleLine();input.setHint("dd-pocket-backend status output");
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});
-        AlertDialog.Builder check = new AlertDialog.Builder(this).setTitle("Check installed Termux utilities")
-            .setMessage("Paste a status line from dd-pocket-backend status, or request the read-only check. Direct integration requires Termux command permission and allow-external-apps. This grants broad Termux access.")
-            .setView(input)
-            .setNeutralButton("Request check", (d,w) -> requestBackendResult(new String[]{"status"},"status"))
-            .setPositiveButton("Check status", (d,w) -> {
-                backendMatches = matchesBackend(input.getText().toString());
-                redraw();notice(backendMatches
-                    ? "Installed utility fingerprints match this dashboard. Termux rechecks them before direct execution."
-                    : "Missing or different backend. Review commands manually in Termux. Saved reports are available.");
-            })
-            .setNegativeButton("Cancel", null);
-        check.show();
+        new AlertDialog.Builder(this).setTitle("Review a local status line").setView(input)
+            .setPositiveButton("Check status",(d,w)->{
+                String line=input.getText().toString().trim();
+                if(line.isEmpty()){notice("Enter a status line to compare.");return;}
+                notice(matchesBackend(line)?"Local fingerprint matches. External command access is separately verified."
+                    :"This line does not confirm a matching installation. Review the installer receipt.");
+            }).setNegativeButton("Cancel",null).show();
     }
 
     private boolean managedSessionActive(){
@@ -352,6 +378,7 @@ public final class DashboardActivity extends Activity {
     }
     @Override protected void onPause(){resumed=false;handler.removeCallbacks(poll);super.onPause();}
     private void requestBackendResult(String[] args,String action){
+        if(action.equals("status"))backendMatches=false;
         if(!action.equals("status")&&!backendMatches){notice("Check the installed backend first.");return;}
         if(checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{PERMISSION},GRANT);notice("Retry the reviewed action after granting Termux command permission.");return;
@@ -369,10 +396,16 @@ public final class DashboardActivity extends Activity {
         android.content.SharedPreferences p=getSharedPreferences(TermuxResult.PREF,0);
         if(pendingResult.equals(p.getString("returned",""))){
             pendingResult="";boolean ok=p.getBoolean("ok",false);String action=p.getString("action","");
-            if(action.equals("status")){backendMatches=ok;redraw();notice(ok?"Installed backend matches this build.":"Backend check failed or differed. Manual mode is available.");}
+            if(action.equals("status")){
+                backendMatches=ok;
+                BackendCheck.Result reason=BackendCheck.Result.valueOf(p.getString("diagnostic","UNKNOWN"));
+                backendNote(reason.text);
+            }
             else {notice(ok?(action.equals("cancel")?"Stop requested. Wait for the final collection and recovery receipts.":"Site review finished. Refreshing the saved result."):"Termux reported failure. Review the local command and saved receipts.");field.refresh();}
         }else if(android.os.SystemClock.elapsedRealtime()-p.getLong("since",0)>60000){
-            pendingResult="";notice("No completion received from Termux. Check its notification or use manual mode.");
+            pendingResult="";
+            if("status".equals(p.getString("action",""))){backendMatches=false;backendNote(BackendCheck.Result.TIMEOUT.text);}
+            else notice("No completion received from Termux. Check its notification.");
         }
     }
     private void copyAndOpen(String command) {

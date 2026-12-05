@@ -92,9 +92,8 @@ echo "$STATUS"
 grep -qi 'wifi is disabled' <<< "$STATUS" || exit 1
 
 
-echo "Reconnect iPhone Bluetooth internet now."
-echo "Return to Termux when connected."
-read -r -p "Press ENTER to continue: " </dev/tty || exit 1
+echo "Rechecking the preverified Bluetooth PAN path after Wi-Fi disconnects."
+dd_check_recovery_path || exit 1
 
 echo "Waiting for Bluetooth IPv4..."
 for ((attempt=1; attempt<=15; attempt++)); do

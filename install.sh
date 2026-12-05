@@ -103,6 +103,36 @@ for name in "${tools[@]}"; do
     cmp -s -- "$repo/scripts/$name" "$bin/$name"
     echo "Installed: $name"
 done
+status=$(bash "$bin/dd-pocket-backend" status)
+[[ "$status" == "dd-pocket-backend-v1 $(bash "$repo/scripts/dd-pocket-backend" source-id)" ]] || {
+    echo "Post-install fingerprint mismatch; restoring backups." >&2; exit 1; }
 committed=1
+# This optional snapshot never enables Android/Termux access. Dashboard reads via a user-selected SAF tree.
+if ! python - "${status#* }" <<'RECEIPT'
+import datetime, json, os, sys, tempfile
+from pathlib import Path
+folder = Path.home() / "DD-Pocket-Reports"
+folder.mkdir(mode=0o700, exist_ok=True)
+if folder.is_symlink():
+    raise SystemExit(1)
+props = Path.home() / ".termux/termux.properties"
+try:
+    lines = props.read_text().splitlines() if props.exists() else []
+    values = [line.split("=", 1)[1].strip().lower() for line in lines
+              if "=" in line and line.split("=", 1)[0].strip() == "allow-external-apps"]
+    policy = {("true",): "enabled", ("false",): "disabled", (): "default_disabled"}.get(tuple(values), "unknown")
+except (OSError, UnicodeError):
+    policy = "unknown"
+snapshot = {"schema":"dd-pocket-backend-install-v1", "fingerprint":sys.argv[1],
+            "installed_utc":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "external_policy":policy}
+with tempfile.NamedTemporaryFile("w", dir=folder, delete=False) as output:
+    json.dump(snapshot, output)
+    output.flush()
+    os.fsync(output.fileno())
+os.replace(output.name, folder / "backend-install.json")
+RECEIPT
+then echo "Installer receipt unavailable; local status still verifies the installed files." >&2; fi
+echo "$status"
 echo "Installation complete. Existing captures and local configuration were not modified."
 echo "Run fieldkit for the menu. For normal Wi-Fi recovery, use wifiup."

@@ -1,5 +1,6 @@
 """Check the installed command guard and the real FieldKit menu in a disposable prefix."""
 
+import json
 import os
 import subprocess
 import tempfile
@@ -88,9 +89,12 @@ with tempfile.TemporaryDirectory() as temporary:
                  ["lora",fingerprint,"start","a"*32,"30","Bench","2"],["lora",fingerprint,"other","a"*32]):
         run("bash",guard,*args,success=False,environment=env)
     assert not (home/".local/share/dd-pocket/lora-rc3").exists()
-    assert not (home/"DD-Pocket-Reports").exists()
+    receipts=home/"DD-Pocket-Reports"
+    assert [p.name for p in receipts.iterdir()] == ["backend-install.json"]
+    installed=json.loads((receipts/"backend-install.json").read_text())
+    assert installed["schema"] == "dd-pocket-backend-install-v1" and installed["fingerprint"] == fingerprint
+    assert installed["external_policy"] == "default_disabled" and not (home/".termux/termux.properties").exists()
     run("bash",guard,"field",fingerprint,"review","fixture",environment=env)
-    import json
     doc=json.loads((home/"DD-Pocket-Reports/site-review.json").read_text())
     assert doc["status"]=="no_imports" and not (home/".local/share/dd-pocket/inventory.sqlite3").exists()
 print("PASS: typed dashboard action guard, invalid arguments, mismatched fingerprint and offline review")

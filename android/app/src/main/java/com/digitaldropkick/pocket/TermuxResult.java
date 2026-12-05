@@ -29,10 +29,14 @@ public final class TermuxResult extends BroadcastReceiver {
         Bundle b=i.getBundleExtra("result");
         boolean ok=b!=null&&succeeded(b.getInt("err",Integer.MIN_VALUE),b.getInt("exitCode",-1));
         String action=p.getString("action","");
+        SharedPreferences.Editor result = p.edit();
         if(action.equals("status")){
-            String stdout=b==null?null:b.getString("stdout");
-            ok=ok&&stdout!=null&&stdout.length()<=160&&DashboardActivity.matchesBackend(stdout);
+            BackendCheck.Result reason = b == null ? BackendCheck.Result.UNKNOWN : BackendCheck.classify(
+                b.getInt("err", Integer.MIN_VALUE), b.getInt("exitCode", -1), b.getString("stdout"),
+                b.getString("errmsg", "") + " " + b.getString("stderr", ""));
+            ok = reason == BackendCheck.Result.MATCH;
+            result.putString("diagnostic", reason.name());
         }
-        p.edit().remove("pending").putBoolean("ok",ok).putString("returned",id).apply();
+        result.remove("pending").putBoolean("ok",ok).putString("returned",id).apply();
     }
 }

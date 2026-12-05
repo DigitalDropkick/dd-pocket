@@ -127,10 +127,110 @@ dd_restore() {
     echo "Recovery receipt: $file"
     echo "Driver=$driver Android_Wi-Fi=$android association=$association global_IP=$ip tx_power_dBm=$power internet=not_tested"
     if [[ "$outcome" == verified ]]; then
+        dd_guard_clear || return 1
         echo "Wi-Fi recovery verified: mode 0, managed interface, association and IP address."
         return 0
     fi
+    # A finished, unverified recovery leaves the lease blocked for operator review.
+    local token="" state="$HOME/.local/state/dd-pocket"
+    if [[ -f "$state/active-guard" ]] && read -r token < "$state/active-guard" &&
+       [[ "$token" =~ ^guard-[[:alnum:]]{8}$ && -d "$state/$token" ]]; then
+        : > "$state/$token/unverified"
+    fi
     echo "Recovery unverified. Collection stopped. Check Wi-Fi at the handset." >&2
+    return 1
+}
+
+# One private line, "interface IPv4", identifies the operator's own alternate-path peer.
+# Do not infer reachability from the presence of PAN or the default Wi-Fi route.
+dd_check_recovery_path() {
+    local spec="$HOME/.config/dd-pocket/recovery-peer" iface peer extra bin route addresses
+    bin=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || return 1
+    [[ -f "$bin/wifiup" && ! -L "$bin/wifiup" && -x "$bin/wifiup" ]] || {
+        echo "Local recovery utility wifiup missing or not executable." >&2; return 1; }
+    bash -n "$bin/wifiup" && command -v setsid >/dev/null && command -v timeout >/dev/null || return 1
+    if [[ ! -f "$spec" || -L "$spec" ]] || ! read -r iface peer extra < "$spec" ||
+       [[ ! "$iface" =~ ^(bt-pan|bnep[0-9]+|eth[0-9]+|usb[0-9]+|rndis[0-9]+)$ ||
+          ! "$peer" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || -n "$extra" ]]; then
+        echo "Monitor mode blocked. Configure your alternate interface and owned recovery peer first." >&2
+        return 1
+    fi
+    python -c 'import ipaddress,sys; a=ipaddress.IPv4Address(sys.argv[1]); sys.exit(a.is_multicast or a.is_unspecified or a.is_loopback or int(a)==0xffffffff)' "$peer" 2>/dev/null || return 1
+    route=$(dd_root "ip -4 route get $peer oif $iface" 3) || route=""
+    addresses=$(dd_root "ip -4 -o addr show dev $iface scope global" 3) || addresses=""
+    if ! grep -Eq "(^|[[:space:]])dev $iface([[:space:]]|$)" <<< "$route" ||
+       ! awk -v peer="$peer" '$3=="inet" {split($4,a,"/"); found=1; if(a[1]==peer) self=1} END {exit (!found || self)}' <<< "$addresses"; then
+        echo "Monitor mode blocked. The alternate interface has no verified independent route to this peer." >&2
+        return 1
+    fi
+    if ! dd_root "/system/bin/ping -I $iface -c 1 -W 2 $peer" 4 >/dev/null; then
+        echo "Monitor mode blocked. The independent connection did not reach the configured peer." >&2
+        return 1
+    fi
+}
+
+# The owner holds the global radio lock; the detached guard never inherits that lock.
+# Every lease has a unique token, including when the same PID starts another operation.
+dd_guard_clear() {
+    local state="$HOME/.local/state/dd-pocket" token
+    [[ -f "$state/active-guard" ]] || return 0
+    read -r token < "$state/active-guard" || return 1
+    [[ "$token" =~ ^guard-[[:alnum:]]{8}$ ]] || return 1
+    rm -f -- "$state/active-guard"
+}
+
+dd_guard_owner_alive() {
+    local stat
+    local -a fields
+    IFS= read -r stat < "/proc/$1/stat" 2>/dev/null || return 1
+    # comm may contain spaces; field 22 is index 20 after the closing parenthesis.
+    read -ra fields <<< "${stat##*) }"
+    [[ ${fields[0]} != Z && ${fields[19]} == "$2" ]]
+}
+
+dd_guard_watch() {
+    local state="$HOME/.local/state/dd-pocket" token=$1 owner=$2 born=$3 deadline=$((SECONDS+600))
+    local fields current
+    [[ "$token" =~ ^guard-[[:alnum:]]{8}$ && "$owner" =~ ^[1-9][0-9]*$ && "$born" =~ ^[0-9]+$ ]] || return 2
+    [[ -d "$state/$token" && ! -L "$state/$token" ]] || return 2
+    dd_guard_owner_alive "$owner" "$born" || return 1
+    : > "$state/$token/ready" || return 1
+    while [[ -f "$state/active-guard" ]] && read -r current < "$state/active-guard" && [[ "$current" == "$token" ]]; do
+        if ! dd_guard_owner_alive "$owner" "$born"; then break; fi
+        if (( SECONDS >= deadline )); then kill -TERM "$owner" 2>/dev/null || :; break; fi
+        sleep 2
+    done
+    [[ -f "$state/active-guard" ]] && read -r current < "$state/active-guard" && [[ "$current" == "$token" ]] || return 0
+    exec 9>"$state/radio.lock" || return 1
+    if ! flock -w 390 9; then
+        echo 'Lock still busy; run wifiup locally after the operation exits.' > "$state/$token/attention"
+        return 1
+    fi
+    [[ -f "$state/active-guard" ]] && read -r current < "$state/active-guard" && [[ "$current" == "$token" ]] || return 0
+    [[ ! -f "$state/$token/unverified" ]] || return 1
+    dd_restore "$state/$token"
+}
+
+dd_guard_arm() {
+    local state="$HOME/.local/state/dd-pocket" run token owner=$BASHPID stat born
+    local -a fields
+    if [[ -e "$state/active-guard" ]]; then
+        echo "Earlier recovery is unresolved. Check its receipt and run local wifiup before retrying." >&2
+        return 1
+    fi
+    IFS= read -r stat < "/proc/$owner/stat" || return 1
+    read -ra fields <<< "${stat##*) }"; born=${fields[19]}
+    run=$(mktemp -d "$state/guard-XXXXXXXX") || return 1
+    token=${run##*/}
+    printf '%s\n' "$token" > "$state/active-guard" || return 1
+    setsid bash "${BASH_SOURCE[0]}" --watch "$token" "$owner" "$born" 9>&- </dev/null >"$run/watch.log" 2>&1 &
+    local i
+    for ((i=0;i<20;i++)); do
+        [[ ! -f "$run/ready" ]] || return 0
+        sleep 0.1
+    done
+    dd_guard_clear
+    echo "Independent Wi-Fi recovery guard failed to arm. Monitor mode blocked." >&2
     return 1
 }
 
@@ -163,7 +263,16 @@ dd_begin() {
             return 1
         fi
     fi
+    dd_check_recovery_path && dd_guard_arm || return 1
     trap dd_cleanup EXIT
+    trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
 }
+
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    [[ ${1:-} == --watch && $# == 4 ]] || exit 2
+    umask 077
+    dd_guard_watch "$2" "$3" "$4"
+fi

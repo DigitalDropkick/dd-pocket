@@ -13,6 +13,9 @@ done
 for tool in iw tcpdump; do printf '#!/bin/sh\nexit 99\n' > "$tmp/bin/$tool"; done
 chmod +x "$tmp/bin/"*
 cat >> "$tmp/bin/dd-pocket-radio-common" <<'MOCK'
+# Detached guard lifecycle and bound peer are tested separately in monitor-guard.sh.
+dd_check_recovery_path(){ :; }
+dd_guard_arm(){ :; }
 sleep(){ :; }
 dd_root(){
     local mode freq
