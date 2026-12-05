@@ -26,6 +26,12 @@ The tablet's existing pairing to an owned receiver could also have influenced th
 
 At handoff the phone was back on DD Pocket Home, showing **Start passive monitoring**, with 92% battery. Android reported both the field capture service and the USB receiver service idle.
 
+### Exact BLE pairing and registry readback
+
+In a subsequent check the owner identified an existing OnePlus Bluetooth pairing as their mobile radio and explicitly approved saving its exact address. Android exposed one matching named bond. Through **Known equipment → Add an exact identity**, the operator-approved entry was saved with verified confidence. Opening the asset and its assignment evidence confirmed that the stored address matched the bond exactly and that the evidence note survived. The address stayed out of the handoff. No new pairing or radio connection was needed to establish this record.
+
+A separate temporary BLE-only monitor with the verified filter ran for a nominal 32 seconds. Five sampled dashboard frames showed up to 22 received BLE callbacks and zero eligible verified identities. The registered radio's exact address was not observed in this window. Its live friendly label on the physical radar still needs a reception. The phone returned to Home at 91% battery and both collection services reported idle.
+
 ### Pre-update checks
 
 Before signing, the Acer rechecked the authorized physical target. It reported OnePlus LE2115, Android 13, installed Internal `0.6.0-rc4` and 96% battery. The RC4.2 kit pins the public signer verified on that installation. Virtual advertiser and local queue results are in [STATUS.md](STATUS.md).

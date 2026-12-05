@@ -4,7 +4,7 @@
 
 1. Completed the permanent owner-signed update to code 6 and verified the installed bytes, signing identity and original first-install time. [Owner procedure](docs/rc4/guided-enrollment.md)
 2. Confirmed pre-completion redraws, a selectable physical signal and RSSI history on the exact **Bluetooth → Start observation** route. The independent BLE survey service fed the dashboard during collection. **Home → Start passive monitoring** also drew fresh BLE callbacks with no formal survey. [OnePlus evidence](DEVICE.md)
-3. The remaining physical registry check needs an owned advertiser whose exact address the owner can independently corroborate. Confirm that address manually, then check for its friendly name in a separate observation. The owner's controlled power cycles are recorded in the device log. The disposable emulator already verified manual multi-address confirmation, external registry import and radar names with synthetic equipment. [Supervised enrollment results](DEVICE.md#supervised-ble-enrollment)
+3. The owner confirmed one existing BLE pairing for a mobile radio. Its exact address, verified confidence and evidence were read back from the handset registry. A separate passive check heard other advertisements. The next physical check is to see this exact identity advertise on a later occasion and open its friendly label from the live radar. The disposable emulator already verified live names, manual multi-address confirmation and external registry import with synthetic equipment. [Physical pairing and readback](DEVICE.md#exact-ble-pairing-and-registry-readback)
 
 ## RC4.1 owner acceptance
 

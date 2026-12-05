@@ -14,6 +14,8 @@ A controlled Android 13 emulator run switched two known virtual advertisers off 
 
 On the physical OnePlus the bounded Bluetooth radar rendered 23 advertising identities from 1,439 callbacks and opened a signal locator from an actual marker. The independent BLE survey service and the temporary Home monitor also produced successive live frames. Five owner-supervised enrollment comparisons ran on the handset. The tablet produced two candidates, one passing the repetition and witness checks. The removable USB adapter and keyboard each produced one sparse candidate. The phone and mouse produced zero. All candidates remain unassigned pending independent evidence. [Physical acceptance record](DEVICE.md#supervised-ble-enrollment)
 
+In a separate owner-authorized test, one mobile radio's saved Android Bluetooth pairing supplied independent exact-address evidence. The verified registry entry and its supporting note were read back on the OnePlus. A fresh passive window showed up to 22 BLE callbacks and zero exact matches for the radio. Live reception of that entry remains unverified. [Physical registry result](DEVICE.md#exact-ble-pairing-and-registry-readback)
+
 ## December 5 · RC4.1 radar and registry candidate
 
 The owner-signable candidate is `3cfd5456c5b19e83dc3ae7700f9525fe1c755f7f`, code 5. Two Acer builds, including a fresh source archive, and the independently downloaded GitHub Actions APK produced unsigned SHA-256 `09b217c5c39e69d74d86664ec99e3a6a6d3c46159700752e32967111cf97106c`. The shared BLE journal and Canvas counters landed in `9927011`, temporary passive monitoring and the locator in `8578941`, and the personal exact-address registry in `3cfd545`.
