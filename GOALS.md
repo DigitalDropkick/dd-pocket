@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Recognize owned equipment in the field
+
+Select the owned device before taking the baseline. Use a controlled power change, independent witnesses and explicit owner confirmation to associate individual advertising identities. Keep sparse or rotating observations unresolved. Make reviewed names, confidence and measurement history accessible on the live scope with all processing and registry storage local. [Guided enrollment](docs/rc4/guided-enrollment.md)
+
 ## Passive awareness and personal equipment
 
 Make RSSI-only observations usable during collection. Keep quick passive monitoring volatile. Link each exact Wi-Fi, BLE or mesh identity to owned equipment only after the operator reviews the supporting evidence. Preserve neutral unclassified status and measure each source's coverage. [RC4.1 field guide](docs/rc4/awareness-registry.md)

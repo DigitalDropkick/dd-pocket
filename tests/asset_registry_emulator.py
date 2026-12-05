@@ -94,12 +94,13 @@ def main():
     assert sql("SELECT count(*) FROM asset WHERE id='"+other_id+"'")=="0"
     assert sql("SELECT name FROM asset WHERE id='"+existing["id"]+"'")==name
     print("GUI conflicting import rolled back its earlier new asset and preserved the original owner claim",flush=True)
-    # Walk all three non-recording windows. Platform Wi-Fi callbacks come from the emulator fixture.
-    tap("Guided power-cycle enrollment",scroll=True)
+    # The owned asset is selected before the three non-recording Bluetooth windows.
+    tap("Enroll a Bluetooth device",scroll=True);tap(name,scroll=True)
+    assert any(name+" · Bluetooth LE" in n.get("text","") for n in tree())
     before=sql("SELECT count(*) FROM asset_identity")
     for caption in ("Capture baseline","Capture powered-off window","Capture powered-on window"):
         tap(caption,prefix=True)
-        shell("cmd","wifi","start-scan");time.sleep(30.3)
+        time.sleep(30.3)
     tap("Review changes");assert any("Power-cycle comparison"==n.get("text") for n in tree())
     assert sql("SELECT count(*) FROM asset_identity")==before
     print("Three timed GUI windows completed; review created no automatic asset claim",flush=True)

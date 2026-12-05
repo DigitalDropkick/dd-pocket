@@ -76,8 +76,14 @@ def tap(label, scroll=False):
 def open_dialog(label,title):
     for _ in range(3):
         tap(label)
-        if any(n.get("text","").casefold()==title.casefold() for n in tree()):
+        visible={n.get("text","").casefold() for n in tree()}
+        if title.casefold() in visible:
             return
+        # A collector update can reflow rows between accessibility read and tap.
+        if "keep collecting" in visible:
+            tap("Keep collecting")
+        elif "cancel" in visible:
+            tap("Cancel")
     raise AssertionError("Dialog did not open: "+title)
 
 def launch():

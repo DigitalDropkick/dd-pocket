@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## RC4.2 physical acceptance gate
+
+The Acer rechecked the authorized physical target during the code 6 handoff. It reported OnePlus LE2115, Android 13, installed Internal `0.6.0-rc4` and 96% battery. The operator confirmed the new release had not been signed at that point. The RC4.2 kit pins the public signer verified on that installation. The new bounded radar, locator, passive listener and controlled power-cycle measurements on the handset await the owner's in-place update. Virtual advertiser and local queue results are in [STATUS.md](STATUS.md).
+
+After an Acer terminal interruption, wireless ADB reconnected to the already authorized OnePlus debugging endpoint. The phone still reported Android 13 and Internal RC4, with 98% battery at this check. The RC4.2 owner kit passed a fresh integrity check.
+
 ## RC4 bounded BLE radar field defect and RC4.1 gate
 
 The operator confirmed using **Bluetooth → Start observation** and the report JSON export. Their separate 30-second RC4 run yielded 27 advertising addresses, 1,388 advertisements (about 46.2/s), 14 connectable identities, valid RSSI, no reported TX power, and completed without truncation. The integrated radar remained empty. These aggregate results came from the operator. The earlier on-device 946-row test below exercised the separate field service and live inventory, and the DDM1 test left the global scope filter on LoRa. Neither established that the bounded BLE report fed the radar.

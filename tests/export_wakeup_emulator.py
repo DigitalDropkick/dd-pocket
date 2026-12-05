@@ -62,7 +62,7 @@ shell("input","keyevent","KEYCODE_WAKEUP")
 shell("wm","dismiss-keyguard")
 shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",
       "-n",pkg+"/com.digitaldropkick.pocket.DashboardActivity")
-assert sql("PRAGMA user_version;")=="4"
+assert sql("PRAGMA user_version;")=="5"
 assert sql("SELECT count(*) FROM field_run WHERE state='collecting';")=="0"
 assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL;")=="0"
 
