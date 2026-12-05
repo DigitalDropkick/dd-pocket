@@ -1,4 +1,13 @@
-# DD Pocket RC3 owner handoff
+# DD Pocket field acceptance
+
+## RC4 · December 5
+
+1. Use the verified code 4 owner kit and update the existing Internal package in place. Confirm the version over the already authorized wireless ADB transport. Keep the receiver, BLE and Termux archives intact. [Signing, install and recovery](docs/rc4/acceptance.md)
+2. On the OnePlus, run a brief app-controlled USB survey with DDM1, the operator-labeled antenna and per-session GPS consent. Verify the USB grant, matching handshake, fresh RF counter and Live display; save the result even if reception is insufficient. Run a short BLE scan, inspect the live inventory and make a verified local export of the new survey. Preserve operational evidence on the phone. [Physical results](DEVICE.md)
+3. With adequate charge, validate deliberate detach/replug, saved segments, one USB owner, bounded screen-off observation, phone power and PAN continuity. Use an owned advertiser at independently measured distances for calibration and a held-out run. Plan a separate native Wi-Fi recovery trial with a working alternate management link and explicit handset consent.
+4. Keep the local export queue usable offline. A later private receiver can issue signed acknowledgements under the documented interface. Treat a local file as exported until that independent receipt is verified. MeshDeck and external synchronization infrastructure have separate owners and deployment decisions. [Queue and receipt contract](docs/rc4/interfaces.md)
+
+## Archived RC3 owner handoff
 
 1. Review `b6a56c0`, the reproducible unsigned checksum and the synthetic Android 13 walkthrough. The candidate is stacked on the exact RC2 product. The owner chooses when to sign, transfer and install code 3 with the permanent key. [Review #4](https://github.com/DigitalDropkick/dd-pocket/pull/4) · [Build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47230867769)
 2. Open the existing archive and verify the same Termux folder grant. Review backend preflight from the exact source in local Termux with collectors idle. An authorized `--apply` backs up utility files. Check the new fingerprint before direct commands. Preserve the prior installation, captures, inventory and frozen baselines.

@@ -1,4 +1,10 @@
-# DD Pocket goals · RC3
+# DD Pocket goals
+
+## RC4 field acceptance
+
+Operate DD Pocket from Home, Live, Inventory, Surveys and Evidence on the OnePlus. An operator can start a bounded survey, see the last verified measurement and the collector's health, stop and save a partial session, and export a verified local copy. Keep the original in protected storage. Distinguish nearby advertisements, approved equipment, verified network membership and actual local security events.
+
+DD Pocket and MeshDeck have separate repositories, releases, application identities and radio owners. DD Pocket's native Bluetooth, managed Wi-Fi, USB LoRa and GPS paths work independently of Termux and MeshDeck. Preserve the optional, separately guarded Termux monitor-mode path. An owned transmitter and receiver measurements are required to establish fresh physical RF reception. Retain the confidence and coverage limits of Bluetooth proximity estimates. [RC4 acceptance procedure](docs/rc4/acceptance.md) · [Optional interfaces](docs/rc4/interfaces.md)
 
 ## RC3 operational objective
 

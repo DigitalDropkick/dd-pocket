@@ -30,7 +30,12 @@ def find(target,scroll=False,partial=False):
         for n in ns:
             fields=(n.get("text",""),n.get("content-desc",""))
             if any((target.casefold() in v.casefold() if partial else target.casefold()==v.casefold()) for v in fields):return n
-        if scroll:shell("input","swipe",510,1750,510,700,330)
+        if scroll:
+            pane=next((n for n in ns if n.get("scrollable")=="true"),None)
+            if pane is None:break
+            left,top,right,bottom=map(int,re.findall(r"\d+",pane.get("bounds")))
+            x=(left+right)//2
+            shell("input","swipe",x,top+3*(bottom-top)//4,x,top+(bottom-top)//4,330)
     raise RuntimeError((target,[(n.get("text") or n.get("content-desc")) for n in ns if n.get("text") or n.get("content-desc")]))
 def tap(target,scroll=False,partial=False):
     n=find(target,scroll,partial);x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds")))

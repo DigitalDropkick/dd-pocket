@@ -1,4 +1,18 @@
-# OnePlus 9 device record · RC3
+# OnePlus 9 device record
+
+## December 5 · Physical acceptance
+
+The Acer reached the intended OnePlus LE2115 over authorized wireless ADB and read Android 13, installed Internal `0.6.0-rc3` code 3 and 22% battery at initial inspection. The Android USB host's *currently attached devices* contained the supported DDM1 VID/PID `239a:8029`. Addam reports that the attached antenna is the new Muzi Works antenna. Enumeration establishes host detection. RC4 permission, a matching configuration nonce and fresh incoming RF each require their own evidence. Only aggregate acceptance results belong in this record.
+
+The attached USB descriptor exposed CDC control interface 0 (class 2) and data interface 1 (class 10), with bulk OUT `0x01` and bulk IN `0x82`, both with 64-byte maximum packet size. These match the RC4 receiver's endpoint selection. This check read the Android USB host manager without claiming either interface. The installed RC3 APK verified with a modern Android signature, providing a public signer for the in-place update continuity check.
+
+At 15:51 UTC Android accepted the owner-signed RC4 in-place update over wireless ADB. Post-install verification on the actual installed release confirmed code 4, the same public signer as RC3, payload equality to the reviewed unsigned build, and the original first-install time. The phone reported 19% at installation. Operational archives were not opened for this check.
+
+Addam accepted the Android USB permission prompt. The physical RC4 receiver entered **listening** during a GUI-started, 300-second bounded survey, displayed radio/firmware metadata and recorded one verified segment, 16,200 USB bytes and 127 decoded frames before the controlled transmission. At the first checkpoint it showed zero fresh incoming packets. A subsequent increment to three local-origin packets still left fresh RF at zero. The independent foreground service continued while another screen had focus.
+
+Addam's earlier December 5 field report counted 366 independent GPS observations in a 46-minute mobile run, 421 across three sessions, successful DDM1 CDC handshakes, approximately 80 cached nodes and graceful USB release. The mobile run had 17 local-origin packets and zero incoming RF measurements. That collector intentionally leaves `observer_gps` empty on local-origin packets. Sparse reception predates the antenna change. The cause of sparse incoming RF remains unresolved. [Source review and controlled test](docs/rc4/upstream.md)
+
+The operator authorized a brief non-destructive test to a 4% floor. While discharging the RC4 services warn at 15% and save and stop at or below 5%. Controlled BLE distance calibration, long screen-off coexistence and comparative antenna performance have separate acceptance criteria. [Physical walkthrough](docs/rc4/acceptance.md)
 
 ## December 3 · USB receiver baseline and RC3 validation boundary
 

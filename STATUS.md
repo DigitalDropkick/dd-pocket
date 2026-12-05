@@ -1,4 +1,21 @@
-# DD Pocket RC3 release status
+# DD Pocket release status
+
+## December 5 · RC4 owner candidate
+
+DD Pocket Internal `0.6.0-rc4`, version code 4, package `com.digitaldropkick.pocket.internal`. Product `948154a5e42417c84c134b38f21ff8d1712d7ee3` includes source review `36af37d` and guarded backend changes `ca13a40`, based on the RC3 rollback checkpoint `12e60fc07ff396b1428c3ddb6d2209dd51eb00f4`. Two Acer builds and the independently downloaded, verified CI APK have unsigned SHA-256 `b10849995b03cb5a80a305d6892f8e96b7cc2912008f3c717ec13fc6fc9786a0`. The optional Termux fingerprint is `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. [Product commit](https://github.com/DigitalDropkick/dd-pocket/commit/948154a5e42417c84c134b38f21ff8d1712d7ee3) · [Successful candidate build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47536324074)
+
+| Evidence | Result |
+| --- | --- |
+| Source and automated tests | 28 Android JVM tests passed. Debug lint reported 0 errors and 36 warnings. The backend suite, compatibility guard, four-format PCAP tests, signed-receipt tests and Meshtastic SDK 2.7.11 fixtures passed. Fragmented synthetic USB transfers covered the handshake, early packet metadata, nullable SNR, detach, reconnect and wrong-radio handling. |
+| Standalone Android 13 emulator | The actual debug RC3 → RC4 upgrade migrated a synthetic legacy observation and its RSSI. With Termux absent, GUI sessions received virtual BLE advertisements, managed Wi-Fi results and virtual GPS fixes. During the upgrade exercise, the BLE scanner recorded 242 callback rows, including 28 with the screen off. Managed Wi-Fi recorded two measurements. GPS continued after leaving the frontend, turning off the screen and disabling emulator Wi-Fi. |
+| Local export | The emulator produced three session bundles. The test independently checked each complete ZIP and its inner JSONL digest against the receipts, found the original records, and retried a lost receipt without a duplicate file. Remote acknowledgement is a separate future receiver operation. |
+| Concurrent completion limitation | In a later API 33 run the immediate export job finished with two of three new bundles exported and one still pending after 75 seconds. The periodic job remained registered. **Evidence → Retry pending** promptly verified the third bundle. Its protected original was intact. Prompt automatic export of overlapping completions is an open RC4 issue. |
+| Low battery | The emulator stopped ongoing native receiver/GPS and BLE sessions when its simulated discharging battery reached 5%. Both retained their measured rows, released their survey wake locks and exported after simulated recharge. Physical battery and lifecycle results are tracked separately. |
+| Physical | Current OnePlus evidence, operator-reported earlier field results and remaining gates are tracked individually in the device record. [Handset record](DEVICE.md) |
+
+The native receiver uses Android USB Host and owns the CDC interface for a bounded session. BLE and managed Wi-Fi have independent sessions, GPS can run separately or with LoRa, and local export has an offline queue. The seven hardware-validated v0.2 tools remain available. The N0RMA review and attribution, sparse-reception investigation and optional MeshDeck interchange are recorded separately. [Upstream review](docs/rc4/upstream.md) · [Optional interfaces](docs/rc4/interfaces.md) · [Owner walkthrough](docs/rc4/acceptance.md) · [Android 13 screenshots](docs/rc4/README.md)
+
+## Archived RC3 release status
 
 **Owner-signable candidate.** Product `b6a56c07fe5ad213906e920cb5157eece673a780`, DD Pocket Internal `0.6.0-rc3`, code 3. Both Acer builds and the downloaded GitHub Actions artifact have unsigned SHA-256 `fc5d5196e1ad52edd791fffa1395a5b5db2b37ae736e0c030cfda525377ba7c5`. The embedded Termux fingerprint is `bfa4043a81bfc566245695ad368d35cd076b1a9c98d957743433255087510472`. The verifier checked the package, version, release flags, alignment and unsigned input. The Acer Desktop owner kit contains the same APK. Owner signing and physical RC3 acceptance remain pending. [Private review #4](https://github.com/DigitalDropkick/dd-pocket/pull/4) · [Exact build and artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47230867769) · [Owner signing, install and rollback](https://github.com/DigitalDropkick/dd-pocket/blob/743b1d4cff402680d34b4f4e2dac3422b66c00b0/docs/rc3/acceptance.md)
 
