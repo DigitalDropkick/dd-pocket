@@ -7,9 +7,10 @@ import types
 import time
 import struct
 import secrets
+from collections import Counter
 import json
 import fcntl
-from dd_rf_store import ROOT, SID, classify, correlate, db_open, event, survey, transition
+from dd_rf_store import ROOT, SID, classify, correlate, db_open, event, gps_reason, path_evidence, survey, transition
 
 # Android compatibility
 compat = types.ModuleType("serial.tools.list_ports_posix")
@@ -87,8 +88,35 @@ def permitted():
             and time.time()-row["heartbeat"]<12 and time.time()<row["started"]+row["seconds"])
 if not permitted(): raise SystemExit(2)
 
+stats = Counter()
+last = {}
+stage = "handshake"
+next_flush = 0.
+next_keepalive = 0.
+with db:
+    attempt = db.execute("INSERT INTO link_health(sid,body) VALUES(?,?)", (sid, "{}")).lastrowid
+
+
+def flush_health(force=False):
+    global next_flush
+    if force or time.monotonic() >= next_flush:
+        with db:
+            db.execute("UPDATE link_health SET body=? WHERE id=?",
+                       (json.dumps({"counts": dict(stats), "last": last, "stage": stage}), attempt))
+        next_flush = time.monotonic() + 3
+
+
 def frames(pending,until):
     while time.monotonic()<until and permitted():
+        global next_keepalive
+        flush_health()
+        if stage == "listening" and time.monotonic() >= next_keepalive:
+            # SDK 2.7.11 sends a local client heartbeat immediately and every 300 s.
+            heartbeat = mesh_pb2.ToRadio()
+            heartbeat.heartbeat.CopyFrom(mesh_pb2.Heartbeat())
+            send(heartbeat)
+            stats["client_heartbeats"] += 1
+            next_keepalive = time.monotonic() + 300
         while len(pending)>=4:
             start=pending.find(b"\x94\xc3")
             if start<0:
@@ -97,32 +125,59 @@ def frames(pending,until):
             if len(pending)<4:break
             size=int.from_bytes(pending[2:4],"big")
             if size>512:
+                stats["oversize_frames"] += 1
                 del pending[0];continue
             if len(pending)<4+size:break
             payload=bytes(pending[4:4+size]);del pending[:4+size]
             response=mesh_pb2.FromRadio()
             try:response.ParseFromString(payload)
-            except DecodeError:continue
+            except DecodeError:
+                stats["decode_errors"] += 1
+                continue
+            kind = response.WhichOneof("payload_variant")
+            stats["frames"] += 1
+            if kind: stats["frame_" + kind] += 1
+            last["frame"] = time.time()
             yield response
         buf=C.create_string_buffer(64);received=I()
         rc=lib.libusb_bulk_transfer(dev,0x82,buf,64,C.byref(received),1000)
-        if rc not in (0,-7):check("Bulk read",rc)
+        if rc == -7: stats["read_timeouts"] += 1
+        if rc not in (0,-7):
+            stats["usb_errors"] += 1
+            check("Bulk read",rc)
+        if received.value:
+            stats["usb_bytes"] += received.value
+            last["bytes"] = time.time()
         pending.extend(buf.raw[:received.value])
 
-def record_packet(packet,started):
+def packet_metadata(packet, now):
     fields={f.name for f,_ in packet.ListFields()}
     origin=getattr(packet,"from")
     if not origin:return
-    now=time.time();rssi=packet.rx_rssi if "rx_rssi" in fields else None
+    rssi=packet.rx_rssi if "rx_rssi" in fields else None
     snr=packet.rx_snr if "rx_snr" in fields else None
     rx=packet.rx_time or None
-    category=classify(local_node,origin,packet.via_mqtt,int(packet.transport_mechanism),rssi,rx,now,started)
-    row={"source":f"!{origin:08x}","packet_id":packet.id,"rx_time":rx,"rssi":rssi,"snr":snr,
-         "class":category,"transport":int(packet.transport_mechanism),"via_mqtt":packet.via_mqtt,
-         "hop_start":packet.hop_start if "hop_start" in fields else None,
-         "hop_limit":packet.hop_limit if "hop_limit" in fields else None}
+    return {"source":f"!{origin:08x}","packet_id":packet.id,"rx_time":rx,"rssi":rssi,"snr":snr,
+            "transport":int(packet.transport_mechanism),"via_mqtt":packet.via_mqtt,
+            "hop_start":packet.hop_start if "hop_start" in fields else None,
+            "hop_limit":packet.hop_limit if "hop_limit" in fields else None,
+            "arrival":now}
+
+
+def record_packet(row, started, handshake=False):
+    if not row: return
+    now, rx = row.pop("arrival"), row["rx_time"]
+    category = classify(local_node, int(row["source"][1:],16), row["via_mqtt"],
+                        row["transport"], row["rssi"], rx, now, started)
+    row.update({"class":category, "arrival_phase":"handshake" if handshake else "listening",
+                "path":path_evidence(row["hop_start"],row["hop_limit"])})
     result=db.execute("SELECT body FROM events WHERE sid=? AND kind='fix' ORDER BY seq DESC LIMIT 1",(sid,)).fetchone()
-    row["observer_gps"]=correlate(json.loads(result[0]) if result else None,category,rx,now)
+    fix = json.loads(result[0]) if result else None
+    row["observer_gps"] = correlate(fix, category, rx, now)
+    row["gps_reason"] = gps_reason(fix, category, rx, now, survey(db,sid)["gps"])
+    stats["packet_" + category] += 1
+    last["packet"] = now
+    if category == "fresh": last["fresh_rf"] = now
     with db:
         if permitted():event(db,sid,"packet",now,row)
 
@@ -179,9 +234,15 @@ try:
     pending=bytearray();firmware="";complete=False
     started=time.time()
     stream=frames(pending,time.monotonic()+min(60,survey(db,sid)["seconds"]))
+    early = []
     for response in stream:
         kind=response.WhichOneof("payload_variant")
         if kind=="my_info":local_node=response.my_info.my_node_num
+        elif kind=="packet":
+            if len(early) < 512:
+                early.append(packet_metadata(response.packet,time.time()))
+            else:
+                stats["handshake_packet_overflow"] += 1
         elif kind=="metadata":firmware=str(response.metadata.firmware_version)[:64]
         elif kind=="config_complete_id" and response.config_complete_id==nonce:
             complete=True;break
@@ -194,9 +255,13 @@ try:
         db.execute("UPDATE surveys SET node=?,firmware=CASE WHEN ?='' THEN firmware ELSE ? END,segments=segments+1 WHERE id=? AND token=?",
                    (identity,firmware,firmware,sid,token))
     transition(db,sid,"listening","USB configuration nonce verified")
+    stage = "listening"
+    for row in early:
+        record_packet(row,started,handshake=True)
+    flush_health(True)
     # Reuse the same byte buffer for packets following the nonce in a single USB read.
     for response in frames(pending,time.monotonic()+survey(db,sid)["seconds"]):
-        if response.WhichOneof("payload_variant")=="packet":record_packet(response.packet,started)
+        if response.WhichOneof("payload_variant")=="packet":record_packet(packet_metadata(response.packet,time.time()),started)
     goodbye=mesh_pb2.ToRadio();goodbye.disconnect=True;send(goodbye)
 except (RuntimeError,OSError):
     if permitted():transition(db,sid,"disconnected","USB transfer or handshake interrupted")
@@ -206,4 +271,5 @@ finally:
         for interface in reversed(claimed):lib.libusb_release_interface(dev,interface)
         lib.libusb_close(dev)
     lib.libusb_exit(ctx)
-    owner.close();db.close()
+    try: flush_health(True)
+    finally: owner.close();db.close()

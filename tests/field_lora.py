@@ -84,7 +84,9 @@ if "--sdk" in sys.argv:
                         meta=mesh_pb2.FromRadio();meta.metadata.firmware_version="fixture-fw"
                         ack=mesh_pb2.FromRadio(config_complete_id=msg.want_config_id)
                         pkt=mesh_pb2.FromRadio();p=pkt.packet;setattr(p,"from",99);p.rx_time=int(time.time());p.rx_rssi=-83;p.transport_mechanism=1;p.id=12
-                        for r in (info,meta,ack,pkt):
+                        local=mesh_pb2.FromRadio();setattr(local.packet,"from",self.node);local.packet.id=102
+                        relayed=mesh_pb2.FromRadio();relayed.CopyFrom(pkt);relayed.packet.hop_start=3;relayed.packet.hop_limit=1
+                        for r in (local,info,meta,ack,relayed):
                             b=r.SerializeToString();self.payload.extend(b"\x94\xc3"+len(b).to_bytes(2,"big")+b)
                 received._obj.value=size;return 0
             assert ep==0x82
@@ -97,7 +99,16 @@ if "--sdk" in sys.argv:
             try:runpy.run_path(str(scripts/"dd-lora-usb"))
             except (RuntimeError,SystemExit):pass
     rows=store.rows(db,key,"packet",10)
-    assert len(rows)==2 and all(r["rssi"]==-83 and r["snr"] is None and r["class"]=="fresh" for r in rows)
+    fresh=[r for r in rows if r["class"]=="fresh"]
+    local=[r for r in rows if r["class"]=="local"]
+    assert len(fresh)==2 and all(r["rssi"]==-83 and r["snr"] is None and r["path"]=="relayed" for r in fresh)
+    assert len(local)==2 and all(r["arrival_phase"]=="handshake" and r["observer_gps"] is None for r in local)
+    h=store.link_totals(db,key)
+    assert h["attempts"]==3 and h["counts"]["packet_local"]==2 and h["counts"]["client_heartbeats"]==2
+    assert h["counts"]["usb_bytes"]>0 and h["last"]["fresh_rf"]>0
+    assert store.gps_reason(fix,"local",101,105,True)=="ineligible_local"
+    assert store.gps_reason(fix,"fresh",101,105,True)=="paired"
+    print("PASS handshake packets retained only after verified identity, USB counters, local origin and relayed RF")
     assert store.survey(db,key)["state"]=="wrong_radio" and store.survey(db,key)["segments"]==2
     assert store.survey(db,key)["firmware"]=="fixture-fw"
     print("PASS SDK 2.7.11 real Protobuf, fragmented nonce handshake, nullable SNR, detach, same-radio reconnect and identity rejection")

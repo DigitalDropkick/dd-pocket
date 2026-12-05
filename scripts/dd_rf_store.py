@@ -1,4 +1,4 @@
-"""Private RC3 survey journal and allowlisted handset projections."""
+"""Private survey journal and allowlisted handset projections."""
 import json
 import math
 import os
@@ -32,6 +32,8 @@ def db_open(root=ROOT):
       detail TEXT DEFAULT '', ended REAL, segments INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, sid TEXT NOT NULL, kind TEXT NOT NULL,
       ts REAL NOT NULL, body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS link_health(id INTEGER PRIMARY KEY, sid TEXT NOT NULL, body TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS by_link ON link_health(sid,id);
     CREATE INDEX IF NOT EXISTS by_session ON events(sid,kind,seq);
     """)
     return db
@@ -95,6 +97,32 @@ def correlate(fix,classification,rx,received):
     return None
 
 
+def gps_reason(fix, category, rx, received, enabled):
+    if not enabled: return "gps_off"
+    if category != "fresh": return "ineligible_" + category
+    if not fix: return "awaiting_fix"
+    return "paired" if correlate(fix, category, rx, received) else "fix_outside_window"
+
+
+def path_evidence(start, left):
+    if start is None or left is None or not 0 <= left <= start <= 7:
+        return "unknown"
+    return "relayed" if start > left else "no_hop_decrement"
+
+
+def link_totals(db, sid):
+    result = {"counts": {}, "last": {}, "attempts": 0}
+    for raw, in db.execute("SELECT body FROM link_health WHERE sid=? ORDER BY id", (sid,)):
+        part = json.loads(raw)
+        result["attempts"] += 1
+        for key, value in part.get("counts", {}).items():
+            result["counts"][key] = result["counts"].get(key, 0) + value
+        for key, value in part.get("last", {}).items():
+            result["last"][key] = max(value, result["last"].get(key, 0))
+        result["stage"] = part.get("stage", "opening")
+    return result
+
+
 def rows(db,sid,kind,limit):
     out=[]
     for row in db.execute("SELECT * FROM events WHERE sid=? AND kind=? ORDER BY seq DESC LIMIT ?",(sid,kind,limit)):
@@ -124,6 +152,7 @@ def publish(db,sid,reports=REPORTS):
          "packets":rows(db,sid,"packet",96),"fixes":rows(db,sid,"fix",64),
          "receipts":rows(db,sid,"receipt",12),"history":[summary(db,r) for r in db.execute(
              "SELECT * FROM surveys ORDER BY started DESC LIMIT 32")]}
+    doc["usb_health"] = link_totals(db, sid)
     dbfile=Path(db.execute("PRAGMA database_list").fetchone()[2])
     doc["journal_bytes"]=sum(p.stat().st_size for p in (dbfile,Path(str(dbfile)+"-wal"),Path(str(dbfile)+"-shm")) if p.is_file())
     atomic(reports/"lora-field.json",lambda f:json.dump(doc,f,separators=(",",":")))
@@ -132,7 +161,7 @@ def publish(db,sid,reports=REPORTS):
 def export_session(db,sid,reports=REPORTS):
     if not SID.fullmatch(sid) or survey(db,sid) is None: raise ValueError("Unknown survey")
     def write(f):
-        f.write(json.dumps({"schema":"dd-pocket-lora-session-v1","session":summary(db,survey(db,sid))})+"\n")
+        f.write(json.dumps({"schema":"dd-pocket-lora-session-v1","session":summary(db,survey(db,sid)),"usb_health":link_totals(db,sid)})+"\n")
         for r in db.execute("SELECT * FROM events WHERE sid=? ORDER BY seq",(sid,)):
             f.write(json.dumps(dict(json.loads(r["body"]),kind=r["kind"],seq=r["seq"],time=r["ts"]))+"\n")
     atomic(reports/("lora-"+sid+".jsonl"),write)

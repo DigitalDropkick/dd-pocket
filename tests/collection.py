@@ -154,3 +154,44 @@ for trigger in ("dashboard", "keyboard"):
             if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
             os.close(master)
 print("PASS: dashboard cancellation at first confirmation and independent local interrupt leave zero passes")
+
+# Exercise the actual GUI consent rendezvous with a virtual clock and no radio subprocess.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / ".local/share/dd-pocket"
+    gui_args = SimpleNamespace(**vars(args), dashboard=True)
+    clock = [0.]
+    selected = []
+    def gui_sleep(delay):
+        clock[0] += delay
+        receipts = list((root / "collection-sessions").glob("session-*/progress.json"))
+        if not receipts:
+            return
+        state = json.loads(receipts[0].read_text())
+        if state["status"] != "awaiting_operator" or selected:
+            return
+        auth = state["approval"]
+        sid = state["session_id"]
+        try:
+            mod["approve_pass"](root, "fixture", sid, auth["pass"], "0" * 32)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Unrelated approval accepted")
+        mod["approve_pass"](root, "fixture", sid, auth["pass"], auth["nonce"])
+        try:
+            mod["approve_pass"](root, "fixture", sid, auth["pass"], auth["nonce"])
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("Consent reused")
+        selected.append(auth["pass"])
+    class FailedObservation:
+        def __init__(self, *args, **kwargs):
+            self.returncode = 1
+        def poll(self):
+            return self.returncode
+        def wait(self, **kwargs):
+            return self.returncode
+    final = mod["collect"](gui_args, root, None, lambda: False, lambda: clock[0], gui_sleep, FailedObservation)
+    assert selected == [1] and len(final["passes"]) == 1 and final["status"] == "recovery_unverified"
+print("PASS GUI consent binds one exact pass; stop after unverified recovery")

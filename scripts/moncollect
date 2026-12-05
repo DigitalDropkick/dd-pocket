@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/python
 """Foreground, per-pass operator authorization for native Wi-Fi survey series."""
+import secrets
 import argparse
 import csv
 from contextlib import ExitStack
@@ -103,8 +104,18 @@ def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sle
                     update("window_ended")
                     break
                 role = "holdout" if index == args.rounds else "training"
-                update("awaiting_operator")
-                decision = authorize(index, role, end - MIN_REMAINING, stopped)
+                if getattr(args,"dashboard",False):
+                    nonce=secrets.token_hex(16)
+                    state["approval"]={"pass": index,"nonce": nonce}
+                    update("awaiting_operator")
+                    marker=folder/("approve-"+nonce)
+                    while not stopped() and clock()<end-MIN_REMAINING and not marker.is_file():
+                        sleep(.25)
+                    decision="scan" if marker.is_file() else "stop"
+                    state.pop("approval",None)
+                else:
+                    update("awaiting_operator")
+                    decision = authorize(index, role, end - MIN_REMAINING, stopped)
                 if decision != "scan" or stopped() or clock() + MIN_REMAINING >= end:
                     update("window_ended" if clock() + MIN_REMAINING >= end else "cancelled")
                     break
@@ -160,6 +171,24 @@ def collect(args, root, authorize, stopped, clock=time.monotonic, sleep=time.sle
         return state
 
 
+def approve_pass(root,site,session,index,nonce):
+    if not re.fullmatch(r"session-[a-z0-9_]{8}",session) or not re.fullmatch(r"[0-9a-f]{32}",nonce):
+        raise ValueError("Invalid approval reference.")
+    folder=root/"collection-sessions"/session
+    with (folder/"running.lock").open("r") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            current=json.loads((folder/"progress.json").read_text())
+            if (current.get("site")!=site or current.get("session_id")!=session
+                or current.get("status")!="awaiting_operator" or (folder/"cancel.request").exists()
+                or current.get("approval")!={"pass":index,"nonce":nonce}):
+                raise ValueError("This pass is no longer awaiting approval.")
+            (folder/("approve-"+nonce)).touch(mode=0o600,exist_ok=False)
+            return
+        raise ValueError("The collection supervisor is no longer running.")
+
+
 def request_cancel(root, site, session):
     if not re.fullmatch(r"session-[a-z0-9_]{8}", session):
         raise ValueError("Invalid session ID.")
@@ -200,6 +229,8 @@ def main():
     parser.add_argument("--interval-min", type=int, default=30)
     parser.add_argument("--window-min", type=int, default=105)
     parser.add_argument("--cancel", metavar="SESSION", help="Request a cooperative stop for this site and session")
+    parser.add_argument("--dashboard",action="store_true",help="Wait for explicit handset GUI consent on each pass")
+    parser.add_argument("--approve-pass",nargs=3,metavar=("SESSION","PASS","NONCE"))
     args = parser.parse_args()
     root = Path.home() / ".local/share/dd-pocket"
     if args.status:
@@ -207,13 +238,18 @@ def main():
         return 0
     if not re.fullmatch(SITE, args.site or ""):
         parser.error("A short site label is required.")
+    if args.approve_pass:
+        session,index,nonce=args.approve_pass
+        if not re.fullmatch(r"[1-9]|1[01]",index):parser.error("Invalid pass")
+        approve_pass(root,args.site,session,int(index),nonce)
+        return 0
     if args.cancel is not None:
         request_cancel(root, args.site, args.cancel)
         return 0
     if not (4 <= args.rounds <= 11 and 3 <= args.interval_min <= 120 and 12 <= args.window_min <= 360
             and (args.rounds - 1) * args.interval_min + 2 < args.window_min):
         parser.error("Use 4–11 rounds, 3–120 minute intervals and a 12–360 minute window with time for the final pass.")
-    if not sys.stdin.isatty() or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
+    if (not args.dashboard and not sys.stdin.isatty()) or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
         parser.error("Run in a local foreground handset terminal.")
     cancelled = False
     def cancel(*_):
