@@ -1,5 +1,12 @@
 # DD Pocket field acceptance
 
+## RC4.1 owner acceptance
+
+1. Sign the code 5 candidate with the Acer kit and verify the installed public signer and payload during the in-place update.
+2. Repeat **Bluetooth → Start observation** for 30 seconds. Read at least two increasing sets of received, eligible and Canvas-rendered counters before completion. Tap a BLE marker, inspect its live RSSI history and company/service evidence, then compare final report and radar totals.
+3. Check **Home → Start passive monitoring** with each available radio. Record actual callbacks and the opportunity limits of Android 13. Check the scope source filter, strength filter and confidence filter separately. Confirm the independent service survey still reaches Live.
+4. With a suitable owned, safe-to-cycle accessory and consent, run the three enrollment windows, confirm the exact identities and test a held-out return. Record control coverage. A data gap or changed address leaves the result unresolved. [Field guide](docs/rc4/awareness-registry.md)
+
 ## RC4 · December 5
 
 The owner-signed installation and initial supervised USB, fresh RF visualization, GPS, BLE and local export checks below passed. The next physical gates are the extended and controlled checks in step 3. Review the separately emulator-tested export fix before building a higher-code owner update. [Measured outcomes](DEVICE.md) · [Export fix](https://github.com/DigitalDropkick/dd-pocket/commit/2b04743f339dde59384b0bb87c5447baeab80c30)

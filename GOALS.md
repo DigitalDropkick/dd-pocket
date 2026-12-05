@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Passive awareness and personal equipment
+
+Make RSSI-only observations usable during collection. Keep quick passive monitoring volatile. Link each exact Wi-Fi, BLE or mesh identity to owned equipment only after the operator reviews the supporting evidence. Preserve neutral unclassified status and measure each source's coverage. [RC4.1 field guide](docs/rc4/awareness-registry.md)
+
 ## RC4 field acceptance
 
 Operate DD Pocket from Home, Live, Inventory, Surveys and Evidence on the OnePlus. An operator can start a bounded survey, see the last verified measurement and the collector's health, stop and save a partial session, and export a verified local copy. Keep the original in protected storage. Distinguish nearby advertisements, approved equipment, verified network membership and actual local security events.

@@ -1,5 +1,13 @@
 # DD Pocket release status
 
+## December 5 · RC4.1 radar and registry candidate
+
+The owner-signable candidate is `3cfd5456c5b19e83dc3ae7700f9525fe1c755f7f`, code 5. Two Acer builds, including a fresh source archive, and the independently downloaded GitHub Actions APK produced unsigned SHA-256 `09b217c5c39e69d74d86664ec99e3a6a6d3c46159700752e32967111cf97106c`. The shared BLE journal and Canvas counters landed in `9927011`, temporary passive monitoring and the locator in `8578941`, and the personal exact-address registry in `3cfd545`.
+
+All 34 Android unit tests passed. Debug lint reported 0 errors and 80 warnings. Four synthetic SQLite radar regressions passed, including the 1,388-advertisement case and a quiet known identity behind the density limit. The previous export-wakeup development branch remains separate.
+
+On an API 33 emulator the bounded Bluetooth screen displayed two increasing pre-completion frames with 1 then 5 received rows and 1 then 2 rendered identities. A service survey displayed 84 then 94 received rows with 2 rendered identities. The temporary window plotted a platform observation with the persistent survey count unchanged. A GUI-selected BLE point opened the locator and RSSI history. The registry GUI stored a synthetic exact assignment, exported its local JSON, reimported it, and displayed the original supporting evidence. Three complete timed GUI enrollment windows created no automatic asset claim. Physical validation of code 5 is tracked separately. [Successful independent build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47543182961) · [Candidate and operator guide](docs/rc4/awareness-registry.md)
+
 ## December 5 · RC4 owner candidate
 
 DD Pocket Internal `0.6.0-rc4`, version code 4, package `com.digitaldropkick.pocket.internal`. Product `948154a5e42417c84c134b38f21ff8d1712d7ee3` includes source review `36af37d` and guarded backend changes `ca13a40`, based on the RC3 rollback checkpoint `12e60fc07ff396b1428c3ddb6d2209dd51eb00f4`. Two Acer builds and the independently downloaded, verified CI APK have unsigned SHA-256 `b10849995b03cb5a80a305d6892f8e96b7cc2912008f3c717ec13fc6fc9786a0`. The optional Termux fingerprint is `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. [Product commit](https://github.com/DigitalDropkick/dd-pocket/commit/948154a5e42417c84c134b38f21ff8d1712d7ee3) · [Successful candidate build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47536324074)

@@ -37,6 +37,7 @@ jobs:
           bash install.sh --check
           for suite in tests/*.sh; do bash "$suite"; done
           python3 tests/dashboard_backend.py
+          python3 tests/radar_window.py
       - name: Exercise the USB worker with synthetic transfers and the pinned Meshtastic SDK
         run: |
           python3 -m venv "$RUNNER_TEMP/lora-sdk"

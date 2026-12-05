@@ -1,0 +1,77 @@
+"""Exercise owner assignment and rejected conflicts in a disposable emulator using the normal GUI."""
+import json
+from pathlib import Path
+import re
+import sys
+import time
+from live_radar_emulator import adb, shell, sql, tree, tap, launch, pkg
+
+def node_click(node):
+    x,y,r,b=map(int,re.findall(r"\d+",node.get("bounds")))
+    shell("input","tap",(x+r)//2,(y+b)//2)
+
+def input_text(label,value):
+    node=next(n for n in tree() if n.get("content-desc")==label)
+    node_click(node);shell("input","text",value.replace(" ","%s"))
+    shell("input","keyevent","KEYCODE_BACK")
+
+def wait_for(f,secs=25):
+    end=time.monotonic()+secs
+    while time.monotonic()<end:
+        if f():return
+        time.sleep(.3)
+    raise AssertionError("Expected registry state unavailable")
+
+def choose_file(name):
+    # The system picker normally opens Recent after creating a file.
+    for attempt in range(4):
+        ns=tree()
+        item=next((n for n in ns if n.get("text")==name),None)
+        if item is not None:node_click(item);return
+        if attempt==0:
+            search=next((n for n in ns if n.get("content-desc","").lower()=="search"),None)
+            if search is not None:
+                node_click(search);shell("input","text",name);shell("input","keyevent","KEYCODE_ENTER")
+        time.sleep(.5)
+    raise AssertionError("Synthetic export unavailable in local picker")
+
+def main():
+    assert shell("getprop","ro.kernel.qemu")=="1"
+    assert "Success" in adb("install","-r",Path(sys.argv[1]).resolve())
+    shell("am","force-stop",pkg);shell("input","keyevent","KEYCODE_HOME");launch();tap("Home tab")
+    stamp=f"{time.time_ns() & 0xffffff:06X}"
+    mac="02:00:00:"+":".join(stamp[i:i+2] for i in (0,2,4))
+    name="Bench"+stamp
+    tap("Known equipment");tap("Add an exact identity");tap("Create a new asset")
+    input_text("Friendly equipment name",name);input_text("Exact observed address",mac)
+    input_text("Supporting evidence, such as an owned label or inventory record","Synthetic fixture plate")
+    tap("Save assignment")
+    query="SELECT count(*) FROM asset_identity WHERE protocol='ble' AND addr='"+mac+"' AND confidence='probable'"
+    wait_for(lambda:sql(query)=="1")
+    tap("Export registry JSON",scroll=True)
+    edit=next(n for n in tree() if n.get("class")=="android.widget.EditText")
+    filename=edit.get("text")
+    assert re.fullmatch(r"dd-pocket-registry-\d+\.json",filename),filename
+    tap("Save");wait_for(lambda:any(n.get("text")=="Known equipment" for n in tree()))
+    path=shell("find","/sdcard/Download","/sdcard/Documents","-name",filename).splitlines()[0]
+    doc=json.loads(shell("cat",path))
+    assert doc["schema"]=="dd-pocket-personal-registry-v1"
+    assert any(a["name"]==name and a["identities"][0]["address"]==mac for a in doc["assets"])
+    tap("Import registry JSON",scroll=True);choose_file(filename);tap("Import")
+    wait_for(lambda:sql(query)=="1")
+    tap(name,scroll=True);tap("ble · "+mac,prefix=True)
+    assert any("Synthetic fixture plate" in n.get("text","") for n in tree())
+    tap("Done")
+    print("GUI exact assignment, local SAF export contents, repeat import and evidence passed",flush=True)
+    # Walk all three non-recording windows. Platform Wi-Fi callbacks come from the emulator fixture.
+    tap("Guided power-cycle enrollment",scroll=True)
+    before=sql("SELECT count(*) FROM asset_identity")
+    for caption in ("Capture baseline","Capture powered-off window","Capture powered-on window"):
+        tap(caption,prefix=True)
+        shell("cmd","wifi","start-scan");time.sleep(30.3)
+    tap("Review changes");assert any("Power-cycle comparison"==n.get("text") for n in tree())
+    assert sql("SELECT count(*) FROM asset_identity")==before
+    print("Three timed GUI windows completed; review created no automatic asset claim",flush=True)
+    tap("Done");tap("Stop monitoring")
+
+if __name__=="__main__":main()

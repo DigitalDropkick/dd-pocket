@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## RC4 bounded BLE radar field defect and RC4.1 gate
+
+The operator confirmed using **Bluetooth → Start observation** and the report JSON export. Their separate 30-second RC4 run yielded 27 advertising addresses, 1,388 advertisements (about 46.2/s), 14 connectable identities, valid RSSI, no reported TX power, and completed without truncation. The integrated radar remained empty. These aggregate results came from the operator. The earlier on-device 946-row test below exercised the separate field service and live inventory, and the DDM1 test left the global scope filter on LoRa. Neither established that the bounded BLE report fed the radar.
+
+The Acer independently verified the physical target still reported LE2115, Android 13 and code 4 while preparing the owner update. The code 5 unsigned artifact is reproducible and ready for private signing. New physical radar, locator and owned-asset enrollment outcomes require their own checks. [RC4.1 field procedure](docs/rc4/awareness-registry.md)
+
 ## December 5 · Physical acceptance
 
 The Acer reached the intended OnePlus LE2115 over authorized wireless ADB and read Android 13, installed Internal `0.6.0-rc3` code 3 and 22% battery at initial inspection. The Android USB host's *currently attached devices* contained the supported DDM1 VID/PID `239a:8029`. Addam reports that the attached antenna is the new Muzi Works antenna. Enumeration establishes host detection. RC4 permission, a matching configuration nonce and fresh incoming RF each require their own evidence. Only aggregate acceptance results belong in this record.
