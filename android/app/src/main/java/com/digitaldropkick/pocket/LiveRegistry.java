@@ -1,0 +1,164 @@
+package com.digitaldropkick.pocket;
+
+import android.database.Cursor;
+import android.database.DatabaseUtils;
+import android.database.sqlite.SQLiteDatabase;
+
+import org.json.*;
+
+import java.util.*;
+
+/** Explicit operator expectations. The linked native survey/reference is always read-only. */
+final class LiveRegistry {
+    static void create(SQLiteDatabase db) {
+        db.execSQL(
+                "CREATE TABLE familiar_identity(protocol TEXT,addr TEXT,PRIMARY"
+                    + " KEY(protocol,addr))");
+        db.execSQL(
+                "CREATE TABLE site_reference(id INTEGER PRIMARY KEY,site TEXT NOT NULL,name TEXT"
+                    + " NOT NULL,origin TEXT NOT NULL,UNIQUE(site,name,origin))");
+        db.execSQL(
+                "CREATE TABLE site_expectation(ref INTEGER NOT NULL,protocol TEXT NOT NULL,addr"
+                    + " TEXT NOT NULL,added INTEGER NOT NULL,observed INTEGER NOT NULL,PRIMARY"
+                    + " KEY(ref,protocol,addr))");
+    }
+
+    static long reference(SQLiteDatabase db, String site, String name, String origin)
+            throws JSONException {
+        String s = AssetRegistry.text(site, 80, true), n = AssetRegistry.text(name, 80, true);
+        db.execSQL(
+                "INSERT OR IGNORE INTO site_reference(site,name,origin) VALUES(?,?,?)",
+                new Object[] {s, n, origin});
+        return DatabaseUtils.longForQuery(
+                db,
+                "SELECT id FROM site_reference WHERE site=? AND name=? AND origin=?",
+                new String[] {s, n, origin});
+    }
+
+    static void remember(SQLiteDatabase db, JSONObject receipt) {
+        JSONArray refs = receipt.optJSONArray("references");
+        for (int i = 0; refs != null && i < refs.length(); i++) {
+            if (!(refs.opt(i) instanceof String)) continue;
+            try {
+                reference(db, receipt.optString("site"), refs.getString(i), "native");
+            } catch (JSONException invalid) {
+                /* Ignore malformed display names in an external receipt. */
+            }
+        }
+    }
+
+    static List<JSONObject> references(SQLiteDatabase db) throws JSONException {
+        List<JSONObject> out = new ArrayList<>();
+        try (Cursor c =
+                db.rawQuery(
+                        "SELECT id,site,name,origin FROM site_reference ORDER BY site COLLATE"
+                            + " NOCASE,name COLLATE NOCASE,origin",
+                        null)) {
+            while (c.moveToNext()) out.add(RfLedger.columns(c));
+        }
+        return out;
+    }
+
+    static JSONObject claim(SQLiteDatabase db, String p, String addr) throws JSONException {
+        try (Cursor c =
+                db.rawQuery(
+                        "SELECT a.id,a.name,i.confidence,i.hostname,i.evidence FROM asset_identity"
+                            + " i JOIN asset a ON a.id=i.asset_id WHERE i.protocol=? AND i.addr=?",
+                        new String[] {p, addr})) {
+            return c.moveToFirst() ? RfLedger.columns(c) : null;
+        }
+    }
+
+    static boolean familiar(SQLiteDatabase db, String p, String addr) {
+        return DatabaseUtils.longForQuery(
+                        db,
+                        "SELECT count(*) FROM familiar_identity WHERE protocol=? AND addr=?",
+                        new String[] {p, addr})
+                != 0;
+    }
+
+    static void familiarity(SQLiteDatabase db, String p, String addr, boolean value)
+            throws JSONException {
+        String[] key = {p, AssetRegistry.address(p, addr)};
+        if (value) db.execSQL("INSERT OR IGNORE INTO familiar_identity VALUES(?,?)", key);
+        else db.delete("familiar_identity", "protocol=? AND addr=?", key);
+    }
+
+    static boolean contains(SQLiteDatabase db, long ref, String p, String addr) {
+        return DatabaseUtils.longForQuery(
+                        db,
+                        "SELECT count(*) FROM site_expectation WHERE ref=? AND protocol=? AND"
+                            + " addr=?",
+                        new String[] {Long.toString(ref), p, addr})
+                != 0;
+    }
+
+    static void expect(
+            SQLiteDatabase db, long ref, String p, String addr, long observed, boolean add)
+            throws JSONException {
+        String mac = AssetRegistry.address(p, addr), id = Long.toString(ref);
+        if (DatabaseUtils.longForQuery(
+                        db, "SELECT count(*) FROM site_reference WHERE id=?", new String[] {id})
+                != 1) throw new JSONException("Choose an existing site baseline.");
+        if (add)
+            db.execSQL(
+                    "INSERT OR IGNORE INTO site_expectation VALUES(?,?,?,?,?)",
+                    new Object[] {ref, p, mac, System.currentTimeMillis(), observed});
+        else
+            db.delete(
+                    "site_expectation",
+                    "ref=? AND protocol=? AND addr=?",
+                    new String[] {id, p, mac});
+    }
+
+    /** Mirror only label metadata for a selected identity into the transient radar buffer. */
+    static void refresh(SQLiteDatabase disk, SQLiteDatabase buffer, JSONObject observation)
+            throws JSONException {
+        String p = AssetRegistry.protocol(observation.optString("src"));
+        String addr = AssetRegistry.address(p, observation.optString("addr"));
+        String id = RfEvidence.addressKey(observation);
+        JSONObject claim = claim(disk, p, addr);
+        buffer.beginTransaction();
+        try {
+            buffer.delete("asset_identity", "protocol=? AND addr=?", new String[] {p, addr});
+            if (claim != null) {
+                buffer.execSQL(
+                        "INSERT OR REPLACE INTO asset VALUES(?,?)",
+                        new Object[] {claim.getString("id"), claim.getString("name")});
+                buffer.execSQL(
+                        "INSERT INTO asset_identity VALUES(?,?,?,?,?,?)",
+                        new Object[] {
+                            p,
+                            addr,
+                            claim.getString("id"),
+                            claim.getString("confidence"),
+                            claim.getString("hostname"),
+                            "{}"
+                        });
+            }
+            familiarity(buffer, p, addr, familiar(disk, p, addr));
+            buffer.delete("identity_note", "identity=?", new String[] {id});
+            try (Cursor c =
+                    disk.rawQuery(
+                            "SELECT label FROM identity_note WHERE identity=?",
+                            new String[] {id})) {
+                if (c.moveToFirst())
+                    buffer.execSQL(
+                            "INSERT INTO identity_note VALUES(?,?)",
+                            new Object[] {id, c.getString(0)});
+            }
+            buffer.setTransactionSuccessful();
+        } finally {
+            buffer.endTransaction();
+        }
+    }
+
+    static String title(JSONObject ref) {
+        return ref.optString("site")
+                + " / "
+                + ref.optString("name")
+                + ("native".equals(ref.optString("origin"))
+                        ? " · frozen reference addendum"
+                        : " · local");
+    }
+}

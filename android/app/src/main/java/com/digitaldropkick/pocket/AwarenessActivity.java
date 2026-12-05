@@ -10,9 +10,7 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.*;
 import android.content.*;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.hardware.usb.*;
-
 import android.os.*;
 import android.widget.*;
 
@@ -31,10 +29,18 @@ public final class AwarenessActivity extends Activity {
     private PocketUi ui;
     private RadarPane radar;
     private TextView health;
-    private Button tech, strength, permission, usbButton;
+    private Button permission, usbButton;
+    private boolean bleOn, wifiOn, loraOn, listenOnly, periodicWifi, paused;
+    private TextView discoveryNote;
+    private int interval;
+    private android.content.SharedPreferences preferences;
+    private LiveDetails details;
+    private CheckBox bleToggle, wifiToggle, loraToggle;
+    private long wifiEpoch;
+    private Button wifiAction;
     private EnrollmentGuide enrollment;
     private boolean bluetoothEnrollment;
-    private boolean active, bound, wifiOnly, requestWhenReady, repeatWifi;
+    private boolean active, bound, requestWhenReady, repeatWifi;
     private long nextWifiScan;
     private volatile int generation;
     private long start;
@@ -64,7 +70,7 @@ public final class AwarenessActivity extends Activity {
                     }
                     StringBuilder b = new StringBuilder();
                     for (String src :
-                            wifiOnly ? new String[] {RfEvidence.WIFI} : bluetoothEnrollment
+                            bluetoothEnrollment
                                     ? new String[] {RfEvidence.BLE}
                                     : new String[] {
                                         RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA
@@ -96,9 +102,19 @@ public final class AwarenessActivity extends Activity {
         String id = getIntent().getStringExtra("assetId"),
                 label = getIntent().getStringExtra("assetName");
         bluetoothEnrollment = id != null && label != null && !label.isEmpty();
-        wifiOnly = !bluetoothEnrollment && getIntent().getBooleanExtra("wifi_discovery", false);
-        if (wifiOnly) source = RfEvidence.WIFI;
-        requestWhenReady = wifiOnly && state == null;
+        preferences = getSharedPreferences("live-awareness", 0);
+        bleOn = bluetoothEnrollment || preferences.getBoolean("ble", true);
+        wifiOn =
+                !bluetoothEnrollment
+                        && (getIntent().getBooleanExtra("wifi_discovery", false)
+                                || preferences.getBoolean("wifi", true));
+        loraOn = !bluetoothEnrollment && preferences.getBoolean("lora", true);
+        boolean passiveEntry = getIntent().getBooleanExtra("passive_only", false);
+        listenOnly =
+                bluetoothEnrollment || passiveEntry || preferences.getBoolean("listen_only", true);
+        periodicWifi = !passiveEntry && preferences.getBoolean("periodic_wifi", true);
+        interval = preferences.getInt("wifi_seconds", 60);
+        requestWhenReady = wifiOn && periodicWifi;
         JSONObject target = null;
         if (bluetoothEnrollment) {
             try {
@@ -109,78 +125,263 @@ public final class AwarenessActivity extends Activity {
             }
             source = RfEvidence.BLE;
         }
-        ui =
-                new PocketUi(
-                        this,
-                        wifiOnly ? "Android Wi-Fi Signal Scope" : bluetoothEnrollment ? "Bluetooth enrollment" : "Live Awareness",
-                        this::finish);
-        if (getIntent().getBooleanExtra("enroll", false))
+        if (bluetoothEnrollment || getIntent().getBooleanExtra("enroll", false)) {
+            ui = new PocketUi(this, "Bluetooth enrollment", this::finish);
             enrollment =
                     new EnrollmentGuide(this, ui, ui.body, known, worker, this::enrolled, target);
+        } else {
+            CommandUi shell =
+                    new CommandUi(
+                            this,
+                            "Live",
+                            "Nearby signals · relative received strength",
+                            false,
+                            this::navigate);
+            ui = new PocketUi(this, shell);
+        }
         LinearLayout card = ui.panel(ui.body);
-        ui.info(card, "Temporary monitoring · activity held in memory while this screen is open.");
-        if (!bluetoothEnrollment) ui.button(card, "Scan nearby Wi-Fi", true, this::scanWifi);
-        if (wifiOnly) ui.info(card, "Android may send ordinary discovery probes. The phone stays associated. Scans repeat about once a minute while open. Results stay in memory.");
-        if (wifiOnly) health = ui.info(card, "Opening managed scanner…");
+        permission = ui.button(card, "Allow nearby observations", false, this::ask);
+        if (enrollment == null) {
+            LinearLayout switches = ui.row();
+            card.addView(switches);
+            bleToggle =
+                    toggle(
+                            switches,
+                            "Bluetooth",
+                            bleOn,
+                            on -> {
+                                bleOn = on;
+                                preferences.edit().putBoolean("ble", on).apply();
+                                if (on) startBle();
+                                else stopBle();
+                            });
+            wifiToggle =
+                    toggle(
+                            switches,
+                            "Wi-Fi",
+                            wifiOn,
+                            on -> {
+                                wifiOn = on;
+                                preferences.edit().putBoolean("wifi", on).apply();
+                                if (on) {
+                                    requestWhenReady = periodicWifi;
+                                    startWifi();
+                                } else stopWifi();
+                                wifiAction.setEnabled(on);
+                            });
+            loraToggle =
+                    toggle(
+                            switches,
+                            "LoRa",
+                            loraOn,
+                            on -> {
+                                loraOn = on;
+                                preferences.edit().putBoolean("lora", on).apply();
+                                if (on) startRadio();
+                                else stopRadio();
+                                updateUsbButton();
+                            });
+        }
         radar =
                 new RadarPane(
-                        this, memory, worker, System::currentTimeMillis, source, "", 4096, null);
+                        this, memory, worker, System::currentTimeMillis, scope(), "", 4096, null);
+        details =
+                new LiveDetails(
+                        this,
+                        known,
+                        memory,
+                        worker,
+                        preferences,
+                        this::refreshPoint,
+                        radar::locate,
+                        radar::expectations);
+        radar.pointDetails = details::show;
+        radar.requestWifi = this::scanWifi;
         card.addView(radar);
         radar.display(false, true, null);
-        LinearLayout filters = ui.row();
-        card.addView(filters);
-        String[] sources = {"All", RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA};
-        tech = new Button(this);
-        tech.setText("All radios");
-        tech.setAllCaps(false);
-        tech.setOnClickListener(
-                v ->
-                        new AlertDialog.Builder(this)
-                                .setTitle("Radio technology")
-                                .setItems(
-                                        sources,
-                                        (d, i) -> {
-                                            source = sources[i];
-                                            tech.setText(i == 0 ? "All radios" : source);
-                                            radar.scope(source, "");
-                                        })
-                                .setNegativeButton("Close", null)
-                                .show());
-        strength = new Button(this);
-        strength.setAllCaps(false);
-        strength.setText(strengths[0]);
-        strength.setOnClickListener(
-                v ->
-                        new AlertDialog.Builder(this)
-                                .setTitle("Minimum received strength")
-                                .setItems(
-                                        strengths,
-                                        (d, i) -> {
-                                            radar.minimum(floors[i]);
-                                            strength.setText(strengths[i]);
-                                        })
-                                .setNegativeButton("Close", null)
-                                .show());
-        if (!bluetoothEnrollment && !wifiOnly) filters.addView(tech, new LinearLayout.LayoutParams(0, -2, 1));
-        filters.addView(strength, new LinearLayout.LayoutParams(0, -2, 1));
-        if (!wifiOnly) health = ui.info(ui.body, "Opening passive sources…");
-        permission = ui.button(ui.body, wifiOnly ? "Allow precise Location" : "Allow nearby observations", false, this::ask);
-        usbButton = ui.button(ui.body, "Authorize attached DDM1", false, this::authorizeUsb);
-        if (enrollment == null && !wifiOnly)
-            ui.button(
+        if (enrollment == null) {
+            discoveryNote = ui.info(card, "");
+            describeDiscovery();
+        }
+        radar.labels(preferences.getBoolean("labels", true));
+        if (enrollment == null) {
+            ui.pair(ui.body, "View options", this::options, "Site baseline", details::selectSite);
+            wifiAction = ui.button(ui.body, "Scan nearby Wi-Fi", false, this::scanWifi);
+            wifiAction.setEnabled(wifiOn);
+            ui.pair(
                     ui.body,
-                    "Known equipment and enrollment",
-                    false,
-                    () -> startActivity(new Intent(this, RegistryActivity.class)));
-        ui.info(
-                ui.body,
-                wifiOnly ? "Only timestamp-verified measurements from completed Android scans appear on the scope." : bluetoothEnrollment
-                        ? "Android 13 passive reception depends on another platform scanner. Sparse"
-                              + " samples and address changes remain unresolved."
-                        : "Android 13 delivers BLE when another system scanner is active. Wi-Fi"
-                              + " listens for platform updates. Scan nearby Wi-Fi requests managed discovery. LoRa uses the owned USB receiver.");
-        Button stop = ui.action("Stop monitoring", true, this::finish);
-        ui.root.addView(stop);
+                    "Take snapshot",
+                    this::snapshot,
+                    "Collection controls",
+                    () -> navigate("Radios"));
+        }
+        health = ui.info(ui.body, "Opening enabled sources…");
+
+        usbButton = ui.button(ui.body, "Authorize attached DDM1", false, this::authorizeUsb);
+        ui.button(ui.body, "Stop monitoring", false, this::finish);
+    }
+
+    private void navigate(String tab) {
+        if ("Live".equals(tab)) return;
+        startActivity(
+                new Intent(this, CommandActivity.class)
+                        .putExtra("section", tab)
+                        .addFlags(
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+
+    private CheckBox toggle(
+            LinearLayout parent,
+            String title,
+            boolean selected,
+            java.util.function.Consumer<Boolean> action) {
+        CheckBox box = new CheckBox(this);
+        box.setText(title);
+        box.setChecked(selected);
+        box.setMinHeight(ui.dp(48));
+        parent.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
+        box.setOnCheckedChangeListener(
+                (v, on) -> {
+                    action.accept(on);
+                    radar.scope(scope(), "");
+                    permissionsButton();
+                });
+        return box;
+    }
+
+    private String scope() {
+        List<String> sources = new ArrayList<>();
+        if (bleOn) sources.add(RfEvidence.BLE);
+        if (wifiOn) sources.add(RfEvidence.WIFI);
+        if (loraOn) sources.add(RfEvidence.LORA);
+        return sources.size() == 3 ? "All" : "|" + String.join("|", sources) + "|";
+    }
+
+    private void describeDiscovery() {
+        if (discoveryNote != null)
+            discoveryNote.setText(
+                    periodicWifi
+                            ? "Managed Wi-Fi requests discovery every "
+                                    + interval
+                                    + " s when enabled. Android may delay scans."
+                            : "Wi-Fi listens for platform observations. Scan nearby Wi-Fi requests"
+                                  + " discovery on demand.");
+    }
+
+    private void options() {
+        LinearLayout form = RegistryForms.form(this);
+        CheckBox names =
+                toggleOption(form, "Show friendly names", preferences.getBoolean("labels", true));
+        CheckBox freeze = toggleOption(form, "Pause radar movement", paused);
+        CheckBox passive =
+                toggleOption(
+                        form,
+                        "Bluetooth listen only (another Android scanner must be active)",
+                        listenOnly);
+        CheckBox scheduled =
+                toggleOption(form, "Request periodic Android Wi-Fi discovery", periodicWifi);
+        Spinner times =
+                RegistryForms.options(
+                        form,
+                        "Requested Wi-Fi interval",
+                        "35 seconds",
+                        "60 seconds",
+                        "120 seconds",
+                        "300 seconds");
+        int[] seconds = {35, 60, 120, 300};
+        for (int i = 0; i < seconds.length; i++) if (interval == seconds[i]) times.setSelection(i);
+        Spinner floor = RegistryForms.options(form, "Minimum signal strength", strengths);
+        floor.setSelection(preferences.getInt("strength", 0));
+        RegistryForms.text(
+                form,
+                "Android controls scan timing. Managed Wi-Fi discovery can send ordinary probe"
+                    + " requests.");
+        new AlertDialog.Builder(this)
+                .setTitle("Live view options")
+                .setView(RegistryForms.scroll(this, form))
+                .setPositiveButton(
+                        "Apply",
+                        (dialog, btn) -> {
+                            interval = seconds[times.getSelectedItemPosition()];
+                            paused = freeze.isChecked();
+                            boolean startRequests = !periodicWifi && scheduled.isChecked();
+                            periodicWifi = scheduled.isChecked();
+                            repeatWifi = wifiOn && periodicWifi;
+                            int strength = floor.getSelectedItemPosition();
+                            preferences
+                                    .edit()
+                                    .putInt("wifi_seconds", interval)
+                                    .putInt("strength", strength)
+                                    .putBoolean("periodic_wifi", periodicWifi)
+                                    .putBoolean("labels", names.isChecked())
+                                    .putBoolean("listen_only", passive.isChecked())
+                                    .apply();
+                            radar.minimum(floors[strength]);
+                            radar.labels(names.isChecked());
+                            radar.display(paused, true, null);
+                            nextWifiScan = SystemClock.elapsedRealtime() + interval * 1000L;
+                            describeDiscovery();
+                            if (startRequests && wifiOn) scanWifi();
+                            if (listenOnly != passive.isChecked()) {
+                                listenOnly = passive.isChecked();
+                                stopBle();
+                                if (bleOn) startBle();
+                            }
+                        })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private CheckBox toggleOption(LinearLayout box, String label, boolean checked) {
+        CheckBox option = new CheckBox(this);
+        option.setText(label);
+        option.setChecked(checked);
+        box.addView(option);
+        return option;
+    }
+
+    private void snapshot() {
+        worker.execute(
+                () -> {
+                    try {
+                        long now = System.currentTimeMillis();
+                        List<JSONObject> rows = memory.latest(now - RfEvidence.WINDOW, 1001);
+                        boolean clipped = rows.size() > 1000;
+                        JSONObject snap =
+                                RfLedger.snapshot(
+                                        clipped ? rows.subList(0, 1000) : rows,
+                                        known.receipts(),
+                                        now,
+                                        false,
+                                        false,
+                                        false,
+                                        clipped);
+                        known.save(snap);
+                        RegistryForms.error(this, "Snapshot saved in Evidence.");
+                    } catch (Exception e) {
+                        RegistryForms.error(this, "Snapshot could not be saved.");
+                    }
+                });
+    }
+
+    private void refreshPoint(JSONObject row) {
+        if (!active) return;
+        int token = generation;
+        worker.execute(
+                () -> {
+                    if (token != generation) return;
+                    try {
+                        LiveRegistry.refresh(
+                                known.getReadableDatabase(), memory.getWritableDatabase(), row);
+                        main.post(
+                                () -> {
+                                    if (token == generation) radar.registryChanged();
+                                });
+                    } catch (Exception ex) {
+                        RegistryForms.error(this, "Could not refresh the selected identity.");
+                    }
+                });
     }
 
     private boolean granted(String p) {
@@ -189,11 +390,13 @@ public final class AwarenessActivity extends Activity {
 
     private void ask() {
         ArrayList<String> missing = new ArrayList<>();
-        if (!wifiOnly) {
-            if (!granted(Manifest.permission.BLUETOOTH_SCAN)) missing.add(Manifest.permission.BLUETOOTH_SCAN);
-            if (!granted(Manifest.permission.BLUETOOTH_CONNECT)) missing.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (bleOn) {
+            if (!granted(Manifest.permission.BLUETOOTH_SCAN))
+                missing.add(Manifest.permission.BLUETOOTH_SCAN);
+            if (!granted(Manifest.permission.BLUETOOTH_CONNECT))
+                missing.add(Manifest.permission.BLUETOOTH_CONNECT);
         }
-        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+        if (wifiOn && !granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             missing.add(Manifest.permission.ACCESS_COARSE_LOCATION);
             missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
@@ -205,8 +408,11 @@ public final class AwarenessActivity extends Activity {
         super.onRequestPermissionsResult(code, names, grants);
         if (code == 71 && active) {
             if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) requestWhenReady = false;
-            stopAndroid();
-            startAndroid();
+            if (bleOn && callback == null) startBle();
+            if (wifi != null
+                    && requestWhenReady
+                    && granted(Manifest.permission.ACCESS_FINE_LOCATION)) scanWifi();
+            permissionsButton();
         }
     }
 
@@ -218,30 +424,45 @@ public final class AwarenessActivity extends Activity {
         generation++;
         lastSeen.clear();
         storageStatus = "";
-        startAndroid();
-        if (!bluetoothEnrollment && !wifiOnly) {
-            radioStatus = "checking local receiver";
-            bound =
-                    bindService(
-                            new Intent(this, ReceiverService.class),
-                            link,
-                            Context.BIND_AUTO_CREATE);
-            if (!bound) radioStatus = "receiver unavailable";
-        }
+        details.reloadExpected();
+        permissionsButton();
+        if (bleOn) startBle();
+        else bleStatus = "Off";
+        if (wifiOn) {
+            requestWhenReady = periodicWifi;
+            startWifi();
+        } else wifiStatus = "Off";
+        if (loraOn) startRadio();
+        else radioStatus = "Off";
+        updateUsbButton();
+        radar.minimum(floors[preferences.getInt("strength", 0)]);
         main.post(tick);
     }
 
-    private void startAndroid() {
-        boolean nearby = granted(Manifest.permission.BLUETOOTH_SCAN),
-                fine = granted(Manifest.permission.ACCESS_FINE_LOCATION);
-        permission.setVisibility(
-                fine && (wifiOnly || (nearby && granted(Manifest.permission.BLUETOOTH_CONNECT)))
-                        ? android.view.View.GONE
-                        : android.view.View.VISIBLE);
+    private void startRadio() {
+        if (!active || bound) return;
+        radioStatus = "Checking local receiver";
+        bound =
+                bindService(
+                        new Intent(this, ReceiverService.class), link, Context.BIND_AUTO_CREATE);
+        if (!bound) radioStatus = "Receiver unavailable";
+    }
+
+    private void permissionsButton() {
+        boolean missing =
+                (wifiOn && !granted(Manifest.permission.ACCESS_FINE_LOCATION))
+                        || (bleOn
+                                && (!granted(Manifest.permission.BLUETOOTH_SCAN)
+                                        || !granted(Manifest.permission.BLUETOOTH_CONNECT)));
+        permission.setVisibility(missing ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
+    private void startBle() {
+        if (!active || callback != null) return;
+        boolean nearby = granted(Manifest.permission.BLUETOOTH_SCAN);
         bleStatus = "Nearby devices permission needed";
-        wifiStatus = "Precise location permission needed for scan results";
         int token = generation;
-        if (nearby && !wifiOnly)
+        if (nearby)
             try {
                 BluetoothManager manager = getSystemService(BluetoothManager.class);
                 BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
@@ -276,24 +497,38 @@ public final class AwarenessActivity extends Activity {
                             };
                     ScanSettings.Builder settings =
                             new ScanSettings.Builder()
-                                    .setScanMode(ScanSettings.SCAN_MODE_OPPORTUNISTIC);
+                                    .setScanMode(
+                                            listenOnly
+                                                    ? ScanSettings.SCAN_MODE_OPPORTUNISTIC
+                                                    : ScanSettings.SCAN_MODE_BALANCED);
                     if (adapter.isLeExtendedAdvertisingSupported())
                         settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED);
                     scanner.startScan(null, settings.build(), callback);
-                    bleStatus = "listening for Android advertisements";
+                    bleStatus =
+                            listenOnly
+                                    ? "Listening with Android system scanners"
+                                    : "Android BLE scan active";
                 }
             } catch (RuntimeException e) {
                 bleStatus = "Bluetooth unavailable or permission restricted";
             }
-        if (!bluetoothEnrollment) {
-            wifi = new ManagedWifi(this, "awareness-" + start, e -> {
-                if (active && token == generation) accept(e, token);
-            });
-            wifi.open();
-            if (requestWhenReady && fine) scanWifi();
-            else if (requestWhenReady) ask();
-        }
-        updateUsbButton();
+    }
+
+    private void startWifi() {
+        if (!active || wifi != null) return;
+        int token = generation;
+        long epoch = ++wifiEpoch;
+        wifi =
+                new ManagedWifi(
+                        this,
+                        "awareness-" + start,
+                        e -> {
+                            if (active && token == generation && epoch == wifiEpoch)
+                                accept(e, token);
+                        });
+        wifi.open();
+        if (requestWhenReady && granted(Manifest.permission.ACCESS_FINE_LOCATION)) scanWifi();
+        else wifiStatus = wifi.health();
     }
 
     void scanWifi() {
@@ -304,17 +539,16 @@ public final class AwarenessActivity extends Activity {
             return;
         }
         requestWhenReady = false;
-        repeatWifi = true;
-        nextWifiScan = SystemClock.elapsedRealtime() + ManagedWifi.SURVEY_INTERVAL;
+        repeatWifi = periodicWifi;
+        nextWifiScan = SystemClock.elapsedRealtime() + interval * 1000L;
         wifi.request();
         wifiStatus = wifi.health();
-        if (wifiOnly) health.setText(wifiStatus);
     }
 
     private final ServiceConnection link =
             new ServiceConnection() {
                 public void onServiceConnected(ComponentName n, IBinder service) {
-                    if (!active) return;
+                    if (!active || !loraOn || !bound) return;
                     receiver = (ReceiverService.AwarenessBinder) service;
                     int token = generation;
                     receiverListener =
@@ -322,7 +556,8 @@ public final class AwarenessActivity extends Activity {
                                 public void receiverState(String state) {
                                     main.post(
                                             () -> {
-                                                if (token == generation) {
+                                                if (token == generation
+                                                        && this == receiverListener) {
                                                     radioStatus = state;
                                                     updateUsbButton();
                                                 }
@@ -348,6 +583,7 @@ public final class AwarenessActivity extends Activity {
                                                 () -> {
                                                     if (active
                                                             && token == generation
+                                                            && this == receiverListener
                                                             && local.optLong("at") >= start)
                                                         accept(local, token);
                                                 });
@@ -365,7 +601,7 @@ public final class AwarenessActivity extends Activity {
             };
 
     private void updateUsbButton() {
-        if (bluetoothEnrollment || wifiOnly) {
+        if (!loraOn || bluetoothEnrollment) {
             usbButton.setVisibility(android.view.View.GONE);
             return;
         }
@@ -411,48 +647,8 @@ public final class AwarenessActivity extends Activity {
                     try {
                         String id = RfEvidence.addressKey(e);
                         if (labelsRead.add(id)) {
-                            String p = AssetRegistry.protocol(src),
-                                    addr = AssetRegistry.address(p, e.optString("addr"));
-                            try (Cursor c =
-                                    known.getReadableDatabase()
-                                            .rawQuery(
-                                                    "SELECT a.id,a.name,i.confidence,i.hostname"
-                                                        + " FROM asset_identity i JOIN asset a ON"
-                                                        + " a.id=i.asset_id WHERE i.protocol=? AND"
-                                                        + " i.addr=?",
-                                                    new String[] {p, addr})) {
-                                if (c.moveToFirst()) {
-                                    memory.getWritableDatabase()
-                                            .execSQL(
-                                                    "INSERT OR REPLACE INTO asset VALUES(?,?)",
-                                                    new Object[] {c.getString(0), c.getString(1)});
-                                    memory.getWritableDatabase()
-                                            .execSQL(
-                                                    "INSERT OR REPLACE INTO asset_identity"
-                                                            + " VALUES(?,?,?,?,?,?)",
-                                                    new Object[] {
-                                                        p,
-                                                        addr,
-                                                        c.getString(0),
-                                                        c.getString(2),
-                                                        c.getString(3),
-                                                        "{}"
-                                                    });
-                                }
-                            }
-                            try (Cursor c =
-                                    known.getReadableDatabase()
-                                            .rawQuery(
-                                                    "SELECT label FROM identity_note WHERE"
-                                                            + " identity=?",
-                                                    new String[] {id})) {
-                                if (c.moveToFirst())
-                                    memory.getWritableDatabase()
-                                            .execSQL(
-                                                    "INSERT OR REPLACE INTO identity_note"
-                                                            + " VALUES(?,?)",
-                                                    new Object[] {id, c.getString(0)});
-                            }
+                            LiveRegistry.refresh(
+                                    known.getReadableDatabase(), memory.getWritableDatabase(), e);
                         }
                         memory.add(e);
                         long now = System.currentTimeMillis();
@@ -476,7 +672,9 @@ public final class AwarenessActivity extends Activity {
                 });
     }
 
-    private void stopAndroid() {
+    private void stopBle() {
+        bleStatus = "Off";
+        lastSeen.remove(RfEvidence.BLE);
         if (scanner != null && callback != null) {
             try {
                 scanner.stopScan(callback);
@@ -485,7 +683,27 @@ public final class AwarenessActivity extends Activity {
         }
         callback = null;
         scanner = null;
-        if (wifi != null) { wifi.close(); wifi = null; }
+    }
+
+    private void stopWifi() {
+        wifiEpoch++;
+        repeatWifi = false;
+        wifiStatus = "Off";
+        lastSeen.remove(RfEvidence.WIFI);
+        if (wifi != null) {
+            wifi.close();
+            wifi = null;
+        }
+    }
+
+    private void stopRadio() {
+        if (receiver != null && receiverListener != null) receiver.detach(receiverListener);
+        if (bound) unbindService(link);
+        bound = false;
+        receiver = null;
+        receiverListener = null;
+        radioStatus = "Off";
+        lastSeen.remove(RfEvidence.LORA);
     }
 
     @Override
@@ -495,12 +713,10 @@ public final class AwarenessActivity extends Activity {
         if (enrollment != null) enrollment.interrupt();
         generation++;
         main.removeCallbacks(tick);
-        stopAndroid();
-        if (receiver != null && receiverListener != null) receiver.detach(receiverListener);
-        if (bound) unbindService(link);
-        bound = false;
-        receiver = null;
-        receiverListener = null;
+        stopBle();
+        stopWifi();
+        stopRadio();
+        details.close();
         worker.execute(
                 () -> {
                     memory.close();

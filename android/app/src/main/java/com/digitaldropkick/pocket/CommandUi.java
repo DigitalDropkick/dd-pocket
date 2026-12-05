@@ -9,7 +9,7 @@ import android.view.*;
 import android.widget.*;
 
 final class CommandUi {
-    final CommandActivity a;
+    final android.app.Activity a;
     final LinearLayout root, body, nav;
     final ScrollView scroll;
 
@@ -75,7 +75,9 @@ final class CommandUi {
         r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
-    void section(String s) { section(body, s); }
+    void section(String s) {
+        section(body, s);
+    }
 
     void section(LinearLayout parent, String s) {
         TextView h = text(s, 19, TEXT, true);
@@ -84,7 +86,9 @@ final class CommandUi {
         parent.addView(h);
     }
 
-    LinearLayout card() { return card(body); }
+    LinearLayout card() {
+        return card(body);
+    }
 
     LinearLayout card(LinearLayout parent) {
         LinearLayout l = col();
@@ -142,6 +146,15 @@ final class CommandUi {
     }
 
     CommandUi(CommandActivity a, String page, String subtitle, boolean demo) {
+        this(a, page, subtitle, demo, a::go);
+    }
+
+    CommandUi(
+            android.app.Activity a,
+            String page,
+            String subtitle,
+            boolean demo,
+            java.util.function.Consumer<String> navigate) {
         this.a = a;
         root = col();
         root.setBackgroundColor(BG);
@@ -155,7 +168,14 @@ final class CommandUi {
         pad(brand, 8, 0, 0, 0);
         weighted(bar, brand);
         TextView version =
-                text((demo ? "SIMULATED  /  " : "INTERNAL  /  ") + BuildConfig.VERSION_NAME.substring(BuildConfig.VERSION_NAME.lastIndexOf('-') + 1).toUpperCase(java.util.Locale.ROOT), 11, demo ? AMBER : DIM, true);
+                text(
+                        (demo ? "SIMULATED  /  " : "INTERNAL  /  ")
+                                + BuildConfig.VERSION_NAME
+                                        .substring(BuildConfig.VERSION_NAME.lastIndexOf('-') + 1)
+                                        .toUpperCase(java.util.Locale.ROOT),
+                        11,
+                        demo ? AMBER : DIM,
+                        true);
         version.setTypeface(Typeface.MONOSPACE);
         bar.addView(version);
         rule(root);
@@ -191,7 +211,7 @@ final class CommandUi {
             item.addView(name);
             pad(item, 0, 4, 0, 4);
             item.setContentDescription(tab + " tab");
-            clickable(item, () -> a.go(tab));
+            clickable(item, () -> navigate.accept(tab));
         }
     }
 

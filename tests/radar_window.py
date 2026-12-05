@@ -13,6 +13,7 @@ class RadarWindow(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE observation(identity, t INTEGER, src, category, signal REAL, sid, row);
             CREATE INDEX by_identity ON observation(identity,t);
+            CREATE TABLE familiar_identity(protocol,addr,PRIMARY KEY(protocol,addr));
             CREATE TABLE identity_note(identity PRIMARY KEY,label);
             CREATE TABLE asset(id PRIMARY KEY,name);
             CREATE TABLE asset_identity(protocol,addr,asset_id,confidence,hostname,PRIMARY KEY(protocol,addr));
@@ -63,6 +64,20 @@ class RadarWindow(unittest.TestCase):
         self.assertEqual(75,self.frame(rank="unclassified")[0][2])
         self.db.execute("UPDATE asset_identity SET confidence='unclassified'")
         self.assertEqual(0,self.frame(rank="known")[0][2])
+
+    def test_independent_sources_and_reversible_exact_familiar_marker(self):
+        addr = "02:00:5E:00:53:0A"
+        self.sample(addr, NOW, -72)
+        self.sample(addr + "||2412", NOW, -55, src="Android Wi-Fi", cls="platform_update")
+        self.sample("node", NOW, -99, src="LoRa", cls="fresh")
+        self.db.execute("INSERT INTO familiar_identity VALUES ('wifi',?)", (addr,))
+        self.assertEqual(self.frame(src="|Bluetooth LE|Android Wi-Fi|")[0][:3], (3, 2, 2))
+        self.assertEqual(self.frame(rank="familiar")[0][6], "familiar")
+        self.assertEqual(self.frame(rank="unclassified")[0][2], 2)
+        self.assertEqual(self.frame(rank="known")[0][2], 0)
+        self.db.execute("DELETE FROM familiar_identity WHERE protocol='wifi' AND addr=?", (addr,))
+        self.assertEqual(self.frame(rank="unclassified")[0][2], 3)
+        self.assertEqual(self.frame(src="||")[0][2], 0)
 
     def test_strength_filter_uses_newest_measurement(self):
         self.sample("rec", NOW-2000, -43)

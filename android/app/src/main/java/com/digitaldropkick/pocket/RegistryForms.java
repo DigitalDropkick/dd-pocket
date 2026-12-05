@@ -31,6 +31,24 @@ final class RegistryForms {
             Executor worker,
             String title,
             java.util.function.Consumer<JSONObject> selection) {
+        chooseAsset(owner, ledger, worker, title, true, selection);
+    }
+
+    static void chooseExisting(
+            Activity owner,
+            RfLedger ledger,
+            Executor worker,
+            java.util.function.Consumer<JSONObject> selection) {
+        chooseAsset(owner, ledger, worker, "Select existing device", false, selection);
+    }
+
+    private static void chooseAsset(
+            Activity owner,
+            RfLedger ledger,
+            Executor worker,
+            String title,
+            boolean allowNew,
+            java.util.function.Consumer<JSONObject> selection) {
         worker.execute(
                 () -> {
                     try {
@@ -39,19 +57,28 @@ final class RegistryForms {
                         owner.runOnUiThread(
                                 () -> {
                                     if (owner.isDestroyed() || owner.isFinishing()) return;
-                                    String[] choices = new String[assets.size() + 1];
-                                    choices[0] = "Create a new asset";
+                                    if (assets.isEmpty() && !allowNew) {
+                                        error(
+                                                owner,
+                                                "The registry is empty. Choose Register as new"
+                                                    + " device.");
+                                        return;
+                                    }
+                                    int offset = allowNew ? 1 : 0;
+                                    String[] choices = new String[assets.size() + offset];
+                                    if (allowNew) choices[0] = "Create a new asset";
                                     for (int i = 0; i < assets.size(); i++)
-                                        choices[i + 1] = assets.get(i).optString("name");
+                                        choices[i + offset] = assets.get(i).optString("name");
                                     new AlertDialog.Builder(owner)
                                             .setTitle(title)
                                             .setItems(
                                                     choices,
                                                     (d, i) ->
                                                             selection.accept(
-                                                                    i == 0
+                                                                    allowNew && i == 0
                                                                             ? null
-                                                                            : assets.get(i - 1)))
+                                                                            : assets.get(
+                                                                                    i - offset)))
                                             .setNegativeButton("Cancel", null)
                                             .show();
                                 });

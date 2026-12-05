@@ -54,10 +54,59 @@ final class RadarPane extends LinearLayout {
     private String confidence = "All";
     private final int limit;
     private int minimum = -200;
-    private boolean attached, busy, paused, motion, again;
+    private boolean attached, busy, paused, motion, again, forceAgain;
     private int generation;
     private RadarFrame frame;
     private SignalLocator locator;
+    RfPlot.Pick pointDetails;
+    Runnable requestWifi;
+    private boolean names = true;
+    private java.util.Set<String> expected = java.util.Collections.emptySet();
+    private java.util.Map<String, JSONObject> previous = java.util.Collections.emptyMap();
+
+    void labels(boolean show) {
+        names = show;
+        plot.showNames = show;
+        plot.invalidate();
+        if (large != null) {
+            large.showNames = show;
+            large.invalidate();
+        }
+    }
+
+    void expectations(java.util.Set<String> entries) {
+        expected = entries;
+        registryChanged();
+    }
+
+    void registryChanged() {
+        generation++;
+        request(true);
+    }
+
+    private void decorate(RadarFrame next) throws org.json.JSONException {
+        java.util.Map<String, JSONObject> current = new java.util.HashMap<>();
+        for (JSONObject row : next.points) {
+            String key = RfEvidence.addressKey(row);
+            JSONObject old = previous.get(key);
+            double raw = row.optDouble("rssi"), smooth = raw;
+            if (old != null
+                    && RfEvidence.recent(old.optLong("at"), row.optLong("at"), RfEvidence.WINDOW)) {
+                double prior = old.optDouble("plot_rssi", raw);
+                smooth = old.optLong("at") == row.optLong("at") ? prior : .4 * raw + .6 * prior;
+            }
+            row.put("plot_rssi", smooth)
+                    .put(
+                            "site_expected",
+                            expected.contains(
+                                    AssetRegistry.protocol(row.optString("src"))
+                                            + "|"
+                                            + row.optString("addr").toUpperCase(Locale.ROOT)));
+            current.put(key, row);
+        }
+        previous = current;
+    }
+
     private JSONObject site;
 
     RadarPane(
@@ -90,8 +139,8 @@ final class RadarPane extends LinearLayout {
                 "RSSI rings · center ≥ −40 dBm, edge ≤ −120 dBm. Angle is layout only.  ● LoRa   ■"
                     + " Wi-Fi   ▲ BLE\n"
                     + "White outline · verified or familiar. Amber · probable. Gray · advertised"
-                    + " clue. A fresh halo marks the first local sighting of this address; BLE"
-                    + " addresses can rotate.",
+                    + " clue. Green underline · expected at selected site. A fresh halo marks the"
+                    + " first local sighting of this address; BLE addresses can rotate.",
                 13);
         choose = new Button(activity);
         choose.setAllCaps(false);
@@ -104,7 +153,9 @@ final class RadarPane extends LinearLayout {
         registry.setText("Registry · all identities");
         registry.setOnClickListener(
                 v -> {
-                    String[] ranks = {"All", "known", "verified", "probable", "unclassified"};
+                    String[] ranks = {
+                        "All", "known", "familiar", "unclassified", "verified", "probable"
+                    };
                     new AlertDialog.Builder(activity)
                             .setTitle("Registry confidence")
                             .setItems(
@@ -185,13 +236,18 @@ final class RadarPane extends LinearLayout {
     }
 
     private void request() {
+        request(false);
+    }
+
+    private void request(boolean refreshLabels) {
         if (!attached
-                || paused
+                || (paused && !refreshLabels)
                 || activity.isFinishing()
                 || activity.isDestroyed()
                 || ((!isShown() || getWindowVisibility() != View.VISIBLE)
                         && (expanded == null || !expanded.isShowing()))) return;
         if (busy) {
+            forceAgain |= refreshLabels;
             again = true;
             return;
         }
@@ -199,9 +255,10 @@ final class RadarPane extends LinearLayout {
         int ticket = generation;
         String filter = source, sid = session, rank = confidence;
         int floor = minimum;
+        final long frozenAt = paused && refreshLabels ? frameTime : 0;
         worker.execute(
                 () -> {
-                    long at = clock.getAsLong();
+                    long at = frozenAt > 0 ? frozenAt : clock.getAsLong();
                     RadarFrame next = null;
                     try {
                         if (query == null) {
@@ -218,10 +275,13 @@ final class RadarPane extends LinearLayout {
                             () -> {
                                 busy = false;
                                 if (!attached || activity.isDestroyed()) return;
-                                if (!paused && ticket == generation) applyFrame(result, at);
+                                if ((!paused || refreshLabels) && ticket == generation)
+                                    applyFrame(result, at);
                                 if (again || ticket != generation) {
                                     again = false;
-                                    request();
+                                    boolean force = forceAgain;
+                                    forceAgain = false;
+                                    request(force);
                                 }
                             });
                 });
@@ -239,6 +299,10 @@ final class RadarPane extends LinearLayout {
             counts.setText("Radar journal unavailable. Measurements could not be refreshed.");
             return;
         }
+        try {
+            decorate(next);
+        } catch (org.json.JSONException ignored) {
+        }
         for (JSONObject point : next.points) {
             String proof = RfEvidence.provenance(point, site);
             if (proof.startsWith("Operator labeled") || proof.startsWith("Locally bonded")) {
@@ -248,6 +312,13 @@ final class RadarPane extends LinearLayout {
                 }
             }
         }
+        java.util.Map<String, Integer> totals = new java.util.TreeMap<>();
+        for (JSONObject item : next.points) totals.merge(item.optString("src"), 1, Integer::sum);
+        java.util.List<String> bySource = new java.util.ArrayList<>();
+        for (String src : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA})
+            if (source.equals("All") || source.contains(src))
+                bySource.add(src + " " + totals.getOrDefault(src, 0));
+        final String byRadio = String.join("  ·  ", bySource);
         StringBuilder lines = new StringBuilder();
         for (int i = 0; i < Math.min(3, next.points.size()); i++) {
             if (i > 0) lines.append('\n');
@@ -277,6 +348,8 @@ final class RadarPane extends LinearLayout {
                                                 + n
                                                 + "  ·  Filtered "
                                                 + next.filtered
+                                                + "\n"
+                                                + byRadio
                                                 + "\nLast UI update "
                                                 + TIME.format(Instant.ofEpochMilli(drawnAt))
                                                 + "\n"
@@ -284,7 +357,10 @@ final class RadarPane extends LinearLayout {
                                                         ? "5 min · all incoming rows"
                                                         : "This scan · last 5 min")
                                                 + " · filter "
-                                                + source
+                                                + (source.equals("|") || source.equals("||")
+                                                        ? "none"
+                                                        : source.replaceAll("^\\||\\|$", "")
+                                                                .replace("|", " + "))
                                                 + hint);
                             });
                 };
@@ -349,11 +425,21 @@ final class RadarPane extends LinearLayout {
         history.setMinHeight(dp(48));
         history.setContentDescription("Show recent signal strength changes");
         top.addView(history, new LayoutParams(0, -2, 1));
-        if (activity instanceof CommandActivity && !((CommandActivity) activity).demo
+        if (activity instanceof CommandActivity
+                && !((CommandActivity) activity).demo
                 && (source.equals("All") || source.equals(RfEvidence.WIFI)))
-            action(body, "Scan nearby Wi-Fi", () -> { dialog.dismiss(); ((CommandActivity) activity).openManagedWifi(); });
+            action(
+                    body,
+                    "Scan nearby Wi-Fi",
+                    () -> {
+                        dialog.dismiss();
+                        ((CommandActivity) activity).openManagedWifi();
+                    });
+        if (requestWifi != null && (source.equals("All") || source.contains(RfEvidence.WIFI)))
+            action(body, "Scan nearby Wi-Fi", requestWifi);
         largeStatus = label(body, "Waiting for measured signals.", 16);
         large = new RfPlot(activity, "scope", this::pick);
+        large.showNames = names;
         large.enableNavigation();
         large.setContentDescription(
                 "Expanded signal strength radar. Pinch or use zoom controls. Signal list opens"
@@ -445,7 +531,11 @@ final class RadarPane extends LinearLayout {
     private String description(JSONObject e, long at) {
         String name = e.optString("asset_name");
         if (name.isEmpty()) name = e.optString("label");
-        if (name.isEmpty()) name = e.optString("name");
+        if (name.isEmpty())
+            name =
+                    RfEvidence.WIFI.equals(e.optString("src")) && e.has("ssid_state")
+                            ? WifiFamily.ssid(e)
+                            : e.optString("name");
         String technology = e.optString("src");
         String summary =
                 (name.isEmpty() || name.equals(technology) ? technology : name + " · " + technology)
@@ -455,6 +545,7 @@ final class RadarPane extends LinearLayout {
                         + SignalReading.evidence(e)
                         + " · "
                         + SignalReading.freshness(e.optLong("at"), at);
+        if (e.optBoolean("site_expected")) summary += " · expected here";
         JSONObject m = e.optJSONObject("metadata");
         if (m != null) {
             for (String key : new String[] {"companies", "services"}) {
@@ -471,10 +562,19 @@ final class RadarPane extends LinearLayout {
     }
 
     private void pick(JSONObject row) {
+        if (pointDetails != null) {
+            pointDetails.show(row);
+            return;
+        }
         if (!RfEvidence.BLE.equals(row.optString("src")) && otherEvidence != null) {
             otherEvidence.show(row);
             return;
         }
+        locate(row);
+    }
+
+    void locate(JSONObject row) {
+        if (locator != null) locator.dismiss();
         locator = new SignalLocator(activity, ledger, worker, clock, selectedLabel(row), row);
     }
 
@@ -482,6 +582,7 @@ final class RadarPane extends LinearLayout {
         generation++;
         if (locator != null) locator.dismiss();
         frame = null;
+        previous = java.util.Collections.emptyMap();
         renderLarge();
         plot.onRendered = null;
         plot.set(java.util.Collections.emptyList(), clock.getAsLong(), false, false, limit);

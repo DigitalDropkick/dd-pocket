@@ -223,6 +223,7 @@ final class ManagedWifi {
                                         "capabilities",
                                         RfEvidence.bounded(
                                                 r.capabilities == null ? "" : r.capabilities));
+                WifiMetadata.add(row, r, now);
                 sink.observation(row);
                 if (live) {
                     newRows++;

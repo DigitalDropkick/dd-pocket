@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 5);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 6);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -35,6 +35,7 @@ final class RfLedger extends SQLiteOpenHelper {
         createFieldTables(db);
         createAcknowledgements(db);
         AssetRegistry.create(db);
+        LiveRegistry.create(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -45,14 +46,24 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 4 || b != 5) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 5 || b != 6) throw new IllegalStateException("Unknown schema");
         if (a == 1) createRuns(db);
         if (a < 3) createFieldTables(db);
         if (a < 4) {
             createAcknowledgements(db);
             db.execSQL("UPDATE field_run SET state='interrupted' WHERE state='collecting'");
         }
-        AssetRegistry.create(db);
+        if (a < 5) AssetRegistry.create(db);
+        LiveRegistry.create(db);
+        try (Cursor c = db.rawQuery("SELECT row FROM receipt WHERE name='site'", null)) {
+            if (c.moveToFirst()) {
+                try {
+                    LiveRegistry.remember(db, new JSONObject(c.getString(0)));
+                } catch (JSONException invalid) {
+                    /* The existing receipt is preserved. */
+                }
+            }
+        }
     }
 
     private void createAcknowledgements(SQLiteDatabase sql) {
@@ -464,13 +475,17 @@ final class RfLedger extends SQLiteOpenHelper {
         v.put("identity", RfEvidence.addressKey(e));
         v.put("t", e.getLong("at"));
         v.put("row", e.toString());
-        boolean added = getWritableDatabase().insertWithOnConflict(
-                "observation", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+        boolean added =
+                getWritableDatabase()
+                                .insertWithOnConflict(
+                                        "observation", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+                        != -1;
         if (added) RadarUpdates.changed();
         return added;
     }
 
     void receipt(String key, JSONObject obj) {
+        if ("site".equals(key)) LiveRegistry.remember(getWritableDatabase(), obj);
         ContentValues v = new ContentValues();
         v.put("name", key);
         v.put("row", obj.toString());

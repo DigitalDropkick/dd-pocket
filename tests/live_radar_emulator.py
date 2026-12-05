@@ -120,7 +120,7 @@ def main():
     m=meters()
     assert sql("SELECT count(*) FROM observation")==before,"Passive mode wrote survey evidence"
     print("VOLATILE measured platform frame",m,flush=True)
-    tap("Stop monitoring")
+    tap("Stop monitoring",scroll=True)
     tap("Surveys tab");tap("Bluetooth LE",prefix=True);tap("Start collection");tap("Live tab")
     if "Show all sources" in values():tap("Show all sources")
     a=meters();b=meters()

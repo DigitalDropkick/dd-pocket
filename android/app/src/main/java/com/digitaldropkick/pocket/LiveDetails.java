@@ -1,0 +1,661 @@
+package com.digitaldropkick.pocket;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.widget.*;
+
+import org.json.*;
+
+import java.text.DateFormat;
+import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+/** Exact identity operations stay on the same compact or expanded radar. */
+final class LiveDetails {
+    private final Activity owner;
+    private final RfLedger registry, buffer;
+    private final Executor worker;
+    private final SharedPreferences prefs;
+    private final Consumer<JSONObject> refresh, locator;
+    private final Consumer<Set<String>> expectations;
+    private final android.os.Handler clock =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable ageTick;
+    private AlertDialog panel;
+    private int selection;
+
+    LiveDetails(
+            Activity owner,
+            RfLedger registry,
+            RfLedger buffer,
+            Executor worker,
+            SharedPreferences prefs,
+            Consumer<JSONObject> refresh,
+            Consumer<JSONObject> locator,
+            Consumer<Set<String>> expectations) {
+        this.owner = owner;
+        this.registry = registry;
+        this.buffer = buffer;
+        this.worker = worker;
+        this.prefs = prefs;
+        this.refresh = refresh;
+        this.locator = locator;
+        this.expectations = expectations;
+    }
+
+    private interface Job<T> {
+        T run() throws Exception;
+    }
+
+    private <T> void read(Job<T> job, Consumer<T> result) {
+        int ticket = selection;
+        worker.execute(
+                () -> {
+                    try {
+                        T data = job.run();
+                        owner.runOnUiThread(
+                                () -> {
+                                    if (ticket == selection
+                                            && !owner.isFinishing()
+                                            && !owner.isDestroyed()) result.accept(data);
+                                });
+                    } catch (Exception failure) {
+                        owner.runOnUiThread(
+                                () -> {
+                                    if (ticket == selection)
+                                        RegistryForms.error(
+                                                owner,
+                                                "Could not read or save the exact identity in local"
+                                                        + " storage.");
+                                });
+                    }
+                });
+    }
+
+    void close() {
+        selection++;
+        dismiss();
+    }
+
+    private void dismiss() {
+        if (ageTick != null) clock.removeCallbacks(ageTick);
+        if (panel != null) {
+            panel.dismiss();
+            panel = null;
+        }
+    }
+
+    private static class Data {
+        JSONObject claim, ref;
+        boolean familiar, expected;
+        SignalReading reading;
+        List<WifiFamily.Match> family = Collections.emptyList();
+    }
+
+    private Data load(JSONObject row) throws JSONException {
+        Data data = new Data();
+        SQLiteDatabase db = registry.getReadableDatabase();
+        String p = AssetRegistry.protocol(row.getString("src")),
+                addr = AssetRegistry.address(p, row.getString("addr"));
+        data.claim = LiveRegistry.claim(db, p, addr);
+        data.familiar = LiveRegistry.familiar(db, p, addr);
+        long id = prefs.getLong("reference", 0);
+        for (JSONObject ref : LiveRegistry.references(db))
+            if (ref.optLong("id") == id) data.ref = ref;
+        data.expected = data.ref != null && LiveRegistry.contains(db, id, p, addr);
+        long now = System.currentTimeMillis();
+        data.reading = SignalReading.from(buffer.identityHistory(row), now);
+        if ("wifi".equals(p)) data.family = family(row, data.claim, now);
+        return data;
+    }
+
+    // Restrict this view to actually measured BSSIDs from recent successful scans.
+    // Keep the latest sample and paired scan history per interface, including unnamed networks.
+    private List<WifiFamily.Match> family(JSONObject selected, JSONObject claim, long now)
+            throws JSONException {
+        Map<String, JSONObject> latest = new LinkedHashMap<>();
+        Map<String, Map<Long, Integer>> levels = new HashMap<>();
+        try (Cursor c =
+                buffer.getReadableDatabase()
+                        .rawQuery(
+                                "SELECT row FROM observation WHERE src=? AND"
+                                    + " category='platform_update' AND t BETWEEN ? AND ? ORDER BY t"
+                                    + " DESC",
+                                new String[] {
+                                    RfEvidence.WIFI,
+                                    Long.toString(now - RfEvidence.WINDOW),
+                                    Long.toString(now)
+                                })) {
+            while (c.moveToNext()) {
+                JSONObject e = new JSONObject(c.getString(0));
+                String address = e.getString("addr").toUpperCase(Locale.ROOT);
+                latest.putIfAbsent(address, e);
+                long batch = e.optLong("scan_batch_ms");
+                if (batch > 0)
+                    levels.computeIfAbsent(address, k -> new HashMap<>())
+                            .putIfAbsent(batch, e.getInt("rssi"));
+            }
+        }
+        String address = selected.optString("addr").toUpperCase(Locale.ROOT);
+        JSONObject origin = latest.get(address);
+        if (origin == null) return Collections.emptyList();
+        List<WifiFamily.Match> matches = new ArrayList<>();
+        for (Map.Entry<String, JSONObject> peer : latest.entrySet()) {
+            if (address.equals(peer.getKey())) continue;
+            JSONObject other =
+                    LiveRegistry.claim(registry.getReadableDatabase(), "wifi", peer.getKey());
+            WifiFamily.Match m =
+                    WifiFamily.compare(
+                            origin,
+                            peer.getValue(),
+                            claim,
+                            other,
+                            WifiFamily.correlated(
+                                    levels.getOrDefault(address, Collections.emptyMap()),
+                                    levels.getOrDefault(peer.getKey(), Collections.emptyMap())));
+            if (m != null) matches.add(m);
+        }
+        matches.sort(
+                Comparator.comparingInt((WifiFamily.Match m) -> -m.order)
+                        .thenComparing(m -> m.row.optString("addr")));
+        return matches;
+    }
+
+    void show(JSONObject row) {
+        selection++;
+        read(() -> load(row), data -> render(row, data));
+    }
+
+    private void action(LinearLayout box, String text, Runnable work) {
+        Button btn = new Button(owner);
+        btn.setAllCaps(false);
+        btn.setText(text);
+        btn.setOnClickListener(v -> work.run());
+        box.addView(btn);
+    }
+
+    private void render(JSONObject row, Data data) {
+        dismiss();
+        String p = AssetRegistry.protocol(row.optString("src")),
+                addr = row.optString("addr").toUpperCase(Locale.ROOT);
+        boolean wifi = "wifi".equals(p);
+        LinearLayout body = RegistryForms.form(owner);
+        JSONObject measured = data.reading.latest == null ? row : data.reading.latest;
+        String name = wifi ? WifiFamily.ssid(measured) : measured.optString("name");
+        if (name.isEmpty() || "BLE advertisement".equals(name)) name = "Name unavailable";
+        String title = data.claim == null ? name : data.claim.optString("name");
+        String rank =
+                data.claim != null
+                        ? data.claim.optString("confidence")
+                        : data.familiar ? "familiar" : "unclassified";
+        RegistryForms.text(body, row.optString("src") + " · " + rank + "\n" + addr);
+        long time = measured.optLong("at");
+        TextView measurement = RegistryForms.text(body, "");
+        String timestamp = DateFormat.getDateTimeInstance().format(new Date(time));
+        ageTick =
+                new Runnable() {
+                    public void run() {
+                        measurement.setText(
+                                owner.getString(
+                                        R.string.live_signal_reading,
+                                        measured.optInt("rssi"),
+                                        SignalReading.freshness(time, System.currentTimeMillis()),
+                                        timestamp));
+                        if (panel != null && panel.isShowing()) clock.postDelayed(this, 1000);
+                    }
+                };
+        if (data.ref != null)
+            RegistryForms.text(
+                    body,
+                    LiveRegistry.title(data.ref)
+                            + " · "
+                            + (data.expected
+                                    ? "Expected here"
+                                    : "Outside selected expectation list"));
+        if (wifi && !data.family.isEmpty()) {
+            WifiFamily.Match best = data.family.get(0);
+            RegistryForms.text(
+                    body,
+                    best.level
+                            + " · "
+                            + data.family.size()
+                            + " related "
+                            + (data.family.size() == 1 ? "interface" : "interfaces"));
+        }
+        action(
+                body,
+                data.expected ? "Remove from site baseline" : "Add to site baseline",
+                () -> {
+                    if (data.ref == null) chooseSite(ref -> confirmSite(row, ref));
+                    else confirmSite(row, data.ref);
+                });
+        if (data.ref != null)
+            action(body, "Choose a different site baseline", () -> chooseSite(ref -> show(row)));
+        if (data.claim == null) {
+            action(
+                    body,
+                    "Add to existing device",
+                    () ->
+                            RegistryForms.chooseExisting(
+                                    owner, registry, worker, asset -> assign(row, asset)));
+            action(body, "Register as new device", () -> assign(row, null));
+        } else {
+            action(
+                    body,
+                    "Remove device association",
+                    () ->
+                            confirm(
+                                    "Remove association?",
+                                    addr
+                                            + " will be detached from "
+                                            + data.claim.optString("name")
+                                            + ". Other interfaces and site expectations stay"
+                                            + " saved.",
+                                    "Remove association",
+                                    () ->
+                                            save(
+                                                    row,
+                                                    () -> {
+                                                        int changed =
+                                                                registry.getWritableDatabase()
+                                                                        .delete(
+                                                                                "asset_identity",
+                                                                                "protocol=? AND"
+                                                                                    + " addr=? AND"
+                                                                                    + " asset_id=?"
+                                                                                    + " AND confidence=?"
+                                                                                    + " AND evidence=?",
+                                                                                new String[] {
+                                                                                    p,
+                                                                                    addr,
+                                                                                    data.claim
+                                                                                            .getString(
+                                                                                                    "id"),
+                                                                                    data.claim
+                                                                                            .getString(
+                                                                                                    "confidence"),
+                                                                                    data.claim
+                                                                                            .getString(
+                                                                                                    "evidence")
+                                                                                });
+                                                        if (changed != 1)
+                                                            throw new JSONException(
+                                                                    "Claim changed");
+                                                        return true;
+                                                    })));
+        }
+        action(
+                body,
+                data.familiar ? "Unmark familiar" : "Mark as familiar",
+                () ->
+                        save(
+                                row,
+                                () -> {
+                                    LiveRegistry.familiarity(
+                                            registry.getWritableDatabase(),
+                                            p,
+                                            addr,
+                                            !data.familiar);
+                                    return true;
+                                }));
+        action(
+                body,
+                "Open signal locator",
+                () -> {
+                    dismiss();
+                    try {
+                        JSONObject exact =
+                                new JSONObject(measured.toString())
+                                        .put(
+                                                "asset_name",
+                                                data.claim == null
+                                                        ? ""
+                                                        : data.claim.optString("name"))
+                                        .put("registry_confidence", rank);
+                        locator.accept(exact);
+                    } catch (JSONException invalid) {
+                        RegistryForms.error(owner, "Measurement unavailable.");
+                    }
+                });
+        if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
+        StringBuilder proof =
+                new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
+        proof.append("\nManufacturer clues · ")
+                .append(
+                        data.reading.companies.isEmpty()
+                                ? "Unavailable"
+                                : String.join(", ", data.reading.companies));
+        if ("ble".equals(p)) {
+            proof.append("\nAdvertised services · ")
+                    .append(
+                            data.reading.services.isEmpty()
+                                    ? "Unavailable"
+                                    : String.join(", ", data.reading.services));
+            if (measured.has("bonded"))
+                proof.append("\nLocal pairing · ")
+                        .append(
+                                measured.optBoolean("bonded")
+                                        ? "Bonded"
+                                        : "No saved bond reported");
+        }
+        if (wifi) {
+            proof.append("\nChannel · ")
+                    .append(
+                            measured.optInt("channel") > 0
+                                    ? measured.optInt("channel")
+                                    : "Unavailable")
+                    .append("   Frequency · ")
+                    .append(measured.optInt("mhz"))
+                    .append(" MHz")
+                    .append("\nSecurity capabilities · ")
+                    .append(
+                            measured.optString("capabilities").isEmpty()
+                                    ? "Unavailable"
+                                    : measured.optString("capabilities"))
+                    .append("\nWi-Fi standard · ")
+                    .append(WifiMetadata.standard(measured.optInt("wifi_standard")));
+        }
+        proof.append("\n").append(AssetRegistry.scope(p, addr));
+        if (wifi) {
+            JSONArray advertised = measured.optJSONArray("mbssid_profiles");
+            if (advertised != null && advertised.length() > 0)
+                proof.append("\nAdvertised profile addresses · ")
+                        .append(advertised.length())
+                        .append(" (only measured peers appear as family candidates)");
+        }
+        if (data.claim != null) {
+            JSONObject evidence = data.claim.optJSONObject("evidence");
+            try {
+                if (evidence == null)
+                    evidence = new JSONObject(data.claim.optString("evidence", "{}"));
+            } catch (JSONException ignored) {
+            }
+            if (evidence != null && !evidence.optString("note").isEmpty())
+                proof.append("\nOwner evidence · ").append(evidence.optString("note"));
+        }
+        RegistryForms.text(body, proof.toString());
+        panel =
+                new AlertDialog.Builder(owner)
+                        .setTitle(title)
+                        .setView(RegistryForms.scroll(owner, body))
+                        .setNegativeButton("Back to radar", null)
+                        .show();
+        ageTick.run();
+    }
+
+    private void assign(JSONObject row, JSONObject asset) {
+        RegistryForms.form(
+                owner,
+                registry,
+                worker,
+                asset,
+                AssetRegistry.protocol(row.optString("src")),
+                row.optString("addr").toUpperCase(Locale.ROOT),
+                null,
+                () -> {
+                    refresh.accept(row);
+                    show(row);
+                });
+    }
+
+    private void showFamily(JSONObject row, Data data) {
+        LinearLayout box = RegistryForms.form(owner);
+        RegistryForms.text(
+                box,
+                "Related interfaces · "
+                        + row.optString("addr")
+                        + "\n"
+                        + "Each row is a separately measured BSSID. Choose a peer to inspect or"
+                        + " assign its exact address.");
+        if (data.family.isEmpty())
+            RegistryForms.text(
+                    box, "No corroborated family suggestions in this five-minute window.");
+        AlertDialog dialog =
+                new AlertDialog.Builder(owner)
+                        .setTitle("Possible BSSID family")
+                        .setView(RegistryForms.scroll(owner, box))
+                        .setNegativeButton("Back", null)
+                        .create();
+        for (WifiFamily.Match m : data.family) {
+            action(
+                    box,
+                    m.level + " · " + WifiFamily.ssid(m.row) + "\n" + m.row.optString("addr"),
+                    () -> {
+                        dialog.dismiss();
+                        show(m.row);
+                    });
+            RegistryForms.text(box, String.join("\n", m.clues));
+        }
+        dialog.show();
+    }
+
+    void reloadExpected() {
+        long ref = prefs.getLong("reference", 0);
+        worker.execute(
+                () -> {
+                    Set<String> entries = new HashSet<>();
+                    try (Cursor c =
+                            registry.getReadableDatabase()
+                                    .rawQuery(
+                                            "SELECT protocol,addr FROM site_expectation WHERE"
+                                                    + " ref=?",
+                                            new String[] {Long.toString(ref)})) {
+                        while (c.moveToNext()) entries.add(c.getString(0) + "|" + c.getString(1));
+                    } catch (RuntimeException fail) {
+                        RegistryForms.error(owner, "Site expectations unavailable.");
+                        return;
+                    }
+                    owner.runOnUiThread(
+                            () -> {
+                                if (!owner.isDestroyed()
+                                        && !owner.isFinishing()
+                                        && prefs.getLong("reference", 0) == ref)
+                                    expectations.accept(entries);
+                            });
+                });
+    }
+
+    void selectSite() {
+        chooseSite(this::reviewSite);
+    }
+
+    private void reviewSite(JSONObject ref) {
+        read(
+                () -> {
+                    java.util.List<JSONObject> members = new java.util.ArrayList<>();
+                    String query =
+                            "SELECT x.protocol,x.addr,x.observed,a.name FROM site_expectation x"
+                                    + " LEFT JOIN asset_identity i ON i.protocol=x.protocol AND"
+                                    + " i.addr=x.addr LEFT JOIN asset a ON a.id=i.asset_id WHERE"
+                                    + " x.ref=? ORDER BY coalesce(a.name,''),x.protocol,x.addr";
+                    try (Cursor c =
+                            registry.getReadableDatabase()
+                                    .rawQuery(query, new String[] {ref.getString("id")})) {
+                        while (c.moveToNext()) members.add(RfLedger.columns(c));
+                    }
+                    return members;
+                },
+                members -> {
+                    String[] labels = new String[members.size()];
+                    for (int i = 0; i < members.size(); i++) {
+                        JSONObject m = members.get(i);
+                        labels[i] =
+                                (m.has("name") ? m.optString("name") + " · " : "")
+                                        + m.optString("protocol")
+                                        + " · "
+                                        + m.optString("addr");
+                    }
+                    AlertDialog.Builder list =
+                            new AlertDialog.Builder(owner)
+                                    .setTitle(LiveRegistry.title(ref))
+                                    .setNegativeButton("Back to radar", null);
+                    if (labels.length == 0)
+                        list.setMessage(
+                                "The local expectation list is empty. Tap a measured symbol to add"
+                                        + " it.");
+                    else
+                        list.setItems(
+                                labels,
+                                (dlg, idx) -> {
+                                    JSONObject m = members.get(idx);
+                                    confirm(
+                                            "Remove this expectation?",
+                                            labels[idx] + "\n" + LiveRegistry.title(ref),
+                                            "Remove from baseline",
+                                            () ->
+                                                    read(
+                                                            () -> {
+                                                                LiveRegistry.expect(
+                                                                        registry
+                                                                                .getWritableDatabase(),
+                                                                        ref.getLong("id"),
+                                                                        m.getString("protocol"),
+                                                                        m.getString("addr"),
+                                                                        m.getLong("observed"),
+                                                                        false);
+                                                                return true;
+                                                            },
+                                                            done -> {
+                                                                reloadExpected();
+                                                                reviewSite(ref);
+                                                            }));
+                                });
+                    list.show();
+                });
+    }
+
+    private void chooseSite(Consumer<JSONObject> chosen) {
+        read(
+                () -> LiveRegistry.references(registry.getReadableDatabase()),
+                refs -> {
+                    String[] labels = new String[refs.size() + 1];
+                    for (int i = 0; i < refs.size(); i++)
+                        labels[i] = LiveRegistry.title(refs.get(i));
+                    labels[refs.size()] = "Create local site baseline…";
+                    new AlertDialog.Builder(owner)
+                            .setTitle("Choose site baseline")
+                            .setItems(
+                                    labels,
+                                    (dialog, i) -> {
+                                        if (i < refs.size()) selected(refs.get(i), chosen);
+                                        else createSite(chosen);
+                                    })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                });
+    }
+
+    private void selected(JSONObject ref, Consumer<JSONObject> chosen) {
+        prefs.edit().putLong("reference", ref.optLong("id")).apply();
+        reloadExpected();
+        chosen.accept(ref);
+    }
+
+    private void createSite(Consumer<JSONObject> chosen) {
+        LinearLayout form = RegistryForms.form(owner);
+        EditText site = RegistryForms.input(form, "Site name", "");
+        EditText name = RegistryForms.input(form, "Baseline name", "");
+        RegistryForms.text(
+                form,
+                "Creates an empty local expectation list. Add each exact identity separately.");
+        AlertDialog d =
+                new AlertDialog.Builder(owner)
+                        .setTitle("New site baseline")
+                        .setView(RegistryForms.scroll(owner, form))
+                        .setPositiveButton("Create", null)
+                        .setNegativeButton("Cancel", null)
+                        .create();
+        d.setOnShowListener(
+                v ->
+                        d.getButton(-1)
+                                .setOnClickListener(
+                                        b -> {
+                                            String s = site.getText().toString().trim(),
+                                                    n = name.getText().toString().trim();
+                                            try {
+                                                AssetRegistry.text(s, 80, true);
+                                                AssetRegistry.text(n, 80, true);
+                                            } catch (JSONException invalid) {
+                                                RegistryForms.error(
+                                                        owner,
+                                                        "Enter a site and baseline name, each up to"
+                                                                + " 80 characters.");
+                                                return;
+                                            }
+                                            read(
+                                                    () -> {
+                                                        long id =
+                                                                LiveRegistry.reference(
+                                                                        registry
+                                                                                .getWritableDatabase(),
+                                                                        s,
+                                                                        n,
+                                                                        "local");
+                                                        return new JSONObject()
+                                                                .put("id", id)
+                                                                .put("site", s)
+                                                                .put("name", n)
+                                                                .put("origin", "local");
+                                                    },
+                                                    ref -> {
+                                                        d.dismiss();
+                                                        selected(ref, chosen);
+                                                    });
+                                        }));
+        d.show();
+    }
+
+    private void confirmSite(JSONObject row, JSONObject ref) {
+        long id = ref.optLong("id");
+        String p = AssetRegistry.protocol(row.optString("src")),
+                addr = row.optString("addr").toUpperCase(Locale.ROOT);
+        read(
+                () -> LiveRegistry.contains(registry.getReadableDatabase(), id, p, addr),
+                member ->
+                        confirm(
+                                member ? "Remove this expectation?" : "Expect this identity here?",
+                                LiveRegistry.title(ref)
+                                        + "\n"
+                                        + row.optString("src")
+                                        + " · "
+                                        + addr
+                                        + "\nOnly this exact identity is affected.",
+                                member ? "Remove from baseline" : "Add to baseline",
+                                () ->
+                                        save(
+                                                row,
+                                                () -> {
+                                                    LiveRegistry.expect(
+                                                            registry.getWritableDatabase(),
+                                                            id,
+                                                            p,
+                                                            addr,
+                                                            row.getLong("at"),
+                                                            !member);
+                                                    return true;
+                                                })));
+    }
+
+    private void save(JSONObject row, Job<Boolean> change) {
+        read(
+                change,
+                done -> {
+                    refresh.accept(row);
+                    reloadExpected();
+                    show(row);
+                });
+    }
+
+    private void confirm(String title, String message, String positive, Runnable apply) {
+        new AlertDialog.Builder(owner)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(positive, (d, w) -> apply.run())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+}

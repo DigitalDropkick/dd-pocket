@@ -14,10 +14,10 @@ shell("wm", "dismiss-keyguard")
 shell("am", "force-stop", pkg)
 launch()
 tap("Live tab")
-tap("Scan nearby Wi-Fi")
+tap("Scan nearby Wi-Fi",scroll=True)
 rx, eligible, rendered, filtered = meters()
 assert rx >= eligible >= rendered > 0
-tap("Scan nearby Wi-Fi")
+tap("Scan nearby Wi-Fi",scroll=True)
 seen = " ".join(values())
 if "Last successful scan" not in seen:
     shell("input", "swipe", 550, 1730, 550, 800, 260)
@@ -57,7 +57,7 @@ print("PASS bounded GUI Wi-Fi survey delivered framework measurements before com
 
 def open_scope():
     shell("am", "start", "-n", pkg+"/com.digitaldropkick.pocket.DashboardActivity", "--es", "page", "Wi-Fi")
-    tap("Scan nearby Wi-Fi")
+    tap("Scan nearby Wi-Fi",scroll=True)
     time.sleep(.8)
 
 shell("am", "force-stop", pkg)
@@ -65,6 +65,7 @@ shell("pm", "revoke", pkg, "android.permission.ACCESS_FINE_LOCATION")
 shell("pm", "set-permission-flags", pkg, "android.permission.ACCESS_FINE_LOCATION", "user-fixed")
 try:
     open_scope()
+    shell("input","swipe",520,1700,520,730,250)
     assert "Precise Location permission required" in " ".join(values())
 finally:
     shell("am", "force-stop", pkg)
@@ -74,6 +75,8 @@ finally:
 shell("cmd", "location", "set-location-enabled", "false")
 try:
     open_scope()
+    tap("Scan nearby Wi-Fi",scroll=True)
+    shell("input","swipe",520,1700,520,730,250)
     assert "Turn on Android Location" in " ".join(values())
 finally:
     shell("cmd", "location", "set-location-enabled", "true")

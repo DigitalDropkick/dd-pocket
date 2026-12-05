@@ -36,6 +36,10 @@ final class PocketUi {
         title=text(heading,32,INK,true); title.setAccessibilityHeading(true); body.addView(title); gap(body,10);
         app.setContentView(root);
     }
+    PocketUi(Activity app, CommandUi shell) {
+        this.app=app; root=shell.root; body=shell.body; scroll=shell.scroll;
+        title=(TextView)body.getChildAt(0);
+    }
     int dp(int n){return Math.round(app.getResources().getDisplayMetrics().density*n);}
     void pad(View v,int l,int t,int r,int b){v.setPadding(dp(l),dp(t),dp(r),dp(b));}
     LinearLayout column(){LinearLayout l=new LinearLayout(app);l.setOrientation(LinearLayout.VERTICAL);return l;}

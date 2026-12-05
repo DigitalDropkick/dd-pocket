@@ -33,6 +33,7 @@ final class RfPlot extends View {
 
     GroupPick groupPick;
     boolean expanded;
+    boolean showNames = true;
     private SignalChanges changes;
     private float zoom = 1f, panX, panY, lastX, lastY, downX, downY;
     private boolean moved;
@@ -48,6 +49,7 @@ final class RfPlot extends View {
     boolean motion, frozen;
     int density = 36;
     java.util.function.IntConsumer onRendered;
+    private final RadarAccessibility accessibility;
     private boolean framePending, labelsDirty = true;
     private final List<RectF> labelBoxes = new ArrayList<>(6);
     private final List<String> assetLabels = new ArrayList<>(6);
@@ -58,6 +60,8 @@ final class RfPlot extends View {
         super(c);
         this.mode = mode;
         this.pick = pick;
+        accessibility = pick != null && mode.equals("scope") ? new RadarAccessibility(this) : null;
+        if (accessibility != null) setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         setFocusable(true);
         setClickable(pick != null);
     }
@@ -186,9 +190,20 @@ final class RfPlot extends View {
                     || !RfEvidence.recent(e.optLong("at"), now, RfEvidence.WINDOW)) continue;
             String k = RfEvidence.addressKey(e);
             if (!seen.add(k)) continue;
-            float rad = signalRadius(e.optDouble("rssi"));
+            float rad = signalRadius(e.optDouble("plot_rssi", e.optDouble("rssi")));
             double a =
-                    (Integer.toUnsignedLong(k.hashCode() * 0x9e3779b9) % 36000) * Math.PI / 18000;
+                    (Integer.toUnsignedLong(
+                                            (e.optString("src")
+                                                                    + "|"
+                                                                    + e.optString("addr")
+                                                                            .toUpperCase(
+                                                                                    java.util.Locale
+                                                                                            .ROOT))
+                                                            .hashCode()
+                                                    * 0x9e3779b9)
+                                    % 36000)
+                            * Math.PI
+                            / 18000;
             float x = cx + (float) Math.cos(a) * r * rad, y = cy + (float) Math.sin(a) * r * rad;
             if (expanded && (x < 0 || x > getWidth() || y < 0 || y > getHeight())) continue;
             int col = color(e.optString("src"));
@@ -237,15 +252,18 @@ final class RfPlot extends View {
             } else c.drawRect(x - mark, y - mark, x + mark, y + mark, p);
             if (e.optBoolean("evidence_mark"))
                 line(c, x + d(5), y - d(4), x + d(8), y - d(7), TEXT, d(2));
+            if (e.optBoolean("site_expected"))
+                line(c, x - d(5), y + d(9), x + d(5), y + d(9), GREEN, d(2));
             points.add(new PointF(x, y));
             hits.add(e);
         }
+        if (accessibility != null) accessibility.layout();
         circle(c, cx, cy, d(3), TEXT, false, d(1));
         text(c, "−60", cx + d(3), cy - r / 4 + d(8), DIM, 9);
         text(c, "−80", cx + d(3), cy - r / 2 + d(8), DIM, 9);
         text(c, "−100", cx + d(3), cy - 3 * r / 4 + d(8), DIM, 9);
         text(c, "dBm", d(10), getHeight() - d(9), DIM, 10);
-        labelAssets(c);
+        if (showNames) labelAssets(c);
     }
 
     @Override
@@ -574,6 +592,21 @@ final class RfPlot extends View {
             } else if (!near.isEmpty()) pick.show(hits.get(near.get(0)));
         }
         return true;
+    }
+
+    @Override
+    public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+        return accessibility != null ? accessibility : super.getAccessibilityNodeProvider();
+    }
+
+    @Override
+    public boolean dispatchHoverEvent(MotionEvent event) {
+        return (accessibility != null
+                        && accessibility.hover(
+                                event.getX(),
+                                event.getY(),
+                                event.getAction() == MotionEvent.ACTION_HOVER_EXIT))
+                || super.dispatchHoverEvent(event);
     }
 
     @Override

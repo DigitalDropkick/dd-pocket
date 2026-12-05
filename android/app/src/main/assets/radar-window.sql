@@ -3,7 +3,7 @@ WITH local_classes(kind) AS (
     VALUES ('advertisement'), ('fresh'), ('dwell'), ('platform_update'), ('classic_response')
 ), marked AS (
     SELECT identity, t, signal,
-           CASE WHEN (?3 = 'All' OR src = ?3)
+           CASE WHEN (?3 = 'All' OR src = ?3 OR instr(?3,'|' || src || '|') > 0)
                      AND signal IS NOT NULL AND category IN local_classes THEN 1 ELSE 0 END AS ok
     FROM observation
     WHERE t BETWEEN ?1 AND ?2 AND (?4 = '' OR sid = ?4)
@@ -20,13 +20,22 @@ WITH local_classes(kind) AS (
               AND (?4 = '' OR b.sid = ?4) AND b.signal IS NOT NULL AND b.category IN local_classes
         ORDER BY b.rowid DESC LIMIT 1
     )
+), keyed AS (
+    SELECT p.*,
+           CASE src WHEN 'Bluetooth LE' THEN 'ble' WHEN 'Android Wi-Fi' THEN 'wifi'
+                    WHEN 'Native Wi-Fi' THEN 'wifi' WHEN 'LoRa' THEN 'lora' END AS protocol,
+           upper(substr(address_tail, 1, instr(address_tail || '|','|')-1)) AS addr
+    FROM picked p
 ), classified AS (
-    SELECT p.*, coalesce(i.confidence,'unclassified') AS rank, coalesce(a.name,'') AS friendly,
-           coalesce(i.hostname,'') AS hostname
-    FROM picked p LEFT JOIN asset_identity i
-      ON i.protocol = CASE p.src WHEN 'Bluetooth LE' THEN 'ble' WHEN 'Android Wi-Fi' THEN 'wifi'
-            WHEN 'Native Wi-Fi' THEN 'wifi' WHEN 'LoRa' THEN 'lora' END
-         AND i.addr=upper(substr(p.address_tail,1,instr(p.address_tail || '|','|')-1))
+    SELECT p.*,
+           CASE WHEN i.confidence IN ('verified','probable') THEN i.confidence
+                WHEN f.addr IS NOT NULL OR length(n.label)>0 THEN 'familiar'
+                ELSE 'unclassified' END AS rank,
+           coalesce(a.name,'') AS friendly, coalesce(i.hostname,'') AS hostname
+    FROM keyed p
+    LEFT JOIN asset_identity i ON i.protocol=p.protocol AND i.addr=p.addr
+    LEFT JOIN familiar_identity f ON f.protocol=p.protocol AND f.addr=p.addr
+    LEFT JOIN identity_note n ON n.identity=p.identity
     LEFT JOIN asset a ON a.id=i.asset_id AND i.confidence IN ('verified','probable')
 ), matched AS (
     SELECT c.*, (?7='All' OR ?7=rank OR (?7='known' AND rank IN ('verified','probable'))) AS matches FROM classified c

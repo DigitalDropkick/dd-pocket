@@ -123,16 +123,25 @@ def slot(string):
 
 
 def sample(address, power, source="Bluetooth LE"):
-    at = int(shell("date", "+%s%3N"))
+    global training_tick
+    training_tick += 1
+    at = training_tick
     kind = {"Bluetooth LE": "advertisement", "Android Wi-Fi": "platform_update", "LoRa": "fresh"}[source]
     row = {"src": source, "key": f"bench/{address}/{at}", "addr": address, "at": at,
            "rssi": power, "class": kind, "samples": 1}
     fields = (source, row["key"], key(address, source), at, json.dumps(row), "bench-radar", kind, power)
-    sql("INSERT INTO observation(src,k,identity,t,row,sid,category,signal) VALUES("
+    shell("run-as",pkg,"sqlite3","databases/rf-training-v1.db","INSERT INTO observation(src,k,identity,t,row,sid,category,signal) VALUES("
         + ",".join("'" + str(v).replace("'", "''") + "'" for v in fields) + ")")
 
 
 def radar(folder):
+    # Scripted replay belongs to debug training. Field Live only accepts collector callbacks.
+    global training_tick
+    training_tick = int(shell("date","+%s%3N"))
+    fixture = json.dumps({"schema":"dd-pocket-synthetic-v1","at":training_tick+5000,"files":{},"android":[]})
+    shell("run-as",pkg,"mkdir","-p","files")
+    import shlex
+    shell("run-as",pkg,"sh","-c","printf %s "+shlex.quote(fixture)+" > files/rf-fixture.json")
     shell("am", "force-stop", pkg)
     launch()
     tap("Live tab")
@@ -140,9 +149,9 @@ def radar(folder):
         tap("Show all sources")
     # Two nearly identical layout angles at identical RSSI give a reproducible collision.
     ids = [f"02:00:00:CD:00:{i:02X}" for i in range(100)]
-    ordered = sorted(ids, key=lambda a: slot(key(a, "Bluetooth LE")))
+    ordered = sorted(ids, key=lambda a: slot("Bluetooth LE|"+a))
     a, b = min(zip(ordered, ordered[1:]),
-               key=lambda pair: slot(key(pair[1], "Bluetooth LE")) - slot(key(pair[0], "Bluetooth LE")))
+               key=lambda pair: slot("Bluetooth LE|"+pair[1]) - slot("Bluetooth LE|"+pair[0]))
     sample(a, -65)
     sample(b, -65)
     for address, source, power in (("02:00:00:BA:00:02", "Android Wi-Fi", -46),
@@ -162,7 +171,7 @@ def radar(folder):
     screenshot(folder, "expanded-radar")
     density = int(re.findall(r"\d+", shell("wm", "density"))[-1])/160
     radius = min(w/2 - 25*density, h/2 - 11*density)
-    theta = math.radians(slot(key(a, "Bluetooth LE"))/100)
+    theta = math.radians(slot("Bluetooth LE|"+a)/100)
     shell("input", "tap", round(x+w/2+math.cos(theta)*radius*25/80),
           round(y+h/2+math.sin(theta)*radius*25/80))
     expect("Signals at this point")
@@ -198,6 +207,7 @@ def radar(folder):
 
 
 def passive():
+    shell("run-as",pkg,"rm","-f","files/rf-fixture.json")
     shell("am", "force-stop", pkg)
     launch()
     tap("Home tab")
@@ -213,8 +223,7 @@ def passive():
     shell("settings", "put", "system", "user_rotation", "1")
     wait_for(lambda: bounds("Expanded signal strength radar")[2] > 2000)
     tap("Back")
-    expect("Stop monitoring")
-    tap("Stop monitoring")
+    tap("Stop monitoring",scroll=True)
     assert sql("SELECT count(*) FROM observation") == before
     print("PASS emulator OS Wi-Fi callback reached expanded passive view; rotation and exit kept journal unchanged",flush=True)
 

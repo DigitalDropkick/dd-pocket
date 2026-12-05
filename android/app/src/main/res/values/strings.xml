@@ -1,4 +1,5 @@
 <resources>
     <string name="backend_check_first">Check the installed Termux backend first.</string>
     <string name="clipboard_unavailable">Clipboard unavailable. Open Termux manually and type the command shown in the tool dialog.</string>
+    <string name="live_signal_reading">%1$d dBm · %2$s\n%3$s</string>
 </resources>

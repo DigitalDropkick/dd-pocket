@@ -34,7 +34,7 @@ def main():
     subprocess.run(["adb","-s",serial,"shell","-T","run-as",pkg,"tee",dest],input=archive,stdout=subprocess.DEVNULL,check=True)
     before=sql("SELECT row||signal||sid FROM observation WHERE k='held-sample'")
     assert "Success" in adb("install","-r",Path(sys.argv[2]).resolve())
-    launch();wait(lambda:sql("pragma user_version")=="5")
+    launch();wait(lambda:sql("pragma user_version")=="6")
     assert before==sql("SELECT row||signal||sid FROM observation WHERE k='held-sample'")
     assert sql("SELECT label FROM identity_note WHERE identity='"+identity+"'")=="Synthetic existing label"
     assert sql("SELECT state||'|'||measured FROM field_run WHERE id='held-run'")=="complete|1"

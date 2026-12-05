@@ -19,6 +19,8 @@ import java.util.concurrent.*;
 
 public final class CommandActivity extends Activity {
     static final int LIMIT = 1000;
+    private static final java.util.List<String> LIVE_RETURN_PAGES =
+            java.util.Arrays.asList("Home", "Inventory", "Surveys", "Evidence", "Radios");
     final Handler main = new Handler(Looper.getMainLooper());
     final ExecutorService worker = Executors.newSingleThreadExecutor();
     CommandUi ui;
@@ -88,6 +90,10 @@ public final class CommandActivity extends Activity {
                             runOnUiThread(() -> notice("Training fixture unreadable."));
                         }
                     });
+        if (b == null) {
+            String section = getIntent().getStringExtra("section");
+            if (LIVE_RETURN_PAGES.contains(section)) page = section;
+        }
         draw(false);
     }
 
@@ -254,7 +260,18 @@ public final class CommandActivity extends Activity {
                 });
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String next = intent.getStringExtra("section");
+        if (LIVE_RETURN_PAGES.contains(next)) go(next);
+    }
+
     void go(String next) {
+        if ("Live".equals(next) && !demo) {
+            startActivity(new Intent(this, AwarenessActivity.class));
+            return;
+        }
         page = next;
         paused = false;
         message = "";

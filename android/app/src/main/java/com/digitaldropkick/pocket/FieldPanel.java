@@ -32,7 +32,7 @@ final class FieldPanel {
         LinearLayout c = u.card();
         u.actions(c, "Start passive monitoring", () -> {
             if (a.demo) { a.notice("Training view · use the field build for passive monitoring."); return; }
-            a.startActivity(new Intent(a, AwarenessActivity.class));
+            a.startActivity(new Intent(a,AwarenessActivity.class).putExtra("passive_only",true));
         }, "Known equipment", () -> {
             if (a.demo) { a.notice("Training view · the personal registry is isolated."); return; }
             a.startActivity(new Intent(a, RegistryActivity.class));
