@@ -1,11 +1,12 @@
 package com.digitaldropkick.pocket;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 final class SignalReading {
     final List<JSONObject> history = new ArrayList<>();
@@ -18,7 +19,8 @@ final class SignalReading {
         List<Double> recent = new ArrayList<>();
         for (JSONObject e : descending) {
             long time = e.optLong("at");
-            if (!RfEvidence.localRf(e) || !RfEvidence.recent(time, now, RfEvidence.WINDOW)
+            if (!RfEvidence.localRf(e)
+                    || !RfEvidence.recent(time, now, RfEvidence.WINDOW)
                     || !RfEvidence.signal(e.optString("src"), e.optDouble("rssi"))) continue;
             if (reading.latest == null) reading.latest = e;
             reading.history.add(e);
@@ -29,33 +31,47 @@ final class SignalReading {
             assignments(reading.companies, m.optJSONArray("companies"), "company", "id");
             assignments(reading.services, m.optJSONArray("services"), "signature", "uuid");
         }
-        if (!recent.isEmpty()) reading.smooth = Advertisement.median(recent.subList(0, Math.min(5, recent.size())));
-        if (recent.size() == 10) reading.change = reading.smooth - Advertisement.median(recent.subList(5, 10));
+        if (!recent.isEmpty())
+            reading.smooth = Advertisement.median(recent.subList(0, Math.min(5, recent.size())));
+        if (recent.size() == 10)
+            reading.change = reading.smooth - Advertisement.median(recent.subList(5, 10));
         return reading;
     }
 
     String trend() {
-        return !Double.isFinite(change) ? "Trend pending" : change >= 4 ? "Stronger" : change <= -4 ? "Weaker" : "Steady";
+        return !Double.isFinite(change)
+                ? "Trend pending"
+                : change >= 4 ? "Stronger" : change <= -4 ? "Weaker" : "Steady";
     }
 
     static String freshness(long time, long now) {
         if (!RfEvidence.recent(time, now, RfEvidence.WINDOW)) return "Expired";
         long seconds = (now - time) / 1000;
-        return (seconds <= 30 ? "Fresh" : "Stale") + " · last seen " + seconds + " s ago";
+        return (RfEvidence.recent(time, now, RfEvidence.FRESH) ? "Fresh" : "Stale")
+                + " · last seen "
+                + seconds
+                + " s ago";
     }
 
     private static void assignments(Set<String> out, JSONArray values, String label, String key) {
         for (int i = 0; values != null && i < values.length(); i++) {
             JSONObject v = values.optJSONObject(i);
-            if (v != null && v.has(key)) out.add(v.optString(label) + " (" + v.optString(key) + ")");
+            if (v != null && v.has(key))
+                out.add(v.optString(label) + " (" + v.optString(key) + ")");
         }
     }
 
     static String evidence(JSONObject point) {
+        String rank = point.optString("registry_confidence");
+        if ("verified".equals(rank)) return "Verified";
+        if ("probable".equals(rank)) return "Probable";
         if (!point.optString("label").isEmpty() || point.optBoolean("bonded")) return "Familiar";
         JSONObject m = point.optJSONObject("metadata");
-        if (m != null && (m.optJSONArray("companies") != null && m.optJSONArray("companies").length() > 0
-                || m.optJSONArray("services") != null && m.optJSONArray("services").length() > 0)) return "Advertised clue";
+        if (m != null
+                && (m.optJSONArray("companies") != null && m.optJSONArray("companies").length() > 0
+                        || m.optJSONArray("services") != null
+                                && m.optJSONArray("services").length() > 0))
+            return "Advertised clue";
         return "Unclassified";
     }
 }

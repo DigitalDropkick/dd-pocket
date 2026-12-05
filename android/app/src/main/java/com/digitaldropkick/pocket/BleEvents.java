@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.os.SystemClock;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -14,8 +15,13 @@ final class BleEvents {
         return wallNow - (elapsedNanos - measuredNanos) / 1_000_000L;
     }
 
-    static JSONObject observation(ScanResult result, String session, long start, boolean screenOff,
-                                  boolean includePayload) throws JSONException {
+    static JSONObject observation(
+            ScanResult result,
+            String session,
+            long start,
+            boolean screenOff,
+            boolean includePayload)
+            throws JSONException {
         if (result == null || result.getDevice() == null) return null;
         long tick = result.getTimestampNanos();
         long at = wallMillis(tick, SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis());
@@ -23,9 +29,18 @@ final class BleEvents {
         String address = result.getDevice().getAddress();
         ScanRecord record = result.getScanRecord();
         String name = record == null ? null : record.getDeviceName();
-        JSONObject event = RfEvidence.event(RfEvidence.BLE, session + "/" + address + "/" + tick,
-                address, name == null ? "BLE advertisement" : name, at, "advertisement", result.getRssi(), 1)
-                .put("session", session).put("screen_off", screenOff);
+        JSONObject event =
+                RfEvidence.event(
+                                RfEvidence.BLE,
+                                session + "/" + address + "/" + tick,
+                                address,
+                                name == null ? "BLE advertisement" : name,
+                                at,
+                                "advertisement",
+                                result.getRssi(),
+                                1)
+                        .put("session", session)
+                        .put("screen_off", screenOff);
         try {
             event.put("bonded", result.getDevice().getBondState() == BluetoothDevice.BOND_BONDED);
         } catch (SecurityException unavailable) {

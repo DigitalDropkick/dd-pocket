@@ -2,6 +2,7 @@ package com.digitaldropkick.pocket;
 
 import android.os.Handler;
 import android.os.Looper;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
@@ -24,13 +25,15 @@ final class RadarUpdates {
     static synchronized void changed() {
         if (pending || listeners.isEmpty()) return;
         pending = true;
-        main.postDelayed(() -> {
-            ArrayList<Runnable> targets;
-            synchronized (RadarUpdates.class) {
-                pending = false;
-                targets = new ArrayList<>(listeners);
-            }
-            for (Runnable target : targets) target.run();
-        }, 500);
+        main.postDelayed(
+                () -> {
+                    ArrayList<Runnable> targets;
+                    synchronized (RadarUpdates.class) {
+                        pending = false;
+                        targets = new ArrayList<>(listeners);
+                    }
+                    for (Runnable target : targets) target.run();
+                },
+                500);
     }
 }

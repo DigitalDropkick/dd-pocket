@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
     private RadarPane radar;
     private TextView radarHealth;
     private String radarSession = "";
-    private long radarStart, lastReceipt;
+    private long radarStart, lastReceipt, lastMeasurement;
     private int timingExcluded;
 
     private static final Map<Integer,String> COMPANIES = AssignedNumbers.COMPANIES;
@@ -285,7 +285,7 @@ public final class MainActivity extends Activity {
             radarSession = java.util.UUID.randomUUID().toString();
             radarStart = Instant.parse(nextStart).toEpochMilli();
             timingExcluded = 0;
-            lastReceipt = 0;
+            lastReceipt = lastMeasurement = 0;
             radarHealth.setText("");
             radar.scope(RfEvidence.BLE, radarSession);
             radar.display(false, true, null);
@@ -356,6 +356,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             long at = e.getLong("at");
+            lastMeasurement = Math.max(lastMeasurement, at);
             boolean updateHealth = at - lastReceipt >= 2000;
             if (updateHealth) lastReceipt = at;
             journalWorker.execute(() -> {
@@ -396,7 +397,7 @@ public final class MainActivity extends Activity {
         radar.display(false, false, null);
         String sid = radarSession, state = "completed".equals(reason) ? "complete" :
                 reason.startsWith("stopped") ? "stopped" : "interrupted";
-        long last = lastReceipt;
+        long last = lastMeasurement;
         journalWorker.execute(() -> {
             try { writeRadarHealth(sid, state, last); }
             catch (Exception failure) { radarError(sid); }

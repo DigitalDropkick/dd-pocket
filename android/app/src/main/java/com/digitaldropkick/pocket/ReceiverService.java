@@ -631,7 +631,7 @@ public final class ReceiverService extends Service {
                             if (level >= 0) {
                                 session.put("battery_percent", level);
                                 if (FieldPower.critical(power)) {
-                                    finish("partial", "Critical handset battery · survey saved");
+                                    finish("partial", temporary ? "Critical battery · passive receiver stopped" : "Critical handset battery · survey saved");
                                     return;
                                 }
                                 session.put("battery_warning", FieldPower.low(power));
@@ -677,6 +677,7 @@ public final class ReceiverService extends Service {
         quitting = true;
         releaseLink();
         dropGps();
+        if (wake.isHeld()) wake.release();
         android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
         try {

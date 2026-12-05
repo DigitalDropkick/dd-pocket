@@ -96,7 +96,7 @@ assert "Success" in adb("install","-r",args.apk)
 for permission in ("ACCESS_COARSE_LOCATION","ACCESS_FINE_LOCATION","BLUETOOTH_SCAN","BLUETOOTH_CONNECT","POST_NOTIFICATIONS"):
     shell("pm","grant",pkg,"android.permission."+permission)
 launch()
-eventually(lambda:sql("pragma user_version"),lambda v:v=="4")
+eventually(lambda:sql("pragma user_version"),lambda v:v=="5")
 if args.upgrade: assert sql("SELECT sid||'|'||signal FROM observation WHERE k='legacy-test'")=="legacy-test|-62.0"
 assert not shell("pm","list","packages","com.termux"),"Standalone acceptance uses an emulator without Termux"
 tap("Home tab");shot("home")

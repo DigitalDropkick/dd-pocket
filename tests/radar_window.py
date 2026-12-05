@@ -14,6 +14,8 @@ class RadarWindow(unittest.TestCase):
             CREATE TABLE observation(identity, t INTEGER, src, category, signal REAL, sid, row);
             CREATE INDEX by_identity ON observation(identity,t);
             CREATE TABLE identity_note(identity PRIMARY KEY,label);
+            CREATE TABLE asset(id PRIMARY KEY,name);
+            CREATE TABLE asset_identity(protocol,addr,asset_id,confidence,hostname,PRIMARY KEY(protocol,addr));
         """)
 
     def tearDown(self):
@@ -23,8 +25,8 @@ class RadarWindow(unittest.TestCase):
         self.db.execute("INSERT INTO observation VALUES (?,?,?,?,?,?,?)",
                         (src + "|" + identity, time, src, cls, level, sid, f"{identity}@{time}"))
 
-    def frame(self, src="All", session="", density=36, minimum=-200):
-        return self.db.execute(QUERY, (NOW - 300_000, NOW, src, session, density, minimum)).fetchall()
+    def frame(self, src="All", session="", density=36, minimum=-200, rank="All"):
+        return self.db.execute(QUERY, (NOW - 300_000, NOW, src, session, density, minimum, rank)).fetchall()
 
     def test_report_rate_and_density(self):
         for n in range(1388):
@@ -48,6 +50,19 @@ class RadarWindow(unittest.TestCase):
         self.assertEqual(rows[0][3], f"edge@{NOW-300_000}")
         self.assertEqual(self.frame("Native Wi-Fi")[0][:4], (5, 0, 0, None))
         self.assertEqual(self.frame(session="missing"), [])
+
+    def test_known_filter_precedes_density_and_does_not_follow_address_changes(self):
+        self.sample("02:00:00:00:00:0a", NOW-40_000, -82)
+        for n in range(75):
+            self.sample(f"02:00:00:01:00:{n:02x}", NOW-n, -61)
+        self.db.execute("INSERT INTO asset VALUES ('a','Owned bench asset')")
+        self.db.execute("INSERT INTO asset_identity VALUES ('ble','02:00:00:00:00:0A','a','verified','')")
+        hit=self.frame(density=1,rank="known")[0]
+        self.assertEqual((76,1,1),hit[:3])
+        self.assertEqual(("verified","Owned bench asset"),hit[6:8])
+        self.assertEqual(75,self.frame(rank="unclassified")[0][2])
+        self.db.execute("UPDATE asset_identity SET confidence='unclassified'")
+        self.assertEqual(0,self.frame(rank="known")[0][2])
 
     def test_strength_filter_uses_newest_measurement(self):
         self.sample("rec", NOW-2000, -43)

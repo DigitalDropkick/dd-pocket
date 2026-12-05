@@ -13,22 +13,34 @@ WITH local_classes(kind) AS (
            max(CASE WHEN ok=1 THEN t END) AS last_match
     FROM marked GROUP BY identity
 ), picked AS (
-    SELECT g.*, o.rowid AS rid,
+    SELECT g.*, o.rowid AS rid, o.src, substr(g.identity,length(o.src)+2) AS address_tail,
            CASE WHEN o.signal >= CAST(?6 AS REAL) THEN g.last_match END AS visible_at
     FROM grouped g LEFT JOIN observation o ON o.rowid=(
         SELECT b.rowid FROM observation b WHERE b.identity=g.identity AND b.t=g.last_match
               AND (?4 = '' OR b.sid = ?4) AND b.signal IS NOT NULL AND b.category IN local_classes
         ORDER BY b.rowid DESC LIMIT 1
     )
+), classified AS (
+    SELECT p.*, coalesce(i.confidence,'unclassified') AS rank, coalesce(a.name,'') AS friendly,
+           coalesce(i.hostname,'') AS hostname
+    FROM picked p LEFT JOIN asset_identity i
+      ON i.protocol = CASE p.src WHEN 'Bluetooth LE' THEN 'ble' WHEN 'Android Wi-Fi' THEN 'wifi'
+            WHEN 'Native Wi-Fi' THEN 'wifi' WHEN 'LoRa' THEN 'lora' END
+         AND i.addr=upper(substr(p.address_tail,1,instr(p.address_tail || '|','|')-1))
+    LEFT JOIN asset a ON a.id=i.asset_id AND i.confidence IN ('verified','probable')
+), matched AS (
+    SELECT c.*, (?7='All' OR ?7=rank OR (?7='known' AND rank IN ('verified','probable'))) AS matches FROM classified c
 ), limited AS (
-    SELECT identity, visible_at, rid, sum(received) OVER () AS received_rows,
-           sum(accepted) OVER () AS accepted_rows, count(visible_at) OVER () AS eligible_ids
-    FROM picked ORDER BY visible_at DESC, identity LIMIT ?5
+    SELECT identity, CASE WHEN matches THEN visible_at END AS show_time, rid, rank, friendly, hostname,
+           sum(received) OVER () AS received_rows,
+           sum(CASE WHEN matches THEN accepted ELSE 0 END) OVER () AS accepted_rows,
+           count(CASE WHEN matches THEN visible_at END) OVER () AS eligible_ids
+    FROM matched ORDER BY show_time DESC, identity LIMIT ?5
 )
 SELECT g.received_rows, g.accepted_rows, g.eligible_ids, o.row,
        (SELECT min(a.t) FROM observation a WHERE a.identity=o.identity) AS first_seen,
-       coalesce(note.label, '') AS label
+       coalesce(note.label, '') AS label, g.rank, g.friendly, g.hostname
 FROM limited g
-LEFT JOIN observation o ON g.visible_at IS NOT NULL AND o.rowid=g.rid
+LEFT JOIN observation o ON g.show_time IS NOT NULL AND o.rowid=g.rid
 LEFT JOIN identity_note note ON note.identity=o.identity
-ORDER BY g.visible_at DESC, g.identity
+ORDER BY g.show_time DESC, g.identity

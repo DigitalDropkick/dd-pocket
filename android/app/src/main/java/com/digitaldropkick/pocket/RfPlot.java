@@ -172,7 +172,8 @@ final class RfPlot extends View {
             int alpha = (int) (255 - 130f * age / RfEvidence.WINDOW);
             int ink = (col & 0xffffff) | (alpha << 24);
             String confidence = SignalReading.evidence(e);
-            if (confidence.equals("Familiar")) circle(c, x, y, d(7), TEXT, false, d(1.5f));
+            if (confidence.equals("Verified") || confidence.equals("Familiar")) circle(c, x, y, d(7), TEXT, false, d(1.5f));
+            else if (confidence.equals("Probable")) circle(c, x, y, d(7), AMBER, false, d(1.5f));
             else if (confidence.equals("Advertised clue")) circle(c, x, y, d(6), 0xff94aab7, false, d(1));
             if (RfEvidence.recent(e.optLong("first"), now, RfEvidence.FRESH))
                 circle(c, x, y, d(8), AMBER, false, d(1));

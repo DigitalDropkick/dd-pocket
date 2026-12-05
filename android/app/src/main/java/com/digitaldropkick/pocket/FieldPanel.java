@@ -33,7 +33,10 @@ final class FieldPanel {
         u.actions(c, "Start passive monitoring", () -> {
             if (a.demo) { a.notice("Training view · use the field build for passive monitoring."); return; }
             a.startActivity(new Intent(a, AwarenessActivity.class));
-        }, null, null);
+        }, "Known equipment", () -> {
+            if (a.demo) { a.notice("Training view · the personal registry is isolated."); return; }
+            a.startActivity(new Intent(a, RegistryActivity.class));
+        });
         u.mono(c, "FIELD INSTRUMENT", 13, RfPlot.GREEN);
         for (String s : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA}) {
             JSONObject h = a.health.optJSONObject(s);

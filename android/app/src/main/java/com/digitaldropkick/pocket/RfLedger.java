@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 4);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 5);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -34,6 +34,7 @@ final class RfLedger extends SQLiteOpenHelper {
         createRuns(db);
         createFieldTables(db);
         createAcknowledgements(db);
+        AssetRegistry.create(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -44,11 +45,14 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 3 || b != 4) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 4 || b != 5) throw new IllegalStateException("Unknown schema");
         if (a == 1) createRuns(db);
         if (a < 3) createFieldTables(db);
-        createAcknowledgements(db);
-        db.execSQL("UPDATE field_run SET state='interrupted' WHERE state='collecting'");
+        if (a < 4) {
+            createAcknowledgements(db);
+            db.execSQL("UPDATE field_run SET state='interrupted' WHERE state='collecting'");
+        }
+        AssetRegistry.create(db);
     }
 
     private void createAcknowledgements(SQLiteDatabase sql) {
