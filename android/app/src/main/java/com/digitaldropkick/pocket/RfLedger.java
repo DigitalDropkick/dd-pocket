@@ -456,10 +456,10 @@ final class RfLedger extends SQLiteOpenHelper {
         v.put("identity", RfEvidence.addressKey(e));
         v.put("t", e.getLong("at"));
         v.put("row", e.toString());
-        return getWritableDatabase()
-                        .insertWithOnConflict(
-                                "observation", null, v, SQLiteDatabase.CONFLICT_IGNORE)
-                != -1;
+        boolean added = getWritableDatabase().insertWithOnConflict(
+                "observation", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+        if (added) RadarUpdates.changed();
+        return added;
     }
 
     void receipt(String key, JSONObject obj) {

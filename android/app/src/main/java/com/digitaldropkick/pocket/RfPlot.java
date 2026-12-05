@@ -36,6 +36,8 @@ final class RfPlot extends View {
     long now;
     boolean motion, frozen;
     int density = 36;
+    java.util.function.IntConsumer onRendered;
+    private boolean framePending;
 
     RfPlot(Context c, String mode, Pick pick) {
         super(c);
@@ -57,6 +59,7 @@ final class RfPlot extends View {
         this.motion = motion;
         this.frozen = frozen;
         this.density = density;
+        framePending = true;
         invalidate();
     }
 
@@ -92,7 +95,13 @@ final class RfPlot extends View {
         points.clear();
         hits.clear();
         c.drawColor(PANEL);
-        if (mode.equals("scope")) scope(c);
+        if (mode.equals("scope")) {
+            scope(c);
+            if (framePending && onRendered != null) {
+                framePending = false;
+                onRendered.accept(hits.size());
+            }
+        }
         else if (mode.equals("map")) map(c);
         else chart(c);
     }

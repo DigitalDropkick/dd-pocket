@@ -46,6 +46,10 @@ public final class CommandActivity extends Activity {
     String exportId = "", exportType = "";
     File staged;
     boolean exportBusy;
+    RadarPane liveRadar;
+    LinearLayout liveTail;
+    TextView liveState, sourceControl, pauseControl;
+    TextView clearFilter;
 
     @Override
     public void onCreate(Bundle b) {
@@ -231,8 +235,10 @@ public final class CommandActivity extends Activity {
                                         displayHealth = h;
                                         clipped = cap;
                                     }
-                                    if (updated && !touching && !(paused && page.equals("Live")))
-                                        draw(true);
+                                    if (updated && !touching && !(paused && page.equals("Live"))) {
+                                        if (page.equals("Live")) updateLive();
+                                        else draw(true);
+                                    }
                                 });
                     } catch (Exception failure) {
                         runOnUiThread(
@@ -301,6 +307,7 @@ public final class CommandActivity extends Activity {
             default:
                 sub = "Instrument health and integration";
         }
+        liveRadar = null;
         ui = new CommandUi(this, page, sub, demo);
         if (!message.isEmpty()) ui.label(ui.body, message, 14, AMBER);
         switch (page) {
@@ -434,6 +441,36 @@ public final class CommandActivity extends Activity {
     }
 
     private void live() {
+        LinearLayout card = ui.card(), top = ui.row(card);
+        ui.weighted(top, ui.text("Signal scope", 19, TEXT, true));
+        liveState = ui.label(top, "", 11, CYAN);
+        LinearLayout switches = ui.row(card);
+        sourceControl = ui.button(switches, "", CYAN, this::filters);
+        pauseControl = ui.button(switches, "", TEXT, () -> {
+            paused = !paused;
+            updateLive();
+            if (!paused) refresh();
+        });
+        clearFilter = ui.button(ui.row(card), "Show all sources", AMBER, () -> selectFilter("All"));
+        liveRadar = new RadarPane(this, db, worker,
+                () -> demo && fixtureClock > 0 ? fixtureClock : System.currentTimeMillis(),
+                filter, "", density, this::evidence);
+        card.addView(liveRadar);
+        ui.label(card, "Amber ring · first in 30 s    White tick · labeled or bonded", 12, DIM);
+        ui.actions(ui.body, "Take snapshot", this::snapshot, "Collection controls", () -> go("Radios"));
+        liveTail = ui.col();
+        ui.body.addView(liveTail);
+        updateLive();
+    }
+
+    private void selectFilter(String next) {
+        filter = next;
+        pref.edit().putString("filter", next).apply();
+        updateLive();
+    }
+
+    private void updateLive() {
+        if (liveRadar == null) return;
         List<JSONObject> selected = filtered();
         int[] bands = new int[4];
         int count = 0, samples = 0, newIds = 0, signalCount = 0;
@@ -466,61 +503,26 @@ public final class CommandActivity extends Activity {
         for (String src : RfEvidence.SOURCES)
             if ((filter.equals("All") || filter.equals(src)) && state(src).equals("Live"))
                 incoming = true;
-        LinearLayout c = ui.card(), top = ui.row(c);
-        TextView heading = ui.text("Signal scope", 19, TEXT, true);
-        ui.weighted(top, heading);
-        ui.label(
-                top,
-                paused
-                        ? "PAUSED"
-                        : demo ? "SIMULATED" : count == 0 ? "NO RECENT RF" : "5 MIN WINDOW",
-                11,
-                paused || demo ? AMBER : CYAN);
-        plot(
-                c,
-                "scope",
-                selected,
-                242,
-                this::evidence,
-                count > 0 && incoming,
-                "Relative RSSI scope. The selectable observations are listed below.");
-        ui.label(c, "Radial scale: received dBm. Angle is layout only.", 13, DIM);
-        ui.mono(c, "● LoRa   ■ Wi-Fi   ▲ BLE", 12, TEXT);
-        ui.label(c, "Amber ring · first in 30 s    White tick · labeled or bonded", 12, DIM);
-        metrics(
-                c,
-                Integer.toString(count),
-                "RF rows",
-                Integer.toString(newIds),
-                "New IDs / 5 min",
-                signalCount == 0 ? "—" : String.format(Locale.US, "%.0f", sum / signalCount),
-                "Mean dBm / row");
-        LinearLayout r = ui.row(c);
-        ui.button(r, filter.equals("All") ? "All sources" : filter, CYAN, this::filters);
-        ui.button(
-                r,
-                paused ? "Resume view" : "Pause view",
-                TEXT,
-                () -> {
-                    paused = !paused;
-                    draw(true);
-                    if (!paused) refresh();
-                });
-        ui.actions(
-                ui.body,
-                "Take snapshot",
-                this::snapshot,
-                "Collection controls",
-                () -> go("Radios"));
+        liveState.setText(paused ? "PAUSED" : demo ? "SIMULATED" : "5 MIN WINDOW");
+        sourceControl.setText(filter.equals("All") ? "All sources" : filter);
+        clearFilter.setVisibility(filter.equals("All") ? View.GONE : View.VISIBLE);
+        pauseControl.setText(paused ? "Resume view" : "Pause view");
+        liveRadar.scope(filter, "");
+        liveRadar.display(paused, incoming, displayHealth.optJSONObject("site"));
+        liveTail.removeAllViews();
         if (filter.equals(RfEvidence.BLE) || filter.equals("All"))
             ui.entry(
-                    ui.card(),
+                    ui.card(liveTail),
                     "Bluetooth perimeter · " + pref.getInt("perimeter", 12) + " m",
                     panel.census,
                     VIOLET,
                     () -> go("Inventory"));
-        ui.section("Recent activity");
-        LinearLayout act = ui.card();
+        ui.section(liveTail, "Recent activity");
+        metrics(liveTail, Integer.toString(count), "RF rows in sample",
+                Integer.toString(newIds), "New IDs in sample",
+                signalCount == 0 ? "—" : String.format(Locale.US, "%.0f", sum / signalCount),
+                "Mean dBm / row");
+        LinearLayout act = ui.card(liveTail);
         long recent =
                 selected.stream()
                         .filter(
@@ -547,8 +549,8 @@ public final class CommandActivity extends Activity {
                 false,
                 "RF observation rows per 12.5 second interval in the past five minutes");
         addRows(act, selected, 6);
-        ui.section("RSSI distribution");
-        LinearLayout distribution = ui.card();
+        ui.section(liveTail, "RSSI distribution");
+        LinearLayout distribution = ui.card(liveTail);
         String[] names = {"Below −100", "−100 to <−80", "−80 to <−60", "−60 and above"};
         for (int i = 0; i < bands.length; i++) {
             LinearLayout line = ui.row(distribution);
@@ -579,10 +581,8 @@ public final class CommandActivity extends Activity {
                         choices,
                         Arrays.asList(choices).indexOf(filter),
                         (dialog, n) -> {
-                            filter = choices[n];
-                            pref.edit().putString("filter", filter).apply();
                             dialog.dismiss();
-                            draw(true);
+                            selectFilter(choices[n]);
                         })
                 .setNegativeButton("Close", null)
                 .show();

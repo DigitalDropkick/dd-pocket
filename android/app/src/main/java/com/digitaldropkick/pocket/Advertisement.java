@@ -52,7 +52,7 @@ final class Advertisement {
                 && b.length == 5 + 25 * (b[4] & 255);
     }
 
-    static JSONObject metadata(ScanResult result) throws JSONException {
+    static JSONObject metadata(ScanResult result, boolean includePayload) throws JSONException {
         JSONObject out =
                 new JSONObject()
                         .put("connectable", result.isConnectable())
@@ -73,9 +73,8 @@ final class Advertisement {
         JSONArray ads = new JSONArray(), companies = new JSONArray(), services = new JSONArray();
         if (raw != null) {
             int n = Math.min(raw.length, 1650);
-            out.put("raw_bytes", raw.length)
-                    .put("raw_hex", SurveyExports.hex(Arrays.copyOf(raw, n)))
-                    .put("truncated", n < raw.length);
+            out.put("raw_bytes", raw.length).put("truncated", n < raw.length);
+            if (includePayload) out.put("raw_hex", SurveyExports.hex(Arrays.copyOf(raw, n)));
             for (int i = 0; i < n; ) {
                 int size = raw[i++] & 255;
                 if (size == 0) break;
@@ -100,8 +99,8 @@ final class Advertisement {
                             .put(
                                     "company",
                                     AssignedNumbers.COMPANIES.getOrDefault(
-                                            code, "Unknown in local reference"))
-                            .put("hex", SurveyExports.hex(data));
+                                            code, "Unknown in local reference"));
+            if (includePayload) item.put("hex", SurveyExports.hex(data));
             if (code == 76
                     && data.length >= 2
                     && (data[0] & 255) == 0x12
@@ -119,7 +118,7 @@ final class Advertisement {
                             .put("uuid", id.toString())
                             .put("signature", family(id.toString()));
             if (b != null) {
-                item.put("data_hex", SurveyExports.hex(b));
+                if (includePayload) item.put("data_hex", SurveyExports.hex(b));
                 if (alias(id.toString()).equals("fffa"))
                     item.put("valid_remote_id_envelope", remoteEnvelope(b));
             }

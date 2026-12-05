@@ -1,0 +1,60 @@
+"""Run the Android scope's production SQLite statement against synthetic observations."""
+from pathlib import Path
+import sqlite3
+import unittest
+
+QUERY = (Path(__file__).resolve().parents[1] / "android/app/src/main/assets/radar-window.sql").read_text()
+NOW = 1_800_000_000_000
+
+
+class RadarWindow(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.executescript("""
+            CREATE TABLE observation(identity, t INTEGER, src, category, signal REAL, sid, row);
+            CREATE INDEX by_identity ON observation(identity,t);
+            CREATE TABLE identity_note(identity PRIMARY KEY,label);
+        """)
+
+    def tearDown(self):
+        self.db.close()
+
+    def sample(self, identity, time, level, src="Bluetooth LE", cls="advertisement", sid="A"):
+        self.db.execute("INSERT INTO observation VALUES (?,?,?,?,?,?,?)",
+                        (src + "|" + identity, time, src, cls, level, sid, f"{identity}@{time}"))
+
+    def frame(self, src="All", session="", density=36, minimum=-200):
+        return self.db.execute(QUERY, (NOW - 300_000, NOW, src, session, density, minimum)).fetchall()
+
+    def test_report_rate_and_density(self):
+        for n in range(1388):
+            self.sample(str(n % 27), NOW - 30_000 + n * 21, -40 - n % 27)
+        self.sample("quiet", NOW - 55_000, -109)
+        rows = self.frame(density=16)
+        self.assertEqual(rows[0][:3], (1389, 1389, 28))
+        self.assertEqual(len(rows), 16)
+        self.assertIn(f"quiet@{NOW - 55_000}", [r[3] for r in self.frame()])
+
+    def test_expiry_filter_bad_signal_and_same_millisecond(self):
+        self.sample("old", NOW-300_001, -70)
+        self.sample("future", NOW+1, -70)
+        self.sample("edge", NOW-300_000, -75)
+        self.sample("edge", NOW-300_000, None)
+        self.sample("other", NOW, -66, src="LoRa", cls="fresh")
+        self.sample("cache", NOW, -81, src="Android Wi-Fi", cls="platform_cache")
+        self.sample("duplicate-time", NOW-300_000, -72, sid="B")
+        rows = self.frame("Bluetooth LE", "A")
+        self.assertEqual(rows[0][:3], (4, 1, 1))
+        self.assertEqual(rows[0][3], f"edge@{NOW-300_000}")
+        self.assertEqual(self.frame("Native Wi-Fi")[0][:4], (5, 0, 0, None))
+        self.assertEqual(self.frame(session="missing"), [])
+
+    def test_strength_filter_uses_newest_measurement(self):
+        self.sample("rec", NOW-2000, -43)
+        self.sample("rec", NOW, -90)
+        self.sample("near", NOW, -41)
+        self.assertEqual(self.frame(minimum=-60)[0][2], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

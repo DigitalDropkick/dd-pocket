@@ -63,6 +63,14 @@ public final class MainActivity extends Activity {
     private PocketUi ui;
     private java.nio.file.Path savedReport;
     private Button inspect;
+    private final java.util.concurrent.ExecutorService journalWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private RfLedger ledger;
+    private RadarPane radar;
+    private TextView radarHealth;
+    private String radarSession = "";
+    private long radarStart, lastReceipt;
+    private int timingExcluded;
 
     private static final Map<Integer,String> COMPANIES = AssignedNumbers.COMPANIES;
     private static final Map<String,String> SERVICES = AssignedNumbers.SERVICES;
@@ -177,6 +185,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         archive = new BleArchive(getFilesDir().toPath().resolve("ble-surveys"));
+        ledger = new RfLedger(this, false);
         ui=new PocketUi(this,"Bluetooth",()->{finishScan("stopped_for_dashboard");finish();});
         LinearLayout panel=ui.panel(ui.body);panel.addView(ui.text("Observation duration",17,PocketUi.INK,true));
         int selected=Math.min(3,Math.max(0,getPreferences(0).getInt("duration_index",0)));
@@ -191,6 +200,12 @@ public final class MainActivity extends Activity {
         stop=ui.button(panel,"Stop observation",true,()->finishScan("stopped"));
         progress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);panel.addView(progress);
         status=ui.info(panel,"Ready · foreground collection");ui.gap(ui.body,8);
+        ui.section(ui.body, "Live Bluetooth radar");
+        LinearLayout scope = ui.panel(ui.body);
+        radar = new RadarPane(this, ledger, journalWorker, System::currentTimeMillis,
+                RfEvidence.BLE, "not-started", getSharedPreferences("command-center", 0).getInt("density", 36), null);
+        scope.addView(radar);
+        radarHealth = ui.info(scope, "");
         ui.info(ui.body,"Keep this screen open during collection. Leaving it saves a partial survey.");
         ui.section(ui.body,"Observations");results=ui.info(ui.body,"No samples in this session.");
         inspect=ui.button(ui.body,"Inspect saved observations",false,()->{if(savedReport!=null)ReportActivity.open(this,savedReport);});
@@ -267,6 +282,13 @@ public final class MainActivity extends Activity {
             try { pending=archive.begin(nextStart,requestedSeconds); }
             catch(Exception e){status.setText("Cannot record session start. Check private storage.");return;}
             rows.clear();
+            radarSession = java.util.UUID.randomUUID().toString();
+            radarStart = Instant.parse(nextStart).toEpochMilli();
+            timingExcluded = 0;
+            lastReceipt = 0;
+            radarHealth.setText("");
+            radar.scope(RfEvidence.BLE, radarSession);
+            radar.display(false, true, null);
             started=nextStart;
             archiveStatus=""; savedReport=null;
             startElapsed=android.os.SystemClock.elapsedRealtime();
@@ -318,8 +340,44 @@ public final class MainActivity extends Activity {
             o = new Observation(address, Instant.now().toString());
             rows.put(address, o);
         }
-        try { o.add(result, Instant.now().toString()); }
+        try {
+            o.add(result, Instant.now().toString());
+            publish(result);
+        }
         catch(SecurityException e){finishScan("permission_lost");}
+    }
+
+    private void publish(ScanResult result) {
+        String session = radarSession;
+        try {
+            JSONObject e = BleEvents.observation(result, session, radarStart, false, false);
+            if (e == null) {
+                radarHealth.setText("Radar excluded " + (++timingExcluded) + " callbacks with unavailable or out-of-session measurement time.");
+                return;
+            }
+            long at = e.getLong("at");
+            boolean updateHealth = at - lastReceipt >= 2000;
+            if (updateHealth) lastReceipt = at;
+            journalWorker.execute(() -> {
+                try {
+                    ledger.add(e);
+                    if (updateHealth) writeRadarHealth(session, "collecting", at);
+                } catch (Exception unavailable) { radarError(session); }
+            });
+        } catch (org.json.JSONException | RuntimeException unavailable) { radarError(session); }
+    }
+
+    private void writeRadarHealth(String session, String state, long last) throws org.json.JSONException {
+        ledger.receipt(RfEvidence.BLE, new JSONObject().put("session", session).put("state", state)
+                .put("at", System.currentTimeMillis()).put("last_sample", last)
+                .put("detail", "Foreground Bluetooth report"));
+    }
+
+    private void radarError(String session) {
+        main.post(() -> {
+            if (!isDestroyed() && session.equals(radarSession))
+                radarHealth.setText("Radar journal incomplete. The Bluetooth report has its own local archive.");
+        });
     }
     private void finishScan(String reason) {
         if (!scanning) return;
@@ -335,6 +393,14 @@ public final class MainActivity extends Activity {
         ended = Instant.now().toString();
         outcome = reason;
         elapsed=android.os.SystemClock.elapsedRealtime()-startElapsed;
+        radar.display(false, false, null);
+        String sid = radarSession, state = "completed".equals(reason) ? "complete" :
+                reason.startsWith("stopped") ? "stopped" : "interrupted";
+        long last = lastReceipt;
+        journalWorker.execute(() -> {
+            try { writeRadarHealth(sid, state, last); }
+            catch (Exception failure) { radarError(sid); }
+        });
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
             savedReport=archive.save(buildReport());
@@ -427,5 +493,10 @@ public final class MainActivity extends Activity {
         foreground=false;
         finishScan("interrupted");
         super.onStop();
+    }
+    @Override protected void onDestroy() {
+        journalWorker.execute(ledger::close);
+        journalWorker.shutdown();
+        super.onDestroy();
     }
 }

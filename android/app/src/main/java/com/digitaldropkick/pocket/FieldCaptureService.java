@@ -355,31 +355,10 @@ public final class FieldCaptureService extends Service {
                 if (!valid()) return;
                 boolean screen = getSystemService(PowerManager.class).isInteractive();
                 if (background && screen || !background && !screen && filtered != null) return;
-                long stamp = r.getTimestampNanos() / 1000, at = wall(stamp);
-                if (at < slot.start) return;
                 try {
-                    String addr = r.getDevice().getAddress();
-                    ScanRecord adv = r.getScanRecord();
-                    JSONObject e =
-                            RfEvidence.event(
-                                            RfEvidence.BLE,
-                                            slot.id + "/" + addr + "/" + stamp,
-                                            addr,
-                                            adv == null || adv.getDeviceName() == null
-                                                    ? "BLE advertisement"
-                                                    : adv.getDeviceName(),
-                                            at,
-                                            "advertisement",
-                                            r.getRssi(),
-                                            1)
-                                    .put("session", slot.id)
-                                    .put(
-                                            "bonded",
-                                            r.getDevice().getBondState()
-                                                    == BluetoothDevice.BOND_BONDED)
-                                    .put("screen_off", !screen)
-                                    .put("metadata", Advertisement.metadata(r));
-                    slot.last = Math.max(slot.last, at);
+                    JSONObject e = BleEvents.observation(r, slot.id, slot.start, !screen, true);
+                    if (e == null) return;
+                    slot.last = Math.max(slot.last, e.getLong("at"));
                     record(e);
                 } catch (Exception failure) {
                     journal(slot, "decode_error", "Android advertisement metadata unavailable");

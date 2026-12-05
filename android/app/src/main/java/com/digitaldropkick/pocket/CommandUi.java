@@ -75,18 +75,22 @@ final class CommandUi {
         r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
-    void section(String s) {
+    void section(String s) { section(body, s); }
+
+    void section(LinearLayout parent, String s) {
         TextView h = text(s, 19, TEXT, true);
         h.setAccessibilityHeading(true);
         pad(h, 0, 17, 0, 8);
-        body.addView(h);
+        parent.addView(h);
     }
 
-    LinearLayout card() {
+    LinearLayout card() { return card(body); }
+
+    LinearLayout card(LinearLayout parent) {
         LinearLayout l = col();
         l.setBackground(bg(PANEL, GRID, 14));
         pad(l, 13, 10, 13, 10);
-        body.addView(l);
+        parent.addView(l);
         margin(l, 5);
         return l;
     }
@@ -151,7 +155,7 @@ final class CommandUi {
         pad(brand, 8, 0, 0, 0);
         weighted(bar, brand);
         TextView version =
-                text(demo ? "SIMULATED  /  RC4" : "INTERNAL  /  RC4", 11, demo ? AMBER : DIM, true);
+                text(demo ? "SIMULATED  /  RC4.1" : "INTERNAL  /  RC4.1", 11, demo ? AMBER : DIM, true);
         version.setTypeface(Typeface.MONOSPACE);
         bar.addView(version);
         rule(root);
