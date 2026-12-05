@@ -12,9 +12,13 @@ final class RfLedger extends SQLiteOpenHelper {
     final boolean demo;
 
     RfLedger(Context c, boolean demo) {
-        super(c, demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 4);
+        this(c, demo, false);
+    }
+
+    RfLedger(Context c, boolean demo, boolean memoryOnly) {
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 4);
         this.demo = demo;
-        setWriteAheadLoggingEnabled(true);
+        if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
 
     @Override

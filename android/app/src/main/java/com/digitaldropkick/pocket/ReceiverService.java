@@ -40,6 +40,64 @@ public final class ReceiverService extends Service {
     int selected = -1, deviceId = -1, fastErrors;
     String candidateNode = "", candidateFirmware = "";
     boolean paused, quitting, controlClaimed, dataClaimed;
+    private boolean temporary, startedForSurvey;
+    private long volatileSeq;
+    interface AwarenessListener {
+        void receiverState(String state);
+        void received(JSONObject observation);
+    }
+    private AwarenessListener awareness;
+    final class AwarenessBinder extends Binder {
+        void listen(AwarenessListener listener) {
+            io.post(() -> {
+                awareness = listener;
+                try {
+                    if (session != null) {
+                        listener.receiverState(session.optString("state"));
+                        return;
+                    }
+                    if (android.database.DatabaseUtils.longForQuery(db.getReadableDatabase(),
+                            "SELECT COUNT(*) FROM receiver_run WHERE ended IS NULL", null) > 0) {
+                        listener.receiverState("existing survey awaiting recovery");
+                        return;
+                    }
+                    temporary = true;
+                    volatileSeq = 0;
+                    selected = -1;
+                    deadline = mono() + 3600000L;
+                    session = new JSONObject().put("id", UUID.randomUUID().toString().replace("-", ""))
+                            .put("gps", 0).put("radio", true).put("packets", 0)
+                            .put("state", "opening").put("selected", -1);
+                    loadCounters();
+                    nextOpen = nextPublish = 0;
+                    io.post(loop);
+                } catch (Exception failure) {
+                    listener.receiverState("receiver unavailable");
+                    endTemporary();
+                }
+            });
+        }
+        void detach(AwarenessListener listener) {
+            io.post(() -> {
+                if (awareness == listener) {
+                    awareness = null;
+                    endTemporary();
+                }
+            });
+        }
+    }
+
+    private void endTemporary() {
+        if (!temporary) return;
+        io.removeCallbacks(loop);
+        releaseLink();
+        early.clear();
+        session = null;
+        fix = null;
+        temporary = false;
+        paused = false;
+        selected = -1;
+    }
 
     static List<UsbDevice> radios(UsbManager manager) {
         ArrayList<UsbDevice> list = new ArrayList<>();
@@ -52,7 +110,7 @@ public final class ReceiverService extends Service {
 
     @Override
     public IBinder onBind(Intent i) {
-        return null;
+        return new AwarenessBinder();
     }
 
     @Override
@@ -103,6 +161,7 @@ public final class ReceiverService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
+        startedForSurvey = true;
         boolean gps =
                 intent != null && intent.getBooleanExtra("gps", false)
                         || getSharedPreferences(PREF, 0).getBoolean("gps", false);
@@ -132,6 +191,10 @@ public final class ReceiverService extends Service {
 
     private void handle(Intent i) throws Exception {
         String op = i == null ? "restore" : i.getAction();
+        if (temporary) {
+            if (!"start".equals(op) && !"restore".equals(op)) return;
+            endTemporary();
+        }
         if (session == null) {
             JSONArray existing =
                     db.queryJson(
@@ -324,6 +387,7 @@ public final class ReceiverService extends Service {
     }
 
     private void receipt(String status, String detail) throws JSONException {
+        if (temporary) return;
         db.journal(
                 session.getString("id"),
                 "receipt",
@@ -340,7 +404,8 @@ public final class ReceiverService extends Service {
 
     private void publish() throws JSONException {
         session.put("heartbeat", now());
-        db.receiver(session);
+        if (!temporary) db.receiver(session);
+        if (awareness != null) awareness.receiverState(session.optString("state") + " · " + session.optString("detail"));
         nextPublish = mono() + 2500;
     }
 
@@ -474,15 +539,23 @@ public final class ReceiverService extends Service {
                 segmentStarted / 1000.,
                 session.optInt("gps") == 1,
                 fix);
-        android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
-        sql.beginTransaction();
-        try {
-            long seq = db.journal(sid, "packet", RfEvidence.ms(p, "time"), p);
-            db.add(RfEvidence.packet(p.put("seq", seq), sid));
-            sql.setTransactionSuccessful();
-        } finally {
-            sql.endTransaction();
+        JSONObject event;
+        if (temporary) {
+            event = RfEvidence.packet(p.put("seq", ++volatileSeq), sid);
+        } else {
+            android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+            sql.beginTransaction();
+            try {
+                long seq = db.journal(sid, "packet", RfEvidence.ms(p, "time"), p);
+                event = RfEvidence.packet(p.put("seq", seq), sid);
+                db.add(event);
+                sql.setTransactionSuccessful();
+            } finally {
+                sql.endTransaction();
+            }
         }
+        if (awareness != null && "fresh".equals(event.optString("class")) && event.has("rssi"))
+            awareness.received(event);
         count("packet_" + p.getString("class"), 1);
         last.put("packet", p.getDouble("time"));
         if ("fresh".equals(p.getString("class"))) last.put("fresh_rf", p.getDouble("time"));
@@ -564,7 +637,7 @@ public final class ReceiverService extends Service {
                                 session.put("battery_warning", FieldPower.low(power));
                             }
                             publish();
-                            foreground(
+                            if (!temporary) foreground(
                                     session.optInt("gps") == 1,
                                     session.optString("state")
                                             + " · "
@@ -596,6 +669,11 @@ public final class ReceiverService extends Service {
 
     private void finish(String outcome, String detail) throws Exception {
         if (quitting) return;
+        if (temporary) {
+            if (awareness != null) awareness.receiverState(outcome + " · " + detail);
+            endTemporary();
+            return;
+        }
         quitting = true;
         releaseLink();
         dropGps();
@@ -623,7 +701,7 @@ public final class ReceiverService extends Service {
 
     @Override
     public void onDestroy() {
-        getSharedPreferences(PREF, 0).edit().remove("gps").apply();
+        if (startedForSurvey) getSharedPreferences(PREF, 0).edit().remove("gps").apply();
         io.post(
                 () -> {
                     io.removeCallbacks(loop);

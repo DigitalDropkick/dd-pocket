@@ -14,10 +14,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.LongSupplier;
 import org.json.JSONArray;
@@ -49,7 +47,6 @@ final class RadarPane extends LinearLayout {
     private boolean attached, busy, paused, motion, again;
     private int generation;
     private RadarFrame frame;
-    private long measuredAt;
     private JSONObject site;
 
     RadarPane(Activity activity, RfLedger ledger, Executor worker, LongSupplier clock,
@@ -68,7 +65,7 @@ final class RadarPane extends LinearLayout {
         plot.setContentDescription("Relative RSSI scope. Tap a point or use Select a radar point.");
         addView(plot, new LayoutParams(-1, dp(202)));
         counts = label(this, "Waiting for the first radar frame.", 14);
-        label(this, "Rings show received signal in dBm. Angle is layout only.  ● LoRa   ■ Wi-Fi   ▲ BLE", 13);
+        label(this, "Rings show received signal in dBm. Angle is layout only.  ● LoRa   ■ Wi-Fi   ▲ BLE\nWhite outline · familiar. Gray · advertised clue. Plain · unclassified.", 13);
         choose = new Button(activity);
         choose.setAllCaps(false);
         choose.setText("Select a radar point");
@@ -167,7 +164,6 @@ final class RadarPane extends LinearLayout {
 
     private void applyFrame(RadarFrame next, long at) {
         frame = next;
-        measuredAt = at;
         if (next == null) {
             choose.setEnabled(false);
             plot.onRendered = null;
@@ -205,7 +201,11 @@ final class RadarPane extends LinearLayout {
         String[] items = new String[shown.size()];
         for (int i = 0; i < items.length; i++) {
             JSONObject e = shown.get(i);
-            items[i] = e.optString("src") + " · " + e.optString("addr") + " · " + e.optInt("rssi") + " dBm";
+            String name = e.optString("label");
+            if (name.isEmpty()) name = e.optString("name");
+            items[i] = (name.isEmpty() ? e.optString("src") : name) + " · " + e.optString("addr")
+                    + " · " + e.optInt("rssi") + " dBm\n" + SignalReading.evidence(e)
+                    + " · " + SignalReading.freshness(e.optLong("at"), clock.getAsLong());
         }
         new AlertDialog.Builder(activity).setTitle("Rendered radar points")
                 .setItems(items, (dialog, i) -> pick(shown.get(i)))
@@ -217,64 +217,10 @@ final class RadarPane extends LinearLayout {
             otherEvidence.show(row);
             return;
         }
-        long at = measuredAt;
-        worker.execute(() -> {
-            try {
-                List<JSONObject> history = ledger.identityHistory(row);
-                main.post(() -> { if (attached && !activity.isDestroyed()) details(row, history, at); });
-            } catch (Exception failure) {
-                main.post(() -> { if (attached) counts.setText("Selected identity history unavailable."); });
-            }
-        });
+        new SignalLocator(activity, ledger, worker, clock, selectedLabel(row), row);
     }
 
-    private void details(JSONObject selected, List<JSONObject> history, long at) {
-        LinearLayout body = new LinearLayout(activity);
-        body.setOrientation(VERTICAL);
-        body.setPadding(dp(18), dp(8), dp(18), dp(8));
-        label(body, selected.optString("addr") + " · Bluetooth LE", 16);
-        label(body, "Measured " + TIME.format(Instant.ofEpochMilli(selected.optLong("at")))
-                + " · " + selected.optInt("rssi") + " dBm", 15);
-        label(body, RfEvidence.provenance(selected, site), 14);
-        label(body, "RSSI history", 17);
-        List<JSONObject> measured = new ArrayList<>();
-        Set<String> companies = new LinkedHashSet<>(), services = new LinkedHashSet<>();
-        int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
-        for (JSONObject e : history) {
-            if (RfEvidence.recent(e.optLong("at"), at, RfEvidence.WINDOW)
-                    && RfEvidence.localRf(e) && RfEvidence.signal(RfEvidence.BLE, e.optDouble("rssi"))) {
-                measured.add(e);
-                min = Math.min(min, e.optInt("rssi"));
-                max = Math.max(max, e.optInt("rssi"));
-            }
-            JSONObject meta = e.optJSONObject("metadata");
-            if (meta == null) continue;
-            assignments(companies, meta.optJSONArray("companies"), "company", "id");
-            assignments(services, meta.optJSONArray("services"), "signature", "uuid");
-        }
-        RfPlot chart = new RfPlot(activity, "rssi", null);
-        body.addView(chart, new LayoutParams(-1, dp(90)));
-        chart.set(measured, at, false, true, limit);
-        chart.setContentDescription("RSSI history in dBm for this advertising identity");
-        label(body, measured.size() + " samples in chart · last 5 min · latest 256 rows"
-                + (measured.isEmpty() ? "" : "\nObserved range " + min + " to " + max + " dBm"), 14);
-        label(body, "Identification evidence", 17);
-        label(body, "Advertised company IDs · " + (companies.isEmpty() ? "None recorded" : String.join(", ", companies)), 14);
-        label(body, "Service identifiers · " + (services.isEmpty() ? "None recorded" : String.join(", ", services)), 14);
-        label(body, "Assignments describe advertised fields. Ownership requires separate evidence.", 13);
-        JSONObject m = selected.optJSONObject("metadata");
-        if (m != null) label(body, "Connectable · " + (m.has("connectable") ? (m.optBoolean("connectable") ? "Yes" : "No") : "Unknown")
-                + "\nAdvertised TX power · " + (m.has("advertised_tx_dbm") ? m.optInt("advertised_tx_dbm") + " dBm" : "Unavailable"), 14);
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(body);
-        new AlertDialog.Builder(activity).setTitle(selected.optString("name", "BLE observation"))
-                .setView(scroll).setPositiveButton("Done", null).show();
-    }
-
-    private static void assignments(Set<String> out, JSONArray values, String label, String key) {
-        for (int i = 0; values != null && i < values.length(); i++) {
-            JSONObject v = values.optJSONObject(i);
-            if (v != null) out.add(v.optString(label) + " (" + v.optString(key) + ")");
-        }
+    private String selectedLabel(JSONObject row) {
+        return RfEvidence.provenance(row, site);
     }
 }

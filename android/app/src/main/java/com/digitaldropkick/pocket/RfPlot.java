@@ -171,6 +171,9 @@ final class RfPlot extends View {
             long age = now - e.optLong("at");
             int alpha = (int) (255 - 130f * age / RfEvidence.WINDOW);
             int ink = (col & 0xffffff) | (alpha << 24);
+            String confidence = SignalReading.evidence(e);
+            if (confidence.equals("Familiar")) circle(c, x, y, d(7), TEXT, false, d(1.5f));
+            else if (confidence.equals("Advertised clue")) circle(c, x, y, d(6), 0xff94aab7, false, d(1));
             if (RfEvidence.recent(e.optLong("first"), now, RfEvidence.FRESH))
                 circle(c, x, y, d(8), AMBER, false, d(1));
             if (animate && age < 4000) {

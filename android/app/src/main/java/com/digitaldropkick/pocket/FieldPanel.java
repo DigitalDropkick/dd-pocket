@@ -30,6 +30,10 @@ final class FieldPanel {
     void home() {
         CommandUi u = a.ui;
         LinearLayout c = u.card();
+        u.actions(c, "Start passive monitoring", () -> {
+            if (a.demo) { a.notice("Training view · use the field build for passive monitoring."); return; }
+            a.startActivity(new Intent(a, AwarenessActivity.class));
+        }, null, null);
         u.mono(c, "FIELD INSTRUMENT", 13, RfPlot.GREEN);
         for (String s : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA}) {
             JSONObject h = a.health.optJSONObject(s);
