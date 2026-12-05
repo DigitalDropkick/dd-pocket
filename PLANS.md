@@ -1,5 +1,11 @@
 # DD Pocket field acceptance
 
+## RC4.3 owner acceptance
+
+1. Verify the owner-signed code 7 update against the installed public certificate and reviewed unsigned APK. Wait for surveys to finish before an in-place install.
+2. On the OnePlus, open **Home → Start passive monitoring → Expand radar**. Confirm overlap selection, larger text, zoom and recent signal changes while walking with an owned advertiser. Repeat on the bounded Bluetooth screen before signing off hardware acceptance.
+3. Open the private equipment bundle through **Known equipment → Import registry JSON**. Inspect a multi-interface asset and its recorded IPs. Import the saved Wi-Fi signal review. Add a dated AP client list from each owned AP and keep a later reading for a held-out comparison. Frozen reference approval stays with the operator. [Acceptance steps and screenshots](docs/rc4/network-inventory.md)
+
 ## RC4.2 owner and handset acceptance
 
 1. Completed the permanent owner-signed update to code 6 and verified the installed bytes, signing identity and original first-install time. [Owner procedure](docs/rc4/guided-enrollment.md)

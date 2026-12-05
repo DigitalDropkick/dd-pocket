@@ -1,5 +1,27 @@
 # DD Pocket release status
 
+## December 5 · RC4.3 owner-signable candidate
+
+Product commit `a0ea670bbd00503f29ad38af5fd2c9f4021e9b4c` on `feature/rc4-network-inventory` descends from the RC4.2 field handoff `d131242`. The release package remains `com.digitaldropkick.pocket.internal`, version `0.6.0-rc4.3`, code 7. Two clean offline Acer builds produced byte-identical, aligned, unsigned APKs with SHA-256 `69009dd7b03b9566bc38658281355284f50e16252a233e212756793e1b7bf192`. The Termux backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`.
+
+The radar can expand without leaving the active collector, retain zoom across rotation, show recent measured RSSI changes and present an accessible chooser for crowded points. Known equipment stores role-scoped client interfaces separately from beaconing AP radios. Local AP comparisons flag active unmatched clients and separately show earlier observations and coverage. The Wi-Fi review shows persistent and peak-only signals with their measured references.
+
+| Validation | Result |
+| --- | --- |
+| Android 13 emulator, 1080 × 2400, 130% text | The expanded portrait Canvas grew from 491,840 to 2,093,040 pixels, 4.3× the compact drawing area. Two synthetic overlapping BLE points were individually selectable. The exact locator opened, and the comparison registered a change from −65 to −42 dBm as 23 dB stronger. Panning, fit, zoom and rotation passed. |
+| Platform callbacks | An emulator Wi-Fi callback reached the enlarged passive view, which closed without adding durable observations. A bounded Android BLE scan received a virtual advertiser during collection in the enlarged view and completed with its local report saved. |
+| Inventory and reports | In-place debug code 6 → 7 retained its existing asset and database version 5. A third client interface was also created manually on the same asset. Local document-picker imports exercised separate client roles, reported IP, current matches, offline history, repeat comparisons and incomplete frequency coverage. |
+| Acer tests | 41 Android JVM tests passed. Lint reported zero errors and 89 warnings. The dashboard/backend compatibility guard, radar SQL, radio recovery and bounded collection fixtures, inventory, baseline, all four PCAP encodings, survey and LoRa regression suites passed. |
+| OnePlus | The existing RC4.2 app displayed all 28 equipment names after local import. The larger radar, client details and comparison UI await owner-signed code 7 acceptance on the physical handset. |
+
+The owner kit on the Acer contains only the unsigned APK, public certificate pin, verification tools and local signing wrapper. Run the following in a private terminal.
+
+```bash
+bash "$HOME/Desktop/DD-Pocket-RC4.3-Owner-Kit/sign-rc4.3.sh"
+```
+
+For a clean rebuild use the product commit, JDK 17, Gradle 8.9, SDK 35 and build tools 34.0.0. From `android/` run `gradle --offline --no-daemon --max-workers=2 clean :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` with dependencies cached. Verify the unsigned file with `release/verify-apk.sh unsigned APK EXPECTED_SHA256 7`. The Acer owner kit verified the previous owner-signed code 6 APK and its public signer before packaging code 7. The private registry and survey inputs remain outside Git and outside the kit. [Guide, screenshots, installation and rollback](docs/rc4/network-inventory.md)
+
 ## December 5 · RC4.2 installed on the OnePlus
 
 The OnePlus accepted the owner's in-place update from code 4 to Internal `0.6.0-rc4.2`, code 6. Product `4467e06d12e85c13e259f3accbad145df513e11d` incorporates the post-commit export wakeup in `deccdcd`. The local build, clean Git archive build and independently downloaded CI APK matched byte for byte. Unsigned SHA-256 `4eb9462438328c1d417120d63f38ddf2b2ed8790ce585e524addc2e3fe758e81`. The backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. [Independent CI build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47545791806) · [Signing and enrollment guide](docs/rc4/guided-enrollment.md) · [Physical results](DEVICE.md)

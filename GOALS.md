@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Read crowded signals and review network membership
+
+Make live signals accessible at larger text sizes and show measured changes for one exact radio identity. Keep owned interfaces, ambient radio sightings and dated AP association records distinct. Support local comparisons against separately reviewed evidence. [Field guide](docs/rc4/network-inventory.md)
+
 ## Recognize owned equipment in the field
 
 Select the owned device before taking the baseline. Use a controlled power change, independent witnesses and explicit owner confirmation to associate individual advertising identities. Keep sparse or rotating observations unresolved. Make reviewed names, confidence and measurement history accessible on the live scope with all processing and registry storage local. [Guided enrollment](docs/rc4/guided-enrollment.md)
