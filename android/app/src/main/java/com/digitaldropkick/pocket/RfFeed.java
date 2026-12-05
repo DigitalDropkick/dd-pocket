@@ -119,6 +119,7 @@ final class RfFeed {
 
     void ingest(String name, JSONObject doc) throws JSONException {
         String schema = doc.optString("schema");
+        boolean queued = false;
         android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
         try {
@@ -153,7 +154,7 @@ final class RfFeed {
                                 if (saved != null
                                         && RfEvidence.ms(saved, "ended")
                                                 >= settings.getLong("enabled_at", Long.MAX_VALUE))
-                                    SurveyExports.completed(
+                                    queued |= SurveyExports.recordCompletion(
                                             context, db, saved.getString("id"), "termux");
                             }
                         }
@@ -215,6 +216,7 @@ final class RfFeed {
         } finally {
             sql.endTransaction();
         }
+        if (queued) SurveyExports.schedule(context);
     }
 
     /**
