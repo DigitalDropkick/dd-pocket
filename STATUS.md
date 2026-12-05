@@ -1,8 +1,8 @@
 # DD Pocket release status
 
-## December 5 · RC4.3 owner-signable candidate
+## December 5 · RC4.3 owner-signed and installed
 
-Product commit `a0ea670bbd00503f29ad38af5fd2c9f4021e9b4c` on `feature/rc4-network-inventory` descends from the RC4.2 field handoff `d131242`. The release package remains `com.digitaldropkick.pocket.internal`, version `0.6.0-rc4.3`, code 7. Two clean offline Acer builds produced byte-identical, aligned, unsigned APKs with SHA-256 `69009dd7b03b9566bc38658281355284f50e16252a233e212756793e1b7bf192`. The Termux backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`.
+Product commit `a0ea670bbd00503f29ad38af5fd2c9f4021e9b4c` on `feature/rc4-network-inventory` descends from the RC4.2 field handoff `d131242`. The release package remains `com.digitaldropkick.pocket.internal`, version `0.6.0-rc4.3`, code 7. Two clean offline Acer builds produced byte-identical, aligned, unsigned APKs with SHA-256 `69009dd7b03b9566bc38658281355284f50e16252a233e212756793e1b7bf192`. The Termux backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. The independent GitHub integration run on the handoff commit `77f6c03` passed. [Integration run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47570533626)
 
 The radar can expand without leaving the active collector, retain zoom across rotation, show recent measured RSSI changes and present an accessible chooser for crowded points. Known equipment stores role-scoped client interfaces separately from beaconing AP radios. Local AP comparisons flag active unmatched clients and separately show earlier observations and coverage. The Wi-Fi review shows persistent and peak-only signals with their measured references.
 
@@ -12,9 +12,9 @@ The radar can expand without leaving the active collector, retain zoom across ro
 | Platform callbacks | An emulator Wi-Fi callback reached the enlarged passive view, which closed without adding durable observations. A bounded Android BLE scan received a virtual advertiser during collection in the enlarged view and completed with its local report saved. |
 | Inventory and reports | In-place debug code 6 → 7 retained its existing asset and database version 5. A third client interface was also created manually on the same asset. Local document-picker imports exercised separate client roles, reported IP, current matches, offline history, repeat comparisons and incomplete frequency coverage. |
 | Acer tests | 41 Android JVM tests passed. Lint reported zero errors and 89 warnings. The dashboard/backend compatibility guard, radar SQL, radio recovery and bounded collection fixtures, inventory, baseline, all four PCAP encodings, survey and LoRa regression suites passed. |
-| OnePlus | The existing RC4.2 app displayed all 28 equipment names after local import. The larger radar, client details and comparison UI await owner-signed code 7 acceptance on the physical handset. |
+| OnePlus | The RC4.2 app displayed all 28 names. Android subsequently accepted the owner-signed code 7 update in place. First-install time and signed APK bytes were verified. The new physical UI checks require an owner unlock. |
 
-The owner kit on the Acer contains only the unsigned APK, public certificate pin, verification tools and local signing wrapper. Run the following in a private terminal.
+The Acer kit contains the reviewed unsigned APK, public certificate pin and local signing tools. The owner subsequently generated the signed APK beside the unsigned copy. Run the following in a private terminal.
 
 ```bash
 bash "$HOME/Desktop/DD-Pocket-RC4.3-Owner-Kit/sign-rc4.3.sh"
