@@ -17,3 +17,9 @@ The first six screens come from the actual DD Pocket debug application on a disp
 | [Landscape with 130% text](screens/landscape.png) | Operate the Live screen at a larger text size and in a shorter viewport. |
 
 The handset acceptance procedure records aggregate outcomes only. Real radio addresses, messages, GPS and survey records remain on the OnePlus. [Handset procedure](acceptance.md)
+
+## Read the company evidence for one BLE observation
+
+Open **Inventory**, select the observation and tap **Technical evidence**. Under `metadata → companies`, each `id` is the numeric company identifier in that advertisement, and `company` is its offline lookup. For example, 76 (`0x004C`) maps to Apple, Inc. An empty list means the displayed advertisement carried no manufacturer-specific data. **Unknown in local reference** means an identifier was present but outside RC4’s 29-entry company table. The adjacent `services` list gives separate advertised service identifiers and available interpretations.
+
+The company registration identifies the organization assigned that advertising code. A precise device model or ownership attribution needs corroboration. The Inventory label applies only to the exact observed identity, and rotating private addresses remain separate. [Pinned assignments and coverage](../bluetooth-validation.md)

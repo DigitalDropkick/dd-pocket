@@ -2,6 +2,8 @@
 
 ## RC4 · December 5
 
+The owner-signed installation and initial supervised USB, fresh RF visualization, GPS, BLE and local export checks below passed. The next physical gates are the extended and controlled checks in step 3. Review the separately emulator-tested export fix before building a higher-code owner update. [Measured outcomes](DEVICE.md) · [Export fix](https://github.com/DigitalDropkick/dd-pocket/commit/2b04743f339dde59384b0bb87c5447baeab80c30)
+
 1. Use the verified code 4 owner kit and update the existing Internal package in place. Confirm the version over the already authorized wireless ADB transport. Keep the receiver, BLE and Termux archives intact. [Signing, install and recovery](docs/rc4/acceptance.md)
 2. On the OnePlus, run a brief app-controlled USB survey with DDM1, the operator-labeled antenna and per-session GPS consent. Verify the USB grant, matching handshake, fresh RF counter and Live display; save the result even if reception is insufficient. Run a short BLE scan, inspect the live inventory and make a verified local export of the new survey. Preserve operational evidence on the phone. [Physical results](DEVICE.md)
 3. With adequate charge, validate deliberate detach/replug, saved segments, one USB owner, bounded screen-off observation, phone power and PAN continuity. Use an owned advertiser at independently measured distances for calibration and a held-out run. Plan a separate native Wi-Fi recovery trial with a working alternate management link and explicit handset consent.
