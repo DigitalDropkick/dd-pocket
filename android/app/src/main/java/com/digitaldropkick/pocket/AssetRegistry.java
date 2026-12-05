@@ -10,6 +10,68 @@ import java.util.*;
 /** Operator-confirmed exact identities. No vendor or address rotation matching. */
 final class AssetRegistry {
     static final String SCHEMA = "dd-pocket-personal-registry-v1";
+    static final String DEVICE_LIST = "dd-pocket-device-list-v1";
+
+    /**
+     * Normalize an external, owner-authored device list without joining entries by name or vendor.
+     */
+    static JSONObject importDocument(JSONObject document) throws JSONException {
+        if (SCHEMA.equals(document.optString("schema"))) {
+            validate(document);
+            return document;
+        }
+        if (!DEVICE_LIST.equals(document.optString("schema")))
+            throw new JSONException("Unknown registry format");
+        String source = fieldText(document, "source", 80, true);
+        long at = document.getLong("confirmed_at_ms");
+        if (at <= 0) throw new JSONException("A source confirmation timestamp is required");
+        JSONArray devices = document.getJSONArray("devices"), assets = new JSONArray();
+        if (devices.length() > 2048) throw new JSONException("Asset limit exceeded");
+        for (int i = 0; i < devices.length(); i++) {
+            JSONObject device = devices.getJSONObject(i);
+            String key = fieldText(device, "id", 120, true);
+            String id =
+                    UUID.nameUUIDFromBytes(
+                                    ("DD Pocket device list\n" + source + "\n" + key)
+                                            .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                            .toString();
+            JSONArray assigned = new JSONArray();
+            for (String radio : new String[] {"bluetooth", "wifi", "lora"}) {
+                if (!device.has(radio)) continue;
+                JSONArray addresses = device.getJSONArray(radio);
+                if (addresses.length() > 8192) throw new JSONException("Identity limit exceeded");
+                for (int j = 0; j < addresses.length(); j++) {
+                    JSONObject identity = addresses.getJSONObject(j);
+                    String protocol = radio.equals("bluetooth") ? "ble" : radio;
+                    String addr = address(protocol, identity.getString("address"));
+                    JSONObject proof =
+                            new JSONObject()
+                                    .put("confirmed_at", at)
+                                    .put("note", fieldText(identity, "evidence", 512, true))
+                                    .put("source_registry", source)
+                                    .put("source_asset_id", key)
+                                    .put("address_scope", scope(protocol, addr));
+                    assigned.put(
+                            new JSONObject()
+                                    .put("protocol", protocol)
+                                    .put("address", addr)
+                                    .put("confidence", identity.optString("confidence", "probable"))
+                                    .put(
+                                            "hostname",
+                                            fieldText(identity, "hostname", 253, false))
+                                    .put("evidence", proof));
+                }
+            }
+            assets.put(
+                    new JSONObject()
+                            .put("id", id)
+                            .put("name", fieldText(device, "name", 80, true))
+                            .put("identities", assigned));
+        }
+        JSONObject normalized = new JSONObject().put("schema", SCHEMA).put("assets", assets);
+        validate(normalized);
+        return normalized;
+    }
 
     static void create(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE asset(id TEXT PRIMARY KEY,name TEXT NOT NULL)");
@@ -51,6 +113,14 @@ final class AssetRegistry {
         if ((required && t.isEmpty()) || t.length() > length || !t.equals(RfEvidence.clean(t)))
             throw new JSONException("Invalid registry text");
         return t;
+    }
+
+    private static String fieldText(JSONObject object, String key, int max, boolean required)
+            throws JSONException {
+        if (!required && !object.has(key)) return "";
+        Object value = object.opt(key);
+        if (!(value instanceof String)) throw new JSONException("Expected text for " + key);
+        return text((String) value, max, required);
     }
 
     static List<JSONObject> assets(SQLiteDatabase db) throws JSONException {
@@ -107,7 +177,7 @@ final class AssetRegistry {
             String id = a.getString("id");
             if (!id.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}") || !ids.add(id))
                 throw new JSONException("Invalid or duplicate asset ID");
-            text(a.getString("name"), 80, true);
+            fieldText(a, "name", 80, true);
             JSONArray members = a.getJSONArray("identities");
             total += members.length();
             if (total > 8192) throw new JSONException("Identity limit exceeded");
@@ -119,11 +189,12 @@ final class AssetRegistry {
                 if (!Arrays.asList("verified", "probable", "unclassified")
                         .contains(m.getString("confidence")))
                     throw new JSONException("Unsupported confidence");
-                text(m.optString("hostname"), 253, false);
+                if (!fieldText(m, "hostname", 253, false).isEmpty() && !"wifi".equals(p))
+                    throw new JSONException("Hostnames belong to Wi-Fi records");
                 JSONObject e = m.getJSONObject("evidence");
                 if (e.toString().length() > 16384 || e.optLong("confirmed_at") <= 0)
                     throw new JSONException("Invalid evidence");
-                String note = text(e.optString("note"), 512, false);
+                String note = fieldText(e, "note", 512, false);
                 JSONObject comparison = e.optJSONObject("comparison");
                 if (comparison != null) {
                     JSONArray windows = comparison.getJSONArray("windows");
@@ -157,7 +228,7 @@ final class AssetRegistry {
                     JSONObject latest = reviews.getJSONObject(reviews.length() - 1);
                     independent |=
                             m.getString("confidence").equals(latest.getString("confidence"))
-                                    && !text(latest.optString("note"), 512, false).isEmpty();
+                                    && !fieldText(latest, "note", 512, false).isEmpty();
                 }
                 if (!independent
                         && ("verified".equals(m.getString("confidence"))

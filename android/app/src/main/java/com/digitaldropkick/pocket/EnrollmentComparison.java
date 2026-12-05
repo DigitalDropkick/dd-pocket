@@ -142,13 +142,24 @@ final class EnrollmentComparison {
         controls.retainAll(phases[1].rows.keySet());
         controls.retainAll(phases[2].rows.keySet());
         controls.removeIf(k -> k.equals(key) || !k.startsWith(protocol + "|"));
+        boolean sparse =
+                candidate(key)
+                        && (!repeated(phases[0].rows.get(key))
+                                || !repeated(phases[2].rows.get(key)));
         return new JSONObject()
                 .put("windows", windows)
                 .put("pattern", transitions(key))
                 .put("same_protocol_controls", controls.size())
-                .put("coverage_limited", clipped || controls.isEmpty())
+                .put("sparse_on_observations", sparse)
+                .put("coverage_limited", clipped || controls.isEmpty() || sparse)
                 .put(
                         "address_scope",
                         AssetRegistry.scope(protocol, key.substring(key.indexOf('|') + 1)));
+    }
+
+    private static boolean repeated(JSONObject row) {
+        return row != null
+                && row.optInt("samples") >= 2
+                && row.optLong("last") - row.optLong("first") >= 3000;
     }
 }

@@ -33,6 +33,7 @@ public final class AwarenessActivity extends Activity {
     private TextView health;
     private Button tech, strength, permission, usbButton;
     private EnrollmentGuide enrollment;
+    private boolean bluetoothEnrollment;
     private boolean active, bound, wifiRegistered;
     private volatile int generation;
     private long start;
@@ -58,7 +59,11 @@ public final class AwarenessActivity extends Activity {
                     if (!active) return;
                     StringBuilder b = new StringBuilder();
                     for (String src :
-                            new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA}) {
+                            bluetoothEnrollment
+                                    ? new String[] {RfEvidence.BLE}
+                                    : new String[] {
+                                        RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA
+                                    }) {
                         String status =
                                 src.equals(RfEvidence.BLE)
                                         ? bleStatus
@@ -83,14 +88,32 @@ public final class AwarenessActivity extends Activity {
         super.onCreate(state);
         memory = new RfLedger(this, false, true);
         known = new RfLedger(this, false);
-        ui = new PocketUi(this, "Live Awareness", this::finish);
+        String id = getIntent().getStringExtra("assetId"),
+                label = getIntent().getStringExtra("assetName");
+        bluetoothEnrollment = id != null && label != null && !label.isEmpty();
+        JSONObject target = null;
+        if (bluetoothEnrollment) {
+            try {
+                target = new JSONObject().put("id", id).put("name", label);
+            } catch (org.json.JSONException invalid) {
+                finish();
+                return;
+            }
+            source = RfEvidence.BLE;
+        }
+        ui =
+                new PocketUi(
+                        this,
+                        bluetoothEnrollment ? "Bluetooth enrollment" : "Live Awareness",
+                        this::finish);
         if (getIntent().getBooleanExtra("enroll", false))
-            enrollment = new EnrollmentGuide(this, ui, ui.body, known, worker, this::enrolled);
+            enrollment =
+                    new EnrollmentGuide(this, ui, ui.body, known, worker, this::enrolled, target);
         LinearLayout card = ui.panel(ui.body);
         ui.info(card, "Temporary monitoring · activity held in memory while this screen is open.");
         radar =
                 new RadarPane(
-                        this, memory, worker, System::currentTimeMillis, "All", "", 4096, null);
+                        this, memory, worker, System::currentTimeMillis, source, "", 4096, null);
         card.addView(radar);
         radar.display(false, true, null);
         LinearLayout filters = ui.row();
@@ -127,7 +150,7 @@ public final class AwarenessActivity extends Activity {
                                         })
                                 .setNegativeButton("Close", null)
                                 .show());
-        filters.addView(tech, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!bluetoothEnrollment) filters.addView(tech, new LinearLayout.LayoutParams(0, -2, 1));
         filters.addView(strength, new LinearLayout.LayoutParams(0, -2, 1));
         health = ui.info(ui.body, "Opening passive sources…");
         permission = ui.button(ui.body, "Allow nearby observations", false, this::ask);
@@ -140,8 +163,11 @@ public final class AwarenessActivity extends Activity {
                     () -> startActivity(new Intent(this, RegistryActivity.class)));
         ui.info(
                 ui.body,
-                "Android 13 delivers BLE when another system scanner is active. Wi-Fi waits for"
-                        + " platform updates. LoRa uses the owned USB receiver.");
+                bluetoothEnrollment
+                        ? "Android 13 passive reception depends on another platform scanner. Sparse"
+                              + " samples and address changes remain unresolved."
+                        : "Android 13 delivers BLE when another system scanner is active. Wi-Fi"
+                              + " waits for platform updates. LoRa uses the owned USB receiver.");
         Button stop = ui.action("Stop monitoring", true, this::finish);
         ui.root.addView(stop);
     }
@@ -180,11 +206,15 @@ public final class AwarenessActivity extends Activity {
         lastSeen.clear();
         storageStatus = "";
         startAndroid();
-        radioStatus = "checking local receiver";
-        bound =
-                bindService(
-                        new Intent(this, ReceiverService.class), link, Context.BIND_AUTO_CREATE);
-        if (!bound) radioStatus = "receiver unavailable";
+        if (!bluetoothEnrollment) {
+            radioStatus = "checking local receiver";
+            bound =
+                    bindService(
+                            new Intent(this, ReceiverService.class),
+                            link,
+                            Context.BIND_AUTO_CREATE);
+            if (!bound) radioStatus = "receiver unavailable";
+        }
         main.post(tick);
     }
 
@@ -242,7 +272,7 @@ public final class AwarenessActivity extends Activity {
             } catch (RuntimeException e) {
                 bleStatus = "Bluetooth unavailable or permission restricted";
             }
-        if (fine)
+        if (fine && !bluetoothEnrollment)
             try {
                 wifi = getApplicationContext().getSystemService(WifiManager.class);
                 if (wifi == null || !wifi.isWifiEnabled()) wifiStatus = "adapter unavailable";
@@ -342,6 +372,10 @@ public final class AwarenessActivity extends Activity {
             };
 
     private void updateUsbButton() {
+        if (bluetoothEnrollment) {
+            usbButton.setVisibility(android.view.View.GONE);
+            return;
+        }
         UsbManager usb = getSystemService(UsbManager.class);
         List<UsbDevice> devices = ReceiverService.radios(usb);
         usbButton.setVisibility(

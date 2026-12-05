@@ -52,7 +52,8 @@ final class SignalLocator {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18), dp(8), dp(18), dp(8));
-        String name = selected.optString("label");
+        String name = selected.optString("asset_name");
+        if (name.isEmpty()) name = selected.optString("label");
         if (name.isEmpty()) name = selected.optString("name");
         text(
                 body,

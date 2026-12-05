@@ -155,7 +155,7 @@ final class CommandUi {
         pad(brand, 8, 0, 0, 0);
         weighted(bar, brand);
         TextView version =
-                text(demo ? "SIMULATED  /  RC4.1" : "INTERNAL  /  RC4.1", 11, demo ? AMBER : DIM, true);
+                text(demo ? "SIMULATED  /  RC4.2" : "INTERNAL  /  RC4.2", 11, demo ? AMBER : DIM, true);
         version.setTypeface(Typeface.MONOSPACE);
         bar.addView(version);
         rule(root);

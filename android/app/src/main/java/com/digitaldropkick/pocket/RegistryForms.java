@@ -17,6 +17,20 @@ final class RegistryForms {
             String address,
             JSONObject comparison,
             Runnable saved) {
+        chooseAsset(
+                owner,
+                ledger,
+                worker,
+                "Assign to owned equipment",
+                asset -> form(owner, ledger, worker, asset, protocol, address, comparison, saved));
+    }
+
+    static void chooseAsset(
+            Activity owner,
+            RfLedger ledger,
+            Executor worker,
+            String title,
+            java.util.function.Consumer<JSONObject> selection) {
         worker.execute(
                 () -> {
                     try {
@@ -30,21 +44,14 @@ final class RegistryForms {
                                     for (int i = 0; i < assets.size(); i++)
                                         choices[i + 1] = assets.get(i).optString("name");
                                     new AlertDialog.Builder(owner)
-                                            .setTitle("Assign to owned equipment")
+                                            .setTitle(title)
                                             .setItems(
                                                     choices,
                                                     (d, i) ->
-                                                            form(
-                                                                    owner,
-                                                                    ledger,
-                                                                    worker,
+                                                            selection.accept(
                                                                     i == 0
                                                                             ? null
-                                                                            : assets.get(i - 1),
-                                                                    protocol,
-                                                                    address,
-                                                                    comparison,
-                                                                    saved))
+                                                                            : assets.get(i - 1)))
                                             .setNegativeButton("Cancel", null)
                                             .show();
                                 });
@@ -105,7 +112,7 @@ final class RegistryForms {
                 });
     }
 
-    private static void form(
+    static void form(
             Activity a,
             RfLedger ledger,
             Executor worker,
@@ -146,7 +153,7 @@ final class RegistryForms {
         text(
                 l,
                 "Verified requires an independent reason you can describe. A power-cycle pattern"
-                    + " alone supports a probable match.");
+                        + " alone supports a probable match.");
         AlertDialog dialog =
                 new AlertDialog.Builder(a)
                         .setTitle("Confirm exact identity")
@@ -200,7 +207,7 @@ final class RegistryForms {
                                                                                                 "pattern")))) {
                                                     note.setError(
                                                             "Describe the independent supporting"
-                                                                + " evidence.");
+                                                                    + " evidence.");
                                                     return;
                                                 }
                                                 JSONObject evidence =
@@ -268,7 +275,7 @@ final class RegistryForms {
                                                 error(
                                                         a,
                                                         "Check the name, exact address and"
-                                                            + " supporting evidence.");
+                                                                + " supporting evidence.");
                                             }
                                         }));
         dialog.show();

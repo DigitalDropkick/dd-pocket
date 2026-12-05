@@ -37,7 +37,11 @@ final class RfPlot extends View {
     boolean motion, frozen;
     int density = 36;
     java.util.function.IntConsumer onRendered;
-    private boolean framePending;
+    private boolean framePending, labelsDirty = true;
+    private final List<RectF> labelBoxes = new ArrayList<>(6);
+    private final List<String> assetLabels = new ArrayList<>(6);
+    private final android.text.TextPaint labelPaint =
+            new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
 
     RfPlot(Context c, String mode, Pick pick) {
         super(c);
@@ -60,6 +64,7 @@ final class RfPlot extends View {
         this.frozen = frozen;
         this.density = density;
         framePending = true;
+        labelsDirty = true;
         invalidate();
     }
 
@@ -172,9 +177,11 @@ final class RfPlot extends View {
             int alpha = (int) (255 - 130f * age / RfEvidence.WINDOW);
             int ink = (col & 0xffffff) | (alpha << 24);
             String confidence = SignalReading.evidence(e);
-            if (confidence.equals("Verified") || confidence.equals("Familiar")) circle(c, x, y, d(7), TEXT, false, d(1.5f));
+            if (confidence.equals("Verified") || confidence.equals("Familiar"))
+                circle(c, x, y, d(7), TEXT, false, d(1.5f));
             else if (confidence.equals("Probable")) circle(c, x, y, d(7), AMBER, false, d(1.5f));
-            else if (confidence.equals("Advertised clue")) circle(c, x, y, d(6), 0xff94aab7, false, d(1));
+            else if (confidence.equals("Advertised clue"))
+                circle(c, x, y, d(6), 0xff94aab7, false, d(1));
             if (RfEvidence.recent(e.optLong("first"), now, RfEvidence.FRESH))
                 circle(c, x, y, d(8), AMBER, false, d(1));
             if (animate && age < 4000) {
@@ -210,6 +217,66 @@ final class RfPlot extends View {
         text(c, "−80", cx + d(3), cy - r / 2 + d(8), DIM, 9);
         text(c, "−100", cx + d(3), cy - 3 * r / 4 + d(8), DIM, 9);
         text(c, "dBm", d(10), getHeight() - d(9), DIM, 10);
+        labelAssets(c);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        labelsDirty = true;
+    }
+
+    private void labelAssets(Canvas c) {
+        if (labelsDirty) {
+            labelsDirty = false;
+            labelBoxes.clear();
+            assetLabels.clear();
+            labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            labelPaint.setTextSize(
+                    android.util.TypedValue.applyDimension(
+                            android.util.TypedValue.COMPLEX_UNIT_SP,
+                            11,
+                            getResources().getDisplayMetrics()));
+            float height = labelPaint.descent() - labelPaint.ascent() + d(4);
+            for (int i = 0; i < hits.size() && labelBoxes.size() < 6; i++) {
+                String name = hits.get(i).optString("asset_name");
+                if (name.isEmpty()) continue;
+                String shown =
+                        android.text.TextUtils.ellipsize(
+                                        name,
+                                        labelPaint,
+                                        getWidth() * .42f,
+                                        android.text.TextUtils.TruncateAt.END)
+                                .toString();
+                float width = labelPaint.measureText(shown) + d(8);
+                PointF point = points.get(i);
+                float x = Math.max(d(2), Math.min(getWidth() - width - d(2), point.x + d(8)));
+                float bottom =
+                        Math.max(height + d(2), Math.min(getHeight() - d(2), point.y - d(2)));
+                RectF box = new RectF(x, bottom - height, x + width, bottom);
+                boolean free = true;
+                for (RectF other : labelBoxes)
+                    if (RectF.intersects(other, box)) {
+                        free = false;
+                        break;
+                    }
+                if (free) {
+                    labelBoxes.add(box);
+                    assetLabels.add(shown);
+                }
+            }
+        }
+        for (int i = 0; i < labelBoxes.size(); i++) {
+            RectF box = labelBoxes.get(i);
+            labelPaint.setColor(0xe8142633);
+            c.drawRoundRect(box, d(3), d(3), labelPaint);
+            labelPaint.setColor(TEXT);
+            c.drawText(
+                    assetLabels.get(i),
+                    box.left + d(4),
+                    box.bottom - d(2) - labelPaint.descent(),
+                    labelPaint);
+        }
     }
 
     private void map(Canvas c) {

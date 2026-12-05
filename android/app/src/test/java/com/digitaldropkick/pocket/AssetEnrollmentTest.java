@@ -33,7 +33,10 @@ public class AssetEnrollmentTest {
             long t = START + i * 40000L;
             c.start(t);
             if (control) c.sample(sample(CONTROL, t + 100));
-            if (i != 1) c.sample(sample(i == 2 && rotate ? OTHER : MAC, t + 200));
+            if (i != 1) {
+                c.sample(sample(i == 2 && rotate ? OTHER : MAC, t + 200));
+                c.sample(sample(i == 2 && rotate ? OTHER : MAC, t + 5200));
+            }
             c.sample(sample(MAC, t - 1));
             c.finish(t + 30000);
         }
@@ -118,5 +121,63 @@ public class AssetEnrollmentTest {
         AssetRegistry.validate(bundle);
         members.put(members.getJSONObject(0));
         assertThrows(JSONException.class, () -> AssetRegistry.validate(bundle));
+    }
+
+    @Test
+    public void solitaryOnSamplesRemainLimitedEvenWithWitness() throws Exception {
+        EnrollmentComparison c = new EnrollmentComparison();
+        for (int i = 0; i < 3; i++) {
+            long t = START + i * 40000L;
+            c.start(t);
+            c.sample(sample(CONTROL, t + 100));
+            if (i != 1) c.sample(sample(MAC, t + 500));
+            c.finish(t + 30000);
+        }
+        JSONObject evidence = c.evidence("ble|" + MAC);
+        assertTrue(evidence.getBoolean("sparse_on_observations"));
+        assertTrue(evidence.getBoolean("coverage_limited"));
+    }
+
+    @Test
+    public void externalDeviceListUsesStableSourceIdsAndExactAddresses() throws Exception {
+        JSONObject d =
+                new JSONObject()
+                        .put("name", "Synthetic bench")
+                        .put("id", "bench-a")
+                        .put(
+                                "bluetooth",
+                                new JSONArray()
+                                        .put(
+                                                new JSONObject()
+                                                        .put("address", MAC)
+                                                        .put("confidence", "verified")
+                                                        .put("evidence", "Owned label"))
+                                        .put(
+                                                new JSONObject()
+                                                        .put("address", OTHER)
+                                                        .put("evidence", "Separate owned record")));
+        JSONObject file =
+                new JSONObject()
+                        .put("schema", AssetRegistry.DEVICE_LIST)
+                        .put("source", "fixture-inventory")
+                        .put("confirmed_at_ms", START)
+                        .put("devices", new JSONArray().put(d));
+        JSONObject asset =
+                AssetRegistry.importDocument(file).getJSONArray("assets").getJSONObject(0);
+        assertEquals(2, asset.getJSONArray("identities").length());
+        assertEquals(
+                "probable",
+                asset.getJSONArray("identities").getJSONObject(1).getString("confidence"));
+        d.put("name", "Renamed bench");
+        assertEquals(
+                asset.getString("id"),
+                AssetRegistry.importDocument(file)
+                        .getJSONArray("assets")
+                        .getJSONObject(0)
+                        .getString("id"));
+        d.getJSONArray("bluetooth").getJSONObject(0).put("evidence", JSONObject.NULL);
+        assertThrows(JSONException.class, () -> AssetRegistry.importDocument(file));
+        d.getJSONArray("bluetooth").getJSONObject(0).remove("evidence");
+        assertThrows(JSONException.class, () -> AssetRegistry.importDocument(file));
     }
 }

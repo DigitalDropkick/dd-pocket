@@ -16,6 +16,7 @@ final class EnrollmentGuide {
     private final RfLedger known;
     private final Executor worker;
     private final Runnable saved;
+    private final JSONObject target;
     private final Button action;
     private final TextView status;
     private EnrollmentComparison comparison = new EnrollmentComparison();
@@ -42,19 +43,25 @@ final class EnrollmentGuide {
             LinearLayout parent,
             RfLedger known,
             Executor worker,
-            Runnable saved) {
+            Runnable saved,
+            JSONObject target) {
         this.owner = owner;
         this.known = known;
         this.worker = worker;
         this.saved = saved;
-        ui.section(parent, "Owned equipment enrollment");
+        this.target = target;
+        ui.section(
+                parent,
+                target == null
+                        ? "Owned equipment enrollment"
+                        : target.optString("name") + " · Bluetooth LE");
         status = ui.info(parent, "");
         action = ui.button(parent, "Start baseline", true, this::next);
         render();
     }
 
     void sample(JSONObject e) throws JSONException {
-        comparison.sample(e);
+        if (target == null || RfEvidence.BLE.equals(e.optString("src"))) comparison.sample(e);
     }
 
     void interrupt() {
@@ -85,14 +92,16 @@ final class EnrollmentGuide {
         } else if (n == 3) {
             action.setText("Review changes");
             status.setText(
-                    comparison.keys().size()
+                    comparison.keys().stream().filter(comparison::candidate).count()
+                            + " on/off/on candidates · "
+                            + comparison.keys().size()
                             + " exact identities across three windows. Select an identity to review"
                             + " its evidence.");
         } else {
             String[] instructions = {
                 "Leave the owned device on. Keep the handset in place for 30 seconds.",
                 "Power off only the owned device and wait for shutdown. Keep the handset in the"
-                    + " same place.",
+                        + " same place.",
                 "Power the same device back on and wait for it to finish starting."
             };
             action.setText(
@@ -135,7 +144,7 @@ final class EnrollmentGuide {
         if (keys.isEmpty())
             menu.setMessage(
                     "No measured identities. Check scanner health and repeat with observable owned"
-                        + " equipment.");
+                            + " equipment.");
         else menu.setItems(lines, (d, i) -> show(keys.get(i)));
         menu.setPositiveButton("Done", null)
                 .setNeutralButton(
@@ -145,7 +154,7 @@ final class EnrollmentGuide {
                                         .setTitle("Start a new comparison?")
                                         .setMessage(
                                                 "This clears the three temporary windows. Saved"
-                                                    + " assignments remain in the registry.")
+                                                        + " assignments remain in the registry.")
                                         .setPositiveButton(
                                                 "Start new",
                                                 (dd, ww) -> {
@@ -155,6 +164,12 @@ final class EnrollmentGuide {
                                         .setNegativeButton("Cancel", null)
                                         .show())
                 .show();
+    }
+
+    private void assign(String protocol, String address, JSONObject proof) {
+        if (target == null)
+            RegistryForms.assign(owner, known, worker, protocol, address, proof, saved);
+        else RegistryForms.form(owner, known, worker, target, protocol, address, proof, saved);
     }
 
     private void show(String key) {
@@ -186,6 +201,12 @@ final class EnrollmentGuide {
                     .append(proof.getInt("same_protocol_controls"))
                     .append(proof.getBoolean("coverage_limited") ? " · coverage limited" : "")
                     .append(
+                            proof.optBoolean("sparse_on_observations")
+                                    ? "\n"
+                                          + "Sparse on-window observations: repeated measurements"
+                                          + " across 3 seconds were missing."
+                                    : "")
+                    .append(
                             "\n"
                                 + "A missing advertisement can result from scan coverage or address"
                                 + " rotation.\n")
@@ -194,10 +215,7 @@ final class EnrollmentGuide {
                     .setTitle(parts[1])
                     .setMessage(msg.toString())
                     .setPositiveButton(
-                            "Assign to owned asset",
-                            (d, w) ->
-                                    RegistryForms.assign(
-                                            owner, known, worker, parts[0], parts[1], proof, saved))
+                            "Assign to owned asset", (d, w) -> assign(parts[0], parts[1], proof))
                     .setNegativeButton("Back", (d, w) -> review())
                     .show();
         } catch (Exception failure) {

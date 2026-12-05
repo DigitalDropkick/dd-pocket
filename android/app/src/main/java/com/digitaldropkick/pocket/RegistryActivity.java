@@ -28,8 +28,22 @@ public final class RegistryActivity extends Activity {
         ui = new PocketUi(this, "Known equipment", this::finish);
         ui.button(
                 ui.body,
-                "Guided power-cycle enrollment",
+                "Enroll a Bluetooth device",
                 true,
+                () ->
+                        RegistryForms.chooseAsset(
+                                this,
+                                db,
+                                worker,
+                                "Select the owned device",
+                                asset -> {
+                                    if (asset != null) startBluetoothEnrollment(asset);
+                                    else nameEnrollmentTarget();
+                                }));
+        ui.button(
+                ui.body,
+                "Compare all radios",
+                false,
                 () ->
                         startActivity(
                                 new Intent(this, AwarenessActivity.class)
@@ -101,6 +115,9 @@ public final class RegistryActivity extends Activity {
                                                     lines,
                                                     (d, i) -> review(a, members.optJSONObject(i)))
                                             .setPositiveButton("Done", null)
+                                            .setNegativeButton(
+                                                    "Enroll Bluetooth identities",
+                                                    (d, w) -> startBluetoothEnrollment(a))
                                             .setNeutralButton("Rename", (d, w) -> rename(a))
                                             .show();
                                 });
@@ -108,6 +125,54 @@ public final class RegistryActivity extends Activity {
                         RegistryForms.error(this, "Could not read assigned identities.");
                     }
                 });
+    }
+
+    private void startBluetoothEnrollment(JSONObject asset) {
+        startActivity(
+                new Intent(this, AwarenessActivity.class)
+                        .putExtra("enroll", true)
+                        .putExtra("assetId", asset.optString("id"))
+                        .putExtra("assetName", asset.optString("name")));
+    }
+
+    private void nameEnrollmentTarget() {
+        LinearLayout body = RegistryForms.form(this);
+        EditText name = RegistryForms.input(body, "Friendly equipment name", "");
+        RegistryForms.text(body, "The first confirmed address saves this new asset.");
+        AlertDialog dialog =
+                new AlertDialog.Builder(this)
+                        .setTitle("Name the owned device")
+                        .setView(body)
+                        .setPositiveButton("Continue to baseline", null)
+                        .setNegativeButton("Cancel", null)
+                        .create();
+        dialog.setOnShowListener(
+                x ->
+                        dialog.getButton(-1)
+                                .setOnClickListener(
+                                        v -> {
+                                            try {
+                                                String label =
+                                                        AssetRegistry.text(
+                                                                name.getText().toString(),
+                                                                80,
+                                                                true);
+                                                JSONObject asset =
+                                                        new JSONObject()
+                                                                .put(
+                                                                        "id",
+                                                                        UUID.randomUUID()
+                                                                                .toString())
+                                                                .put("name", label);
+                                                dialog.dismiss();
+                                                startBluetoothEnrollment(asset);
+                                            } catch (JSONException invalid) {
+                                                name.setError(
+                                                        "Enter a friendly name of 1–80"
+                                                            + " characters.");
+                                            }
+                                        }));
+        dialog.show();
     }
 
     private void rename(JSONObject a) {
@@ -291,18 +356,16 @@ public final class RegistryActivity extends Activity {
                             return;
                         }
                         JSONObject incoming =
-                                new JSONObject(new String(read(uri), StandardCharsets.UTF_8));
-                        AssetRegistry.validate(incoming);
+                                AssetRegistry.importDocument(
+                                        new JSONObject(
+                                                new String(read(uri), StandardCharsets.UTF_8)));
+                        String preview = importPreview(incoming);
                         runOnUiThread(
                                 () -> {
                                     if (isDestroyed()) return;
                                     new AlertDialog.Builder(this)
                                             .setTitle("Import personal registry?")
-                                            .setMessage(
-                                                    incoming.optJSONArray("assets").length()
-                                                            + " assets in this file. Import accepts"
-                                                            + " its owner-recorded confidence."
-                                                            + " Conflicts cancel the whole import.")
+                                            .setMessage(preview)
                                             .setPositiveButton(
                                                     "Import",
                                                     (d, w) ->
@@ -338,6 +401,31 @@ public final class RegistryActivity extends Activity {
                                 this, "Registry file unavailable, invalid or too large.");
                     }
                 });
+    }
+
+    private static String importPreview(JSONObject incoming) throws JSONException {
+        JSONArray assets = incoming.getJSONArray("assets");
+        int total = 0, verified = 0;
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.getJSONObject(i);
+            JSONArray ids = a.getJSONArray("identities");
+            total += ids.length();
+            for (int j = 0; j < ids.length(); j++)
+                if ("verified".equals(ids.getJSONObject(j).getString("confidence"))) verified++;
+            if (names.size() < 8) names.add(a.getString("name"));
+        }
+        return assets.length()
+                + " assets · "
+                + total
+                + " exact identities · "
+                + verified
+                + " marked verified in this file.\n"
+                + String.join(", ", names)
+                + (assets.length() > 8 ? " …" : "")
+                + "\n"
+                + "Import accepts these recorded assignments. A conflicting claim cancels the"
+                + " entire import.";
     }
 
     private byte[] read(Uri uri) throws IOException {
