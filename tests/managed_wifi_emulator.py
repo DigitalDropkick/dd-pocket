@@ -14,16 +14,25 @@ shell("wm", "dismiss-keyguard")
 shell("am", "force-stop", pkg)
 launch()
 tap("Live tab")
-tap("Scan nearby Wi-Fi",scroll=True)
+# Entering Live requests both sources. Wait for its first framework callback before
+# using the manual button, whose screen position can move with the first frame.
 rx, eligible, rendered, filtered = meters()
 assert rx >= eligible >= rendered > 0
-tap("Scan nearby Wi-Fi",scroll=True)
-seen = " ".join(values())
-if "Last successful scan" not in seen:
-    shell("input", "swipe", 550, 1730, 550, 800, 260)
+scan_button = device(text="Scan nearby Wi-Fi")
+if not scan_button.exists: device(scrollable=True).scroll.to(text="Scan nearby Wi-Fi")
+scan_button.click(timeout=4)
+deadline = time.monotonic()+8
+while time.monotonic()<deadline:
     seen = " ".join(values())
+    if "Last successful scan" not in seen:
+        shell("input", "swipe", 550, 1730, 550, 800, 260)
+        continue
+    if "cooldown" in seen.lower() and re.search(r"[1-9][0-9]* fresh measurements",seen):
+        break
+    time.sleep(.25)
+else:
+    raise AssertionError("Managed scan cooldown and fresh-delivery receipt did not appear together")
 assert re.search(r"Last successful scan \d\d:\d\d:\d\d", seen), "No framework completion receipt"
-assert "cooldown" in seen.lower() and re.search(r"[1-9][0-9]* fresh measurements", seen)
 tap("Stop monitoring", scroll=True)
 # The advanced setup screen must work in the complete absence of Termux.
 shell("am", "start", "-n", pkg+"/com.digitaldropkick.pocket.DashboardActivity",
@@ -60,13 +69,20 @@ def open_scope():
     tap("Scan nearby Wi-Fi",scroll=True)
     time.sleep(.8)
 
+def health_contains(message):
+    for _ in range(8):
+        if any(message in s for s in values()):
+            return True
+        shell("input","swipe",520,1710,520,700,240)
+        time.sleep(.2)
+    return False
+
 shell("am", "force-stop", pkg)
 shell("pm", "revoke", pkg, "android.permission.ACCESS_FINE_LOCATION")
 shell("pm", "set-permission-flags", pkg, "android.permission.ACCESS_FINE_LOCATION", "user-fixed")
 try:
     open_scope()
-    shell("input","swipe",520,1700,520,730,250)
-    assert "Precise Location permission required" in " ".join(values())
+    assert health_contains("Precise Location permission required")
 finally:
     shell("am", "force-stop", pkg)
     shell("pm", "clear-permission-flags", pkg, "android.permission.ACCESS_FINE_LOCATION", "user-fixed")
@@ -75,9 +91,7 @@ finally:
 shell("cmd", "location", "set-location-enabled", "false")
 try:
     open_scope()
-    tap("Scan nearby Wi-Fi",scroll=True)
-    shell("input","swipe",520,1700,520,730,250)
-    assert "Turn on Android Location" in " ".join(values())
+    assert health_contains("Turn on Android Location")
 finally:
     shell("cmd", "location", "set-location-enabled", "true")
     shell("am", "force-stop", pkg)

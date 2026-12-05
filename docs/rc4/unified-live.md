@@ -27,6 +27,10 @@ To confirm multiple interfaces, open a suggested peer, verify its independent ev
 
 Sources for the Wi-Fi fields and profile address calculation are the [Android ScanResult API](https://developer.android.com/reference/android/net/wifi/ScanResult) and [Linux wireless subsystem documentation](https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux/+/714b82c18ba0d2e76e9c3fd7785ff5a060f5980b/include/net/cfg80211.h).
 
+## Screenshots
+
+These screenshots show an API 33 emulator receiving two controlled virtual BLE advertisers and a virtual Wi-Fi AP. The four views cover the [combined radar](screens/unified-live/01-unified-live.png), [Bluetooth point](screens/unified-live/02-bluetooth-point.png), [saved site expectation](screens/unified-live/03-site-expectation.png) and [expanded radar](screens/unified-live/04-expanded-live.png). Physical screenshots remain in the operator's private local evidence directory.
+
 ## Owner signing, installation and rollback
 
 On the Acer, run the kit wrapper in your own terminal. Enter the existing keystore path, alias `dd-pocket`, and passwords privately when prompted.

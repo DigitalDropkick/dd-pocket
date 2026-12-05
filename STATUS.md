@@ -2,11 +2,11 @@
 
 ## December 5 · RC4.5 unified Live candidate
 
-Production commit `f3f036086be87725672909de25acce9cb7713e3f` on `feature/rc45-unified-live` builds `com.digitaldropkick.pocket.internal` version code 9. Two clean Acer builds produced unsigned SHA-256 `c641493620ac1c5e01f852ecffea1def191b8f48f790ca5f20553612706319e7`. The backend fingerprint remains `63fa49e65eb530e463d655b2d282535b5d6106cf2556cce34dfcaeaca3b2ec9f`. The owner-signing kit is on the Acer Desktop.
+Production commit `f3f036086be87725672909de25acce9cb7713e3f` on `feature/rc45-unified-live` builds `com.digitaldropkick.pocket.internal` version code 9. Two clean Acer builds and the [downloaded GitHub Actions artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47584368751) produced unsigned SHA-256 `c641493620ac1c5e01f852ecffea1def191b8f48f790ca5f20553612706319e7`. The backend fingerprint remains `63fa49e65eb530e463d655b2d282535b5d6106cf2556cce34dfcaeaca3b2ec9f`. The owner-signing kit is on the Acer Desktop.
 
 Live shares its collectors and point actions between the main tab and expanded radar. The app adds independent equipment, familiarity and site edits, TalkBack point buttons, Wi-Fi technical details and evidence-based BSSID family suggestions. The v5-to-v6 database upgrade is additive. Frozen references receive private local addenda.
 
-Acer validation covered 47 JVM tests, five production radar-SQL tests, all ten existing shell suites, the dashboard/backend contract and Android lint (zero errors, 88 warnings). The API 33 emulator demonstrated dual-source rendering, direct point taps, an existing equipment assignment, a new asset, reversible site expectations and process-restart persistence. An RC4.4 in-place migration preserved synthetic registry, survey and archive data. OnePlus installation and current physical acceptance are tracked in DEVICE.md. [Operator walkthrough](docs/rc4/unified-live.md)
+Acer validation covered 47 JVM tests, five production radar-SQL tests, all ten existing shell suites, the dashboard/backend contract and Android lint (zero errors, 88 warnings). The API 33 emulator demonstrated dual-source rendering, direct point taps, an existing equipment assignment, a new asset, reversible site expectations and process-restart persistence. An RC4.4 in-place migration preserved synthetic registry, survey and archive data. The expanded collision, zoom, pan and rotation regression passed. The separate managed Wi-Fi regression verified fresh Android deliveries, scan cooldown, bounded survey completion, missing precise permission and disabled Location. OnePlus installation and current physical acceptance are tracked in DEVICE.md. [Operator walkthrough](docs/rc4/unified-live.md)
 
 ## December 5 · RC4.4 managed Wi-Fi repair
 

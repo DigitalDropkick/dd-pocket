@@ -1,10 +1,10 @@
 # OnePlus 9 device record
 
-## December 5 · RC4.5 preflight
+## December 5 · RC4.5 physical acceptance
 
 The physical OnePlus 9 LE2115 reported Android 13 and owner-signed RC4.4 version code 8 during the initial read-only audit. Its installed APK matched the previous acceptance bytes. The source review found that the former Live tab read the survey journal while temporary monitoring opened a separate activity. The private report grant and Termux bridge retain their previous access boundaries.
 
-RC4.5 product `f3f036086be87725672909de25acce9cb7713e3f` passed the API 33 emulator workflow. The physical acceptance run requires the owner's signed APK. The operator chose an independent local **Live acceptance** baseline.
+RC4.5 product `f3f036086be87725672909de25acce9cb7713e3f` passed the API 33 emulator workflow. The owner signed the APK on the Acer. The in-place update verified the reviewed unsigned payload and the pinned production certificate, preserved the original first-install time, and read back the same signed bytes from the handset. An expanded physical radar frame contained seven Bluetooth LE identities and eight Android Wi-Fi BSSIDs together. The physical screenshot is stored only in the owner's local evidence folder. The operator chose a separate **Live acceptance** baseline for the save-and-reopen test.
 
 ## December 5 · RC4.4 managed Wi-Fi hardware acceptance
 
