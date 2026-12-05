@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.4 follow-up
+
+The managed discovery and backend repair is product `d288a133bfc808eaea8b978b3306d3f409a5e1df`. Preserve the code 7 kit and Termux installer backup. The next disruptive acceptance needs Addam at the handset, a separately verified working alternate interface to an owned peer, and a local recovery prompt. Check cancellation, timeout and loss of the owning session. Record the recovery receipt and saved partial observations. Extended screen-off Wi-Fi yield, throttling under sustained mixed use, and whole-Termux termination remain separate physical tests. [Procedure and limits](docs/managed-wifi.md)
+
 ## RC4.3 owner acceptance
 
 1. Verify the owner-signed code 7 update against the installed public certificate and reviewed unsigned APK. Wait for surveys to finish before an in-place install.

@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Managed Wi-Fi availability
+
+Ordinary Wi-Fi discovery must work on the OnePlus directly from Live with only Android Wi-Fi and Location prerequisites. Surface cached coverage, scan health and timestamp-verified RSSI separately. Keep the external Termux bridge optional and require a verified independent recovery path before a supervised native pass. [Managed Wi-Fi and backend setup](docs/managed-wifi.md)
+
 ## Read crowded signals and review network membership
 
 Make live signals accessible at larger text sizes and show measured changes for one exact radio identity. Keep owned interfaces, ambient radio sightings and dated AP association records distinct. Support local comparisons against separately reviewed evidence. [Field guide](docs/rc4/network-inventory.md)

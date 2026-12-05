@@ -1,5 +1,13 @@
 # DD Pocket release status
 
+## December 5 · RC4.4 managed Wi-Fi repair
+
+Product `d288a133bfc808eaea8b978b3306d3f409a5e1df` on `fix/rc4-managed-wifi-backend` descends from the RC4.3 acceptance handoff `5ec0cde1212d4f007cec44cd46d95c865a869432`. The handset had the correct code 7 and a stale RC4.2 header, a broadcast-only Wi-Fi path, and an incomplete Termux installation. RC4.4 uses the build version in the header, shares managed discovery across foreground and survey collectors, qualifies observations by framework time, explains installation and policy separately, and gates disruptive entry on alternate reachability and an independent recovery guard.
+
+Two clean Gradle 8.9/JDK 17 builds on the Acer produced identical unsigned code 8 APKs with SHA-256 `e00e18ddcaa0b17657ebcbd15a20fb8650365448a83d6b6c7ae270b3624f1b45`. The owner signed the update. Physical readback matched signed SHA-256 `01ad8c49dda86e64a9cfd392a8384ed1082153d76982d2728ad46175c9d40c70`. The installed 21-tool backend matches the app fingerprint `63fa49e65eb530e463d655b2d282535b5d6106cf2556cce34dfcaeaca3b2ec9f`.
+
+The expanded GUI regression is commit `79ec5b0`. Acer validation ran 43 debug JVM tests, release lint-vital, all ten shell suites, `python3 tests/dashboard_backend.py`, four radar SQL tests, and the pinned Meshtastic SDK and wire fixtures. On the API 33 emulator, `ANDROID_SERIAL=emulator-5592 python tests/managed_wifi_emulator.py` exercises the GUI against the Android framework without Termux, including cooldown, bounded survey delivery and prerequisite failures. On the OnePlus, the signed build rendered 26 timestamp-verified Wi-Fi identities in the temporary scope and showed the expected direct-check policy diagnostic. The bounded Wi-Fi-only survey recorded 145 verified rows. No native monitor operation was run on the handset. [Hardware evidence](DEVICE.md) · [Owner workflow](docs/managed-wifi.md)
+
 ## December 5 · RC4.3 owner-signed and installed
 
 Product commit `a0ea670bbd00503f29ad38af5fd2c9f4021e9b4c` on `feature/rc4-network-inventory` descends from the RC4.2 field handoff `d131242`. The release package remains `com.digitaldropkick.pocket.internal`, version `0.6.0-rc4.3`, code 7. Two clean offline Acer builds produced byte-identical, aligned, unsigned APKs with SHA-256 `69009dd7b03b9566bc38658281355284f50e16252a233e212756793e1b7bf192`. The Termux backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. The independent GitHub integration run on the handoff commit `77f6c03` passed. [Integration run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47570533626)
