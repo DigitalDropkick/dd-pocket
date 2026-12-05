@@ -14,6 +14,7 @@ serial = os.environ.get("ANDROID_SERIAL", "")
 if not re.fullmatch(r"emulator-[0-9]+", serial):
     raise SystemExit("An explicit disposable emulator is required")
 pkg = "com.digitaldropkick.pocket.internal.debug"
+live_ui = None
 
 def adb(*args):
     return subprocess.check_output(["adb", "-s", serial, *map(str, args)], timeout=35).decode().strip()
@@ -21,7 +22,19 @@ def adb(*args):
 def shell(*args):
     return adb("shell", shlex.join([str(x) for x in args]))
 
+def enable_live_ui():
+    """Read the current Android view tree even when frequent radio callbacks keep it busy."""
+    if shell("getprop", "ro.kernel.qemu") != "1":
+        raise RuntimeError("A disposable emulator is required")
+    import uiautomator2
+    global live_ui
+    live_ui = uiautomator2.connect(serial)
+    live_ui.jsonrpc.setConfigurator({"waitForIdleTimeout": 0, "waitForSelectorTimeout": 0})
+    return live_ui
+
 def tree():
+    if live_ui is not None:
+        return list(ET.fromstring(live_ui.dump_hierarchy()).iter("node"))
     for attempt in range(4):
         data = adb("exec-out","uiautomator","dump","/dev/tty")
         if "</hierarchy>" in data:
@@ -37,8 +50,10 @@ def tap(label, *, scroll=False, prefix=False):
                 x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
                 if r>x and b>y:
                     shell("input","tap",(x+r)//2,(y+b)//2)
+                    if live_ui is not None: time.sleep(.25)
                     return
         if scroll: shell("input","swipe",520,1770,520,800,235)
+        elif live_ui is not None: time.sleep(.25)
     raise AssertionError("Missing control: "+label)
 
 def values():

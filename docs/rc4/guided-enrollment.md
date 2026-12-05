@@ -46,3 +46,13 @@ bash release/verify-apk.sh unsigned android/app/build/outputs/apk/release/app-re
 ```
 
 The debug GUI tests require an explicitly selected disposable API 33 emulator. `tests/asset_registry_emulator.py` exercises the asset-first windows, local document operations and conflict rollback. `tests/portable_registry_emulator.py` checks an external registry against isolated virtual Wi-Fi and Bluetooth, reads a friendly label from the actual radar pixels, and opens that identity's locator. `tests/export_wakeup_emulator.py` checks 65 queued jobs and verifies each ZIP and its protected source. `tests/rc4_emulator.py` covers offline collection, simultaneous completion and low-battery shutdown. The physical record is in [DEVICE.md](../../DEVICE.md).
+
+For a controlled positive enrollment test, run one disposable Android 13 emulator with netsim's `--test-beacons`, its local HCI port, and an existing debug database. The test adds two virtual nonconnectable advertisers with known fixture addresses. A separate bounded Android survey provides scan opportunities for the passive listener. The GUI test observes three 30-second windows. It checks that the unconfirmed draft has zero claims, then checks each independent manual assignment and the evidence retained for each address. All traffic for these synthetic advertisers stays in the local emulator.
+
+```bash
+python3 -m venv /tmp/dd-pocket-enrollment-test
+/tmp/dd-pocket-enrollment-test/bin/pip install bumble==0.0.236 uiautomator2==3.9.0 Pillow==13.0.0
+ANDROID_SERIAL=emulator-5584 /tmp/dd-pocket-enrollment-test/bin/python tests/guided_beacon_emulator.py android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Both synthetic addresses produced 120 / 0 / 120 samples. Two independent virtual identities advertised in all three windows. The test confirmed each address individually to the one named asset. [Asset before baseline](guided/owned-device-before-baseline.png) · [Candidate review](guided/controlled-candidates.png)
