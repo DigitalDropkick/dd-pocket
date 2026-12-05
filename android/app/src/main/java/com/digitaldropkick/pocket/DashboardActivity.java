@@ -166,6 +166,16 @@ public final class DashboardActivity extends Activity {
                 else ui.button(panel,"Open Termux to stop",false,this::openTermux);
                 ui.info(panel,"In local Termux, STOP at the prompt or Ctrl+C also requests recovery.");
             }
+            JSONObject approval=c.optJSONObject("approval");
+            if(approval!=null&&"awaiting_operator".equals(c.optString("status"))){
+                int index=approval.optInt("pass");String nonce=approval.optString("nonce"),sid=c.optString("session_id"),site=c.optString("site");
+                if(nonce.matches("[a-f0-9]{32}")&&sid.matches("session-[a-z0-9_]{8}")&&site.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")&&index>=1&&index<=11)
+                    ui.button(panel,"Approve pass "+index,true,()->{
+                        if(!backendMatches){checkBackend();return;}
+                        if(managedSessionActive())return;
+                        new AlertDialog.Builder(this).setTitle("Authorize pass "+index+" at "+site+"?").setMessage("This single native observation interrupts handset Wi-Fi. Remain at the handset with your recovery path available.")
+                            .setNegativeButton("Cancel",null).setPositiveButton("Authorize this pass",(d,w)->requestBackendResult(new String[]{"field",BuildConfig.BACKEND_ID,"approve-pass",site,sid,Integer.toString(index),nonce},"approve-pass")).show();});
+            }
             ui.button(panel,"View pass details",false,()->openRecord(c));
         }
         ui.section(content,"Recovery");health(content,true);ui.gap(content,7);
@@ -300,6 +310,8 @@ public final class DashboardActivity extends Activity {
             .setPositiveButton("Copy & open Termux", (d,w) -> copyAndOpen(t.command))
             .setNegativeButton("Cancel", null);
         if (backendMatches) dialog.setNeutralButton("Direct run (optional)", (d,w) -> confirmDirect(t));
+        dialog.setPositiveButton(backendMatches?"Review direct run":"Check backend",(d,w)->{if(backendMatches)confirmDirect(t);else checkBackend();});
+        dialog.setNeutralButton("Copy for troubleshooting",(d,w)->copyAndOpen(t.command));
         dialog.show();
     }
     void chooseField(String[] args) {
@@ -308,7 +320,7 @@ public final class DashboardActivity extends Activity {
         invocation[0]="field"; invocation[1]=BuildConfig.BACKEND_ID;
         System.arraycopy(args,0,invocation,2,args.length);
         String command="dd-pocket-backend "+String.join(" ",invocation);
-        String note=args[0].equals("cancel")?"Request a cooperative stop for this exact session. Check the final recovery receipt.":args[0].equals("series")?"Confirm each pass at the handset. Wi-Fi disconnects briefly. Stop with Ctrl+C. Only recovered, completed passes are imported.":
+        String note=args[0].equals("cancel")?"Request a cooperative stop for this exact session. Check the final recovery receipt.":args[0].equals("series")?"Review each pass in the dashboard. Wi-Fi disconnects briefly. Only recovered, completed passes are imported.":
             args[0].equals("reference")?"Local Termux shows the exact coverage and requires YES to freeze this reference.":
             "Reads this site's saved inventory and refreshes the local site review.";
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Review field action")
@@ -319,6 +331,15 @@ public final class DashboardActivity extends Activity {
         else if(backendMatches)dialog.setNeutralButton("Run in Termux",(d,w)->new AlertDialog.Builder(this)
             .setTitle("Confirm Termux execution").setMessage("Termux command permission grants broad access. Run the reviewed command in a visible Termux session?")
             .setPositiveButton("Run",(a,b)->dispatchArgs(invocation,args[0])).setNegativeButton("Cancel",null).show());
+        if(args[0].equals("series")){
+            invocation[2]="series-ui";
+            dialog.setPositiveButton(backendMatches?"Start supervised session":"Check backend",(d,w)->{
+                if(!backendMatches){checkBackend();return;}dispatchArgs(invocation,"GUI series",true);});
+            dialog.setNeutralButton(null,null);
+        }else if(backendMatches && (args[0].equals("review")||args[0].equals("cancel"))){
+            dialog.setPositiveButton("Run reviewed action",(d,w)->requestBackendResult(invocation,args[0]));
+            dialog.setNeutralButton("Copy for troubleshooting",(d,w)->copyAndOpen(command));
+        }
         dialog.show();
     }
     @Override protected void onResume(){
@@ -382,10 +403,11 @@ public final class DashboardActivity extends Activity {
     private void dispatch(Tool t) {
         dispatchArgs(new String[]{"run",BuildConfig.BACKEND_ID,t.command},t.command);
     }
-    private void dispatchArgs(String[] args,String label) {
+    private void dispatchArgs(String[] args,String label) {dispatchArgs(args,label,false);}
+    private void dispatchArgs(String[] args,String label,boolean background) {
         if (!backendMatches) { notice(getString(R.string.backend_check_first)); return; }
         if(checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED) {
-            notice("Direct integration not authorized. Grant only if you accept the risk; then retry. Copy mode still works.");
+            notice("Review the Android Termux command permission, then retry the selected action.");
             requestPermissions(new String[]{PERMISSION},GRANT);
             return;
         }
@@ -395,12 +417,12 @@ public final class DashboardActivity extends Activity {
             i.putExtra("com.termux.RUN_COMMAND_PATH",PREFIX+"dd-pocket-backend");
             i.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", args);
             i.putExtra("com.termux.RUN_COMMAND_WORKDIR",HOME);
-            i.putExtra("com.termux.RUN_COMMAND_BACKGROUND",false);
+            i.putExtra("com.termux.RUN_COMMAND_BACKGROUND",background);
             i.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION","0");
             if(startService(i)==null) throw new IllegalStateException("Service not available");
             notice("Requested: "+label+". Check Termux or its notification for actual execution and recovery status.");
         } catch(RuntimeException ex) {
-            notice("Direct request failed. Use Copy & open Termux; no completion was verified.");
+            notice("Termux declined the direct request. Check Integration for the backend fingerprint and permission.");
         }
     }
     @Override protected void onActivityResult(int request,int result,Intent data){

@@ -23,10 +23,11 @@ public final class CommandActivity extends Activity {
     final ExecutorService worker = Executors.newSingleThreadExecutor();
     CommandUi ui;
     FieldControls controls;
+    FieldPanel panel;
     SharedPreferences pref;
     RfLedger db;
     RfFeed feed;
-    String page = "Live", filter = "All", message = "", linkStatus = "Reading local receipts";
+    String page = "Home", filter = "All", message = "", linkStatus = "Reading local receipts";
     boolean demo, paused, visible, busy, linked, clipped;
     long clock, fixtureClock;
     int density;
@@ -54,8 +55,12 @@ public final class CommandActivity extends Activity {
         db = new RfLedger(this, demo);
         feed = new RfFeed(this, db);
         controls = new FieldControls(this);
+        panel = new FieldPanel(this);
         if (b != null) {
-            page = b.getString("page", "Live");
+            page = b.getString("page", "Home");
+            panel.query = b.getString("inventory_query", "");
+            panel.page = b.getInt("inventory_page");
+            panel.source = b.getString("inventory_source", "");
             exportId = b.getString("exportId", "");
             exportType = b.getString("exportType", "");
         }
@@ -85,6 +90,9 @@ public final class CommandActivity extends Activity {
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
         b.putString("page", page);
+        b.putString("inventory_query", panel.query);
+        b.putInt("inventory_page", panel.page);
+        b.putString("inventory_source", panel.source);
         b.putString("exportId", exportId);
         b.putString("exportType", exportType);
         b.putString("stage", staged.getName().substring(10));
@@ -127,10 +135,26 @@ public final class CommandActivity extends Activity {
         }
     }
 
+    boolean touching;
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) touching = true;
+        try {
+            return super.dispatchTouchEvent(event);
+        } finally {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+                touching = false;
+        }
+    }
+
     void refresh() {
         controls.results();
         if (busy) return;
         busy = true;
+        String requestedPage = page, term = panel.query, source = panel.source;
+        int offset = panel.page, metres = pref.getInt("perimeter", 12);
         worker.execute(
                 () -> {
                     try {
@@ -145,12 +169,32 @@ public final class CommandActivity extends Activity {
                                         .put("wifi_readable", feed.wifiReadable);
                         List<JSONObject> latest = db.latest(0, LIMIT + 1),
                                 history = db.snapshots(25);
+                        JSONArray inv =
+                                requestedPage.equals("Inventory")
+                                        ? db.inventory(term, offset, source, t, metres)
+                                        : new JSONArray();
+                        String perimeter =
+                                (requestedPage.equals("Inventory") || requestedPage.equals("Live"))
+                                        ? db.perimeterSummary(t, metres)
+                                        : "";
+                        JSONArray jobs =
+                                requestedPage.equals("Evidence")
+                                        ? db.exportJobs()
+                                        : new JSONArray();
                         boolean cap = latest.size() > LIMIT;
                         if (cap) latest.remove(LIMIT);
                         boolean ok = feed.linked;
                         String status = feed.status;
                         String signature =
-                                h.toString().hashCode()
+                                requestedPage
+                                        + term
+                                        + source
+                                        + offset
+                                        + metres
+                                        + inv.toString().hashCode()
+                                        + jobs.toString().hashCode()
+                                        + perimeter
+                                        + h.toString().hashCode()
                                         + "/"
                                         + latest.size()
                                         + "/"
@@ -165,6 +209,16 @@ public final class CommandActivity extends Activity {
                                 () -> {
                                     busy = false;
                                     if (isDestroyed() || !visible) return;
+                                    if (!page.equals(requestedPage)
+                                            || !term.equals(panel.query)
+                                            || offset != panel.page
+                                            || !source.equals(panel.source)) {
+                                        refresh();
+                                        return;
+                                    }
+                                    panel.inventory = inv;
+                                    panel.jobs = jobs;
+                                    panel.census = perimeter;
                                     boolean updated = !signature.equals(lastContent);
                                     lastContent = signature;
                                     health = h;
@@ -177,7 +231,8 @@ public final class CommandActivity extends Activity {
                                         displayHealth = h;
                                         clipped = cap;
                                     }
-                                    if (updated && !(paused && page.equals("Live"))) draw(true);
+                                    if (updated && !touching && !(paused && page.equals("Live")))
+                                        draw(true);
                                 });
                     } catch (Exception failure) {
                         runOnUiThread(
@@ -202,8 +257,8 @@ public final class CommandActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (page.equals("LoRa survey")) go("Radios");
-        else if (!page.equals("Live")) go("Live");
+        if (page.equals("LoRa survey") || page.equals("Radios")) go("Surveys");
+        else if (!page.equals("Home")) go("Home");
         else super.onBackPressed();
     }
 
@@ -217,22 +272,47 @@ public final class CommandActivity extends Activity {
 
     void draw(boolean keep) {
         int top = keep && ui != null ? ui.scroll.getScrollY() : 0;
-        String sub =
-                page.equals("Live")
-                        ? "Environmental observations"
-                        : page.equals("Radios")
-                                ? "Collection sources and controls"
-                                : page.equals("LoRa survey")
-                                        ? "Meshtastic · Android-authorized USB"
-                                        : page.equals("Map")
-                                                ? "Receiver positions and measured coverage"
-                                                : page.equals("History")
-                                                        ? "Environmental snapshots and survey"
-                                                                + " records"
-                                                        : "Instrument health and integration";
+        String sub;
+        switch (page) {
+            case "Home":
+                sub = "Portable environmental monitoring";
+                break;
+            case "Live":
+                sub = "Environmental observations";
+                break;
+            case "Inventory":
+                sub = "Search measurements and identity evidence";
+                break;
+            case "Surveys":
+                sub = "Independent collectors and receiver controls";
+                break;
+            case "LoRa survey":
+                sub = "Meshtastic · Android-authorized USB";
+                break;
+            case "Map":
+                sub = "Receiver positions and measured coverage";
+                break;
+            case "Radios":
+                sub = "Collection sources and controls";
+                break;
+            case "Evidence":
+                sub = "Saved surveys, local exports and comparisons";
+                break;
+            default:
+                sub = "Instrument health and integration";
+        }
         ui = new CommandUi(this, page, sub, demo);
         if (!message.isEmpty()) ui.label(ui.body, message, 14, AMBER);
         switch (page) {
+            case "Home":
+                panel.home();
+                break;
+            case "Inventory":
+                panel.inventory();
+                break;
+            case "Surveys":
+                panel.surveys();
+                break;
             case "Live":
                 live();
                 break;
@@ -245,7 +325,8 @@ public final class CommandActivity extends Activity {
             case "Map":
                 map();
                 break;
-            case "History":
+            case "Evidence":
+                panel.exports();
                 history();
                 break;
             default:
@@ -267,6 +348,8 @@ public final class CommandActivity extends Activity {
         long diff = (clock - t) / 1000;
         if (t <= 0) return "age unknown";
         if (t > clock) return "clock ahead";
+        if (diff >= 86400)
+            return new java.text.SimpleDateFormat("MMM d, yyyy", Locale.US).format(new Date(t));
         return diff < 60
                 ? diff + " s ago"
                 : diff < 3600 ? diff / 60 + " min ago" : diff / 3600 + " h ago";
@@ -372,7 +455,7 @@ public final class CommandActivity extends Activity {
                 if (ids.add(RfEvidence.addressKey(e))
                         && RfEvidence.recent(e.optLong("first"), clock, RfEvidence.WINDOW))
                     newIds++;
-                if (RfEvidence.signal(e.optDouble("rssi"))) {
+                if (RfEvidence.signal(e.optString("src"), e.optDouble("rssi"))) {
                     double v = e.optDouble("rssi");
                     sum += v;
                     signalCount++;
@@ -429,9 +512,32 @@ public final class CommandActivity extends Activity {
                 this::snapshot,
                 "Collection controls",
                 () -> go("Radios"));
+        if (filter.equals(RfEvidence.BLE) || filter.equals("All"))
+            ui.entry(
+                    ui.card(),
+                    "Bluetooth perimeter · " + pref.getInt("perimeter", 12) + " m",
+                    panel.census,
+                    VIOLET,
+                    () -> go("Inventory"));
         ui.section("Recent activity");
         LinearLayout act = ui.card();
-        ui.mono(act, at(clock) + " · " + samples + " local RF samples / 5 min", 12, DIM);
+        long recent =
+                selected.stream()
+                        .filter(
+                                e ->
+                                        RfEvidence.localRf(e)
+                                                && RfEvidence.recent(e.optLong("at"), clock, 60000))
+                        .count();
+        ui.mono(
+                act,
+                at(clock)
+                        + " · "
+                        + recent
+                        + " observed rows in the last minute · "
+                        + samples
+                        + " local RF samples / 5 min",
+                12,
+                DIM);
         plot(
                 act,
                 "activity",
@@ -703,25 +809,48 @@ public final class CommandActivity extends Activity {
                     12,
                     DIM);
         }
-        ui.actions(c, "New survey", controls::startLora, "Check backend", controls::check);
+        ui.actions(c, "New survey", controls::startLora, "Receiver map", () -> go("Map"));
         boolean active = s != null && s.isNull("ended");
         if (active) {
             ui.actions(
                     c,
                     s.optString("state").equals("paused") ? "Resume USB" : "Pause USB",
                     () ->
-                            controls.command(
-                                    s.optString("state").equals("paused") ? "resume" : "pause",
-                                    sid),
+                            panel.receiverAction(
+                                    s.optString("state").equals("paused") ? "resume" : "pause", s),
                     "Stop survey",
-                    () -> controls.command("stop", sid));
+                    () -> panel.receiverAction("stop", s));
             if (Arrays.asList("awaiting_usb", "disconnected").contains(s.optString("state")))
                 ui.actions(
                         c,
                         "Request USB grant",
-                        () -> controls.command("authorize", sid),
+                        () -> panel.receiverAction("authorize", s),
                         null,
                         null);
+        }
+        if (f != null && f.optJSONObject("usb_health") != null) {
+            JSONObject h = f.optJSONObject("usb_health"),
+                    counts = h.optJSONObject("counts"),
+                    last = h.optJSONObject("last");
+            if (counts != null) {
+                metrics(
+                        c,
+                        Long.toString(counts.optLong("usb_bytes")),
+                        "USB bytes",
+                        Long.toString(counts.optLong("frames")),
+                        "Decoded frames",
+                        Long.toString(counts.optLong("packet_fresh")),
+                        "Fresh RF packets");
+                ui.entry(
+                        c,
+                        "Receiver diagnostics",
+                        "Last frame "
+                                + age(last == null ? 0 : RfEvidence.ms(last, "frame"))
+                                + " · last fresh RF "
+                                + age(last == null ? 0 : RfEvidence.ms(last, "fresh_rf")),
+                        GREEN,
+                        () -> dialog("USB receive evidence", h.toString()));
+            }
         }
         ui.section("Reception history");
         LinearLayout r = ui.card();
@@ -771,6 +900,15 @@ public final class CommandActivity extends Activity {
                 null,
                 false,
                 "Mean SNR per time bin for fresh LoRa reception in the last five minutes");
+        plot(
+                r,
+                "rssi",
+                lrows,
+                74,
+                null,
+                false,
+                "Mean fresh receiver RSSI in dBm over five minutes");
+        ui.label(r, "Fresh receiver RSSI (dBm) and SNR (dB)", 12, DIM);
         ui.label(r, "Mean SNR (dB) · fresh packets per 12.5 s bin", 12, DIM);
         addRows(r, lrows, 3);
         ui.section("GPS and interruptions");
@@ -792,7 +930,7 @@ public final class CommandActivity extends Activity {
                         13,
                         DIM);
         }
-        ui.actions(g, "Survey exports", () -> go("History"), "Back to radios", () -> go("Radios"));
+        ui.actions(g, "Survey exports", () -> go("Evidence"), "Back to radios", () -> go("Radios"));
     }
 
     String gpsStatus(JSONObject f, JSONObject s) {
@@ -947,7 +1085,7 @@ public final class CommandActivity extends Activity {
                                             runOnUiThread(
                                                     () -> {
                                                         if (!isDestroyed()) {
-                                                            go("History");
+                                                            go("Evidence");
                                                             notice(
                                                                     "Snapshot saved to private"
                                                                             + " history.");
@@ -1029,9 +1167,12 @@ public final class CommandActivity extends Activity {
                                 + " s limit · "
                                 + (outcome.equals("collecting")
                                         ? "in progress"
-                                        : item.optInt("measured") + " verified rows at close"),
+                                        : item.optInt("measured")
+                                                + " verified rows at close · tap to export"),
                         TEXT,
-                        null);
+                        item.optString("state").equals("collecting")
+                                ? null
+                                : () -> panel.export(item.optString("id"), "android"));
             }
         }
         ui.section("References and equipment");
@@ -1215,7 +1356,12 @@ public final class CommandActivity extends Activity {
                         .setNegativeButton("Done", null);
         if (!demo && !s.isNull("ended"))
             b.setPositiveButton("MeshDeck export", (d, w) -> stationOptions(s))
-                    .setNeutralButton("Full local survey", (d, w) -> prepareExport("survey", s));
+                    .setNeutralButton(
+                            "Full local survey",
+                            (d, w) ->
+                                    panel.export(
+                                            s.optString("id"),
+                                            s.optBoolean("native") ? "receiver" : "termux"));
         b.show();
     }
 
@@ -1332,6 +1478,24 @@ public final class CommandActivity extends Activity {
                 });
         ui.section("Local integration");
         LinearLayout local = ui.card();
+        ui.entry(
+                local,
+                "Upstream notices",
+                "N0RMA · Ryan Davis · MIT license",
+                TEXT,
+                () -> {
+                    try (InputStream in = getAssets().open("licenses/N0RMA.txt")) {
+                        dialog("N0RMA attribution", RfFeed.read(in));
+                    } catch (IOException ex) {
+                        notice("License asset unavailable.");
+                    }
+                });
+        ui.entry(
+                local,
+                "Independent Termux USB survey",
+                "Optional existing collector · fingerprint-guarded",
+                GREEN,
+                controls::legacyLora);
         ui.entry(local, "Termux report folder", linkStatus, CYAN, this::link);
         ui.entry(local, "Backend fingerprint", controls.guard(), TEXT, controls::check);
         ui.entry(
@@ -1468,6 +1632,27 @@ public final class CommandActivity extends Activity {
         Uri uri = data == null ? null : data.getData();
         if (result != RESULT_OK || uri == null) {
             if (request == 81) staged.delete();
+            return;
+        }
+        if (request == 87 || request == 88) {
+            panel.readReceipt(request, uri);
+            return;
+        }
+        if (request == 86) {
+            if (!SurveyExports.allowed(uri)) {
+                notice("Choose a local folder on phone storage.");
+                return;
+            }
+            try {
+                getContentResolver()
+                        .takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                panel.destination(uri.toString());
+            } catch (SecurityException e) {
+                notice("A persistent read and write grant is required.");
+            }
             return;
         }
         if (request == 80) {

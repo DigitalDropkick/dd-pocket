@@ -12,7 +12,7 @@ final class RfEvidence {
             NATIVE = "Native Wi-Fi",
             WIFI = "Android Wi-Fi",
             BLE = "Bluetooth LE";
-    static final String[] SOURCES = {LORA, NATIVE, WIFI, BLE};
+    static final String[] SOURCES = {LORA, NATIVE, WIFI, BLE, PhoneBluetooth.CLASSIC};
     static final long FRESH = 30_000, WINDOW = 300_000;
 
     static boolean recent(long time, long now, long span) {
@@ -21,6 +21,12 @@ final class RfEvidence {
 
     static boolean signal(double n) {
         return Double.isFinite(n) && n >= -160 && n <= 0;
+    }
+
+    static boolean signal(String src, double n) {
+        if (BLE.equals(src) || PhoneBluetooth.CLASSIC.equals(src))
+            return Double.isFinite(n) && n >= -127 && n <= 126;
+        return signal(n);
     }
 
     static long ms(JSONObject obj, String key) {
@@ -58,7 +64,7 @@ final class RfEvidence {
                         .put("at", at)
                         .put("class", kind)
                         .put("samples", samples);
-        if (signal(rssi)) e.put("rssi", rssi);
+        if (signal(src, rssi)) e.put("rssi", rssi);
         return e;
     }
 
@@ -77,6 +83,8 @@ final class RfEvidence {
                                 kind,
                                 p.optDouble("rssi"),
                                 1)
+                        .put("path", p.optString("path", "unknown"))
+                        .put("gps_reason", p.optString("gps_reason", "unrecorded"))
                         .put("received", received)
                         .put("rx_time", rx)
                         .put("session", sid)
@@ -108,7 +116,8 @@ final class RfEvidence {
         return kind.equals("fresh")
                 || kind.equals("dwell")
                 || kind.equals("advertisement")
-                || kind.equals("platform_update");
+                || kind.equals("platform_update")
+                || kind.equals("classic_response");
     }
 
     static JSONObject stationRecord(JSONObject p, String sid, String antenna) throws JSONException {
@@ -189,12 +198,13 @@ final class RfEvidence {
         if (demo) return "Simulated";
         JSONObject h = health.optJSONObject(src);
         String s = h == null ? "" : h.optString("state");
-        if (src.equals(LORA) || src.equals(NATIVE)) {
+        if ((src.equals(LORA) || src.equals(NATIVE)) && (h == null || !h.optBoolean("native"))) {
             if (!linked
                     || !health.optBoolean(
                             src.equals(LORA) ? "lora_readable" : "wifi_readable", true))
                 return h == null ? "Unavailable" : "Cached";
         }
+        if (src.equals(LORA) && s.equals("gps_only")) return "GPS only";
         if (src.equals(LORA)
                 && Arrays.asList(
                                 "disconnected",
@@ -219,6 +229,7 @@ final class RfEvidence {
                         "screen_off",
                         "insufficient",
                         "unavailable",
+                        "low_battery",
                         "recovery_unverified")
                 .contains(s))
             return s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1).replace('_', ' ');
@@ -259,6 +270,8 @@ final class RfEvidence {
     }
 
     static String provenance(JSONObject e, JSONObject site) {
+        if (!e.optString("label").isEmpty())
+            return "Operator labeled this exact identity: " + bounded(e.optString("label"));
         if (BLE.equals(e.optString("src")) && e.optBoolean("bonded"))
             return "Locally bonded · Android bond table";
         if (site != null

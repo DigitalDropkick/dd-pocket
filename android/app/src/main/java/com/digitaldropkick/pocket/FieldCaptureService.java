@@ -15,22 +15,39 @@ import java.util.*;
 @SuppressLint("MissingPermission")
 public final class FieldCaptureService extends Service {
     static final String PREF = "rf-runtime", CHANNEL = "rf-observation";
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private HandlerThread ioThread;
-    private Handler io;
-    private RfLedger db;
-    private RfFeed feeds;
-    private BluetoothLeScanner scanner;
-    private ScanCallback callback;
-    private BroadcastReceiver wifiReceiver;
-    private PowerManager.WakeLock wake;
-    private long androidEnd, loraEnd, androidStart, leaseDeadline, loraStarted;
-    private String androidId = "", loraId = "";
-    private boolean foreground, destroyed;
     static volatile boolean observing;
-    private final Map<String, Integer> samples =
-            new HashMap<>(); // Access only on the journal thread.
-    private final Set<String> active = new HashSet<>();
+    final Handler main = new Handler(Looper.getMainLooper());
+    HandlerThread thread;
+    Handler io;
+    RfLedger db;
+    RfFeed feeds;
+    PowerManager.WakeLock wake;
+    SharedPreferences prefs;
+    final Map<String, Slot> runs = new LinkedHashMap<>();
+    BluetoothLeScanner scanner;
+    ScanCallback full, filtered;
+    BroadcastReceiver wifiReceiver;
+    PhoneBluetooth phone;
+    long loraEnd, lease;
+    String loraId = "";
+    boolean refreshing, restored, closing;
+    static final String[] TYPES = {RfEvidence.BLE, RfEvidence.WIFI, PhoneBluetooth.CLASSIC};
+
+    static final class Slot {
+        String source, id, detail = "Awaiting scanner";
+        long start, end, last, boot;
+        int seconds, retries;
+        boolean ready;
+
+        Slot(String source, String id, long start, long end, int seconds, long boot) {
+            this.source = source;
+            this.id = id;
+            this.start = start;
+            this.end = end;
+            this.seconds = seconds;
+            this.boot = boot;
+        }
+    }
 
     @Override
     public IBinder onBind(Intent i) {
@@ -40,11 +57,12 @@ public final class FieldCaptureService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        prefs = getSharedPreferences(PREF, 0);
+        thread = new HandlerThread("rf-journal");
+        thread.start();
+        io = new Handler(thread.getLooper());
         db = new RfLedger(this, false);
         feeds = new RfFeed(this, db);
-        ioThread = new HandlerThread("rf-journal");
-        ioThread.start();
-        io = new Handler(ioThread.getLooper());
         wake =
                 getSystemService(PowerManager.class)
                         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ddpocket:field-survey");
@@ -53,315 +71,413 @@ public final class FieldCaptureService extends Service {
                 .createNotificationChannel(
                         new NotificationChannel(
                                 CHANNEL, "Field observations", NotificationManager.IMPORTANCE_LOW));
-        getSharedPreferences(PREF, 0).edit().remove("androidEnd").remove("loraEnd").apply();
     }
 
-    private void notification() {
+    void notification(String msg) {
         PendingIntent open =
                 PendingIntent.getActivity(
                         this,
                         0,
                         new Intent(this, CommandActivity.class),
                         PendingIntent.FLAG_IMMUTABLE);
-        Intent stop = new Intent(this, FieldCaptureService.class).setAction("stopAndroid");
         Notification.Builder b =
                 new Notification.Builder(this, CHANNEL)
                         .setSmallIcon(R.drawable.pocket_mark)
-                        .setContentTitle("DD Pocket field session")
-                        .setContentText(
-                                androidEnd > 0
-                                        ? "Android observation session"
-                                        : "Monitoring bounded USB survey")
-                        .setContentIntent(open)
+                        .setContentTitle("DD Pocket observations")
+                        .setContentText(msg)
                         .setOnlyAlertOnce(true)
-                        .setOngoing(true);
-        if (androidEnd > 0)
+                        .setOngoing(true)
+                        .setContentIntent(open);
+        if (!runs.isEmpty())
             b.addAction(
                     0,
-                    "Stop Android session",
-                    PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE));
+                    "Stop and save",
+                    PendingIntent.getService(
+                            this,
+                            1,
+                            new Intent(this, FieldCaptureService.class).setAction("stopAndroid"),
+                            PendingIntent.FLAG_IMMUTABLE));
         startForeground(33, b.build());
-        foreground = true;
+    }
+
+    long boot() {
+        return android.provider.Settings.Global.getInt(getContentResolver(), "boot_count", -1);
     }
 
     @Override
-    public int onStartCommand(Intent i, int flags, int id) {
+    public int onStartCommand(Intent i, int flags, int start) {
+        notification("Checking collector state");
+        if (!restored) {
+            restored = true;
+            for (String src : TYPES) {
+                String saved = prefs.getString("id/" + src, "");
+                if (saved.isEmpty()) continue;
+                Slot slot =
+                        new Slot(
+                                src,
+                                saved,
+                                prefs.getLong("start/" + src, 0),
+                                prefs.getLong("end/" + src, 0),
+                                prefs.getInt("seconds/" + src, 0),
+                                prefs.getLong("boot/" + src, -1));
+                runs.put(src, slot);
+                if (slot.boot != boot()
+                        || slot.end <= SystemClock.elapsedRealtime()
+                        || src.equals(PhoneBluetooth.CLASSIC)) end(src, "interrupted");
+                else {
+                    begin(slot, true);
+                }
+            }
+        }
         String op = i == null ? "" : i.getAction();
         int seconds = i == null ? 0 : i.getIntExtra("seconds", 0);
         if ("stopAndroid".equals(op)) {
-            endAndroid("stopped");
-        } else if ("releaseLoRa".equals(op)) {
-            loraEnd = 0;
-            loraId = "";
-        } else if ("observe".equals(op)
-                && androidEnd == 0
-                && Arrays.asList(30, 120, 300, 900).contains(seconds)) {
-            androidStart = System.currentTimeMillis();
-            androidEnd = SystemClock.elapsedRealtime() + seconds * 1000L;
-            androidId = UUID.randomUUID().toString();
-            notification();
-            boolean ble = i.getBooleanExtra("ble", false), wifi = i.getBooleanExtra("wifi", false);
-            String sid = androidId;
-            long start = androidStart;
-            io.post(
-                    () -> {
-                        samples.clear();
-                        db.startRun(
-                                sid,
-                                start,
-                                seconds,
-                                (ble ? "BLE" : "")
-                                        + (ble && wifi ? " + " : "")
-                                        + (wifi ? "Android Wi-Fi" : ""));
-                    });
-            if (ble) startBle();
-            if (i.getBooleanExtra("wifi", false)) startWifi();
-            if (active.isEmpty()) endAndroid("failed");
-        } else if ("lora".equals(op)
-                && seconds >= 15
-                && seconds <= 3600
-                && i.getStringExtra("sid") != null
-                && i.getStringExtra("sid").matches("[0-9a-f]{32}")) {
+            for (String src : new ArrayList<>(runs.keySet())) end(src, "stopped");
+        }
+        if ("stopSource".equals(op)) end(i.getStringExtra("source"), "stopped");
+        if ("observe".equals(op)
+                && Arrays.asList(30, 120, 300, 900, 1800, 3600).contains(seconds)) {
+            if (i.getBooleanExtra("ble", false) && !runs.containsKey(PhoneBluetooth.CLASSIC))
+                add(RfEvidence.BLE, seconds);
+            if (i.getBooleanExtra("wifi", false)) add(RfEvidence.WIFI, seconds);
+            if (i.getBooleanExtra("classic", false) && !runs.containsKey(RfEvidence.BLE))
+                add(PhoneBluetooth.CLASSIC, 30);
+        }
+        if ("lora".equals(op) && seconds >= 15 && seconds <= 3600) {
             loraId = i.getStringExtra("sid");
-            loraStarted = SystemClock.elapsedRealtime();
             loraEnd = SystemClock.elapsedRealtime() + seconds * 1000L;
-            notification();
         }
-        update();
-        return START_NOT_STICKY;
-    }
-
-    private void update() {
+        if ("releaseLoRa".equals(op)) loraEnd = 0;
         main.removeCallbacks(tick);
-        long now = SystemClock.elapsedRealtime();
-        if (androidEnd > 0 && androidEnd <= now) endAndroid("complete");
-        if (loraEnd <= now) {
-            loraEnd = 0;
-            loraId = "";
-        }
-        observing = androidEnd > 0;
-        getSharedPreferences(PREF, 0)
-                .edit()
-                .putLong("androidEnd", androidEnd)
-                .putLong("loraEnd", loraEnd)
-                .putBoolean("managedSelected", wifiReceiver != null)
-                .apply();
-        long left = Math.max(androidEnd, loraEnd) - now;
-        if (left <= 0) {
-            if (wake.isHeld()) wake.release();
-            if (foreground) stopForeground(STOP_FOREGROUND_REMOVE);
-            stopSelf();
-            return;
-        }
-        if (!wake.isHeld() || leaseDeadline != Math.max(androidEnd, loraEnd)) {
-            leaseDeadline = Math.max(androidEnd, loraEnd);
-            wake.acquire(left + 2000);
-        }
-        notification();
-        main.postDelayed(tick, Math.min(5000, left));
+        tick.run();
+        return START_STICKY;
     }
 
-    private boolean refreshing;
-    private final Runnable tick =
-            new Runnable() {
-                public void run() {
-                    for (String src : active) {
-                        boolean suspended =
-                                src.equals(RfEvidence.BLE)
-                                        && !getSystemService(PowerManager.class).isInteractive();
-                        mark(
-                                src,
-                                suspended ? "screen_off" : "collecting",
-                                suspended
-                                        ? "Android suspends unfiltered BLE with the screen off"
-                                        : "");
-                    }
-                    if (!refreshing) {
-                        refreshing = true;
-                        final String watch = loraId;
-                        io.post(
-                                () -> {
-                                    boolean terminal = false;
-                                    try {
-                                        feeds.refresh();
-                                        JSONObject h = db.receipts().optJSONObject("lora-feed"),
-                                                s = h == null ? null : h.optJSONObject("session");
-                                        boolean match =
-                                                s != null && watch.equals(s.optString("id"));
-                                        terminal =
-                                                match
-                                                        ? (!s.isNull("ended")
-                                                                || "paused"
-                                                                        .equals(
-                                                                                s.optString(
-                                                                                        "state"))
-                                                                || !RfEvidence.recent(
-                                                                        RfEvidence.ms(
-                                                                                s, "heartbeat"),
-                                                                        System.currentTimeMillis(),
-                                                                        30000))
-                                                        : SystemClock.elapsedRealtime()
-                                                                        - loraStarted
-                                                                > 30000;
-                                    } catch (Exception ignored) {
-                                    }
-                                    final boolean release = terminal;
-                                    main.post(
-                                            () -> {
-                                                refreshing = false;
-                                                if (!destroyed && release && watch.equals(loraId)) {
-                                                    loraEnd = 0;
-                                                    loraId = "";
-                                                    update();
-                                                }
-                                            });
-                                });
-                    }
-                    update();
-                }
-            };
+    void add(String src, int seconds) {
+        if (runs.containsKey(src)) return;
+        Slot slot =
+                new Slot(
+                        src,
+                        UUID.randomUUID().toString(),
+                        System.currentTimeMillis(),
+                        SystemClock.elapsedRealtime() + seconds * 1000L,
+                        seconds,
+                        boot());
+        runs.put(src, slot);
+        prefs.edit()
+                .putString("id/" + src, slot.id)
+                .putLong("start/" + src, slot.start)
+                .putLong("end/" + src, slot.end)
+                .putInt("seconds/" + src, seconds)
+                .putLong("boot/" + src, slot.boot)
+                .apply();
+        begin(slot, false);
+    }
 
-    private void mark(String src, String state, String detail) {
-        String sid = androidId;
+    void begin(Slot slot, boolean restored) {
+        io.post(() -> db.startRun(slot.id, slot.start, slot.seconds, slot.source));
+        journal(
+                slot,
+                restored ? "interruption" : "start",
+                restored
+                        ? "Service restored within original deadline"
+                        : "Operator started collection");
+        try {
+            if (slot.source.equals(RfEvidence.WIFI)) startWifi(slot);
+            else {
+                if (phone == null) {
+                    phone = new PhoneBluetooth(this, slot.id);
+                    phone.start(slot.source.equals(PhoneBluetooth.CLASSIC));
+                }
+                if (slot.source.equals(RfEvidence.BLE)) startBle(slot);
+                else {
+                    slot.ready = true;
+                    slot.detail = "Operator-requested Classic inquiry";
+                }
+            }
+        } catch (Exception e) {
+            slot.detail = "Android scanner unavailable or connection in use";
+            journal(slot, "failed", slot.detail);
+            end(slot.source, "failed");
+        }
+    }
+
+    void journal(Slot s, String state, String detail) {
         long t = System.currentTimeMillis();
+        io.post(
+                () -> {
+                    try {
+                        db.journal(
+                                s.id,
+                                "receipt",
+                                t,
+                                new JSONObject()
+                                        .put("state", state)
+                                        .put("detail", detail)
+                                        .put("at", t));
+                    } catch (Exception e) {
+                        fault();
+                    }
+                });
+    }
+
+    void fault() {
+        try {
+            db.receipt(
+                    "journal_fault",
+                    new JSONObject()
+                            .put("at", System.currentTimeMillis())
+                            .put("detail", "Local observation journal write failed"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    void mark(String src, String state, String detail) {
+        Slot s = runs.get(src);
+        if (s == null) return;
+        long at = System.currentTimeMillis(), latest = s.last;
         io.post(
                 () -> {
                     try {
                         db.receipt(
                                 src,
                                 new JSONObject()
+                                        .put("at", at)
+                                        .put("session", s.id)
                                         .put("state", state)
-                                        .put("at", t)
-                                        .put("session", sid)
+                                        .put("last_sample", latest)
                                         .put("detail", detail));
-                    } catch (Exception ignored) {
+                    } catch (Exception e) {
+                        fault();
                     }
                 });
     }
 
-    private void startBle() {
-        try {
-            BluetoothAdapter a = getSystemService(BluetoothManager.class).getAdapter();
-            scanner = a == null ? null : a.getBluetoothLeScanner();
-            if (scanner == null) throw new IllegalStateException();
-            final String sid = androidId;
-            callback =
-                    new ScanCallback() {
-                        @Override
-                        public void onScanResult(int type, ScanResult r) {
-                            if (callback != this) return;
-                            persistBle(r, sid);
+    final Runnable tick =
+            new Runnable() {
+                public void run() {
+                    long now = SystemClock.elapsedRealtime(), end = 0;
+                    Intent power =
+                            registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                    for (Slot s : new ArrayList<>(runs.values())) {
+                        if (now >= s.end || FieldPower.critical(power)) {
+                            end(s.source, now >= s.end ? "complete" : "low_battery");
+                            continue;
                         }
+                        end = Math.max(end, s.end);
+                        String detail = s.detail;
+                        boolean screenOff =
+                                s.source.equals(RfEvidence.BLE)
+                                        && !getSystemService(PowerManager.class).isInteractive();
+                        if (screenOff)
+                            detail =
+                                    filtered != null
+                                            ? "Screen off · selected AD types; verify recent"
+                                                  + " callbacks"
+                                            : "Screen off · Android may suspend this scan";
+                        mark(s.source, s.ready ? "collecting" : "unavailable", detail);
+                    }
+                    if (loraEnd > now) {
+                        end = Math.max(end, loraEnd);
+                        if (!refreshing) {
+                            refreshing = true;
+                            io.post(
+                                    () -> {
+                                        try {
+                                            feeds.refresh();
+                                        } catch (Exception ignored) {
+                                        }
+                                        main.post(() -> refreshing = false);
+                                    });
+                        }
+                    }
+                    observing = !runs.isEmpty();
+                    long androidEnd = 0;
+                    for (Slot s : runs.values()) androidEnd = Math.max(androidEnd, s.end);
+                    prefs.edit()
+                            .putLong("androidEnd", androidEnd)
+                            .putBoolean("managedSelected", runs.containsKey(RfEvidence.WIFI))
+                            .putLong("loraEnd", loraEnd)
+                            .apply();
+                    if (end <= now) {
+                        if (wake.isHeld()) wake.release();
+                        stopForeground(STOP_FOREGROUND_REMOVE);
+                        stopSelf();
+                        return;
+                    }
+                    if (!wake.isHeld() || lease != end) {
+                        lease = end;
+                        wake.acquire(end - now + 2000);
+                    }
+                    notification(
+                            (FieldPower.low(power) ? "Low battery · " : "")
+                                    + (runs.isEmpty()
+                                            ? "USB survey"
+                                            : String.join(" · ", runs.keySet())));
+                    main.postDelayed(this, Math.min(4000, end - now));
+                }
+            };
 
-                        @Override
-                        public void onBatchScanResults(List<ScanResult> batch) {
-                            if (callback == this) for (ScanResult r : batch) persistBle(r, sid);
-                        }
-
-                        @Override
-                        public void onScanFailed(int code) {
-                            if (callback != this) return;
-                            active.remove(RfEvidence.BLE);
-                            callback = null;
-                            mark(RfEvidence.BLE, "failed", "Android scan error " + code);
-                            if (active.isEmpty()) endAndroid("failed");
-                            update();
-                        }
-                    };
-            scanner.startScan(
-                    null,
-                    new ScanSettings.Builder()
-                            .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
-                            .build(),
-                    callback);
-            active.add(RfEvidence.BLE);
-            mark(RfEvidence.BLE, "collecting", "");
-        } catch (RuntimeException e) {
-            callback = null;
-            mark(RfEvidence.BLE, "failed", "Adapter, location or scan permission unavailable");
+    void startBle(Slot slot) {
+        BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+        scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+        if (scanner == null) throw new IllegalStateException();
+        full = callback(slot, false);
+        ScanSettings.Builder settings =
+                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER);
+        if (adapter.isLeExtendedAdvertisingSupported())
+            settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED);
+        scanner.startScan(null, settings.build(), full);
+        if (Build.VERSION.SDK_INT >= 33) {
+            List<ScanFilter> filters = new ArrayList<>();
+            for (int ad : new int[] {1, 2, 3, 6, 7, 8, 9, 0x16, 0x20, 0x21, 0xff})
+                filters.add(new ScanFilter.Builder().setAdvertisingDataType(ad).build());
+            filtered = callback(slot, true);
+            try {
+                scanner.startScan(filters, settings.build(), filtered);
+            } catch (RuntimeException e) {
+                filtered = null;
+                journal(slot, "coverage", "Screen-off filter registration unavailable");
+            }
         }
+        slot.ready = true;
+        slot.detail = "All advertisements requested · Android callback timestamps";
     }
 
-    private static long wall(long elapsedMicros) {
-        long age = SystemClock.elapsedRealtime() - elapsedMicros / 1000;
-        return elapsedMicros > 0 && age >= 0 ? System.currentTimeMillis() - age : 0;
-    }
+    ScanCallback callback(Slot slot, boolean background) {
+        return new ScanCallback() {
+            boolean valid() {
+                return runs.get(slot.source) == slot && (background ? filtered : full) == this;
+            }
 
-    private void persistBle(ScanResult r, String sid) {
-        final long stamp = r.getTimestampNanos() / 1000, at = wall(stamp);
-        try {
-            String addr = r.getDevice().getAddress();
-            ScanRecord rec = r.getScanRecord();
-            JSONObject e =
-                    RfEvidence.event(
-                                    RfEvidence.BLE,
-                                    sid + "/" + addr + "/" + stamp,
-                                    addr,
-                                    rec == null || rec.getDeviceName() == null
-                                            ? "BLE advertisement"
-                                            : rec.getDeviceName(),
-                                    at,
-                                    "advertisement",
-                                    r.getRssi(),
-                                    1)
-                            .put("session", sid)
-                            .put(
-                                    "bonded",
-                                    r.getDevice().getBondState() == BluetoothDevice.BOND_BONDED);
-            record(e);
-        } catch (RuntimeException | JSONException ignored) {
-        }
-    }
+            @Override
+            public void onScanResult(int type, ScanResult r) {
+                if (!valid()) return;
+                boolean screen = getSystemService(PowerManager.class).isInteractive();
+                if (background && screen || !background && !screen && filtered != null) return;
+                long stamp = r.getTimestampNanos() / 1000, at = wall(stamp);
+                if (at < slot.start) return;
+                try {
+                    String addr = r.getDevice().getAddress();
+                    ScanRecord adv = r.getScanRecord();
+                    JSONObject e =
+                            RfEvidence.event(
+                                            RfEvidence.BLE,
+                                            slot.id + "/" + addr + "/" + stamp,
+                                            addr,
+                                            adv == null || adv.getDeviceName() == null
+                                                    ? "BLE advertisement"
+                                                    : adv.getDeviceName(),
+                                            at,
+                                            "advertisement",
+                                            r.getRssi(),
+                                            1)
+                                    .put("session", slot.id)
+                                    .put(
+                                            "bonded",
+                                            r.getDevice().getBondState()
+                                                    == BluetoothDevice.BOND_BONDED)
+                                    .put("screen_off", !screen)
+                                    .put("metadata", Advertisement.metadata(r));
+                    slot.last = Math.max(slot.last, at);
+                    record(e);
+                } catch (Exception failure) {
+                    journal(slot, "decode_error", "Android advertisement metadata unavailable");
+                }
+            }
 
-    private void startWifi() {
-        WifiManager w = getApplicationContext().getSystemService(WifiManager.class);
-        try {
-            if (!w.isWifiEnabled()) throw new IllegalStateException();
-            wifiReceiver =
-                    new BroadcastReceiver() {
-                        @Override
-                        public void onReceive(Context c, Intent i) {
-                            if (WifiManager.WIFI_STATE_CHANGED_ACTION.equals(i.getAction())) {
-                                if (w.isWifiEnabled()) {
-                                    active.add(RfEvidence.WIFI);
-                                    mark(RfEvidence.WIFI, "collecting", "Managed Wi-Fi restored");
-                                } else {
-                                    active.remove(RfEvidence.WIFI);
-                                    mark(RfEvidence.WIFI, "unavailable", "Managed Wi-Fi disabled");
+            @Override
+            public void onBatchScanResults(List<ScanResult> batch) {
+                for (ScanResult r : batch) onScanResult(0, r);
+            }
+
+            @Override
+            public void onScanFailed(int error) {
+                if (!valid()) return;
+                journal(
+                        slot,
+                        "scan_failure",
+                        (background ? "Screen-off" : "All-advertisement")
+                                + " scanner error "
+                                + error);
+                if (background) {
+                    filtered = null;
+                    return;
+                }
+                stopBle();
+                slot.ready = false;
+                slot.detail = "Scanner error " + error;
+                if (++slot.retries <= 2 && slot.end - SystemClock.elapsedRealtime() > 32000) {
+                    main.postDelayed(
+                            () -> {
+                                if (runs.get(slot.source) != slot) return;
+                                try {
+                                    startBle(slot);
+                                } catch (RuntimeException e) {
+                                    end(slot.source, "failed");
                                 }
-                                return;
-                            }
-                            if (WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(i.getAction())
-                                    && i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false))
-                                sampleWifi(w, true);
-                        }
-                    };
-            IntentFilter changes = new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
-            changes.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
-            registerReceiver(wifiReceiver, changes);
-            active.add(RfEvidence.WIFI);
-            mark(RfEvidence.WIFI, "collecting", "Passive Android scan broadcasts");
-            sampleWifi(w, false);
-        } catch (RuntimeException e) {
-            active.remove(RfEvidence.WIFI);
-            mark(RfEvidence.WIFI, "failed", "Managed Wi-Fi or location permission unavailable");
-        }
+                            },
+                            31000);
+                } else end(slot.source, "failed");
+            }
+        };
     }
 
-    private void sampleWifi(WifiManager w, boolean update) {
-        String sid = androidId;
+    void stopBle() {
+        if (scanner != null)
+            for (ScanCallback cb : new ScanCallback[] {full, filtered})
+                if (cb != null)
+                    try {
+                        scanner.stopScan(cb);
+                    } catch (RuntimeException ignored) {
+                    }
+        full = null;
+        filtered = null;
+        scanner = null;
+    }
+
+    static long wall(long us) {
+        long age = SystemClock.elapsedRealtime() - us / 1000;
+        return us > 0 && age >= 0 ? System.currentTimeMillis() - age : 0;
+    }
+
+    void startWifi(Slot slot) {
+        WifiManager w = getApplicationContext().getSystemService(WifiManager.class);
+        wifiReceiver =
+                new BroadcastReceiver() {
+                    public void onReceive(Context c, Intent i) {
+                        if (runs.get(slot.source) != slot) return;
+                        slot.ready = w.isWifiEnabled();
+                        slot.detail =
+                                slot.ready
+                                        ? "Passive Android scan broadcasts"
+                                        : "Managed Wi-Fi disabled";
+                        if (WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(i.getAction())
+                                && i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false))
+                            wifi(slot, w, true);
+                    }
+                };
+        IntentFilter f = new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
+        f.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
+        registerReceiver(wifiReceiver, f);
+        slot.ready = w.isWifiEnabled();
+        slot.detail = slot.ready ? "Passive Android scan broadcasts" : "Managed Wi-Fi disabled";
+        if (slot.ready) wifi(slot, w, false);
+    }
+
+    void wifi(Slot slot, WifiManager w, boolean update) {
         try {
-            List<android.net.wifi.ScanResult> results = w.getScanResults();
-            for (android.net.wifi.ScanResult r : results) {
+            for (android.net.wifi.ScanResult r : w.getScanResults()) {
                 long at = wall(r.timestamp);
                 if (at <= 0 || r.BSSID == null) continue;
-                JSONObject e =
+                boolean fresh = update && at >= slot.start;
+                if (fresh) slot.last = Math.max(slot.last, at);
+                record(
                         RfEvidence.event(
                                         RfEvidence.WIFI,
-                                        r.BSSID
+                                        slot.id
                                                 + "/"
-                                                + android.provider.Settings.Global.getInt(
-                                                        getContentResolver(), "boot_count", 0)
+                                                + r.BSSID
                                                 + "/"
                                                 + r.timestamp
                                                 + "/"
@@ -369,106 +485,80 @@ public final class FieldCaptureService extends Service {
                                         r.BSSID,
                                         r.SSID == null ? "" : r.SSID,
                                         at,
-                                        update && at >= androidStart
-                                                ? "platform_update"
-                                                : "platform_cache",
+                                        fresh ? "platform_update" : "platform_cache",
                                         r.level,
                                         1)
                                 .put("mhz", r.frequency)
-                                .put("session", sid);
-                record(e);
+                                .put("channel_width", r.channelWidth)
+                                .put(
+                                        "capabilities",
+                                        RfEvidence.bounded(
+                                                r.capabilities == null ? "" : r.capabilities))
+                                .put("session", slot.id));
             }
-        } catch (SecurityException | JSONException e) {
-            active.remove(RfEvidence.WIFI);
-            mark(RfEvidence.WIFI, "failed", "Android scan results unavailable");
+        } catch (Exception e) {
+            slot.ready = false;
+            slot.detail = "Android scan results unavailable";
+            journal(slot, "unavailable", slot.detail);
         }
     }
 
-    private void record(JSONObject e) {
+    void record(JSONObject e) {
         io.post(
                 () -> {
                     try {
-                        String src = e.getString("src");
-                        if (db.add(e) && RfEvidence.localRf(e))
-                            samples.put(src, samples.getOrDefault(src, 0) + 1);
+                        db.add(e);
                     } catch (Exception failure) {
-                        try {
-                            db.receipt(
-                                    "journal_fault",
-                                    new JSONObject()
-                                            .put("at", System.currentTimeMillis())
-                                            .put("detail", "Observation write failed"));
-                        } catch (Exception ignored) {
-                        }
+                        fault();
                     }
                 });
     }
 
-    private void endAndroid(String state) {
-        if (callback != null && scanner != null)
-            try {
-                scanner.stopScan(callback);
-            } catch (RuntimeException ignored) {
-            }
-        callback = null;
-        if (wifiReceiver != null)
-            try {
-                unregisterReceiver(wifiReceiver);
-            } catch (RuntimeException ignored) {
-            }
-        wifiReceiver = null;
-        String sid = androidId;
-        long now = System.currentTimeMillis();
-        Set<String> ended = new HashSet<>(active);
-        if (!sid.isEmpty())
-            io.post(
-                    () -> {
-                        try {
-                            int total = 0;
-                            for (int n : samples.values()) total += n;
-                            db.endRun(
-                                    sid,
-                                    state.equals("complete") && total == 0 ? "insufficient" : state,
-                                    total,
-                                    now);
-                            for (String src : ended) {
-                                int n = samples.getOrDefault(src, 0);
-                                db.receipt(
-                                        src,
-                                        new JSONObject()
-                                                .put("session", sid)
-                                                .put("at", now)
-                                                .put(
-                                                        "state",
-                                                        state.equals("complete") && n == 0
-                                                                ? "insufficient"
-                                                                : state)
-                                                .put(
-                                                        "detail",
-                                                        n
-                                                                + " verified RF rows · Android"
-                                                                + " session ended"));
-                            }
-                        } catch (Exception ignored) {
-                        }
-                    });
-        androidId = "";
-        active.clear();
-        androidEnd = 0;
-        observing = false;
+    void classicEnded() {
+        end(PhoneBluetooth.CLASSIC, "complete");
+    }
+
+    void end(String src, String state) {
+        Slot s = runs.get(src);
+        if (s == null) return;
+        if (src.equals(RfEvidence.BLE)) stopBle();
+        if (src.equals(RfEvidence.BLE) || src.equals(PhoneBluetooth.CLASSIC)) {
+            if (phone != null) phone.close();
+            phone = null;
+        }
+        if (src.equals(RfEvidence.WIFI) && wifiReceiver != null) {
+            unregisterReceiver(wifiReceiver);
+            wifiReceiver = null;
+        }
+        journal(s, state, s.detail);
+        runs.remove(src);
+        prefs.edit().remove("id/" + src).remove("end/" + src).apply();
+        long t = System.currentTimeMillis();
+        io.post(
+                () -> {
+                    android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+                    sql.beginTransaction();
+                    try {
+                        db.finishSource(s.id, src, t, state, s.detail);
+                        SurveyExports.completed(this, db, s.id, "android");
+                        sql.setTransactionSuccessful();
+                    } catch (Exception e) {
+                        fault();
+                    } finally {
+                        sql.endTransaction();
+                    }
+                });
     }
 
     @Override
     public void onDestroy() {
-        destroyed = true;
         main.removeCallbacks(tick);
-        endAndroid("interrupted");
-        loraEnd = 0;
-        loraId = "";
-        getSharedPreferences(PREF, 0).edit().remove("androidEnd").remove("loraEnd").apply();
+        closing = true;
+        for (String src : new ArrayList<>(runs.keySet())) end(src, "interrupted");
+        observing = false;
         if (wake.isHeld()) wake.release();
         io.post(() -> db.close());
-        ioThread.quitSafely();
+        thread.quitSafely();
         super.onDestroy();
     }
 }

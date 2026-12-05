@@ -112,7 +112,7 @@ final class CommandUi {
     void actions(LinearLayout parent, String left, Runnable one, String right, Runnable two) {
         LinearLayout r = row(parent);
         margin(r, 6);
-        button(r, left, CYAN, one);
+        if (left != null) button(r, left, CYAN, one);
         if (right != null) button(r, right, TEXT, two);
     }
 
@@ -151,7 +151,7 @@ final class CommandUi {
         pad(brand, 8, 0, 0, 0);
         weighted(bar, brand);
         TextView version =
-                text(demo ? "SIMULATED  /  RC3" : "INTERNAL  /  RC3", 11, demo ? AMBER : DIM, true);
+                text(demo ? "SIMULATED  /  RC4" : "INTERNAL  /  RC4", 11, demo ? AMBER : DIM, true);
         version.setTypeface(Typeface.MONOSPACE);
         bar.addView(version);
         rule(root);
@@ -168,11 +168,13 @@ final class CommandUi {
         rule(root);
         nav = row(root);
         nav.setGravity(Gravity.CENTER);
-        String[] tabs = {"Live", "Radios", "Map", "History", "System"};
+        String[] tabs = {"Home", "Live", "Inventory", "Surveys", "Evidence"};
         for (int i = 0; i < tabs.length; i++) {
             String tab = tabs[i];
             boolean selected =
-                    tab.equals(page) || (page.equals("LoRa survey") && tab.equals("Radios"));
+                    tab.equals(page)
+                            || ((page.equals("LoRa survey") || page.equals("Radios"))
+                                    && tab.equals("Surveys"));
             int ink = selected ? GREEN : DIM;
             LinearLayout item = col();
             item.setGravity(Gravity.CENTER);

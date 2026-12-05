@@ -78,8 +78,8 @@ final class FieldControls {
         f.addView(wifi);
         a.ui.label(
                 f,
-                "Android schedules Wi-Fi updates and suspends unfiltered BLE with the screen off."
-                        + " Run native monitor Wi-Fi separately.",
+                "Android schedules Wi-Fi updates. Screen-off BLE uses a bounded set of advertising"
+                    + " data types. Run native monitor Wi-Fi separately.",
                 14,
                 RfPlot.DIM);
         new AlertDialog.Builder(a)
@@ -143,6 +143,10 @@ final class FieldControls {
     }
 
     void startLora() {
+        a.panel.receiver(false);
+    }
+
+    void legacyLora() {
         JSONObject current = a.session();
         if (!a.demo
                 && current != null

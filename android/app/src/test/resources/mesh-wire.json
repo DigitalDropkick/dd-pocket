@@ -1,0 +1,9 @@
+{
+  "ack": "388507",
+  "disconnect": "94c300022001",
+  "heartbeat": "94c300023a00",
+  "info": "1a02082a",
+  "metadata": "6a0e0a0c73796e7468657469632d6677",
+  "packet": "12260d63000000352c0000003de903000045000070c0480160adffffffffffffffff017803a80101",
+  "want_config_id": "94c30003188507"
+}

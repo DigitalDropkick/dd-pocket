@@ -144,6 +144,19 @@ final class RfFeed {
                                         .put("session", sid)
                                         .put("at", RfEvidence.ms(session, "heartbeat")));
                         db.receipt("lora-feed", doc);
+                        android.content.SharedPreferences settings =
+                                context.getSharedPreferences(SurveyExports.PREF, 0);
+                        if (!db.demo && settings.getBoolean("auto", false)) {
+                            JSONArray history = doc.optJSONArray("history");
+                            for (int h = 0; history != null && h < history.length(); h++) {
+                                JSONObject saved = history.optJSONObject(h);
+                                if (saved != null
+                                        && RfEvidence.ms(saved, "ended")
+                                                >= settings.getLong("enabled_at", Long.MAX_VALUE))
+                                    SurveyExports.completed(
+                                            context, db, saved.getString("id"), "termux");
+                            }
+                        }
                         break;
                     }
                 case "rf-wifi.json":
@@ -211,6 +224,35 @@ final class RfFeed {
     int export(String sid, boolean station, boolean receiverGps, OutputStream out)
             throws Exception {
         if (db.demo) throw new IOException("Training data is isolated");
+        JSONArray nativeSessions = db.queryJson("SELECT body FROM receiver_run WHERE id=?", sid);
+        if (nativeSessions.length() > 0) {
+            JSONObject session = nativeSessions.getJSONObject(0);
+            if (session.isNull("ended") || !station)
+                throw new IOException("Choose a completed station export");
+            int count = 0;
+            Set<String> fixes = new HashSet<>();
+            try (android.database.Cursor cursor =
+                    db.getReadableDatabase()
+                            .rawQuery(
+                                    "SELECT seq,row FROM session_event WHERE sid=? AND"
+                                        + " kind='packet' ORDER BY seq",
+                                    new String[] {sid})) {
+                while (cursor.moveToNext()) {
+                    JSONObject p =
+                            new JSONObject(cursor.getString(1)).put("seq", cursor.getLong(0));
+                    JSONObject rf = RfEvidence.stationRecord(p, sid, session.optString("antenna"));
+                    if (rf == null) continue;
+                    JSONObject pos = RfEvidence.receiverPosition(p, session, receiverGps);
+                    if (pos != null && fixes.add(pos.getString("ident"))) {
+                        SurveyExports.bytes(out, pos.toString());
+                        count++;
+                    }
+                    SurveyExports.bytes(out, rf.toString());
+                    count++;
+                }
+            }
+            return count;
+        }
         try (BufferedReader r =
                         new BufferedReader(
                                 new InputStreamReader(

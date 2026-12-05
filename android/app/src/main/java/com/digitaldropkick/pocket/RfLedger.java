@@ -12,7 +12,7 @@ final class RfLedger extends SQLiteOpenHelper {
     final boolean demo;
 
     RfLedger(Context c, boolean demo) {
-        super(c, demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 2);
+        super(c, demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 4);
         this.demo = demo;
         setWriteAheadLoggingEnabled(true);
     }
@@ -28,6 +28,8 @@ final class RfLedger extends SQLiteOpenHelper {
         db.execSQL(
                 "CREATE TABLE snapshot(id TEXT PRIMARY KEY,t INTEGER NOT NULL,row TEXT NOT NULL)");
         createRuns(db);
+        createFieldTables(db);
+        createAcknowledgements(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -38,17 +40,162 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a == 1 && b == 2) createRuns(db);
-        else throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 3 || b != 4) throw new IllegalStateException("Unknown schema");
+        if (a == 1) createRuns(db);
+        if (a < 3) createFieldTables(db);
+        createAcknowledgements(db);
+        db.execSQL("UPDATE field_run SET state='interrupted' WHERE state='collecting'");
+    }
+
+    private void createAcknowledgements(SQLiteDatabase sql) {
+        sql.execSQL(
+                "CREATE TABLE sync_ack(id TEXT PRIMARY KEY,station TEXT NOT NULL,verified INTEGER"
+                        + " NOT NULL,key_sha TEXT NOT NULL,receipt TEXT NOT NULL)");
+    }
+
+    void acceptAck(JSONObject ack, java.security.PublicKey key) throws Exception {
+        String id = ack.getString("session");
+        SQLiteDatabase sql = getWritableDatabase();
+        sql.beginTransaction();
+        try (Cursor c =
+                sql.rawQuery(
+                        "SELECT sha FROM export_job WHERE id=? AND state IN"
+                                + " ('exported','synchronized')",
+                        new String[] {id})) {
+            if (!c.moveToFirst())
+                throw new java.security.GeneralSecurityException("No verified local export");
+            SyncReceipt.verify(ack, id, c.getString(0), key, System.currentTimeMillis() / 1000);
+            sql.execSQL(
+                    "INSERT OR IGNORE INTO sync_ack VALUES(?,?,?,?,?)",
+                    new Object[] {
+                        id,
+                        ack.getString("station"),
+                        ack.getLong("verified_at"),
+                        SyncReceipt.fingerprint(key),
+                        ack.toString()
+                    });
+            sql.execSQL("UPDATE export_job SET state='synchronized' WHERE id=?", new Object[] {id});
+            sql.setTransactionSuccessful();
+        } finally {
+            sql.endTransaction();
+        }
+    }
+
+    private void createFieldTables(SQLiteDatabase sql) {
+        sql.execSQL(
+                "CREATE TABLE receiver_run(id TEXT PRIMARY KEY,started INTEGER NOT NULL,ended"
+                        + " INTEGER,body TEXT NOT NULL)");
+        sql.execSQL(
+                "CREATE TABLE session_event(seq INTEGER PRIMARY KEY,sid TEXT NOT NULL,kind TEXT NOT"
+                        + " NULL,t INTEGER NOT NULL,row TEXT NOT NULL)");
+        sql.execSQL("CREATE INDEX by_run_event ON session_event(sid,kind,seq)");
+        sql.execSQL(
+                "CREATE TABLE export_job(id TEXT PRIMARY KEY,kind TEXT NOT NULL,target TEXT NOT"
+                    + " NULL,state TEXT NOT NULL DEFAULT 'pending',uri TEXT NOT NULL DEFAULT '',sha"
+                    + " TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',updated INTEGER"
+                    + " NOT NULL,staging TEXT NOT NULL DEFAULT '')");
+        sql.execSQL("CREATE TABLE identity_note(identity TEXT PRIMARY KEY,label TEXT NOT NULL)");
+        sql.execSQL(
+                "CREATE TABLE proximity(identity TEXT NOT NULL,metres INTEGER NOT NULL,rssi REAL"
+                        + " NOT NULL,spread REAL NOT NULL,n INTEGER NOT NULL,at INTEGER NOT"
+                        + " NULL,PRIMARY KEY(identity,metres))");
+        for (String column :
+                new String[] {
+                    "sid TEXT DEFAULT ''",
+                    "category TEXT DEFAULT ''",
+                    "nickname TEXT DEFAULT ''",
+                    "signal REAL",
+                    "screen INTEGER DEFAULT 0"
+                }) sql.execSQL("ALTER TABLE observation ADD COLUMN " + column);
+        long last = 0;
+        for (; ; ) {
+            int n = 0;
+            try (Cursor c =
+                    sql.rawQuery(
+                            "SELECT rowid,row FROM observation WHERE rowid>? ORDER BY rowid LIMIT"
+                                    + " 256",
+                            new String[] {Long.toString(last)})) {
+                while (c.moveToNext()) {
+                    last = c.getLong(0);
+                    n++;
+                    try {
+                        ContentValues v = new ContentValues();
+                        indexValues(v, new JSONObject(c.getString(1)));
+                        sql.update("observation", v, "rowid=?", new String[] {Long.toString(last)});
+                    } catch (JSONException ignored) {
+                        /* Retain an unreadable legacy row verbatim. */
+                    }
+                }
+            }
+            if (n < 256) break;
+        }
+        sql.execSQL("CREATE INDEX observations_by_session ON observation(sid,t)");
+    }
+
+    long journal(String sid, String kind, long at, JSONObject value) {
+        ContentValues v = new ContentValues();
+        v.put("sid", sid);
+        v.put("kind", kind);
+        v.put("t", at);
+        v.put("row", value.toString());
+        return getWritableDatabase().insertOrThrow("session_event", null, v);
+    }
+
+    void receiver(JSONObject value) throws JSONException {
+        ContentValues v = new ContentValues();
+        v.put("id", value.getString("id"));
+        v.put("started", RfEvidence.ms(value, "started"));
+        v.put("body", value.toString());
+        if (value.isNull("ended")) v.putNull("ended");
+        else v.put("ended", RfEvidence.ms(value, "ended"));
+        getWritableDatabase()
+                .insertWithOnConflict("receiver_run", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    JSONArray queryJson(String sql, String... args) throws JSONException {
+        JSONArray results = new JSONArray();
+        try (Cursor c = getReadableDatabase().rawQuery(sql, args)) {
+            while (c.moveToNext()) results.put(new JSONObject(c.getString(0)));
+        }
+        return results;
+    }
+
+    JSONObject receiverFeed() throws JSONException {
+        JSONArray sessions =
+                queryJson("SELECT body FROM receiver_run ORDER BY started DESC LIMIT 32");
+        if (sessions.length() == 0) return null;
+        JSONObject s = sessions.getJSONObject(0),
+                feed = new JSONObject().put("session", s).put("history", sessions);
+        String sid = s.getString("id");
+        for (String[] item :
+                new String[][] {
+                    {"packet", "packets", "96"},
+                    {"fix", "fixes", "512"},
+                    {"receipt", "receipts", "12"}
+                }) {
+            JSONArray rows = new JSONArray();
+            try (Cursor c =
+                    getReadableDatabase()
+                            .rawQuery(
+                                    "SELECT row,seq FROM session_event WHERE sid=? AND kind=? ORDER"
+                                            + " BY seq DESC LIMIT "
+                                            + item[2],
+                                    new String[] {sid, item[0]})) {
+                while (c.moveToNext())
+                    rows.put(new JSONObject(c.getString(0)).put("seq", c.getLong(1)));
+            }
+            feed.put(item[1], rows);
+        }
+        return feed.put("usb_health", s.optJSONObject("usb_health"));
     }
 
     void startRun(String id, long started, int duration, String sources) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            db.execSQL("UPDATE field_run SET state='interrupted' WHERE state='collecting'");
+
             db.execSQL(
-                    "INSERT INTO field_run VALUES(?,?,?,?,'collecting',NULL,0)",
+                    "INSERT OR IGNORE INTO field_run VALUES(?,?,?,?,'collecting',NULL,0)",
                     new Object[] {id, started, duration, sources});
             db.setTransactionSuccessful();
         } finally {
@@ -64,8 +211,246 @@ final class RfLedger extends SQLiteOpenHelper {
                         new Object[] {state, ended, samples, id});
     }
 
+    void finishSource(String id, String source, long ended, String state, String detail)
+            throws JSONException {
+        int measured = 0;
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT count(*) FROM observation WHERE sid=? AND category IN"
+                                        + " ('advertisement','platform_update','classic_response')",
+                                new String[] {id})) {
+            if (c.moveToFirst()) measured = c.getInt(0);
+        }
+        String outcome = state.equals("complete") && measured == 0 ? "insufficient" : state;
+        endRun(id, outcome, measured, ended);
+        receipt(
+                source,
+                new JSONObject()
+                        .put("session", id)
+                        .put("state", outcome)
+                        .put("at", ended)
+                        .put("detail", measured + " verified rows · " + detail));
+    }
+
+    JSONArray inventory(String term, int page, String src, long now, int metres)
+            throws JSONException {
+        String q =
+                "WITH grouped AS (SELECT identity,min(t) first,max(t) last,count(*) n FROM"
+                    + " observation WHERE (?='' OR src=?) GROUP BY identity) SELECT"
+                    + " o.row,g.first,g.last,g.n,coalesce(k.label,''),p.rssi,p.spread FROM grouped"
+                    + " g JOIN observation o ON o.rowid=(SELECT a.rowid FROM observation a WHERE"
+                    + " a.identity=g.identity ORDER BY a.t DESC,a.rowid DESC LIMIT 1) LEFT JOIN"
+                    + " identity_note k ON k.identity=g.identity LEFT JOIN proximity p ON"
+                    + " p.identity=g.identity AND p.metres=? WHERE instr(lower(g.identity||'"
+                    + " '||coalesce(k.label,'')||' '||o.nickname),lower(?))>0 ORDER BY g.last"
+                    + " DESC,g.identity LIMIT 26 OFFSET ?";
+        JSONArray out = new JSONArray();
+        String activeId = "";
+        long began = 0;
+        boolean continuous = false;
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT id,started FROM field_run WHERE sources=? AND"
+                                        + " state='collecting' ORDER BY started DESC LIMIT 1",
+                                new String[] {RfEvidence.BLE})) {
+            if (c.moveToFirst()) {
+                activeId = c.getString(0);
+                began = c.getLong(1);
+            }
+        }
+        if (!activeId.isEmpty()) {
+            try (Cursor c =
+                    getReadableDatabase()
+                            .rawQuery(
+                                    "SELECT count(DISTINCT ((t-?)/15000)),count(DISTINCT"
+                                        + " coalesce(screen,0)) FROM observation WHERE src=? AND"
+                                        + " t>=? AND t<? AND sid=?",
+                                    new String[] {
+                                        Long.toString(now - 60000),
+                                        RfEvidence.BLE,
+                                        Long.toString(now - 60000),
+                                        Long.toString(now),
+                                        activeId
+                                    })) {
+                if (c.moveToFirst()) continuous = c.getInt(0) == 4 && c.getInt(1) == 1;
+            }
+        }
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                q,
+                                new String[] {
+                                    src,
+                                    src,
+                                    Integer.toString(metres),
+                                    term,
+                                    Integer.toString(page * 25)
+                                })) {
+            while (c.moveToNext()) {
+                JSONObject e =
+                        new JSONObject(c.getString(0))
+                                .put("first", c.getLong(1))
+                                .put("last", c.getLong(2))
+                                .put("total", c.getInt(3))
+                                .put("label", c.getString(4));
+                if (!c.isNull(5))
+                    e.put("boundary_dbm", c.getDouble(5)).put("boundary_spread", c.getDouble(6));
+                if (e.optString("src").equals(RfEvidence.BLE)) {
+                    if (!activeId.isEmpty() && activeId.equals(e.optString("session"))) {
+                        if (continuous && e.optLong("last") < now - 60000)
+                            e.put("presence", "No longer observed during 60 s of scan coverage");
+                        else if (e.optLong("first") >= began) e.put("presence", "New this session");
+                    }
+                    List<Double> samples = samples(e, now);
+                    e.put(
+                            "proximity",
+                            Advertisement.perimeter(
+                                    samples,
+                                    e.optDouble("boundary_dbm"),
+                                    e.optDouble("boundary_spread", 0)));
+                }
+                out.put(e);
+            }
+        }
+        return out;
+    }
+
+    String perimeterSummary(long now, int metres) throws JSONException {
+        int near = 0, far = 0, overlap = 0, unknown = 0;
+        String q =
+                "SELECT o.row,p.rssi,p.spread FROM observation o LEFT JOIN proximity p ON"
+                    + " p.identity=o.identity AND metres=? WHERE o.src=? AND o.t BETWEEN ? AND ?"
+                    + " AND o.rowid=(SELECT a.rowid FROM observation a WHERE a.identity=o.identity"
+                    + " ORDER BY a.t DESC,a.rowid DESC LIMIT 1)";
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                q,
+                                new String[] {
+                                    Integer.toString(metres),
+                                    RfEvidence.BLE,
+                                    Long.toString(now - 30000),
+                                    Long.toString(now)
+                                })) {
+            while (c.moveToNext()) {
+                if (c.isNull(1)) {
+                    unknown++;
+                    continue;
+                }
+                String result =
+                        Advertisement.perimeter(
+                                samples(new JSONObject(c.getString(0)), now),
+                                c.getDouble(1),
+                                c.getDouble(2));
+                if (result.startsWith("Stronger")) near++;
+                else if (result.startsWith("Weaker")) far++;
+                else if (result.startsWith("Boundary")) overlap++;
+                else unknown++;
+            }
+        }
+        return near
+                + " likely inside · "
+                + overlap
+                + " overlap · "
+                + far
+                + " likely outside · "
+                + unknown
+                + " uncertain. Advertising identities over 30 s; per-identity calibration.";
+    }
+
+    boolean calibrationWindow(JSONObject e, long now) {
+        String sql =
+                "SELECT min(o.t),max(o.t) FROM observation o JOIN field_run f ON f.id=o.sid WHERE"
+                    + " f.state='collecting' AND o.identity=? AND o.sid=? AND o.signal IS NOT NULL"
+                    + " AND o.t BETWEEN ? AND ?";
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                sql,
+                                new String[] {
+                                    RfEvidence.addressKey(e),
+                                    e.optString("session"),
+                                    Long.toString(now - 30000),
+                                    Long.toString(now)
+                                })) {
+            return c.moveToFirst()
+                    && !c.isNull(0)
+                    && c.getLong(1) - c.getLong(0) >= 3000
+                    && now - c.getLong(1) <= 5000;
+        }
+    }
+
+    List<Double> samples(JSONObject e, long now) {
+        List<Double> values = new ArrayList<>();
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT signal FROM observation WHERE identity=? AND t BETWEEN ?"
+                                    + " AND ? AND sid=? AND category='advertisement' AND signal IS"
+                                    + " NOT NULL ORDER BY t DESC LIMIT 128",
+                                new String[] {
+                                    RfEvidence.addressKey(e),
+                                    Long.toString(now - 30000),
+                                    Long.toString(now),
+                                    e.optString("session")
+                                })) {
+            while (c.moveToNext()) values.add(c.getDouble(0));
+        }
+        return values;
+    }
+
+    List<JSONObject> identityHistory(JSONObject e) throws JSONException {
+        JSONArray a =
+                queryJson(
+                        "SELECT row FROM observation WHERE identity=? ORDER BY t DESC LIMIT 256",
+                        RfEvidence.addressKey(e));
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
+        return out;
+    }
+
+    static void indexValues(ContentValues v, JSONObject e) {
+        v.put("sid", e.optString("session"));
+        v.put("category", e.optString("class"));
+        v.put("nickname", e.optString("name"));
+        v.put("screen", e.optBoolean("screen_off") ? 1 : 0);
+        if (e.has("rssi") && RfEvidence.signal(e.optString("src"), e.optDouble("rssi")))
+            v.put("signal", e.optDouble("rssi"));
+        else v.putNull("signal");
+    }
+
+    static JSONObject columns(Cursor c) throws JSONException {
+        JSONObject value = new JSONObject();
+        for (int i = 0; i < c.getColumnCount(); i++) {
+            if (c.isNull(i)) continue;
+            if (c.getType(i) == Cursor.FIELD_TYPE_INTEGER)
+                value.put(c.getColumnName(i), c.getLong(i));
+            else value.put(c.getColumnName(i), c.getString(i));
+        }
+        return value;
+    }
+
+    JSONArray exportJobs() throws JSONException {
+        JSONArray out = new JSONArray();
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT e.id,e.state,e.sha AS"
+                                    + " sha256,e.detail,e.uri,e.target,coalesce(a.station,'unconfirmed')"
+                                    + " AS remote,a.verified AS remote_verified_at,a.key_sha FROM"
+                                    + " export_job e LEFT JOIN sync_ack a ON a.id=e.id ORDER BY"
+                                    + " updated DESC LIMIT 20",
+                                null)) {
+            while (c.moveToNext()) out.put(columns(c));
+        }
+        return out;
+    }
+
     boolean add(JSONObject e) throws JSONException {
         ContentValues v = new ContentValues();
+        indexValues(v, e);
         v.put("src", e.getString("src"));
         v.put("k", e.getString("key"));
         v.put("identity", RfEvidence.addressKey(e));
@@ -108,6 +493,38 @@ final class RfLedger extends SQLiteOpenHelper {
                                 .put("ended", c.getLong(5))
                                 .put("measured", c.getInt(6)));
         }
+        JSONObject nativeFeed = receiverFeed();
+        if (nativeFeed != null) {
+            JSONObject n = nativeFeed.getJSONObject("session");
+            JSONObject external = all.optJSONObject("lora-feed");
+            JSONArray externalHistory = external == null ? null : external.optJSONArray("history");
+            if (externalHistory != null)
+                for (int i = 0; i < externalHistory.length(); i++)
+                    nativeFeed.getJSONArray("history").put(externalHistory.get(i));
+            JSONObject ext = external == null ? null : external.optJSONObject("session");
+            if (ext == null || n.optDouble("heartbeat") >= ext.optDouble("heartbeat")) {
+                all.put("lora-feed", nativeFeed)
+                        .put(
+                                RfEvidence.LORA,
+                                new JSONObject()
+                                        .put("native", true)
+                                        .put(
+                                                "state",
+                                                n.optBoolean("radio", true)
+                                                        ? n.getString("state")
+                                                        : "gps_only")
+                                        .put("session", n.getString("id"))
+                                        .put("at", RfEvidence.ms(n, "heartbeat")));
+            } else {
+                JSONArray h = external.optJSONArray("history");
+                if (h != null) {
+                    JSONArray nHist =
+                            queryJson(
+                                    "SELECT body FROM receiver_run ORDER BY started DESC LIMIT 32");
+                    for (int i = 0; i < nHist.length(); i++) h.put(nHist.get(i));
+                }
+            }
+        }
         return all.put("android_history", new JSONObject().put("runs", sessions));
     }
 
@@ -117,11 +534,16 @@ final class RfLedger extends SQLiteOpenHelper {
                 getReadableDatabase()
                         .rawQuery(
                                 "SELECT o.row,(SELECT MIN(t) FROM observation a WHERE"
-                                        + " a.identity=o.identity) FROM observation o WHERE o.t>=?"
-                                        + " ORDER BY o.t DESC,o.rowid DESC LIMIT ?",
+                                    + " a.identity=o.identity),coalesce((SELECT label FROM"
+                                    + " identity_note WHERE identity=o.identity),'') FROM"
+                                    + " observation o WHERE o.t>=? ORDER BY o.t DESC,o.rowid DESC"
+                                    + " LIMIT ?",
                                 new String[] {Long.toString(since), Integer.toString(max)})) {
-            while (c.moveToNext())
-                rows.add(new JSONObject(c.getString(0)).put("first", c.getLong(1)));
+            while (c.moveToNext()) {
+                JSONObject row = new JSONObject(c.getString(0));
+                row.remove("metadata");
+                rows.add(row.put("first", c.getLong(1)).put("label", c.getString(2)));
+            }
         }
         return rows;
     }
@@ -150,7 +572,7 @@ final class RfLedger extends SQLiteOpenHelper {
                     .put("reference", RfEvidence.baseline(e, site));
             observations.put(copy);
             double r = e.optDouble("rssi");
-            if (RfEvidence.localRf(e) && RfEvidence.signal(r)) {
+            if (RfEvidence.localRf(e) && RfEvidence.signal(e.optString("src"), r)) {
                 JSONArray bins = hist.getJSONArray(e.getString("src"));
                 int b = r < -100 ? 0 : r < -80 ? 1 : r < -60 ? 2 : 3;
                 bins.put(b, bins.getInt(b) + 1);

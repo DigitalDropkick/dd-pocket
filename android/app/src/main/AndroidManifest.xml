@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -12,9 +16,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries><package android:name="com.termux" /></queries>
     <application android:icon="@drawable/pocket_mark" android:label="DD Pocket Internal" android:allowBackup="false" android:theme="@style/PocketTheme">
+        <service android:name=".ExportJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <service android:name=".ReceiverService" android:exported="false" android:foregroundServiceType="specialUse|location">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Operator-started bounded USB receiver and optional survey positioning"/>
+        </service>
         <service android:name=".FieldCaptureService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Operator-started bounded local RF observations and USB survey power lease"/>
         </service>
+        <receiver android:name=".UsbGrant" android:exported="false"/>
         <receiver android:name=".TermuxResult" android:exported="false" />
         <activity android:name=".ReportActivity" android:exported="false" />
         <activity android:name=".BleArchiveActivity" android:exported="false" />

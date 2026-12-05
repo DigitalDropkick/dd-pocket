@@ -150,7 +150,7 @@ final class RfPlot extends View {
         for (JSONObject e : rows) {
             if (hits.size() >= density) break;
             if (!RfEvidence.localRf(e)
-                    || !RfEvidence.signal(e.optDouble("rssi"))
+                    || !RfEvidence.signal(e.optString("src"), e.optDouble("rssi"))
                     || !RfEvidence.recent(e.optLong("at"), now, RfEvidence.WINDOW)) continue;
             String k = RfEvidence.addressKey(e);
             if (!seen.add(k)) continue;
@@ -229,6 +229,16 @@ final class RfPlot extends View {
                 Math.min(
                         (w - d(72)) / Math.max(50, maxX - minX),
                         (h - d(88)) / Math.max(50, maxY - minY));
+        for (int i = 1; i < geo.size(); i++) {
+            JSONObject older = geo.get(i), newer = geo.get(i - 1);
+            long gap = RfEvidence.ms(newer, "time") - RfEvidence.ms(older, "time");
+            if (older.has("signal") || newer.has("signal") || gap <= 0 || gap > 20000) continue;
+            float x1 = w / 2 + (float) ((xx[i] - (minX + maxX) / 2) * scale),
+                    x2 = w / 2 + (float) ((xx[i - 1] - (minX + maxX) / 2) * scale);
+            float y1 = h / 2 - (float) ((yy[i] - (minY + maxY) / 2) * scale),
+                    y2 = h / 2 - (float) ((yy[i - 1] - (minY + maxY) / 2) * scale);
+            line(c, x1, y1, x2, y2, 0xff427567, d(1));
+        }
         for (int i = geo.size() - 1; i >= 0; i--) {
             JSONObject f = geo.get(i);
             float x = (float) (w / 2 + (xx[i] - (minX + maxX) / 2) * scale),
@@ -261,17 +271,18 @@ final class RfPlot extends View {
         int[] counts = new int[bins];
         double[] sums = new double[bins];
         int max = 1;
-        boolean snr = mode.equals("snr");
+        boolean snr = mode.equals("snr"), rssi = mode.equals("rssi");
         for (JSONObject e : rows) {
             long age = now - e.optLong("at");
             if (age < 0
                     || age >= RfEvidence.WINDOW
                     || !RfEvidence.localRf(e)
+                    || (rssi && !e.has("rssi"))
                     || (snr && (!e.has("snr") || !e.optString("src").equals(RfEvidence.LORA))))
                 continue;
             int b = bins - 1 - (int) (age * bins / RfEvidence.WINDOW);
             counts[b]++;
-            sums[b] += e.optDouble("snr", 0);
+            sums[b] += e.optDouble(rssi ? "rssi" : "snr", 0);
             max = Math.max(max, counts[b]);
         }
         for (int j = 0; j <= 2; j++)
@@ -287,7 +298,7 @@ final class RfPlot extends View {
         for (int i = 0; i < bins; i++)
             if (counts[i] > 0) {
                 float x = d(9) + i * bw;
-                if (snr) {
+                if (snr || rssi) {
                     float y =
                             bottom
                                     - (float)
@@ -295,8 +306,11 @@ final class RfPlot extends View {
                                                             1,
                                                             Math.max(
                                                                     0,
-                                                                    (sums[i] / counts[i] + 30)
-                                                                            / 50))
+                                                                    (sums[i] / counts[i]
+                                                                                    + (rssi
+                                                                                            ? 120
+                                                                                            : 30))
+                                                                            / (rssi ? 100 : 50)))
                                             * (bottom - top);
                     circle(c, x + bw / 2, y, d(2.6f), GREEN, true, 1);
                 } else {
@@ -308,7 +322,13 @@ final class RfPlot extends View {
             }
         text(c, "−5 min", d(8), h - d(3), DIM, 9);
         text(c, "now", w - d(28), h - d(3), DIM, 9);
-        text(c, snr ? "+20 … −30 dB" : "peak " + max + " rows/bin", d(10), d(10), DIM, 9);
+        text(
+                c,
+                rssi ? "−20 … −120 dBm" : snr ? "+20 … −30 dB" : "peak " + max + " rows/bin",
+                d(10),
+                d(10),
+                DIM,
+                9);
     }
 
     @Override
