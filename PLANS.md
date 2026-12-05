@@ -2,9 +2,9 @@
 
 ## RC4.2 owner and handset acceptance
 
-1. Use the RC4.2 code 6 kit on the Acer. One signature covers the radar correction, external registry, asset-first enrollment and queue recovery. After owner signing, verify the reviewed payload and installed public signer and perform the authorized in-place update. [Owner procedure](docs/rc4/guided-enrollment.md)
-2. Repeat the operator's exact **Bluetooth → Start observation** route for 30 seconds on the OnePlus. Read received, eligible and actually rendered counters while the scan runs, select a point and verify its RSSI history. Compare the sealed report, then check volatile Awareness and the independent survey service.
-3. At the owner's convenience, power-cycle one suitable owned BLE accessory while the phone stays still. Check same-radio witnesses in each window. Manually confirm only supported addresses, then use a separate held-out observation to check the stored name. Record aggregate results in DEVICE.md.
+1. Completed the permanent owner-signed update to code 6 and verified the installed bytes, signing identity and original first-install time. [Owner procedure](docs/rc4/guided-enrollment.md)
+2. Confirmed pre-completion redraws, a selectable physical signal and RSSI history on the exact **Bluetooth → Start observation** route. The independent BLE survey service fed the dashboard during collection. **Home → Start passive monitoring** also drew fresh BLE callbacks with no formal survey. [OnePlus evidence](DEVICE.md)
+3. The remaining physical registry check needs an owned advertiser whose exact address the owner can independently corroborate. Confirm that address manually, then check for its friendly name in a separate observation. The owner's controlled power cycles are recorded in the device log. The disposable emulator already verified manual multi-address confirmation, external registry import and radar names with synthetic equipment. [Supervised enrollment results](DEVICE.md#supervised-ble-enrollment)
 
 ## RC4.1 owner acceptance
 

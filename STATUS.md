@@ -1,14 +1,18 @@
 # DD Pocket release status
 
-## December 5 · RC4.2 owner signing candidate
+## December 5 · RC4.2 installed on the OnePlus
 
-Internal `0.6.0-rc4.2`, version code 6, is ready for an in-place owner-signed update from code 4. Product `4467e06d12e85c13e259f3accbad145df513e11d` incorporates the post-commit export wakeup in `deccdcd`. The local build, clean Git archive build and independently downloaded CI APK matched byte for byte. Unsigned SHA-256 `4eb9462438328c1d417120d63f38ddf2b2ed8790ce585e524addc2e3fe758e81`. The backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. [Independent CI build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47545791806) · [Signing and enrollment guide](docs/rc4/guided-enrollment.md)
+The OnePlus accepted the owner's in-place update from code 4 to Internal `0.6.0-rc4.2`, code 6. Product `4467e06d12e85c13e259f3accbad145df513e11d` incorporates the post-commit export wakeup in `deccdcd`. The local build, clean Git archive build and independently downloaded CI APK matched byte for byte. Unsigned SHA-256 `4eb9462438328c1d417120d63f38ddf2b2ed8790ce585e524addc2e3fe758e81`. The backend fingerprint remains `9bcfe86d5736b6ed9e495bb73859626e8cf7f3c2be3946e01874aea4d5520cbf`. [Independent CI build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47545791806) · [Signing and enrollment guide](docs/rc4/guided-enrollment.md) · [Physical results](DEVICE.md)
 
 The owner selects or names one asset before its Bluetooth baseline. Three operator-started 30-second windows collect passive observations. Candidates show exact identity transitions, per-window counts and coverage limits. Assignments support multiple addresses, separate reviews and independent evidence for verified confidence. Local documents can use the native registry format or the documented external device-list format. Exact matches appear by friendly name on the radar and in the locator.
 
 All 36 Android JVM tests passed, along with four synthetic SQLite radar regressions. Debug lint reported 0 errors and 81 warnings. On an Android 13 emulator a local external document populated one asset with three identities. A verified Wi-Fi filter matched it in volatile monitoring. An independent pixel read found its friendly caption inside the BLE Canvas, selecting it opened the named RSSI locator, and during collection the received count advanced from 2 to 6 with two drawn points. The local document picker round-trip and atomic conflict rollback also passed.
 
 The emulator field suite retained 240 BLE callbacks, including 30 with the screen off, two managed Wi-Fi measurements and independent offline GPS. All three ordinary bundles exported automatically. Two concurrent partial sessions were saved at simulated 5% battery and both exported after recharge. A separate 65-session wake verified all ZIP and member digests and retained originals on retry. Previous RC4.1 results below describe the earlier immutable build.
+
+A controlled Android 13 emulator run switched two known virtual advertisers off and on together. Both produced 120 / 0 / 120 measurements. Two control identities persisted across all three windows. The normal guide kept the asset unassigned through review and then saved both exact addresses under the same friendly name after two independent confirmations. This test and its synthetic screenshots are in `60bb3ae`. [Controlled GUI test](tests/guided_beacon_emulator.py)
+
+On the physical OnePlus the bounded Bluetooth radar rendered 23 advertising identities from 1,439 callbacks and opened a signal locator from an actual marker. The independent BLE survey service and the temporary Home monitor also produced successive live frames. Five owner-supervised enrollment comparisons ran on the handset. The tablet produced two candidates, one passing the repetition and witness checks. The removable USB adapter and keyboard each produced one sparse candidate. The phone and mouse produced zero. All candidates remain unassigned pending independent evidence. [Physical acceptance record](DEVICE.md#supervised-ble-enrollment)
 
 ## December 5 · RC4.1 radar and registry candidate
 

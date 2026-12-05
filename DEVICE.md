@@ -1,8 +1,34 @@
 # OnePlus 9 device record
 
-## RC4.2 physical acceptance gate
+## RC4.2 physical acceptance
 
-The Acer rechecked the authorized physical target during the code 6 handoff. It reported OnePlus LE2115, Android 13, installed Internal `0.6.0-rc4` and 96% battery. The operator confirmed the new release had not been signed at that point. The RC4.2 kit pins the public signer verified on that installation. The new bounded radar, locator, passive listener and controlled power-cycle measurements on the handset await the owner's in-place update. Virtual advertiser and local queue results are in [STATUS.md](STATUS.md).
+The owner signed build `4467e06`. The Acer verified the reviewed unsigned contents, the public signer of the previously installed release, and the original first-install time before and after the in-place update. The OnePlus reported `0.6.0-rc4.2`, code 6, at 97% battery. The installed APK and owner-signed Acer file had the same SHA-256, `97e7b1573ce91dee017e8b25e3e32bb38933e98558b11362b45d9432e21f8cab`.
+
+On the exact **Bluetooth → Start observation** route the first two pre-completion measurements read **25 received / 14 eligible / 14 drawn** and **94 / 18 / 18**. Tapping an actual BLE marker opened the locator with RSSI history, smoothing and identification evidence. The 30-second run displayed **completed · saved locally**. The final Canvas counters read **1,439 received / 23 eligible / 23 rendered / 0 filtered**. These are measured callbacks and advertising identities.
+
+The separate **Surveys → Bluetooth LE → 30 seconds** route fed the main Live dashboard on the same physical phone. During this session the displayed counters advanced from **62 received / 14 eligible / 14 drawn** to **81 / 16 / 16**. The bounded collector stopped before the next standalone enrollment.
+
+From **Home → Start passive monitoring**, the temporary radar advanced from **2 received / 2 eligible / 2 drawn** to **4 / 3 / 3**. The source panel showed a fresh Bluetooth LE callback. Android Wi-Fi had no recent callback and LoRa was waiting for a receiver. The operator-facing stop control ended the temporary monitor. This check used no formal survey.
+
+### Supervised BLE enrollment
+
+The owner switched one item at a time while the OnePlus stayed in place. The guide listened to BLE results already available to Android 13. Each window lasted 30 seconds. The callback column counts all advertisements seen during each window. Candidate sample counts describe a single advertising identity that appeared in both powered-on windows and was absent from the powered-off window.
+
+| Item tested | BLE callbacks, on / off / on | Distinct advertising identities across all windows | Candidate evidence |
+| --- | --- | ---: | --- |
+| Owned iPad | 19 / 23 / 19 | 6 | Two candidates. One had 1 / 0 / 1 samples and was flagged as sparse. The other had 2 / 0 / 2 and passed the guide's repetition checks. Three other identities appeared in every window. |
+| Owned iPhone | 25 / 26 / 20 | 8 | Zero candidates. |
+| Removable USB Bluetooth adapter in an owned computer | 17 / 15 / 23 | 5 | One sparse candidate with 1 / 0 / 1 samples. Two other identities appeared in every window. The adapter manufacturer is unknown. |
+| Owned wireless mouse | 16 / 25 / 22 | 7 | Zero candidates. The owner used the mouse's power switch and left the USB adapter plugged in. |
+| Owned wireless keyboard | 14 / 15 / 8 | 6 | One candidate with 2 / 0 / 1 samples. The guide flagged sparse coverage in the final window. Two other identities appeared in every window. |
+
+The tablet's existing pairing to an owned receiver could also have influenced the observed change. The owner kept the other equipment powered during each test and used a separate connection during the phone power cycle. The first keyboard baseline attempt remained on Step 1. The keyboard row uses the repeated baseline with a visible countdown and a confirmed transition to Step 2. No identity from these comparisons was assigned to the registry. Independent exact-address evidence is still needed for verified ownership.
+
+At handoff the phone was back on DD Pocket Home, showing **Start passive monitoring**, with 92% battery. Android reported both the field capture service and the USB receiver service idle.
+
+### Pre-update checks
+
+Before signing, the Acer rechecked the authorized physical target. It reported OnePlus LE2115, Android 13, installed Internal `0.6.0-rc4` and 96% battery. The RC4.2 kit pins the public signer verified on that installation. Virtual advertiser and local queue results are in [STATUS.md](STATUS.md).
 
 After an Acer terminal interruption, wireless ADB reconnected to the already authorized OnePlus debugging endpoint. The phone still reported Android 13 and Internal RC4, with 98% battery at this check. The RC4.2 owner kit passed a fresh integrity check.
 
