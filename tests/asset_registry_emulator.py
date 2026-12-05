@@ -35,6 +35,25 @@ def choose_file(name):
         time.sleep(.5)
     raise AssertionError("Synthetic export unavailable in local picker")
 
+def conflict_fixture(name, document):
+    # MediaStore makes the synthetic local document visible to the Android picker.
+    uri=shell("content","insert","--uri","content://media/external_primary/downloads",
+              "--bind","_display_name:s:"+name,"--bind","mime_type:s:application/json",
+              "--bind","relative_path:s:Download/")
+    match=re.search(r"content://\S+",uri)
+    if match:
+        uri=match.group().rstrip()
+    else:
+        row=shell("content","query","--uri","content://media/external_primary/downloads","--projection","_id",
+                  "--where","_display_name='"+name+"'")
+        ids=re.findall(r"_id=(\d+)",row)
+        assert len(ids)==1
+        uri="content://media/external_primary/downloads/"+ids[0]
+    import subprocess
+    from live_radar_emulator import serial
+    subprocess.run(["adb","-s",serial,"shell","-T","content","write","--uri",uri],
+                   input=json.dumps(document).encode(),stdout=subprocess.DEVNULL,check=True)
+
 def main():
     assert shell("getprop","ro.kernel.qemu")=="1"
     assert "Success" in adb("install","-r",Path(sys.argv[1]).resolve())
@@ -63,6 +82,18 @@ def main():
     assert any("Synthetic fixture plate" in n.get("text","") for n in tree())
     tap("Done")
     print("GUI exact assignment, local SAF export contents, repeat import and evidence passed",flush=True)
+    import uuid
+    other="06"+mac[2:];other_id=str(uuid.uuid4())
+    existing=next(a for a in doc["assets"] if a["name"]==name)
+    added={"id":other_id,"name":"Synthetic conflict control","identities":[dict(existing["identities"][0],address=other)]}
+    conflicting=dict(existing, name="Synthetic conflicting name")
+    filename="ddp-conflict-"+stamp+".json"
+    conflict_fixture(filename, {"schema":doc["schema"],"assets":[added,conflicting]})
+    tap("Import registry JSON",scroll=True);choose_file(filename);tap("Import")
+    time.sleep(1.5)
+    assert sql("SELECT count(*) FROM asset WHERE id='"+other_id+"'")=="0"
+    assert sql("SELECT name FROM asset WHERE id='"+existing["id"]+"'")==name
+    print("GUI conflicting import rolled back its earlier new asset and preserved the original owner claim",flush=True)
     # Walk all three non-recording windows. Platform Wi-Fi callbacks come from the emulator fixture.
     tap("Guided power-cycle enrollment",scroll=True)
     before=sql("SELECT count(*) FROM asset_identity")

@@ -11,6 +11,18 @@ DD Pocket Internal 0.6.0-rc4.1 uses version code 5 and package `com.digitaldropk
 - **Add an exact identity** attaches a Bluetooth address, Wi-Fi MAC or mesh node ID to a new or existing owned asset. Record a friendly name, optional independently known Wi-Fi hostname, and supporting evidence. A clean on/off/on pattern with coverage can support a probable association. Verified status requires an explicit owner decision with an independent reason. A device label, an owned management screen or a separately authorized infrastructure record can supply that reason. Matching manufacturer/service fields never merge addresses. Bluetooth address type is unverified on the target API. Wi-Fi's local bit is a randomization clue. Only an exact confirmed address carries the asset label.
 - The registry screen supports multiple identities, renaming, and confidence reviews with evidence history. Reviewing a claim as **unclassified** withdraws its friendly equipment label from the radar. Local JSON import previews the number of assets and requires confirmation. Identical reimports preserve the existing records. A conflicting claim cancels the entire import. Exports use the local document picker and read back the bytes for verification. An exported registry can contain private MAC addresses, hostnames and evidence.
 
+### Emulator walkthrough
+
+These captures show Android's disposable test environment and synthetic records. The Bluetooth beacons, Wi-Fi inventory and registry examples in them belong to the emulator.
+
+| Screen | What to check |
+| --- | --- |
+| [Live radar](awareness/live-radar.png) | The Canvas count and source filter appear alongside the signal-strength rings. |
+| [Live Awareness](awareness/live-awareness.png) | Temporary monitoring shows actual platform callbacks on the emulator. |
+| [Signal locator](awareness/signal-locator.png) | The selected exact identity, measured RSSI, sample age and trend are visible together. |
+| [Personal registry](awareness/personal-registry.png) | Review equipment, add another exact identity, or use a local file. |
+| [Controlled enrollment](awareness/enrollment.png) | Each timed window begins with an explicit operator action. |
+
 ## Why RC4 showed an empty scope
 
 The owner reported 1,388 advertisements in 30 seconds, 27 unique advertising addresses, 14 connectable identities, valid RSSI, no reported TX power and a completed, untruncated v2 report. The operator confirmed the **Bluetooth → Start observation** route. The bounded Activity kept its live observations in a private aggregation map and wrote the report archive on completion. It never inserted those callbacks into the command center journal. The separate survey service did insert its callbacks. The previous OnePlus acceptance verified the BLE Inventory, and the observer had left the separate Live source preference on LoRa.
@@ -53,3 +65,13 @@ ANDROID_SERIAL=emulator-5582 python3 tests/asset_registry_emulator.py android/ap
 ```
 
 The GUI tests require the disposable API 33 emulator with virtual Bluetooth beacons. The radar test uses Pillow and local Tesseract for pre-completion frame readback. The SQLite window test uses Python's standard library. The fresh clean rebuild and the downloaded CI artifact matched the unsigned digest above. The existing controller, PCAP and dashboard backend suites passed with synthetic inputs, as did the receiver wire fixtures using Meshtastic SDK 2.7.11. [Pinned CI build](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47543182961)
+
+
+### Preserved data and export timing
+
+A fresh API 33 emulator accepted a real in-place update from the original code 4 debug APK to code 5. The schema migration preserved a pre-existing survey row, RSSI, operator identity note and a protected report file verified by SHA-256. The new registry started empty. Run `tests/registry_upgrade_emulator.py` with both debug APKs and a fresh emulator serial.
+
+The existing survey acceptance suite saved BLE (246 observations, including 29 screen-off), managed Wi-Fi and offline GPS. All three ordinary exports completed. One of two simultaneous low-battery session completions remained pending beyond the suite's 75-second expectation. Both original sessions were saved before that timeout. Choosing **Evidence → Retry pending** recovered the final export, verified by reading its SHA-256. The separate queue fix is `2b04743f339dde59384b0bb87c5447baeab80c30` and is outside the immutable code 5 signing candidate.
+
+
+The registry GUI additionally rejected a conflicting two-asset import after encountering a previously assigned identity or name. The transaction rolled back the earlier new asset and preserved the original owner record. All test device names and documents in this check were synthetic.
