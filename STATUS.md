@@ -1,5 +1,13 @@
 # DD Pocket release status
 
+## December 5 · RC4.5 unified Live candidate
+
+Production commit `f3f036086be87725672909de25acce9cb7713e3f` on `feature/rc45-unified-live` builds `com.digitaldropkick.pocket.internal` version code 9. Two clean Acer builds produced unsigned SHA-256 `c641493620ac1c5e01f852ecffea1def191b8f48f790ca5f20553612706319e7`. The backend fingerprint remains `63fa49e65eb530e463d655b2d282535b5d6106cf2556cce34dfcaeaca3b2ec9f`. The owner-signing kit is on the Acer Desktop.
+
+Live shares its collectors and point actions between the main tab and expanded radar. The app adds independent equipment, familiarity and site edits, TalkBack point buttons, Wi-Fi technical details and evidence-based BSSID family suggestions. The v5-to-v6 database upgrade is additive. Frozen references receive private local addenda.
+
+Acer validation covered 47 JVM tests, five production radar-SQL tests, all ten existing shell suites, the dashboard/backend contract and Android lint (zero errors, 88 warnings). The API 33 emulator demonstrated dual-source rendering, direct point taps, an existing equipment assignment, a new asset, reversible site expectations and process-restart persistence. An RC4.4 in-place migration preserved synthetic registry, survey and archive data. OnePlus installation and current physical acceptance are tracked in DEVICE.md. [Operator walkthrough](docs/rc4/unified-live.md)
+
 ## December 5 · RC4.4 managed Wi-Fi repair
 
 Product `d288a133bfc808eaea8b978b3306d3f409a5e1df` on `fix/rc4-managed-wifi-backend` descends from the RC4.3 acceptance handoff `5ec0cde1212d4f007cec44cd46d95c865a869432`. The handset had the correct code 7 and a stale RC4.2 header, a broadcast-only Wi-Fi path, and an incomplete Termux installation. RC4.4 uses the build version in the header, shares managed discovery across foreground and survey collectors, qualifies observations by framework time, explains installation and policy separately, and gates disruptive entry on alternate reachability and an independent recovery guard.

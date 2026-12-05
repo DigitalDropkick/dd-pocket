@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 5 · RC4.5 preflight
+
+The physical OnePlus 9 LE2115 reported Android 13 and owner-signed RC4.4 version code 8 during the initial read-only audit. Its installed APK matched the previous acceptance bytes. The source review found that the former Live tab read the survey journal while temporary monitoring opened a separate activity. The private report grant and Termux bridge retain their previous access boundaries.
+
+RC4.5 product `f3f036086be87725672909de25acce9cb7713e3f` passed the API 33 emulator workflow. The physical acceptance run requires the owner's signed APK. The operator chose an independent local **Live acceptance** baseline.
+
 ## December 5 · RC4.4 managed Wi-Fi hardware acceptance
 
 The Acer queried the connected LE2115 running API 33. RC4.3 code 7 had fine Location and Termux run-command permission, system Location on, managed Wi-Fi enabled and 27 rows in the framework cache. The RC4.2 header was a hardcoded string. A normal private Termux 0.118.3 shell independently verified that the expected helper executable and five other bundle tools were absent. The 15 present utilities matched earlier Git versions. Termux external commands were disabled by default.

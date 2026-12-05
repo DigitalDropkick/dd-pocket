@@ -1,7 +1,7 @@
 name: DD Pocket integration
 on:
   push:
-    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, feature/rc3-rf-command-center, feature/rc4-bluetooth-inventory, fix/rc4-live-ble-radar, feature/rc4-guided-enrollment, feature/rc4-network-inventory, fix/rc4-managed-wifi-backend, feature/unified-live-enrollment, dev]
+    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, feature/rc3-rf-command-center, feature/rc4-bluetooth-inventory, fix/rc4-live-ble-radar, feature/rc4-guided-enrollment, feature/rc4-network-inventory, fix/rc4-managed-wifi-backend, feature/rc45-unified-live, dev]
     paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', 'release/**', '.github/workflows/integration.yml']
   pull_request:
     branches: [dev, integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui]

@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Daily signal identification
+
+An operator can tap a measured Bluetooth or Wi-Fi point on Live, identify equipment, or save a site expectation without leaving the radar. Each action is explicit and reversible. A possible virtual BSSID family supplies review clues. Ownership requires independent evidence. Physical acceptance includes simultaneous OnePlus measurements and reopening the operator's saved associations.
+
 ## Managed Wi-Fi availability
 
 Ordinary Wi-Fi discovery must work on the OnePlus directly from Live with only Android Wi-Fi and Location prerequisites. Surface cached coverage, scan health and timestamp-verified RSSI separately. Keep the external Termux bridge optional and require a verified independent recovery path before a supervised native pass. [Managed Wi-Fi and backend setup](docs/managed-wifi.md)

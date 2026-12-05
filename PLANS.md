@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.5 acceptance
+
+Use the permanent owner certificate for an in-place update after confirming collection is idle. On the OnePlus, tap a real BLE symbol, attach it to independently identified owned equipment, register a verified AP BSSID, and add a single expectation to the separate operator-approved acceptance baseline. Check immediate labels and persistence after reopening. Keep hardware screenshots and live identifiers private. Compare actual Wi-Fi technical fields and family clues with owned AP records. Controlled Multiple BSSID beacons require a separate test if suitable hardware is unavailable.
+
 ## RC4.4 follow-up
 
 The managed discovery and backend repair is product `d288a133bfc808eaea8b978b3306d3f409a5e1df`. Preserve the code 7 kit and Termux installer backup. The next disruptive acceptance needs Addam at the handset, a separately verified working alternate interface to an owned peer, and a local recovery prompt. Check cancellation, timeout and loss of the owning session. Record the recovery receipt and saved partial observations. Extended screen-off Wi-Fi yield, throttling under sustained mixed use, and whole-Termux termination remain separate physical tests. [Procedure and limits](docs/managed-wifi.md)
