@@ -22,7 +22,7 @@ final class SurveyExports {
             DOWNLOADS = "downloads",
             AUTH = "com.android.externalstorage.documents";
     static final String DIRECTORY = Environment.DIRECTORY_DOWNLOADS + "/DDK-Surveys/";
-    static final int JOB = 7404, SWEEP = 7405;
+    static final int JOB = 7404, SWEEP = 7405, WORK = 7406;
 
     static boolean allowed(Uri tree) {
         try {
@@ -38,38 +38,70 @@ final class SurveyExports {
         return c.getSharedPreferences(PREF, 0).getString("target", DOWNLOADS);
     }
 
-    static void completed(Context c, RfLedger db, String id, String kind) {
-        if (db.demo || !c.getSharedPreferences(PREF, 0).getBoolean("auto", false)) return;
-        enqueue(c, db, id, kind);
+    // The caller commits the queue row with the survey, then submits the Android work item.
+    static boolean recordCompletion(Context c, RfLedger db, String id, String kind) {
+        return !db.demo && c.getSharedPreferences(PREF, 0).getBoolean("auto", false)
+                && record(c, db, id, kind);
     }
 
     static void enqueue(Context c, RfLedger db, String id, String kind) {
+        record(c, db, id, kind);
+        schedule(c);
+    }
+
+    private static boolean record(Context c, RfLedger db, String id, String kind) {
         if (db.demo
                 || !id.matches("(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})")
                 || !Arrays.asList("receiver", "android", "termux").contains(kind))
             throw new IllegalArgumentException("Unknown survey");
-        db.getWritableDatabase()
-                .execSQL(
-                        "INSERT OR IGNORE INTO export_job(id,kind,target,updated) VALUES(?,?,?,?)",
-                        new Object[] {id, kind, target(c), System.currentTimeMillis()});
-        schedule(c);
+        ContentValues row = new ContentValues();
+        row.put("id", id);
+        row.put("kind", kind);
+        row.put("target", target(c));
+        row.put("updated", System.currentTimeMillis());
+        boolean inserted = db.getWritableDatabase().insertWithOnConflict(
+                "export_job", null, row, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+        if (inserted) ensureSweep(c);
+        return inserted;
+    }
+
+    private static void ensureSweep(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        ComponentName name = new ComponentName(c, ExportJob.class);
+        try {
+            if (js.getPendingJob(SWEEP) == null)
+                js.schedule(new JobInfo.Builder(SWEEP, name)
+                        .setPeriodic(15 * 60_000).setPersisted(true).build());
+        } catch (IllegalStateException | SecurityException unavailable) {
+            android.util.Log.w("DDPocketExport", "Android deferred the periodic export job");
+        }
+    }
+
+    static void resumePending(Context c, RfLedger db) {
+        try (Cursor pending = db.getReadableDatabase().rawQuery(
+                "SELECT 1 FROM export_job WHERE state='pending' LIMIT 1", null)) {
+            if (pending.moveToFirst()) schedule(c);
+        }
     }
 
     static void schedule(Context c) {
+        ensureSweep(c);
         JobScheduler js = c.getSystemService(JobScheduler.class);
-        ComponentName name = new ComponentName(c, ExportJob.class);
-        if (js.getPendingJob(SWEEP) == null)
-            js.schedule(
-                    new JobInfo.Builder(SWEEP, name)
-                            .setPeriodic(15 * 60_000)
-                            .setPersisted(true)
-                            .build());
+        JobInfo job = new JobInfo.Builder(WORK, new ComponentName(c, ExportJob.class))
+                .setOverrideDeadline(1000).build();
+        // Android 13 work items are transient. SQLite and the persisted sweep survive reboot.
+        try {
+            js.enqueue(job, new JobWorkItem(new Intent()));
+        } catch (IllegalStateException | SecurityException unavailable) {
+            android.util.Log.w("DDPocketExport", "Android deferred the immediate export job");
+        }
+    }
+
+    static void retry(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js.getPendingJob(JOB) == null)
-            js.schedule(
-                    new JobInfo.Builder(JOB, name)
-                            .setOverrideDeadline(1000)
-                            .setPersisted(true)
-                            .build());
+            js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, ExportJob.class))
+                    .setMinimumLatency(30_000).setPersisted(true).build());
     }
 
     static String hex(byte[] bytes) {

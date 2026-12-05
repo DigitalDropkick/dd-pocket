@@ -600,15 +600,17 @@ public final class ReceiverService extends Service {
         releaseLink();
         dropGps();
         android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+        boolean queued;
         sql.beginTransaction();
         try {
             session.put("ended", now());
             state(outcome, detail);
-            SurveyExports.completed(this, db, session.getString("id"), "receiver");
+            queued = SurveyExports.recordCompletion(this, db, session.getString("id"), "receiver");
             sql.setTransactionSuccessful();
         } finally {
             sql.endTransaction();
         }
+        if (queued) SurveyExports.schedule(this);
         stopSelf();
     }
 

@@ -53,6 +53,7 @@ public final class CommandActivity extends Activity {
         pref = getSharedPreferences("command-center", 0);
         demo = BuildConfig.DEBUG && new File(getFilesDir(), "rf-fixture.json").isFile();
         db = new RfLedger(this, demo);
+        if (!demo) worker.execute(() -> SurveyExports.resumePending(this, db));
         feed = new RfFeed(this, db);
         controls = new FieldControls(this);
         panel = new FieldPanel(this);

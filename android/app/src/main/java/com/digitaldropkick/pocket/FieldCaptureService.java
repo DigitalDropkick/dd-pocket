@@ -537,16 +537,19 @@ public final class FieldCaptureService extends Service {
         io.post(
                 () -> {
                     android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+                    boolean queued;
                     sql.beginTransaction();
                     try {
                         db.finishSource(s.id, src, t, state, s.detail);
-                        SurveyExports.completed(this, db, s.id, "android");
+                        queued = SurveyExports.recordCompletion(this, db, s.id, "android");
                         sql.setTransactionSuccessful();
                     } catch (Exception e) {
                         fault();
+                        return;
                     } finally {
                         sql.endTransaction();
                     }
+                    if (queued) SurveyExports.schedule(this);
                 });
     }
 
