@@ -137,6 +137,9 @@ def main():
         stdout=subprocess.DEVNULL,
         check=True,
     )
+    edit = '[{"id":"ble|02:00:5E:00:53:21","before":false,"after":true}]'
+    sql("INSERT INTO site_edit(ref,t,body) SELECT id,4,'" + edit
+        + "' FROM site_reference WHERE site='Export fixture'")
     shell("input", "keyevent", "KEYCODE_BACK")
     for raw in (False, True):
         ui(text="Export all").click(timeout=8)
@@ -187,6 +190,11 @@ def main():
                     for m in family
                 )
                 assert b"02:00:5E:00:53:21" in outer.read("android/site_expectation.jsonl")
+                edits = [json.loads(row)["body"] for row in outer.read("android/site_edit.jsonl").splitlines()]
+                assert json.loads(edit) in edits
+            assert ("android/site_edit.jsonl" in outer.namelist()) is raw
+            assert ("android/site_survey.jsonl" in outer.namelist()) is raw
+            assert "android/snapshot_member.jsonl" in outer.namelist()
             assert outer.read("reports/ble-surveys/" + archived) == report
             assert {
                 "linked/" + journal,

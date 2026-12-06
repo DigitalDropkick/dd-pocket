@@ -52,9 +52,11 @@ def run(apk, screenshots):
         insert(dict(src=src,addr=addr,at=stamp,key=sid+"/initial-"+sid+"-"+str(i),session=sid,name="RC413 bench "+str(i),rssi=-48-i,**{"class":kind}))
     click("Baseline Manager");click("Select site");ui(textStartsWith=site).click();click("Import saved survey")
     assert ui(text="Saved survey candidates").wait(timeout=6)
-    # Find the candidate by start time and the two measured sources.
-    matches=ui(textMatches=r"(?s).*Android Wi-Fi.*Bluetooth LE.*|.*Bluetooth LE.*Android Wi-Fi.*")
-    assert matches.exists;matches[0].click()
+    # Other synthetic sessions can have the same protocol mix. Select this exact session.
+    session_choice = ui(textContains=sid)
+    if not session_choice.wait(timeout=1):
+        ui(scrollable=True).scroll.to(textContains=sid)
+    session_choice.click(timeout=5)
     for a in ids:
         cb=ui(textContains=a,className="android.widget.CheckBox")
         assert cb.wait(timeout=5);cb.click()
