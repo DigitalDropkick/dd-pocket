@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Daily review of owned equipment
+
+Give the operator a two-tap daily ZIP with verifiable source counts and an obvious review list for previously unseen exact radio identities. Keep equipment ownership, familiarity, site expectations and observation history independently attributable. [Daily export and review](docs/validation/analysis-export.md)
+
 ## Release acceptance through the operator's workflow
 
 Track every source, control and saved result in the feature ledger. Require evidence for starting, observing, stopping, reopening and independently checking an export. Keep local record provenance and explicit privacy decisions intact across upgrades. [Permanent engineering requirements](AGENTS.md) · [Feature inventory](FEATURES.yaml)

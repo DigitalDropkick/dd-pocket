@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## RC4.20 handset acceptance pending
+
+The last verified physical build is RC4.19, code 23. RC4.20, code 24, uses the same package, database schema 13 and Termux fingerprint. Its rolling exports and new-identity workflow were exercised on a disposable Android 13 emulator. Handset installation, destination readback and a controlled first-sighting check are pending owner signing. [Acceptance steps](docs/validation/operator.md)
+
 ## December 6 · owner-signed RC4.19 installed and launched
 
 The Acer reached the LE2115 through the owner-authorized Termux SSH connection over Tailscale. The host fingerprint matched the owner's independent record. RC4.17 code 21 and its installed digest matched the previous signed kit. Both recorder tables were closed, no DD Pocket foreground service was running, the native radio and mesh locks were available, and the driver reported managed mode 0 with no active recovery guard.

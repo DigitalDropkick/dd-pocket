@@ -4,6 +4,10 @@ The annotated checkpoint `checkpoint/rc416-before-validation` resolves to `85842
 
 The subsequent code 21 upgrade created a protected online backup before migration and verified it with integrity and count checks. The signed RC4.17 installation is `8b57a415478bd48f439a875e198f95794c664d0bc7749e651c7f7bd4d2c57523`, schema 13. RC4.18 (code 22) and RC4.19 (code 23) both use this schema, app identity and backend. To recover after installing code 23, rebuild the reviewed working behavior at code 24 or higher with the owner certificate. Open a disposable schema 13 copy first and verify the analysis index, deletion triggers and watermark state. The older code 20 reader cannot open that schema. The prior APKs and owner kits remain available. [Migration evidence](ENGINEERING_LOG.md)
 
+## RC4.20 checkpoint
+
+Before code 24, the last verified OnePlus product was `b42ded91c59c001456fa47b35c68b5b35bde3019`, code 23. The matching owner-signed APK SHA-256 was `1bc35bad98838ad934bc4e2dc09965fe7d9b3207430984c200adee00f6b06f72`. RC4.20 keeps schema 13 and the existing backend. Its private app preferences hold the installation-specific comparison secret used for stable export aliases. Preserve protected preferences together with the database in an owner-controlled recovery backup. To return to RC4.19 behavior after code 24, build the checkpoint with version code 25 or higher, verify it on a disposable database copy, sign privately and update in place. Previous analysis ZIPs remain independently readable.
+
 ## Before installation
 
 1. Let ongoing collections and exports finish, or use **Stop and save**. Check the last result and the native Wi-Fi recovery receipt. Record package version, schema, signer and aggregate counts locally.
