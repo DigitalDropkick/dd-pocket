@@ -2,7 +2,7 @@
 
 ## RC4.5 acceptance
 
-Use the permanent owner certificate for an in-place update after confirming collection is idle. On the OnePlus, tap a real BLE symbol, attach it to independently identified owned equipment, register a verified AP BSSID, and add a single expectation to the separate operator-approved acceptance baseline. Check immediate labels and persistence after reopening. Keep hardware screenshots and live identifiers private. Compare actual Wi-Fi technical fields and family clues with owned AP records. Controlled Multiple BSSID beacons require a separate test if suitable hardware is unavailable.
+The owner-signed handset update, live Bluetooth and Wi-Fi, direct point enrollment, site expectation and reopen checks passed. The separate acceptance baseline contains the confirmed test AP. Private evidence is on the Acer. A controlled AP that advertises a Multiple BSSID profile remains the next distinct hardware check for profile parsing.
 
 ## RC4.4 follow-up
 

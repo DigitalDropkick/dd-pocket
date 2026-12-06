@@ -207,9 +207,12 @@ def radar(folder):
 
 
 def passive():
+    shell("settings","put","system","accelerometer_rotation","0")
+    shell("settings","put","system","user_rotation","0")
     shell("run-as",pkg,"rm","-f","files/rf-fixture.json")
     shell("am", "force-stop", pkg)
     launch()
+    wait_for(lambda:any(n.get("content-desc")=="Home tab" for n in tree()))
     tap("Home tab")
     tap("Start passive monitoring", scroll=True)
     before = sql("SELECT count(*) FROM observation")
@@ -222,8 +225,14 @@ def passive():
     tap("Close")
     shell("settings", "put", "system", "user_rotation", "1")
     wait_for(lambda: bounds("Expanded signal strength radar")[2] > 2000)
-    tap("Back")
-    tap("Stop monitoring",scroll=True)
+    # Rotation can leave a stale previous-frame hitbox; wait for the compact view.
+    for _ in range(3):
+        if any(n.get("content-desc","").startswith("Relative RSSI scope") for n in tree()):
+            break
+        tap("Back"); time.sleep(.5)
+    wait_for(lambda: any(n.get("content-desc","").startswith("Relative RSSI scope") for n in tree()))
+    tap("Home tab")
+    wait_for(lambda:any(n.get("text")=="Known equipment" for n in tree()))
     assert sql("SELECT count(*) FROM observation") == before
     print("PASS emulator OS Wi-Fi callback reached expanded passive view; rotation and exit kept journal unchanged",flush=True)
 
