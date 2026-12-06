@@ -2,7 +2,7 @@
 
 ## December 6 · RC4.14 mobile handoff
 
-The Acer reached the OnePlus over the owner’s tailnet and received the Termux SSH host key on port 8022. Its fingerprint matched the owner’s independent local readout. The initial client public-key login was declined. Product `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae` is a code 18 candidate. The last installed version verified on the handset is code 17. The phone’s traveling receiver session and its records have not been accessed during this check. [Physical test gates](docs/rc4/field-intelligence.md)
+The Acer authenticated to ordinary Termux over the owner’s tailnet on port 8022 after verifying the SSH host fingerprint against the owner’s local readout. The phone reported model LE2115. A read-only SHA-256 check of the installed base APK matched the owner-signed RC4.13 code 17 digest below. Termux reported write access to Android Downloads. At this check the Acer kit held the unsigned RC4.14 code 18 candidate from `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae`. Transfer awaits owner signing. [Physical test gates](docs/rc4/field-intelligence.md)
 
 ## December 6 · RC4.13 installed on the OnePlus
 
