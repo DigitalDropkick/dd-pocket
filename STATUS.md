@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 6 · RC4.13 operational usability
+
+Product `fae95f58b60e5fc105f07bd6700700e3bdbed2d4` is owner-signed and installed as code 17. Live and Overview now read the same sequence, site membership can be staged by exact interface, and the mesh workspace reads the durable packet history. The build from a clean checkout, the owner kit and private CI matched byte for byte. All 70 JVM tests passed. The Android 13 emulator showed the same two identities at sequence 7 on both screens, completed and reversed a two-interface site edit, and paged through a 132-packet mesh session. In a separate fixture, 1,080 incremental native beacons reconciled and 300 historical mesh imports stayed outside live reception. A synthetic 13,000-row BLE burst preserved a single low-rate mesh identity, retained all 13,001 journal rows, and drained the measured projection backlog to zero. Physical functional acceptance on this code is pending. [Audit, screenshots and open tests](docs/rc4/operational-state.md) · [Handset install verification](DEVICE.md)
+
 ## December 6 · RC4.12 collection engine
 
 Addam signed product `206dd0b78ba1afb068479486f9a844e28248ad30`, code 16. The OnePlus received an in-place update and the 25-file Termux installer retained its rollback backup. The Acer verified both installed artifacts. Both local builds and the private CI unsigned APK matched. All 67 JVM tests passed. Android 13 emulator checks cover historical imports, incremental native beacons, archive integrity, write failures and migration of the installed schema. This release records writer receipts and supplies one measurement window to the active radar and overview. [Engineering results](docs/rc4/collection-engine.md) · [OnePlus results](DEVICE.md)

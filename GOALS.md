@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Read and review the same environment on every screen
+
+Compare the radar and overview at the same sequence, inspect per-receiver evidence, and enroll several selected interfaces at once without changing equipment ownership or frozen references. Read fresh and recorded mesh packets with the originating node, receiving-link measurements and consented receiver position visible. [Operational workflows](docs/rc4/operational-state.md)
+
 ## Account for each receiver's measurements
 
 An operator can view the same fresh observations on the radar and environmental overview, leave a bounded recording running with the display off, and reconcile the saved session against its local export. Keep cached, imported and received evidence distinguishable. Expose the limits of each receiver and projection. [Collection engine and measurement definitions](docs/rc4/collection-engine.md)

@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 6 · RC4.13 installed on the OnePlus
+
+The Acer verified the LE2115's existing RC4.12 public signer and the owner's RC4.13 signature. The installed phone had no active DD Pocket survey, recovery or export service. An in-place USB update preserved the original Android install timestamp. Android reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.13`, code 17. Reading the installed base APK back gave SHA-256 `7f30087add44807a551dc3ce1bb0b3f4b6a300fa86efacc60b9df39a5517f757`, identical to the owner-signed file. The handset was returned to Addam for a mobile DDM1 survey.
+
+Physical acceptance on code 17 is still open for simultaneous live identities, site edits and cold-start readback, a controlled DDM1 packet with receiver GPS, supervised native monitoring and restoration, and a sustained mixed-receiver run. The earlier 64,958-row handset result belongs to code 16. [Operator walkthrough and acceptance](docs/rc4/operational-state.md)
+
 ## December 6 · RC4.12 collection engine
 
 The LE2115 runs Android 13 and owner-signed `0.6.0-rc4.12`, code 16. The Acer matched the old and new public certificates and checked both payloads before installing in place. Android retained the original first-install timestamp. The installed APK matched the signed file byte for byte. The ordinary Termux installer verified all 25 tools and retained the previous utilities in its dated local backup. [Source hashes and rollback](docs/rc4/collection-engine.md)

@@ -1,5 +1,11 @@
 # DD Pocket field acceptance
 
+## RC4.13 operator acceptance
+
+Start the mobile recording through **Home → LoRa USB** with the DDM1 antenna label, a bounded duration and receiver GPS enabled. Inspect fresh packet timestamps, receiver-link RSSI/SNR, route and packet classifications in **Home → Mesh workspace**. When an owned stationary transmitter is available, record a controlled reception and compare the packet before completion in the workspace and shared environment. A quiet route can validate GPS or transport while yielding no fresh RF evidence.
+
+At the Acer, compare a held live sequence and unfiltered totals, review two exact owner-confirmed interfaces in the separate Live acceptance site, verify readback after restart and undo the membership test. Run native monitoring only with a verified separate recovery path and an available operator. Complete the mixed-receiver latency, backlog, writer and export reconciliation on the signed phone. [Detailed field matrix](docs/rc4/operational-state.md)
+
 ## RC4.12 collection engine
 
 Code 16 and the matched 25-file backend are installed. The paired 30-minute BLE and managed Wi-Fi exports have been reconciled on the physical OnePlus. The next field check is a short supervised native beacon capture. First verify the independent control path, working alternate interface and owned recovery peer, then watch for measured beacons before the capture ends and verify each managed-mode restoration stage. An owned HTTPS endpoint is optional for the final internet check. Test DDM1 separately with a controlled incoming RF packet and opt-in receiver location. Repeat the resource test under a consistent screen and power state to quantify long-run memory and battery behavior. [Physical results](DEVICE.md) · [Acceptance and rollback](docs/rc4/collection-engine.md)

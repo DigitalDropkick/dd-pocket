@@ -1,6 +1,8 @@
 # DD Pocket RC4 operator review
 
-The current owner-signed release is RC4.12. Its field guide covers the environmental overview, durable recordings, writer receipts, local exports and hardware acceptance. [Collection engine](collection-engine.md)
+The current owner-signed release is RC4.13, code 17. [Live, Baseline Manager and mesh workspace](operational-state.md)
+
+RC4.12 introduced the collection engine. Its field guide covers the environmental overview, durable recordings, writer receipts, local exports and hardware acceptance. [Collection engine](collection-engine.md)
 
 [Owner signing and field acceptance](acceptance.md) · [Current OnePlus results](../../DEVICE.md) · [Engineering status](../../STATUS.md) · [Source review](upstream.md) · [Export and interoperability](interfaces.md)
 
