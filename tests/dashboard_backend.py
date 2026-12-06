@@ -70,6 +70,11 @@ with tempfile.TemporaryDirectory() as temporary:
                environment={**env, "PATH": f"{mock}:{env['PATH']}"})
     assert "[13] Analyze an existing radiotap PCAP file" in menu
     assert (home / "selected").read_text().splitlines() == [str(fixture)]
+    listed=home/"fieldcaptures/bench/saved fixture.pcap"
+    listed.parent.mkdir(parents=True)
+    listed.touch()
+    menu=run("bash", bin_dir/"fieldkit", input_text="13\n1\n\n0\n", environment={**env,"PATH":f"{mock}:{env['PATH']}"})
+    assert "[1]" in menu and (home/"selected").read_text().splitlines()==[str(listed)]
 
 print("PASS: staged installer, fixed commands, changed or missing backend, and FieldKit option 13")
 

@@ -1,0 +1,398 @@
+#!/data/data/com.termux/files/usr/bin/python
+"""Browse and export retained measurements. An explicit site assignment uses the validated inventory importer."""
+import contextlib
+import csv
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HOME = Path.home()
+DATA = HOME / ".local/share/dd-pocket"
+REPORTS = HOME / "DD-Pocket-Reports"
+BIN = Path(__file__).resolve().parent
+LABEL = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
+SURVEY = r"[0-9]{8}-[0-9]{6}(?:-[A-Za-z0-9]+)?"
+NATIVE_FILES = r"(?:inventory\.(?:csv|json)|coverage\.csv|recovery\.json|[0-9]{4}\.(?:log|tune\.txt))"
+PROTOCOL = "dd-pocket-advanced-wifi-v1"
+PCAP = "dd-pocket-pcap-metadata-v1"
+
+
+def safe(path):
+    return path.is_relative_to(HOME) and path.resolve() == HOME.resolve() / path.relative_to(HOME)
+
+
+def children(directory):
+    if directory.exists() and not safe(directory):
+        raise ValueError("A result directory is a symbolic link. Review the local installation.")
+    return sorted(directory.iterdir()) if directory.is_dir() else []
+
+
+def ordinary(path):
+    return safe(path) and path.is_file()
+
+
+def files(folder, pattern):
+    return [p for p in children(folder) if re.fullmatch(pattern, p.name) and ordinary(p)]
+
+
+def db_open():
+    path = DATA / "inventory.sqlite3"
+    if not ordinary(path):
+        raise ValueError("The site inventory is unavailable.")
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def token(kind, key):
+    return hashlib.sha256((kind + "\0" + str(key)).encode()).hexdigest()[:32]
+
+
+def record(kind, key, title, **attrs):
+    return dict(id=token(kind, key), kind=kind, title=title, **attrs)
+
+
+def catalog():
+    entries = {}
+    warnings = []
+
+    def add(row, path=None):
+        entries[row["id"]] = row, path
+
+    native = DATA / "rf-surveys"
+    for directory, kind in [(native, "beacons"), (DATA / "pcap-reports", "statistics")]:
+        for p in children(directory):
+            if safe(p) and p.is_dir() and re.fullmatch(SURVEY, p.name):
+                add(record(kind, p.name, p.name, captured=p.name[:15]), p)
+    for group in children(DATA / "collection-sessions"):
+        if safe(group) and group.is_dir() and re.fullmatch(r"session-[0-9a-z_]{8}", group.name):
+            progress = group / "progress.json"
+            if ordinary(progress):
+                add(record("series", group.name, group.name), progress)
+    for run in children(HOME / ".local/state/dd-pocket/monitor-sessions"):
+        if not re.fullmatch(r"[a-f0-9]{32}", run.name) or not safe(run) or not run.is_dir():
+            continue
+        record_file = run / "session.json"
+        if not ordinary(record_file):
+            continue
+        try:
+            receipt = load_json(record_file)
+            name = receipt.get("survey", "")
+            log = run / "collector.log"
+            if not name and ordinary(log):
+                with log.open(errors="replace") as stream:
+                    start = stream.readline(512).strip()
+                prefix = "Survey directory: " + str(native) + "/"
+                if start.startswith(prefix):
+                    name = start[len(prefix):]
+            match = entries.get(token("beacons", name))
+            if match and receipt.get("id") == run.name:
+                match[0]["session_id"] = run.name
+                for key in ("profile", "state", "planned", "requested_site", "site_import", "started_at", "updated_at"):
+                    if key in receipt:
+                        match[0][key] = receipt[key]
+        except (ValueError, OSError, AttributeError):
+            warnings.append("One monitor session receipt was unreadable.")
+    root = HOME / "fieldcaptures"
+    pending = [root]
+    while pending:
+        for f in children(pending.pop()):
+            if not safe(f):
+                continue
+            if f.is_dir():
+                pending.append(f)
+            elif ordinary(f) and f.suffix.lower() in (".pcap", ".cap", ".pcapng"):
+                key = str(f.relative_to(root))
+                add(record("capture", key, key, bytes=f.stat().st_size), f)
+    for p in files(HOME / ".local/share/ddk-fieldkit/surveys", SURVEY + r"\.json"):
+        add(record("fieldkit", p.name, p.stem, captured=p.stem[:15]), p)
+    if (DATA / "inventory.sqlite3").exists():
+        try:
+            with contextlib.closing(db_open()) as db:
+                db.execute("BEGIN")
+                for s in db.execute("""SELECT s.id,s.site,s.source,s.captured,count(c.frequency) AS frequencies,
+                        coalesce(sum(c.status='observed'),0) AS verified,coalesce(sum(c.valid_beacons),0) AS beacons
+                        FROM surveys s LEFT JOIN coverage c ON c.survey_id=s.id GROUP BY s.id
+                        ORDER BY s.captured DESC,s.id DESC"""):
+                    path = Path(s["source"])
+                    linked = entries.get(token("beacons", path.name))
+                    if linked and (linked[1] == path or linked[1].resolve() == path):
+                        row = linked[0]
+                    else:
+                        row = record("import", s["id"], "Survey " + str(s["id"]))
+                        add(row)
+                    row.update(site=s["site"], survey_id=s["id"], captured=s["captured"], frequencies=s["frequencies"], verified=s["verified"], beacons=s["beacons"])
+        except (sqlite3.Error, ValueError):
+            warnings.append("The site inventory could not be read. Check the Termux database before comparing references.")
+    for site in children(DATA / "baselines"):
+        if safe(site) and site.is_dir() and re.fullmatch(LABEL, site.name):
+            for p in files(site, LABEL + r"\.json"):
+                add(record("reference", site.name + "/" + p.stem, p.stem, site=site.name), p)
+    return entries, warnings
+
+
+def load_json(path):
+    if not ordinary(path):
+        raise ValueError("The recorded file is missing or unavailable.")
+    with path.open() as stream:
+        return json.load(stream)
+
+
+def imported(sid):
+    with contextlib.closing(db_open()) as db:
+        db.execute("BEGIN")
+        coverage = db.execute("SELECT frequency AS frequency_mhz,status,valid_beacons FROM coverage WHERE survey_id=? ORDER BY frequency", (sid,))
+        observations = db.execute("SELECT frequency AS frequency_mhz,bssid,ssid,samples,rssi_min,rssi_avg,rssi_max FROM observations WHERE survey_id=? ORDER BY samples DESC,bssid,frequency", (sid,))
+        return dict(coverage=[dict(r) for r in coverage], observations=[dict(r) for r in observations])
+
+
+def generated(args, output, timeout, failure):
+    result = subprocess.run(["bash", *map(str, args)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE, timeout=timeout, check=False)
+    if result.returncode or not output.is_file():
+        diagnostic = result.stderr.decode(errors="replace")
+        for phrase in ("Only classic PCAP", "link type 127", "Truncated", "Invalid packet header", "Unsupported snapshot length"):
+            if phrase in diagnostic:
+                raise ValueError(failure + " " + phrase + ".")
+        raise ValueError(failure)
+    return json.loads(output.read_text())
+
+
+def read_result(row, path, scratch, compare=None):
+    kind = row["kind"]
+    if kind == "reference":
+        ref = load_json(path)
+        if ref.get("schema") != "dd-pocket-baseline-v1" or ref.get("site") != row["site"] or ref.get("name") != row["title"]:
+            raise ValueError("Frozen reference identity does not match its site and name.")
+        result = dict(schema="dd-pocket-saved-reference-v1", reference=ref)
+        args = [BIN / "monbaseline", "check", row["site"], row["title"], "--report-json", scratch / "comparison.json"]
+        if compare is not None:
+            if not re.fullmatch(r"[1-9][0-9]{0,8}", compare):
+                raise ValueError("Choose a saved survey from this site.")
+            args.extend(["--survey-id", compare])
+        try:
+            result["comparison"] = generated(args, scratch / "comparison.json", 25, "Comparison unavailable. Check the inventory and frozen training records.")
+        except ValueError as exc:
+            result["limitation"] = str(exc)
+        return result
+    if compare is not None:
+        raise ValueError("Only frozen references accept a comparison survey.")
+    if kind == "capture":
+        out = scratch / "analysis.json"
+        value = generated([BIN / "monpcap", "--json-out", out, "--", path], out, 90,
+                          "Unable to analyze capture.")
+        for c in value["captures"]:
+            c["source"] = row["title"]
+        return value
+    if kind == "series":
+        saved = load_json(path)
+        if saved.get("schema") != "dd-pocket-collection-v1":
+            raise ValueError("Unexpected collection-series format.")
+        fields = ("schema", "site", "session_id", "started_utc", "updated_utc", "status", "rounds", "window_min", "interval_min")
+        doc = {k: saved[k] for k in fields if k in saved}
+        pass_fields = ("pass", "role", "started_utc", "ended_utc", "recovery_verified", "survey_id", "reported_coverage", "channel_attempts")
+        doc["passes"] = [{k: p[k] for k in pass_fields if k in p} for p in saved.get("passes", [])]
+        return doc
+    if kind == "statistics":
+        if not ordinary(path / "report.json"):
+            raise ValueError("The observation ended without PCAP statistics. Any saved capture diagnostic is available in the bundle.")
+        value = load_json(path / "report.json")
+        if value.get("schema") != PCAP:
+            raise ValueError("Unexpected PCAP report format.")
+        return value
+    if kind == "fieldkit":
+        records = load_json(path)
+        if not isinstance(records, list):
+            raise ValueError("FieldKit did not save a Wi-Fi scan array.")
+        return dict(schema="dd-pocket-fieldkit-wifi-v1", source=row, observations=records)
+    result = dict(schema="dd-pocket-monitor-export-v1", source="native_beacons", session=row)
+    if path is not None and ordinary(path / "inventory.json"):
+        result["inventory"] = load_json(path / "inventory.json")
+    elif "survey_id" in row:
+        result["inventory"] = imported(row["survey_id"])
+        result["inventory_source"] = "Imported inventory"
+    else:
+        coverage = []
+        if ordinary(path / "coverage.csv"):
+            with (path / "coverage.csv").open(newline="") as stream:
+                coverage = list(csv.DictReader(stream))
+        result["inventory"] = dict(coverage=coverage, observations=[])
+        result["limitation"] = "Partial survey. No finalized inventory. Recorded channel attempts and available logs are retained."
+        logs = [p for p in children(path) if p.suffix == ".log"]
+        if coverage and all(re.fullmatch(r"[0-9]{4}", r.get("frequency_mhz", "")) for r in coverage) and all(ordinary(p) for p in logs):
+            preview = scratch / "preview.json"
+            with preview.open("w") as output:
+                parsed = subprocess.run(["bash", str(BIN / "monreport"), "--preview-json", str(path)],
+                                        stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL, timeout=60)
+            if parsed.returncode == 0:
+                result["inventory"] = json.loads(preview.read_text())
+                result["limitation"] = "Partial survey. This view was reconstructed from retained beacon logs. Final collection status is unverified."
+    result["recovery"] = load_json(path / "recovery.json") if path and ordinary(path / "recovery.json") else {}
+    return result
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        h = hashlib.sha256()
+        for block in iter(lambda: stream.read(256 * 1024), b""):
+            h.update(block)
+        return h.hexdigest()
+
+
+def publish(path, extension):
+    checksum = digest(path)
+    filename = "saved-" + checksum + extension
+    # ZIPs are materialized during an explicit export. Atomic content-addressed publishing
+    # lets the application verify exactly what it received, even across concurrent readers.
+    target = REPORTS / filename
+    os.replace(path, target)
+    return dict(file=filename, sha256=checksum, bytes=(REPORTS / filename).stat().st_size)
+
+
+def package(entries, warnings, destination, raw):
+    manifest = dict(schema="dd-pocket-retained-results-v1", entries=[], limitations=list(warnings),
+                    includes_original_pcaps=raw)
+    sums = []
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+        def entry(name):
+            info = zipfile.ZipInfo(name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o600 << 16
+            return info
+
+        def include(source, name):
+            h = hashlib.sha256()
+            before = source.stat()
+            with source.open("rb") as stream, z.open(entry(name), "w", force_zip64=True) as out:
+                for block in iter(lambda: stream.read(262144), b""):
+                    out.write(block)
+                    h.update(block)
+            after = source.stat()
+            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                raise ValueError("A survey changed during export. Wait for completion and retry.")
+            sums.append(h.hexdigest() + "  " + name)
+        for row, path in entries:
+            base = row["kind"] + "/" + row["id"] + "/"
+            item = dict(row, files=[])
+            manifest["entries"].append(item)
+            sources = []
+            if row["kind"] == "beacons":
+                sources = files(path, NATIVE_FILES)
+            elif row["kind"] == "statistics":
+                sources = files(path, r"(report\.json|capture\.log|recovery\.json)")
+            elif row["kind"] in ("fieldkit", "reference") or row["kind"] == "capture" and raw:
+                sources = [path]
+            for source in sources:
+                # Internal names also protect checksum and archive consumers from untrusted filenames.
+                name = "original" + source.suffix.lower() if row["kind"] == "capture" else source.name
+                include(source, base + name)
+                item["files"].append(name)
+            with tempfile.TemporaryDirectory(dir=destination.parent) as d:
+                scratch = Path(d)
+                try:
+                    doc = read_result(row, path, scratch)
+                except (ValueError, sqlite3.Error, subprocess.TimeoutExpired, OSError) as exc:
+                    item["limitation"] = str(exc)[:240]
+                    continue
+                if doc.get("limitation"):
+                    item["limitation"] = doc["limitation"]
+                summary = scratch / "view.json"
+                summary.write_text(json.dumps(doc, ensure_ascii=True))
+                include(summary, base + "view.json")
+                item["files"].append("view.json")
+        encoded = json.dumps(manifest, indent=2, ensure_ascii=True).encode()
+        z.writestr(entry("manifest.json"), encoded)
+        sums.append(hashlib.sha256(encoded).hexdigest() + "  manifest.json")
+        z.writestr(entry("SHA256SUMS"), "\n".join(sums) + "\n")
+    return sum("limitation" in item for item in manifest["entries"]) + len(warnings)
+
+
+def main(args):
+    if not args or args[0] not in ("catalog", "detail", "bundle", "assign-site"):
+        raise ValueError("Choose a supported saved-results action.")
+    if not safe(REPORTS):
+        raise ValueError("The scoped reports folder is unavailable.")
+    REPORTS.mkdir(mode=0o700, exist_ok=True)
+    entries, warnings = catalog()
+    with tempfile.TemporaryDirectory(dir=REPORTS) as d:
+        scratch = Path(d)
+        if len(args) == 3 and args[0] == "assign-site":
+            row, folder = entries[args[1]]
+            site = args[2]
+            if row["kind"] != "beacons" or not re.fullmatch(LABEL, site):
+                raise ValueError("Select a native beacon survey and a valid site label.")
+            if row.get("site", site) != site:
+                raise ValueError("This survey already belongs to another site. Existing history was retained.")
+            health = load_json(folder / "recovery.json")
+            stages = ("driver", "android_wifi", "association", "global_ip", "outcome")
+            if health.get("schema") != "dd-pocket-recovery-v1" or any(health.get(k) != "verified" for k in stages):
+                raise ValueError("Recovery is unverified. This survey remains available for review and export.")
+            if not ordinary(folder / "inventory.json"):
+                raise ValueError("A finalized inventory is required for site import.")
+            # Historical import is a deliberate, bounded inventory write. Explicitly serialize with radio/install owners.
+            state = HOME / ".local/state/dd-pocket"
+            if not safe(state):
+                raise ValueError("Radio lock unavailable.")
+            state.mkdir(mode=0o700, parents=True, exist_ok=True)
+            gate = state / "radio.lock"
+            if not safe(gate):
+                raise ValueError("Unsafe radio lock.")
+            with gate.open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise ValueError("A radio operation is active. Retry after recovery.") from None
+                imported_result = subprocess.run(["bash", str(BIN / "moninventory"), "import", site, str(folder)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=25)
+                if imported_result.returncode:
+                    raise ValueError("Import failed validation or conflicts with an existing import. Original records were retained.")
+            entries, warnings = catalog()
+        if args == ["catalog"] or args[0] == "assign-site" and len(args) == 3:
+            doc = dict(schema="dd-pocket-result-catalog-v1", items=[row for row, path in entries.values()], warnings=warnings)
+        elif len(args) in (2, 3) and args[0] == "detail" and args[1] in entries:
+            doc = read_result(*entries[args[1]], scratch, args[2] if len(args) == 3 else None)
+        elif len(args) == 3 and args[0] == "bundle" and args[2] in ("metadata", "originals"):
+            selection = list(entries.values()) if args[1] == "all" else [entries[args[1]]]
+            gate = HOME / ".local/state/dd-pocket/radio.lock"
+            if ordinary(gate):
+                with gate.open("rb") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        raise ValueError("A radio operation is active. Retry the export after recovery.") from None
+            out = scratch / "results.zip"
+            with contextlib.ExitStack() as locks:
+                # Observe session seals without delaying a recovery worker. Refuse currently active collections.
+                for item, path in selection:
+                    if item["kind"] == "series":
+                        gate = path.parent / "running.lock"
+                        if ordinary(gate):
+                            lock = locks.enter_context(gate.open("rb"))
+                            try:
+                                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                            except BlockingIOError:
+                                raise ValueError("A survey series is active. Export its completed result after it stops.") from None
+                limitations = package(selection, warnings, out, args[2] == "originals")
+            return dict(publish(out, ".zip"), entries=len(selection), limitations=limitations)
+        else:
+            raise ValueError("This entry is unavailable. Refresh the list of saved results.")
+        out = scratch / "view.json"
+        out.write_text(json.dumps(doc, ensure_ascii=True, separators=(",", ":")))
+        return publish(out, ".json")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        print(json.dumps(dict(main(sys.argv[1:]), schema=PROTOCOL)))
+    except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        print(json.dumps(dict(schema=PROTOCOL, error=str(exc)[:220])))
+        sys.exit(1)

@@ -68,7 +68,7 @@ while true; do
     echo "[10] Compare latest two saved surveys for a site"
     echo "[11] List sites and survey history"
     echo "[12] Label a known access point"
-    echo "[13] Analyze an existing radiotap PCAP file"
+    echo "[13] Analyze an existing radiotap PCAP file (select by number or path)"
     echo "[14] Observe authorized lab AP traffic (temporarily disconnects Wi-Fi)"
     echo "[15] Review or create a frozen site baseline"
     echo "[16] Compare latest survey to frozen baseline"
@@ -122,7 +122,17 @@ while true; do
             moninventory label "$site" "$bssid" "$name"
             ;;
         13)
-            read -r -p "Absolute PCAP file path: " capture || break
+            captures=()
+            if [[ -d "$HOME/fieldcaptures" ]]; then
+                mapfile -d '' -t captures < <(find "$HOME/fieldcaptures" -type f -iname '*.pcap' -print0 | sort -z)
+            fi
+            for i in "${!captures[@]}"; do printf '[%d] %q\n' "$((i+1))" "${captures[i]#"$HOME"/}"; done
+            read -r -p "Saved capture number or absolute PCAP path (blank = back): " capture || break
+            [[ -n "$capture" ]] || continue
+            if [[ "$capture" =~ ^[1-9][0-9]{0,5}$ ]]; then
+                if (( capture > ${#captures[@]} )); then echo "No such capture."; continue; fi
+                capture=${captures[capture-1]}
+            fi
             if [[ -f "$capture" ]]; then monpcap "$capture"; else echo "File not found."; fi
             ;;
         14)

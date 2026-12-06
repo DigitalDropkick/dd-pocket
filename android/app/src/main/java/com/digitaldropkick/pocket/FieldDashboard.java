@@ -113,7 +113,7 @@ final class FieldDashboard {
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,DocumentsContract.buildDocumentUri(AUTHORITY,DIRECTORY));
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         new AlertDialog.Builder(app).setTitle("Link Termux reports").setMessage(
-            "In the Android picker choose Termux → DD-Pocket-Reports. Run a site review once to create it. The dashboard reads three saved summaries.")
+            "In the Android picker choose Termux → DD-Pocket-Reports. The matched installer creates this folder. DD Pocket reads its saved results and health receipts.")
             .setPositiveButton("Choose folder",(d,w)->{try{app.startActivityForResult(i,PICK_FOLDER);}
                 catch(RuntimeException e){app.notice("Document picker unavailable.");}}).setNegativeButton("Cancel",null).show();
     }
@@ -123,19 +123,20 @@ final class FieldDashboard {
             if(!AUTHORITY.equals(tree.getAuthority()) || !DIRECTORY.equals(id))
                 throw new IllegalArgumentException("Choose the dedicated Termux folder.");
             app.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            app.getPreferences(0).edit().putString(PREF,tree.toString()).apply();refresh();
+            app.getPreferences(0).edit().putString(PREF,tree.toString()).apply();
+            app.getSharedPreferences("DashboardActivity",0).edit().putString(PREF,tree.toString()).apply();refresh();
         }catch(RuntimeException e){app.notice("Choose Termux → DD-Pocket-Reports. Single JSON files can also be opened in the report viewer.");}
     }
-    boolean linked(){return app.getPreferences(0).contains(PREF);}
+    boolean linked(){return linkedTree(app)!=null;}
     static Uri linkedTree(android.content.Context context){
-        String value=context.getSharedPreferences("DashboardActivity",0).getString(PREF,null);
-        if(value==null) value=context.getSharedPreferences(DashboardActivity.class.getName(),0).getString(PREF,null);
-        if(value==null)return null;
-        Uri tree=Uri.parse(value);
-        return AUTHORITY.equals(tree.getAuthority()) && DIRECTORY.equals(DocumentsContract.getTreeDocumentId(tree)) ? tree:null;
+        for(android.content.UriPermission grant:context.getContentResolver().getPersistedUriPermissions()){
+            if(grant.isReadPermission()&&RfFeed.allowed(grant.getUri()))return grant.getUri();
+        }
+        return null;
     }
     void refresh(){
-        String value=app.getPreferences(0).getString(PREF,null);if(value==null||reading)return;
+        Uri retained=linkedTree(app);if(retained==null||reading)return;
+        String value=retained.toString();
         reading=true;
         new Thread(()->{
             JSONObject[] found=new JSONObject[FILES.length];String info="Linked to Termux · saved receipts";

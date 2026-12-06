@@ -15,7 +15,10 @@ from statistics import mean
 base = Path.home() / ".local/share/dd-pocket/rf-surveys"
 feed = len(sys.argv)==4 and sys.argv[1]=="--field-channel"
 end = len(sys.argv)==4 and sys.argv[1]=="--field-end"
-if feed or end:
+preview = len(sys.argv) == 3 and sys.argv[1] == "--preview-json"
+if preview:
+    folder = Path(sys.argv[2])
+elif feed or end:
     folder=Path(sys.argv[2])
     if folder.parent.resolve()!=base.resolve() or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9]+",folder.name) or (feed and not re.fullmatch(r"[0-9]{4}",sys.argv[3])):
         sys.exit("Invalid channel summary")
@@ -113,6 +116,9 @@ if feed:
     write_feed(out,doc)
     sys.exit(0)
 fields = ["bssid", "ssid", "frequency_mhz", "samples", "rssi_min", "rssi_max", "rssi_avg"]
+if preview:
+    print(json.dumps({"observations": rows, "coverage": coverage}, ensure_ascii=True))
+    sys.exit(0)
 with (folder / "inventory.json").open("w") as f:
     json.dump({"observations": rows, "coverage": coverage}, f, indent=2, ensure_ascii=True)
     f.write("\n")

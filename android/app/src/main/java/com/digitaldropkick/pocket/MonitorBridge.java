@@ -24,7 +24,7 @@ public final class MonitorBridge extends BroadcastReceiver {
     static final String SCHEMA = "dd-pocket-advanced-wifi-v1";
     static final String PREF = "advanced-wifi-bridge";
     private static final String[] ACTIONS = {
-        "bridge", "inspect", "configure", "start", "session", "stop", "restore", "export"
+        "bridge", "inspect", "configure", "start", "session", "stop", "restore", "export", "catalog", "detail", "bundle", "assign-site"
     };
 
     static SharedPreferences prefs(Context context) {
@@ -38,6 +38,8 @@ public final class MonitorBridge extends BroadcastReceiver {
     }
 
     static long timeout(String action) {
+        if (action.equals("bundle")) return 900000;
+        if (action.equals("detail")) return 120000;
         return action.equals("start") ? 540000 : action.equals("restore") ? 120000 : 50000;
     }
 
@@ -49,7 +51,7 @@ public final class MonitorBridge extends BroadcastReceiver {
         }
     }
 
-    static void send(Context context, String action, String... args) {
+    static String send(Context context, String action, String... args) {
         if (!Arrays.asList(ACTIONS).contains(action))
             throw new IllegalArgumentException("Unsupported action.");
         if (context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED)
@@ -78,7 +80,7 @@ public final class MonitorBridge extends BroadcastReceiver {
         if (action.equals("bridge")) argv = new String[] {"status"};
         else {
             argv = new String[args.length + 3];
-            argv[0] = "monitor";
+            argv[0] = Arrays.asList("catalog", "detail", "bundle", "assign-site").contains(action) ? "results" : "monitor";
             argv[1] = BuildConfig.BACKEND_ID;
             argv[2] = action;
             System.arraycopy(args, 0, argv, 3, args.length);
@@ -108,6 +110,7 @@ public final class MonitorBridge extends BroadcastReceiver {
                     "Android could not reach Termux. Open the installed Termux app and check its"
                             + " command permission.");
         }
+        return id;
     }
 
     @Override
@@ -159,6 +162,7 @@ public final class MonitorBridge extends BroadcastReceiver {
         }
         p.edit()
                 .remove("id." + action)
+                .putString("completed_id." + action, id)
                 .putString("result." + action, result.toString())
                 .putLong("done." + action, SystemClock.elapsedRealtime())
                 .apply();

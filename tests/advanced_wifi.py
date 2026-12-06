@@ -36,6 +36,7 @@ COLLECTOR = """set -eu
 out=$(mktemp -d "$HOME/.local/share/dd-pocket/rf-surveys/20260101-120000-XXXXXX")
 echo "Survey directory: $out"
 echo "Listening on 2412 MHz..."
+printf '%s\\n' "$@" > "$HOME/fixture-args"
 finish(){
   echo '{"outcome":"verified","driver":"verified","android_wifi":"verified","association":"verified","global_ip":"verified","internet":"not_tested"}' > "$out/recovery.json"
   echo '{"observations":[{"frequency_mhz":2412,"rssi_avg":-60,"samples":3}],"coverage":[{"frequency_mhz":2412,"valid_beacons":3,"status":"observed"}]}' > "$out/inventory.json"
@@ -110,6 +111,16 @@ class MonitorTests(unittest.TestCase):
         report = json.loads((self.home / "DD-Pocket-Reports" / saved["file"]).read_text())
         self.assertEqual(report["recovery"]["outcome"], "verified")
         self.assertEqual(report["recovery"]["internet"], "not_tested")
+
+    def test_optional_site_is_explicit_and_validated_before_collection(self):
+        self.configure()
+        self.request("start",self.sid,"quick","bad/site",ok=False)
+        self.assertFalse((self.home/"fixture-args").exists())
+        result=self.request("start",self.sid,"quick","quiet-fixture")
+        self.assertEqual((self.home/"fixture-args").read_text().splitlines(),["--authorized","--profile","quick","--site","quiet-fixture"])
+        self.assertEqual(result["requested_site"],"quiet-fixture")
+        self.assertEqual(result["site_import"],"unconfirmed")
+        self.assertIn("survey",result)
 
     def test_session_report_and_cancel(self):
         self.configure()

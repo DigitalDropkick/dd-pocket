@@ -8,6 +8,8 @@ final class ReportModel {
     static final String KNOWN="Operator-labeled", PARTIAL="Partial ID", UNKNOWN="Unidentified", LIMIT="Coverage", RECORD="Record", CHANGE="Change";
     static final String SITE="dd-pocket-site-review-v1", HEALTH="dd-pocket-recovery-v1", SESSION="dd-pocket-collection-v1",
         BASELINE="dd-pocket-baseline-check-v1", PCAP="dd-pocket-pcap-metadata-v1";
+    static final String ROOT_SURVEY="dd-pocket-monitor-export-v1", FROZEN="dd-pocket-saved-reference-v1",
+        FIELDKIT="dd-pocket-fieldkit-wifi-v1";
     static final class Row {
         final String title, category, summary, detail;
         final long samples;
@@ -32,10 +34,18 @@ final class ReportModel {
             if(!j.isNull(k))return value(j,k,"");
         return "";
     }
+    static String fields(JSONObject o){
+        if(o==null)return "Unavailable";
+        List<String> keys=new ArrayList<>();o.keys().forEachRemaining(keys::add);Collections.sort(keys);
+        StringBuilder text=new StringBuilder();
+        for(String key:keys){if(text.length()>0)text.append('\n');text.append(human(key)).append("  ").append(value(o,key,"unreported"));}
+        return text.toString();
+    }
     static boolean ble(String schema){return schema.equals("dd-pocket-ble-v1")||schema.equals("dd-pocket-ble-v2");}
     static boolean active(String state){return Arrays.asList("waiting","awaiting_operator","observing","restoring").contains(state);}
     static String kind(JSONObject j){
         switch(j.optString("schema")){
+            case ROOT_SURVEY:return "Root Wi-Fi survey"; case FROZEN:return "Frozen reference"; case FIELDKIT:return "FieldKit Wi-Fi";
             case SITE:return "Site review"; case HEALTH:return "Wi-Fi recovery"; case SESSION:return "Wi-Fi session";
             case BASELINE:return "Baseline comparison"; case PCAP:return "PCAP statistics";
             case "dd-pocket-ble-v1":case "dd-pocket-ble-v2":return "Bluetooth survey";
@@ -122,13 +132,44 @@ final class ReportModel {
             if(!s.outcome.equals("completed")||s.limited)m.note+="\nPartial coverage. Review the scan outcome.";
             m.note+="\nCounts refer to advertising addresses. Addresses can rotate. First seen describes this observation window. A local bond describes this handset only.";
             JSONArray a=j.getJSONArray("observations");for(int i=0;i<a.length();i++)m.rows.add(bluetooth(a.getJSONObject(i)));
+        }else if(schema.equals(ROOT_SURVEY)){
+            JSONObject inv=j.optJSONObject("inventory"), session=j.optJSONObject("session"), recovery=j.optJSONObject("recovery");
+            if(inv!=null){ReportModel inventory=from(inv);m.rows.addAll(inventory.rows);m.note=inventory.note;}
+            else m.note="No finalized inventory.";
+            m.subtitle=value(session,"captured",value(session,"survey",value(session,"title","Saved beacon measurements")));
+            m.note+="\nSite  "+value(session,"site","Unassigned")+" · recovery  "+human(value(recovery,"outcome","unverified"));
+            if(session!=null && session.has("state"))m.note+="\nCollection  "+human(value(session,"state","unknown"));
+            if(session!=null && session.has("requested_site")&&!session.optString("requested_site").isEmpty())m.note+="\nRequested site  "+value(session,"requested_site","")+" · import "+value(session,"site_import","unconfirmed");
+            if(j.has("limitation"))m.note+="\n"+value(j,"limitation","");
+            if(recovery!=null && recovery.length()>0){
+                m.rows.add(new Row("Managed Wi-Fi recovery", "verified".equals(recovery.optString("outcome"))?RECORD:LIMIT,
+                    human(value(recovery,"outcome","unverified")),fields(recovery),0));
+            }
+        }else if(schema.equals(FIELDKIT)){
+            JSONArray rows=j.getJSONArray("observations");
+            m.note=rows.length()+" Wi-Fi scan rows saved by Termux:API. Capture time and cache age depend on the original scan.";
+            for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);String name=value(r,"ssid","");
+                m.rows.add(new Row(name.isEmpty()?value(r,"bssid","Unnamed network"):name,name.isEmpty()?UNKNOWN:PARTIAL,
+                    value(r,"frequency_mhz",value(r,"frequency","?"))+" MHz · "+value(r,"rssi",value(r,"level","?"))+" dBm",fields(r),1));}
+        }else if(schema.equals(FROZEN)){
+            JSONObject ref=j.getJSONObject("reference");
+            m.subtitle=value(ref,"site","Site")+" / "+value(ref,"name","Reference");
+            m.note="Frozen "+timestamp(value(ref,"created_utc","date unavailable"))+". Only later same-site surveys can establish change.";
+            JSONArray training=ref.getJSONArray("surveys");
+            for(int i=0;i<training.length();i++){JSONObject t=training.getJSONObject(i);
+                m.rows.add(new Row("Training survey "+value(t,"id","?"),RECORD,value(t,"captured","unknown")+" local",fields(t),0));}
+            if(j.optJSONObject("comparison")!=null)m.comparison(j.getJSONObject("comparison"));
+            else m.note+="\n"+value(j,"limitation","No held-out comparison available.");
         }else if(schema.isEmpty()){
             JSONArray frequencies=j.getJSONArray("coverage"),obs=j.getJSONArray("observations");int verified=0;
             for(int i=0;i<frequencies.length();i++){
                 JSONObject f=frequencies.getJSONObject(i);if(f.optString("status").equals("observed"))verified++;
-                else m.rows.add(new Row(value(f,"frequency_mhz","?")+" MHz",LIMIT,human(value(f,"status","unverified")),"No verified beacon coverage on this frequency.",0));
+                m.rows.add(new Row(value(f,"frequency_mhz","?")+" MHz","observed".equals(f.optString("status"))?RECORD:LIMIT,
+                    human(value(f,"status","unverified"))+" · "+value(f,"valid_beacons","unknown")+" valid beacons",fields(f),f.optLong("valid_beacons")));
             }
-            m.note=verified+"/"+frequencies.length()+" frequencies with verified beacons · "+obs.length()+" AP/frequency observations";
+            long total=0;
+            for(int i=0;i<frequencies.length();i++)total+=frequencies.getJSONObject(i).optLong("valid_beacons");
+            m.note=verified+"/"+frequencies.length()+" frequencies with verified beacons · "+total+" valid beacons · "+obs.length()+" AP/frequency observations";
             for(int i=0;i<obs.length();i++)m.rows.add(wifi(obs.getJSONObject(i),false));
         }else if(schema.equals(PCAP)){
             JSONArray captures=j.getJSONArray("captures");m.note=captures.length()+" scoped captures. Counts describe captured frames.";
@@ -136,9 +177,19 @@ final class ReportModel {
             for(int i=0;i<captures.length();i++){
                 JSONObject c=captures.getJSONObject(i);JSONArray aps=c.getJSONArray("access_points");String cap="Capture "+(i+1);
                 if(aps.length()==0||"insufficient_observations".equals(c.optString("observation_status")))m.rows.add(new Row(cap,LIMIT,"Insufficient observations",human(value(c,"observation_reason","No usable access-point records")),0));
-                for(int k=0;k<aps.length();k++){JSONObject a=aps.getJSONObject(k);m.rows.add(new Row(value(a,"bssid","Address unavailable"),UNKNOWN,cap+" · "+value(a,"frames","?")+" frames",
-                    "Frequency  "+value(a,"frequency_mhz","?")+" MHz\nData frames  "+value(a,"data_frames","?")+"\nBeacons  "+value(a,"beacons","?")+
-                    "\nMean RSSI  "+value(a,"rssi_avg_dbm","?")+" dBm\nRetry flags  "+value(a,"observed_data_retry_pct","?")+"%",a.optLong("frames",0)));}
+                JSONObject counts=c.optJSONObject("counts");
+                m.rows.add(new Row(cap+" · record counts",RECORD,value(counts,"analyzed_frames","?")+" analyzed / "+value(counts,"pcap_records","?")+" records",
+                    "Source  "+value(c,"source","unknown")+"\nFirst / last (Unix seconds)  "+value(c,"first_epoch","unknown")+" / "+value(c,"last_epoch","unknown")+
+                    "\nObserved span  "+value(c,"observed_span_seconds","unknown")+" s\n"+fields(counts),0));
+                for(int k=0;k<aps.length();k++){JSONObject a=aps.getJSONObject(k);
+                    String advertised=value(a.optJSONObject("advertised"),"ssid","");
+                    m.rows.add(new Row(advertised.isEmpty()?value(a,"bssid","Address unavailable"):advertised,advertised.isEmpty()?UNKNOWN:PARTIAL,
+                        value(a,"frequency_mhz","?")+" MHz · "+value(a,"frames","?")+" frames · "+value(a,"rssi_avg_dbm","?")+" dBm mean",
+                        "BSSID  "+value(a,"bssid","unknown")+"\nMeasured RSSI min / mean / max  "+value(a,"rssi_min","?")+" / "+value(a,"rssi_avg_dbm","?")+" / "+value(a,"rssi_max","?")+" dBm\n"+
+                        "Reported mean noise  "+value(a,"reported_noise_avg_dbm","?")+" dBm\nRetry flags on captured data  "+value(a,"observed_data_retry_pct","?")+"%\n"+fields(a),a.optLong("frames",0)));}
+                JSONArray bins=array(c,"ten_second_bins");
+                for(int b=0;b<bins.length();b++){JSONObject bin=bins.getJSONObject(b);
+                    m.rows.add(new Row("10-second activity",RECORD,value(bin,"frames","?")+" frames", "UTC start  "+java.time.Instant.ofEpochSecond(bin.optLong("start_epoch")),bin.optLong("frames")));}
             }
         }else if(schema.equals(HEALTH)){
             m.note="Recorded recovery · "+human(j.getString("outcome"))+"\nMode "+value(j,"driver_mode","unknown")+" · interface "+value(j,"interface_type","unknown")+" · TX "+power(j);

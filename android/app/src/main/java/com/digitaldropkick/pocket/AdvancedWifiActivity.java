@@ -29,7 +29,10 @@ public final class AdvancedWifiActivity extends Activity {
     private Button check, peer, start, stop, restore, export, requestPan, releasePan;
     private TextView panStatus;
     private boolean panHadIpv4;
+    private boolean openAfterRecovery;
     private Spinner profile;
+    private EditText siteLabel;
+    private Button reviewRun;
     private SharedPreferences prefs;
     private JSONObject ready = new JSONObject(), session = new JSONObject();
     private String message = "", id = "", exportName = "", restoration = "";
@@ -54,7 +57,7 @@ public final class AdvancedWifiActivity extends Activity {
         super.onCreate(state);
         prefs = MonitorBridge.prefs(this);
         id = prefs.getString("selected", "");
-        if (state != null) exportName = state.getString("export", "");
+        if (state != null) {exportName = state.getString("export", "");openAfterRecovery=state.getBoolean("openAfterRecovery");}
         ui = new PocketUi(this, "Advanced Wi-Fi", this::finish);
         ui.info(
                 ui.body,
@@ -66,26 +69,12 @@ public final class AdvancedWifiActivity extends Activity {
                 ui.body,
                 "Root-assisted reception of infrastructure beacons. The ordinary Wi-Fi and"
                         + " Bluetooth radar is available under Live.");
+        ui.button(ui.body,"Browse saved root Wi-Fi results",false,()->SavedResultsActivity.open(this,"beacons"));
         ui.section(ui.body, "Backend and recovery path");
         bridgeStatus = ui.info(ui.body, "");
         check = ui.button(ui.body, "Check backend and root", true, () -> checkBridge());
-        ui.button(
-                ui.body,
-                "Bridge setup and report folder",
-                false,
-                () -> {
-                    startActivity(
-                            new Intent(this, DashboardActivity.class)
-                                    .putExtra("page", "Integration"));
-                });
-        ui.button(ui.body, "Bluetooth PAN setup", false, this::panHelp);
-        panStatus = ui.info(ui.body, "");
-        requestPan = ui.button(ui.body, "Request paired iPhone network", false, this::requestPan);
-        releasePan = ui.button(ui.body, "Release Bluetooth recovery link", false,
-                () -> PanRecoveryService.release("Bluetooth recovery request released by operator."));
         checks = ui.info(ui.body, "");
         peerStatus = ui.info(ui.body, "");
-        peer = ui.button(ui.body, "Choose and verify owned peer", false, this::choosePeer);
         ui.section(ui.body, "Authorized beacon survey");
         profile =
                 ui.options(
@@ -98,6 +87,14 @@ public final class AdvancedWifiActivity extends Activity {
                             "Dual band · twelve frequencies"
                         },
                         0);
+        siteLabel=new EditText(this);
+        siteLabel.setSingleLine();
+        siteLabel.setHint("Site label (optional)");
+        siteLabel.setContentDescription("Site label for verified survey import");
+        siteLabel.setText(prefs.getString("last_site",""));
+        siteLabel.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
+        ui.body.addView(siteLabel);
+        ui.info(ui.body,"Use your existing site label to add a recovered survey to its history. Leave blank to save an unassigned survey.");
         start = ui.button(ui.body, "Start beacon survey", true, this::confirmStart);
         progress = ui.info(ui.body, "");
         stop =
@@ -134,9 +131,34 @@ public final class AdvancedWifiActivity extends Activity {
                     if (matched) send("session", id.isEmpty() ? "latest" : id);
                     else checkBridge();
                 });
-        export = ui.button(ui.body, "Export survey report", false, () -> send("export", id));
+        reviewRun=ui.button(ui.body,"Open this survey’s measurements",true,()->SavedResultsActivity.open(this,"beacons",session.optString("survey")));
+        export = ui.button(ui.body, "Export summary JSON", false, () -> send("export", id));
+        LinearLayout connectionTools=ui.column();
+        Button setup=ui.button(ui.body,"Show connection and recovery setup",false,()->{});
+        ui.body.addView(connectionTools);
+        connectionTools.setVisibility(android.view.View.GONE);
+        setup.setOnClickListener(v->{
+            boolean open=connectionTools.getVisibility()!=android.view.View.VISIBLE;
+            connectionTools.setVisibility(open?android.view.View.VISIBLE:android.view.View.GONE);
+            setup.setText(open?"Hide connection and recovery setup":"Show connection and recovery setup");
+        });
         ui.button(
-                ui.body,
+                connectionTools,
+                "Bridge setup and report folder",
+                false,
+                () -> {
+                    startActivity(
+                            new Intent(this, DashboardActivity.class)
+                                    .putExtra("page", "Integration"));
+                });
+        ui.button(connectionTools, "Bluetooth PAN setup", false, this::panHelp);
+        panStatus = ui.info(connectionTools, "");
+        requestPan = ui.button(connectionTools, "Request paired iPhone network", false, this::requestPan);
+        releasePan = ui.button(connectionTools, "Release Bluetooth recovery link", false,
+                () -> PanRecoveryService.release("Bluetooth recovery request released by operator."));
+        peer = ui.button(connectionTools, "Choose and verify owned peer", false, this::choosePeer);
+        ui.button(
+                connectionTools,
                 "Open local Termux",
                 false,
                 () -> {
@@ -173,6 +195,7 @@ public final class AdvancedWifiActivity extends Activity {
     protected void onSaveInstanceState(Bundle s) {
         super.onSaveInstanceState(s);
         s.putString("export", exportName);
+        s.putBoolean("openAfterRecovery",openAfterRecovery);
     }
 
     private void notice(String note) {
@@ -353,12 +376,16 @@ public final class AdvancedWifiActivity extends Activity {
             return;
         }
         int index = profile.getSelectedItemPosition();
-        String selected = PROFILES[index];
+        String selected = PROFILES[index], site=siteLabel.getText().toString().trim();
+        if(!site.isEmpty()&&!site.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")){
+            siteLabel.setError("Use letters, numbers, underscores or dashes.");return;
+        }
         confirm(
                 "Authorize monitor mode?",
                 "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
                     + " The selected profile listens for beacons for five seconds per frequency."
-                    + " Keep the verified alternate link active and local recovery within reach.",
+                    + " Keep the verified alternate link active and local recovery within reach."
+                    + (site.isEmpty()?" Save without assigning a site.":" Add the verified result to site "+site+"."),
                 "Start authorized survey",
                 () -> {
                     id = UUID.randomUUID().toString().replace("-", "");
@@ -366,7 +393,9 @@ public final class AdvancedWifiActivity extends Activity {
                     session = new JSONObject();
                     readyAt = 0;
                     nextPoll = 0;
-                    send("start", id, selected);
+                    openAfterRecovery=true;
+                    prefs.edit().putString("last_site",site).apply();
+                    if(site.isEmpty())send("start",id,selected);else send("start",id,selected,site);
                 });
     }
 
@@ -465,6 +494,12 @@ public final class AdvancedWifiActivity extends Activity {
                 }
                 if (found.equals(id) || id.isEmpty()) {
                     session = r;
+                    if(openAfterRecovery && r.has("survey") && java.util.Arrays.asList(
+                            "complete","insufficient_observations","partial","cancelled").contains(r.optString("state"))
+                            && r.optJSONObject("recovery")!=null && "verified".equals(r.optJSONObject("recovery").optString("outcome"))){
+                        openAfterRecovery=false;
+                        SavedResultsActivity.open(this,"beacons",r.optString("survey"));
+                    }
                     if (action.equals("start")) {
                         readyAt = 0;
                         send("session", id);
@@ -534,7 +569,7 @@ public final class AdvancedWifiActivity extends Activity {
         JSONArray selected = ready.optJSONArray("configured");
         peerStatus.setText(
                 (selected == null
-                                ? "No saved recovery peer."
+                                ? "No saved recovery peer. Open connection and recovery setup below."
                                 : selected.optString(0) + " → " + selected.optString(1))
                         + "\n"
                         + ready.optString(
@@ -595,6 +630,7 @@ public final class AdvancedWifiActivity extends Activity {
                         + (restoration.isEmpty()
                                 ? ""
                                 : "\nLast manual restoration · " + restoration));
+        reviewRun.setEnabled(!active()&&!session.optString("survey").isEmpty());
         export.setEnabled(
                 matched
                         && !active()

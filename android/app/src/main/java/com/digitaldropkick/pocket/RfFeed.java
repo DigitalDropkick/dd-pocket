@@ -42,11 +42,7 @@ final class RfFeed {
     }
 
     Uri tree() {
-        String val =
-                context.getSharedPreferences("DashboardActivity", 0)
-                        .getString("termux_report_folder", "");
-        Uri u = Uri.parse(val);
-        return allowed(u) ? u : null;
+        return FieldDashboard.linkedTree(context);
     }
 
     InputStream open(String name) throws IOException {

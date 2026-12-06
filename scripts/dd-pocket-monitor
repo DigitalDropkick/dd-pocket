@@ -173,7 +173,9 @@ def operation_busy():
             return True
 
 
-def run_session(sid, profile):
+def run_session(sid, profile, site=""):
+    if site and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", site):
+        raise ValueError("Use a short site label with letters, numbers, underscores or dashes.")
     folder = session_folder(sid)
     if profile not in PROFILES:
         raise ValueError("Choose a supported beacon profile.")
@@ -186,6 +188,7 @@ def run_session(sid, profile):
             raise ValueError("Another advanced survey is active.")
         folder.mkdir(mode=0o700)
         state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(), "planned": PROFILES[profile]}
+        state["requested_site"] = site
         persist(folder, state)
         save(STATE / "latest", sid)
         requested = False
@@ -205,7 +208,7 @@ def run_session(sid, profile):
             state["state"] = "starting"
             persist(folder, state)
             with (folder / "collector.log").open("w") as out:
-                child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", "--profile", profile],
+                child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", "--profile", profile] + (["--site", site] if site else []),
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
                 deadline = time.monotonic() + 300
                 stopping = False
@@ -217,10 +220,19 @@ def run_session(sid, profile):
                         child.terminate()
                     time.sleep(0.25)
             actual = survey_folder(folder)
+            if actual:
+                state["survey"] = actual.name
             recovery = health(read(actual / "recovery.json")) if actual else {}
             state["recovery"] = recovery
             inventory = read(actual / "inventory.json") if actual else {}
             count = sum(row.get("valid_beacons", 0) for row in inventory.get("coverage", []))
+            if site:
+                state["site_import"] = "unconfirmed"
+                with (folder / "collector.log").open(errors="replace") as log:
+                    for line in log:
+                        imported = re.fullmatch(r"Survey ID: ([1-9][0-9]*)\n?", line)
+                        if imported:
+                            state.update(site_import="imported", survey_id=int(imported[1]))
             if recovery.get("outcome") != "verified":
                 state["state"] = "recovery_unverified" if recovery else "stopped_without_recovery_receipt"
             elif stopping:
@@ -309,7 +321,7 @@ def main(args):
         return readiness()
     if len(args) == 3 and args[0] == "configure":
         return configure(*args[1:])
-    if len(args) == 3 and args[0] == "start":
+    if len(args) in (3, 4) and args[0] == "start":
         return run_session(*args[1:])
     if len(args) == 2 and args[0] == "session":
         return session_status(args[1])

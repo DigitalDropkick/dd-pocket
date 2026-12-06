@@ -21,8 +21,8 @@ android {
         applicationId 'com.digitaldropkick.pocket.internal'
         minSdk 31
         targetSdk 34
-        versionCode 12
-        versionName '0.6.0-rc4.8'
+        versionCode 13
+        versionName '0.6.0-rc4.9'
         buildConfigField 'String', 'BACKEND_ID', '"' + backendId + '"'
     }
     buildTypes { debug { applicationIdSuffix '.debug' } }

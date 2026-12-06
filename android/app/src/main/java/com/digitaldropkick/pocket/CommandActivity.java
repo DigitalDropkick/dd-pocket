@@ -782,7 +782,12 @@ public final class CommandActivity extends Activity {
                 DIM);
     }
 
-    private void openAdvancedWifi() {
+    void savedResults(String view){
+        if(demo){notice("Exit training to open your private results.");return;}
+        SavedResultsActivity.open(this,view);
+    }
+
+    void openAdvancedWifi() {
         if (demo) {
             notice("Exit training to use the physical radio.");
             return;
@@ -1135,7 +1140,10 @@ public final class CommandActivity extends Activity {
 
     void history() {
         LinearLayout c = ui.card();
-        ui.actions(c, "Take snapshot", this::snapshot, "Report archive", this::archive);
+        ui.entry(c,"Saved results","Open a survey, review coverage or export your retained observations",CYAN,()->savedResults("all"));
+        ui.actions(c,"PCAP analysis",()->savedResults("pcap"),"Site history",()->savedResults("history"));
+        ui.actions(c,"Frozen baselines",()->savedResults("baseline"),"Report archive",this::archive);
+        ui.actions(c,"Take snapshot",this::snapshot,"Root Wi-Fi surveys",()->savedResults("beacons"));
         ui.section("Environmental snapshots");
         LinearLayout box = ui.card();
         if (snaps.isEmpty())
@@ -1201,11 +1209,11 @@ public final class CommandActivity extends Activity {
                                 + (outcome.equals("collecting")
                                         ? "in progress"
                                         : item.optInt("measured")
-                                                + " verified rows at close · tap to export"),
+                                                + " verified rows at close · tap to review"),
                         TEXT,
                         item.optString("state").equals("collecting")
                                 ? null
-                                : () -> panel.export(item.optString("id"), "android"));
+                                : () -> SavedResultsActivity.open(this,"all",item.optString("id")));
             }
         }
         ui.section("References and equipment");

@@ -128,10 +128,11 @@ final class FieldPanel {
                 () -> a.go("Evidence"));
         u.entry(
                 u.card(),
-                "Native monitor Wi-Fi",
-                "Supervised native receive mode and managed recovery",
+                "Root Wi-Fi survey",
+                "Check readiness, observe beacons, restore Wi-Fi and open saved results",
                 RfPlot.CYAN,
-                () -> a.legacy("Wi-Fi"));
+                a::openAdvancedWifi);
+        u.entry(u.card(),"Saved results","All recorded radios and PCAP analysis",RfPlot.CYAN,()->a.savedResults("all"));
     }
 
     String sourceLine(String src) {

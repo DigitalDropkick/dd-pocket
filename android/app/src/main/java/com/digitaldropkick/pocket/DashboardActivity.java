@@ -160,6 +160,7 @@ public final class DashboardActivity extends Activity {
         ui.section(content,"Advanced monitor-mode surveys");
         ui.button(content,"Advanced Wi-Fi monitor",true,()->startActivity(new Intent(this,AdvancedWifiActivity.class)));
         ui.info(content,"Termux interrupts managed Wi-Fi for a supervised survey. A verified alternate link and independent recovery guard are required.");
+        ui.button(content,"Saved root survey measurements",false,()->SavedResultsActivity.open(this,"beacons"));
         ui.button(content,"Backend setup",false,this::checkBackend);
         ui.button(content,"Configure session",true,()->field.form("series"));
         ui.section(content,"Collection status");LinearLayout panel=ui.panel(content);ui.info(panel,sessionLine());
@@ -195,7 +196,8 @@ public final class DashboardActivity extends Activity {
         for(Tool t:new Tool[]{Tool.OBSERVE_24,Tool.OBSERVE_5,Tool.HOME_SURVEY,Tool.REGENERATE})ui.tile(content,t.title,t.note,()->choose(t));
     }
     private void baselines(){
-        JSONObject site=field.records[2];ui.button(content,"Review site or compare holdout",true,()->field.form("review"));
+        ui.button(content,"Browse site history and frozen references",true,()->SavedResultsActivity.open(this,"baseline"));
+        JSONObject site=field.records[2];ui.button(content,"Prepare site review receipt",false,()->field.form("review"));
         if(site==null)ui.info(ui.panel(content),field.folderStatus+" · No site review loaded.");
         else{
             LinearLayout p=ui.panel(content);p.addView(ui.text(v(site,"site","Site"),20,PocketUi.INK,true));
@@ -279,7 +281,10 @@ public final class DashboardActivity extends Activity {
             .setNegativeButton("Cancel",null).setPositiveButton("Request check",(d,w)->requestBackendResult(new String[]{"status"},"status")).show());
         ui.button(content,"Review local status line",false,this::localStatus);
         ui.button(content,"Open Termux",false,this::openTermux);
-        for(Tool t:new Tool[]{Tool.PCAP,Tool.HISTORY,Tool.BASELINE})ui.tile(content,t.title,t.note,()->choose(t));
+        ui.section(content,"Saved local measurements");
+        ui.tile(content,"PCAP analysis","Open a retained capture or its saved statistics.",()->SavedResultsActivity.open(this,"pcap"));
+        ui.tile(content,"Home survey history","Browse actual site imports and measured coverage.",()->SavedResultsActivity.open(this,"history"));
+        ui.tile(content,"Check home / normal baseline","Review frozen references and compare a later survey.",()->SavedResultsActivity.open(this,"baseline"));
         ui.info(content,"DD Pocket Internal · "+BuildConfig.VERSION_NAME+" · code "+BuildConfig.VERSION_CODE);
     }
     private void openRecord(JSONObject j){

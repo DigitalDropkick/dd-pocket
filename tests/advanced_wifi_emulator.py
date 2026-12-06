@@ -31,7 +31,8 @@ def main():
     tap_text("System health")
     tap_text("Advanced Wi-Fi monitor")
     assert ui(text="Check backend and root").wait(timeout=4)
-    assert ui(textContains="code 12").exists
+    assert ui(textContains="code 13").exists
+    tap_text("Show connection and recovery setup")
     tap_text("Request paired iPhone network")
     assert ui(text="Request the paired Bluetooth network?").wait(timeout=4)
     tap("Cancel")
@@ -44,9 +45,11 @@ def main():
         shell("input", "keyevent", "KEYCODE_HOME")
         assert "PanRecoveryService" in shell("dumpsys", "activity", "services", pkg)
         launch()
-        if not ui(text="Advanced Wi-Fi").wait(timeout=2):
+        if not (ui(text="Release Bluetooth recovery link").wait(timeout=2) or ui(text="Advanced Wi-Fi").exists or ui(text="Show connection and recovery setup").exists):
             tap_text("System health")
             tap_text("Advanced Wi-Fi monitor")
+        if ui(text="Show connection and recovery setup").exists:
+            tap_text("Show connection and recovery setup")
         tap_text("Release Bluetooth recovery link")
         assert ui(textContains="released by operator").wait(timeout=4)
         assert "PanRecoveryService" not in shell("dumpsys", "activity", "services", pkg)
