@@ -32,6 +32,7 @@ public final class AwarenessActivity extends Activity {
     private Button permission, usbButton;
     private boolean bleOn, wifiOn, loraOn, listenOnly, periodicWifi, paused;
     private TextView discoveryNote;
+    private Button reviewButton;
     private int interval;
     private android.content.SharedPreferences preferences;
     private LiveDetails details;
@@ -177,6 +178,21 @@ public final class AwarenessActivity extends Activity {
                     () -> selectOverview(true),
                     "Signal radar",
                     () -> selectOverview(false));
+            reviewButton = ui.button(ui.body, "Checking new identities…", false, () -> {
+                EnvironmentState s = held == null ? engine.latest : held.state;
+                if (s == null || s.reviewNew.isEmpty()) return;
+                String[] names = new String[s.reviewNew.size()];
+                for (int i = 0; i < names.length; i++) {
+                    JSONObject row = s.reviewNew.get(i);
+                    String name = row.optString("name");
+                    names[i] = row.optString("src") + " · " + row.optString("addr")
+                            + (name.isEmpty() ? "" : "\n" + name);
+                }
+                new AlertDialog.Builder(this).setTitle("New to saved history")
+                        .setItems(names, (dialog, i) -> details.show(s.reviewNew.get(i)))
+                        .setNegativeButton("Close", null).show();
+            });
+            reviewButton.setEnabled(false);
             ui.button(ui.body, "Live readings", false, this::selectReadings);
             LinearLayout readingActions = ui.row();
             ui.body.addView(readingActions);
@@ -346,12 +362,18 @@ public final class AwarenessActivity extends Activity {
         if (recordingPanel != null) recordingPanel.update(state);
         if (state == null) {
             storageStatus = "\n" + engine.diagnosticError();
+            reviewButton.setEnabled(false);
+            reviewButton.setText("Identity review unavailable");
             overview.unavailable(storageStatus);
             if (readings != null) readings.unavailable(storageStatus);
             return;
         }
         receiverHealth = state.health;
         EnvironmentState shown = held == null ? state : held.state;
+        int newcomers = shown.reviewNew.size();
+        reviewButton.setEnabled(newcomers > 0);
+        reviewButton.setText(newcomers == 0 ? "No new identities to review" : "Review new identities · " + newcomers);
+        reviewButton.setTextColor(newcomers == 0 ? PocketUi.MUTED : PocketUi.AMBER);
         radar.environment(shown);
         overview.show(shown);
         if (readingPage.getVisibility() == android.view.View.VISIBLE) readings.show(shown);

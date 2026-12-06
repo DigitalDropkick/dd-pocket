@@ -25,6 +25,7 @@ final class EnvironmentState {
     final int[] trend = new int[5];
     final JSONObject health;
     int unclassified, expected, newHere;
+    final List<JSONObject> reviewNew = new ArrayList<>();
     final List<JSONObject> measurements = new ArrayList<>();
     final List<JSONObject> temporaryMesh = new ArrayList<>();
     long lastIngestionLatency;
@@ -294,6 +295,7 @@ final class EnvironmentState {
                         || sources.contains("|" + src + "|"))) continue;
                 if (!("All".equals(confidence)
                         || confidence.equals(rank)
+                        || (IdentityReview.FILTER.equals(confidence) && IdentityReview.isNew(row))
                         || ("known".equals(confidence)
                                 && ("verified".equals(rank) || "probable".equals(rank))))) continue;
                 if (!row.has("rssi")

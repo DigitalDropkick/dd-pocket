@@ -226,7 +226,10 @@ final class RfPlot extends View {
             else if (confidence.equals("Probable")) circle(c, x, y, d(7), AMBER, false, d(1.5f));
             else if (confidence.equals("Advertised clue"))
                 circle(c, x, y, d(6), 0xff94aab7, false, d(1));
-            if (RfEvidence.recent(e.optLong("first"), now, RfEvidence.FRESH))
+            if (IdentityReview.isNew(e)) {
+                circle(c, x, y, d(10), AMBER, false, d(2));
+                text(c, "+", x + d(8), y - d(6), AMBER, 14);
+            } else if (!e.has("review_status") && RfEvidence.recent(e.optLong("first"), now, RfEvidence.FRESH))
                 circle(c, x, y, d(8), AMBER, false, d(1));
             if (animate && age < 4000) {
                 float wave = (SystemClock.elapsedRealtime() % 1400) / 1400f;

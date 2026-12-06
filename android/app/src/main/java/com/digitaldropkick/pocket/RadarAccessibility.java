@@ -82,6 +82,7 @@ final class RadarAccessibility extends AccessibilityNodeProvider {
                         + row.optInt("rssi")
                         + " dBm · "
                         + SignalReading.evidence(row)
+                        + (row.has("review_status") ? " · " + row.optString("review_status") : "")
                         + (row.optString("relationship").isEmpty()
                                         || "Familiar".equals(row.optString("relationship"))
                                 ? ""

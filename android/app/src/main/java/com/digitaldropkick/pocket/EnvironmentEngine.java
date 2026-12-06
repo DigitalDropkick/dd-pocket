@@ -54,6 +54,7 @@ final class EnvironmentEngine {
     private final Map<String, JSONObject> previouslyObserved = new HashMap<>();
     // First reception in a continuous recent episode. A busy sliding window must not mint new
     // arrivals.
+    private final IdentityReview identityReview = new IdentityReview();
     private final Map<String, Long> arrivals = new HashMap<>();
     private final Map<String, String> states = new TreeMap<>();
     private final Map<String, JSONObject> temporaryHealth = new ConcurrentHashMap<>();
@@ -226,6 +227,7 @@ final class EnvironmentEngine {
                                         ref,
                                         health);
 
+                        identityReview.project(s, disk.getReadableDatabase(), opened);
                         arrivals.keySet().retainAll(s.observed);
                         for (String id : s.observed) {
                             JSONObject current = s.current.get(id);
@@ -236,6 +238,7 @@ final class EnvironmentEngine {
                                     String change =
                                             current.has("asset_id")
                                                     ? "Registered identity observed"
+                                                    : IdentityReview.isNew(current) ? IdentityReview.NEW
                                                     : id.startsWith("wifi|")
                                                             ? "AP first seen in window"
                                                             : "First seen in window";

@@ -182,8 +182,8 @@ final class RadarPane extends LinearLayout {
                 "RSSI rings · center ≥ −40 dBm, edge ≤ −120 dBm. Angle is layout only.  ● LoRa   ■"
                     + " Wi-Fi   ▲ BLE\n"
                     + "White outline · verified or familiar. Amber · probable. Gray · advertised"
-                    + " clue. Green underline · expected at selected site. A fresh halo marks the"
-                    + " first local sighting of this address; BLE addresses can rotate.",
+                    + " clue. Green underline · expected here. Amber + on Live · new to saved history."
+                    + " Addresses can rotate.",
                 13);
         choose = new Button(activity);
         choose.setAllCaps(false);
@@ -196,9 +196,9 @@ final class RadarPane extends LinearLayout {
         registry.setText("Registry · all identities");
         registry.setOnClickListener(
                 v -> {
-                    String[] ranks = {
-                        "All", "known", "familiar", "unclassified", "verified", "probable"
-                    };
+                    String[] ranks = shared
+                            ? new String[]{"All", IdentityReview.FILTER, "known", "familiar", "unclassified", "verified", "probable"}
+                            : new String[]{"All", "known", "familiar", "unclassified", "verified", "probable"};
                     new AlertDialog.Builder(activity)
                             .setTitle("Registry confidence")
                             .setItems(
@@ -626,6 +626,7 @@ final class RadarPane extends LinearLayout {
                         + SignalReading.evidence(e)
                         + " · "
                         + SignalReading.freshness(e.optString("src"), e.optLong("at"), at);
+        if (e.has("review_status")) summary += " · " + e.optString("review_status");
         if (!e.optString("relationship").isEmpty()
                 && !"Familiar".equals(e.optString("relationship")))
             summary += " · " + e.optString("relationship");

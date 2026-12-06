@@ -108,6 +108,7 @@ final class EnvironmentOverview {
                         + " unclassified · "
                         + state.newHere
                         + " first seen in window"
+                        + " · " + state.reviewNew.size() + " new to saved history"
                         + (state.recordingStarted > 0
                                 ? "\nOldest open recording · "
                                         + Math.max(

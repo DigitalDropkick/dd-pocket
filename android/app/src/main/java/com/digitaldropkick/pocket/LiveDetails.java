@@ -362,6 +362,9 @@ final class LiveDetails {
                         ? data.claim.optString("confidence")
                         : data.mark != null ? "familiar" : "unclassified";
         RegistryForms.text(body, row.optString("src") + " · " + rank + "\n" + addr);
+        if (row.has("review_status") && "unclassified".equals(rank))
+            RegistryForms.text(body, row.optString("review_status")
+                    + (IdentityReview.isNew(row) ? " · No earlier saved measurement of this exact identity before this visit. An address can rotate." : ""));
         if (data.mark != null) RegistryForms.text(body, markLabel(data.mark));
         long time = measured.optLong("at");
         TextView measurement = RegistryForms.text(body, "");
