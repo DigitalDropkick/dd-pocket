@@ -122,7 +122,7 @@ features:
     entry_points: ["Live → Expand radar"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RadarPane.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarAccessibility.java"]
     automated: ["tests/radar_window.py","tests/expanded_radar_emulator.py"]
-    emulator: "prior-suite · docs/rc4/network-inventory.md"
+    emulator: "pass · RC4.19 expanded to 4.3 times the compact radar area at enlarged text. Overlap selection, pan, zoom, a 23 dB change and rotation passed."
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
     evidence: ["docs/rc4/operational-state.md","docs/rc4/network-inventory.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
@@ -319,8 +319,8 @@ features:
     purpose: "Retain, import and export v1/v2 reports and recover unfinished surveys"
     entry_points: ["BLE report → Archive or import"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BleArchive.java","android/app/src/main/java/com/digitaldropkick/pocket/BleArchiveActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ArchivedObservations.java","android/app/src/main/java/com/digitaldropkick/pocket/LocalReports.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/asset_registry_emulator.py"]
-    emulator: "prior-suite · docs/rc4/awareness-registry.md"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/asset_registry_emulator.py","tests/e2e/report_library.py"]
+    emulator: "pass · RC4.19 imported v1/v2, reconciled dated and undated aggregates, read the private originals and exported identical bytes. Re-import after restart kept one historical row and archive receipt per file."
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
     evidence: ["docs/rc4/saved-results.md","docs/rc4/awareness-registry.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
@@ -741,12 +741,12 @@ features:
     purpose: "Import reviewed local JSON reports, search observations, export individual results"
     entry_points: ["Evidence → Reports; BLE archive"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LocalReports.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportModel.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/saved_results_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/saved_results_emulator.py","tests/e2e/report_library.py"]
+    emulator: "pass · RC4.19 opened both BLE report formats. Search isolated one observation, details showed its address and RSSI summary, and exported JSON matched the private file."
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/saved-results.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Other report formats and the signed handset require separate acceptance."
+    status: "partial"
   - id: "bundle"
     profile: "archive"
     purpose: "Pull all saved phone and linked native results with optional originals and checksums"
@@ -929,9 +929,9 @@ features:
     purpose: "Use explicitly selected synthetic or debug preview independently of operational data"
     entry_points: ["Debug fixture launcher and test emulator only"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CommandActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
-    automated: ["tests/dashboard_backend.py","tests/rc3_emulator.py"]
-    emulator: "pending · suite attached where applicable"
-    physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/collection-engine.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    automated: ["tests/dashboard_backend.py","tests/rc3_emulator.py","tests/expanded_radar_emulator.py"]
+    emulator: "pass · seven synthetic radar rows in the training journal and zero matching rows in the field journal on RC4.19"
+    physical: "Debug emulator workflow only. No synthetic fixture ran on the OnePlus."
+    evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The scope is the debug fixture and its separate training journal. Physical RF acceptance uses measured input only."
+    status: "simulated-pass"
