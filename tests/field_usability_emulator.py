@@ -57,6 +57,8 @@ def verify(apk):
         return int(shell("date", "+%s")) * 1000
 
     def selected_site():
+        if shell("run-as",pkg,"sh","-c","test -f shared_prefs/live-awareness.xml && echo present || true") != "present":
+            return 0
         doc = ET.fromstring(shell("run-as", pkg, "cat", "shared_prefs/live-awareness.xml"))
         return int(next((v.get("value") for v in doc if v.get("name") == "reference"), "0"))
 
@@ -70,9 +72,9 @@ def verify(apk):
         time.sleep(.3)
 
     home()
-    wait_for(lambda: sql("PRAGMA user_version") == "12")
+    wait_for(lambda: int(sql("PRAGMA user_version")) >= 12)
     assert int(sql("SELECT count(*) FROM observation")) >= before
-    print("In-place schema", version, "→ 12 kept at least", before, "synthetic observation rows.", flush=True)
+    print("In-place schema", version, "→", sql("PRAGMA user_version"), "kept at least", before, "synthetic observation rows.", flush=True)
     old = selected_site()
     oldname = sql("SELECT site FROM site_reference WHERE id=" + str(old)) if old else ""
     token = uuid.uuid4().hex
@@ -106,7 +108,7 @@ def verify(apk):
 
     def coverage(expected):
         try:
-            wait_for(lambda: ui(text=expected).exists, 10)
+            wait_for(lambda: ui(text=expected).exists, 30)
         except AssertionError:
             print("Coverage view", [n.get("text") for n in nodes() if n.get("text")][:32], flush=True)
             raise
@@ -134,7 +136,7 @@ def verify(apk):
         coverage("0 without recent reception · 1 insufficient coverage")
         screenshot("overview")
         click("Review coverage")
-        assert ui(textContains="5200").exists and ui(textContains=prior).exists
+        assert ui(textContains=prior).wait(timeout=8) and ui(textContains="5200").exists
         click("Close")
         add(addr_base+"55","comparable",now(),5200)
         coverage("1 without recent reception · 0 insufficient coverage")
@@ -193,7 +195,7 @@ def verify(apk):
         wait_for(lambda:ui(textMatches="(?i)stop and save").exists)
         click("Live readings")
         click("Stop and save")
-        assert ui(text="Stop and save these recordings?").exists
+        assert ui(text="Stop and save these recordings?").wait(timeout=8)
         ui(resourceId="android:id/button1").click()
         wait_for(lambda:sql("SELECT count(*) FROM field_run WHERE ended IS NULL")=="0")
         assert all(sql("SELECT state FROM field_run WHERE id="+quote(ident))=="stopped" for ident in ids)

@@ -1,5 +1,6 @@
 """Exercise the no-Termux safety boundary on an isolated API 33 emulator."""
 import argparse
+import re
 from pathlib import Path
 import subprocess
 
@@ -31,7 +32,8 @@ def main():
     tap_text("System health")
     tap_text("Advanced Wi-Fi monitor")
     assert ui(text="Check backend and root").wait(timeout=4)
-    assert ui(textContains="code 16").exists
+    code = re.search(r"versionCode=(\d+)", shell("dumpsys","package",pkg))[1]
+    assert ui(textContains="code "+code).exists
     tap_text("Show connection and recovery setup")
     tap_text("Request paired iPhone network")
     assert ui(text="Request the paired Bluetooth network?").wait(timeout=4)

@@ -55,7 +55,13 @@ def main():
           replace({quote(template)},'#INDEX#',i),
           '{sid}','advertisement',-43,'{ble}' FROM n""")
     last = sql("SELECT coalesce(max(rowid),0) FROM snapshot")
-    click("Take snapshot")
+    for attempt in range(3):
+        click("Take snapshot")
+        if ui(text="Save environmental snapshot?").wait(timeout=4):
+            break
+        if not ui(description="Home tab").exists:
+            raise AssertionError("Snapshot confirmation did not open from Home")
+    assert ui(text="Save environmental snapshot?").exists
     click("Save snapshot")
     wait_for(lambda:int(sql("SELECT coalesce(max(rowid),0) FROM snapshot")) > int(last))
     # This database is synthetic. Fetch a single bounded snapshot to verify its detail and bins.

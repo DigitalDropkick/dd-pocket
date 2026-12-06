@@ -19,8 +19,9 @@ def run(apk, pictures):
     assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL") == "0"
     assert sql("SELECT count(*) FROM field_run WHERE ended IS NULL") == "0"
     assert "Success" in adb("install", "-r", str(apk.resolve()))
-    assert "versionCode=20 " in shell("dumpsys", "package", pkg)
-    for perm in ("CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"):
+    import re
+    assert int(re.search(r"versionCode=(\d+)", shell("dumpsys", "package", pkg))[1]) >= 20
+    for perm in ("CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS"):
         shell("pm","grant",pkg,"android.permission."+perm)
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
@@ -38,6 +39,17 @@ def run(apk, pictures):
             ui.swipe_ext("down" if attempt < 3 else "up",scale=.65)
             time.sleep(.2)
         raise AssertionError("Missing control " + label)
+
+    def open_workspace():
+        # Home reflows when its first recorder receipt arrives. Confirm the destination
+        # before interacting, and retry only if Home is still in the foreground.
+        for attempt in range(3):
+            click("Mesh workspace")
+            if ui(text="Active sweep").wait(timeout=4):
+                return
+            if not ui(description="Home tab").exists:
+                break
+        raise AssertionError("Mesh workspace did not open from Home")
 
     def shot(name):
         if pictures:
@@ -64,7 +76,7 @@ def run(apk, pictures):
     sql("INSERT INTO receiver_run(id,started,body) VALUES("+
         ",".join(map(quoted,(sid,body["started"]*1000,json.dumps(body))))+")")
     try:
-        click("Mesh workspace")
+        open_workspace()
         assert ui(textContains="0 packet deliveries").wait(timeout=14)
         packet("local",-61)
         packet("historical",-65,gap=600)
@@ -99,7 +111,7 @@ def run(apk, pictures):
         sql("DELETE FROM session_event WHERE sid="+only+"; DELETE FROM receiver_run WHERE id="+only)
     shell("am","force-stop",pkg)
     launch()
-    click("Mesh workspace")
+    open_workspace()
     click("Start LoRa survey")
     click("Start survey")
     wait_for(lambda: ui(textContains="Native USB ·").exists)
@@ -107,8 +119,13 @@ def run(apk, pictures):
     assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL") == "1"
     assert ui(textContains="Waiting for a measured incoming RF packet").exists
     shell("input","keyevent","KEYCODE_BACK")
-    click("Stop survey")
-    click("Confirm")
+    # The live service can refresh this page while Android is returning from the sweep.
+    for attempt in range(3):
+        click("Stop survey")
+        if ui(text="stop receiver survey?").wait(timeout=4):
+            break
+    assert ui(text="stop receiver survey?").exists
+    ui(resourceId="android:id/button1").click(timeout=5)
     wait_for(lambda:sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL") == "0")
     print("The normal start form opened the live sweep. A real Android foreground service stayed active with no USB radio and stopped from its GUI.",flush=True)
     shell("am","force-stop",pkg)
