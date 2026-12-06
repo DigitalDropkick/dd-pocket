@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Supervised advanced Wi-Fi
+
+An operator can use the graphical tools screen to check the actual Termux bridge, verify an owned peer through an independent interface, collect a bounded beacon survey and inspect its managed recovery and coverage. Live Bluetooth, ordinary Android Wi-Fi discovery and exact-identity site expectations work independently. [Advanced Wi-Fi field guide](docs/rc4/advanced-wifi.md)
+
 ## Follow a signal from Live
 
 An operator can select one exact observed identity, read its changing signal strength at arm’s length and opt into pulses when new measurements strengthen. Show sample age and clear the meter once fresh measurements stop. An unmatched observation can be reviewed against the site baseline and independent equipment evidence. A quiet display describes the phone’s available coverage.

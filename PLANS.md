@@ -1,5 +1,11 @@
 # DD Pocket field acceptance
 
+## RC4.7 advanced Wi-Fi hardware acceptance
+
+1. Completed the in-place owner-signed code 11 installation, matching 22-tool backend and direct dashboard execution check on the physical OnePlus.
+2. With the Acer connected via USB and normal Wi-Fi associated, establish an IPv4 address on the owned alternate link. Verify the iPhone's actual PAN gateway or another operator-selected host. Proceed after the source-bound route and reply pass. Record the failed stage if they do not.
+3. At an authorized site, run a supervised Quick pass. Observe both dwell receipts and verify managed driver, Android Wi-Fi, association and global IP separately. Run a second bounded pass to test **Stop and restore**, recovery after leaving the activity and retention of partial observations. Store local export and diagnostic receipts. Treat whole-Termux loss and a reboot as separate cases requiring local recovery. [Acceptance route](docs/rc4/advanced-wifi.md)
+
 ## RC4.6 field check
 
 Sign the code 10 candidate on the Acer. Once any active survey has ended, verify the owner certificate, candidate payload and an in-place upgrade from code 9. On Live, select a known local AP or an owned advertising accessory. Check the meter, sample age and identity on the OnePlus. With the owner holding the phone, enable vibration, vary reception and distinguish a felt pulse from a changing screen. The meter and enrollment use the same point panel. [Procedure](docs/rc4/signal-locator.md)

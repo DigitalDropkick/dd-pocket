@@ -1,16 +1,16 @@
 # Internal release and handset acceptance
 
-The operator approved `com.digitaldropkick.pocket.internal`. The current candidate is 0.6.0-rc4.6, code 10. The code 9 owner release accepts an in-place update using the same public signing certificate. Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. The new app creates its own private archive. A Termux utility update is a separate operation shared by all dashboards.
+The operator approved `com.digitaldropkick.pocket.internal`. The current candidate is 0.6.0-rc4.7, code 11. Earlier owner releases with version codes 9 and 10 accept an in-place update using the same public signing certificate. Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. The new app creates its own private archive. A Termux utility update is a separate operation shared by all dashboards.
 
 ## Short path for the owner
 
-On the Acer, the prepared code 10 kit includes the reviewed digest and existing public certificate pin. Run this wrapper in a private terminal and enter the existing keystore path, alias `dd-pocket` and password at the prompts.
+On the Acer, the prepared code 11 kit includes the reviewed digest and existing public certificate pin. Run this wrapper in a private terminal and enter the existing keystore path, alias `dd-pocket` and password at the prompts.
 
 ```bash
-bash "$HOME/Desktop/DD-Pocket-RC4.6-Owner-Kit/sign-rc4.6.sh"
+bash "$HOME/Desktop/DD-Pocket-RC4.7-Owner-Kit/sign-rc4.7.sh"
 ```
 
-The wrapper verifies the reviewed payload and writes the signed APK alongside the unsigned APK. [RC4.6 signal locator and physical acceptance](rc4/signal-locator.md)
+At **Owner keystore path**, paste the literal absolute path from the owner's private Acer handoff. At **Owner key alias**, enter `dd-pocket`. Enter passwords only in the local signer. The wrapper supplies both public hashes and writes `DD-Pocket-0.6.0-rc4.7-signed.apk` beside the unsigned APK. If that output already exists, verify it before signing again. [RC4.7 advanced Wi-Fi and physical acceptance](rc4/advanced-wifi.md)
 
 With a backed-up owner key, the reviewed unsigned SHA-256 and the independently recorded public certificate SHA-256, run one command in your private terminal from the candidate checkout. The helper asks for the keystore path and alias. Android's signer prompts for passwords locally.
 
@@ -31,12 +31,12 @@ When you authorize the physical install, transfer only the verified signed APK o
 ```bash
 set -e
 umask 077
-bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" 10
+bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" 11
 test ! -e "$signed"
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$owner_keystore" --ks-key-alias "$owner_alias" \
   --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
   --v4-signing-enabled false --out "$signed" "$unsigned"
-bash release/verify-apk.sh signed "$signed" "$cert_sha" 10 "$unsigned"
+bash release/verify-apk.sh signed "$signed" "$cert_sha" 11 "$unsigned"
 ```
 
 Keep signed and unsigned hashes, public certificate pin, version, source revision and backend fingerprint as the release receipt. The verifier checks alignment, package, version, debuggability, modern signature, single signer and identical uncompressed entries to the reviewed input. CI receives only unsigned builds. Increment the version code for every subsequent update under this ID.

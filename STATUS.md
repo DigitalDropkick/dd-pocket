@@ -1,5 +1,13 @@
 # DD Pocket release status
 
+## December 5 · RC4.7 advanced Wi-Fi
+
+Product `5d58edb90818040e44fe7f7ccac8a52d98999ca1` on `feature/rc47-advanced-wifi` builds code 11, schema 6. Two clean Acer release builds and the downloaded integration artifact matched byte for byte. Unsigned APK SHA-256 `68506790a663ed7f38b63991eb6e12781356c6b814e7e3e69982a900e7d9fda8` (624,296 bytes). The matched 22-file Termux runtime fingerprint is `e7666e00713402e9d007f1f44723cb5c6d5bb2fdccd3d965934a5ef2a4ea9e09`. [Integration run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47589428141)
+
+Advanced Wi-Fi invokes a fingerprint-checked Termux helper, discovers alternate interfaces and verifies an owned peer before saving it. Four bounded beacon profiles reuse the existing radio lock, recovery guard, `monscan`, `monreport` and `wifiup`. The dashboard can check readiness, start, poll, stop, request emergency recovery and export. Local site expectations remain available from Live. [Operator guide](docs/rc4/advanced-wifi.md)
+
+Acer validation passed 50 JVM tests, five radar SQL cases, ten shell suites, the backend compatibility check and two new synthetic monitor integration tests. The tests covered rejected peers, refusal with missing root or an unreachable peer, previous configuration preservation, a completed fixture, a competing session, cancellation, staged recovery and repeat export. Android lint reported zero errors and 92 warnings. A disposable Android 13 emulator reached Advanced Wi-Fi through Home, displayed code 11 and PAN setup, and kept start and restoration disabled after the optional permission was declined without Termux installed. See [DEVICE.md](DEVICE.md) for physical results.
+
 ## December 5 · RC4.6 selected-signal meter
 
 Product `18018315d3515f65c06d4de3632e9a7ee5a86f49` on `feature/rc46-signal-meter` builds version code 10. Two clean Acer release builds and the downloaded [GitHub integration artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47587443509) matched byte for byte, with unsigned SHA-256 `a731fedaf39aedfecd65597c73b33f8fbed356e941345edbbd8ec9ad87e7bf71` (598,624 bytes). The package, schema 6 and backend fingerprint match RC4.5. The point panel puts **Open signal locator** below the site-baseline action. The locator adds a large measurement, accessible fill meter and opt-in haptic feedback for stronger fresh signals.
