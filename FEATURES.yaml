@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.17 is the verified installation and RC4.18 is the development candidate."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.19 is the last verified owner-signed installation. RC4.20 is the time-window export and identity review candidate."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -790,6 +790,28 @@ features:
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
     evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md"]
     limitations: "The fixture uses a disposable local test station. Delivery to an owner's remote receiver needs independent confirmation."
+    status: "simulated-pass"
+  - id: "analysis.period"
+    profile: "archive"
+    purpose: "Save a verified local rolling ZIP covering 6, 12 or 24 hours, 3 days or 7 days"
+    entry_points: ["Home → Export time window", "Analysis export → Time window"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExportActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java","android/app/src/main/java/com/digitaldropkick/pocket/ExportPeriod.java","android/app/src/main/java/com/digitaldropkick/pocket/PeriodAttachments.java","android/app/src/main/java/com/digitaldropkick/pocket/PeriodIdentities.java"]
+    automated: ["tests/e2e/period_export.py","tests/e2e/verify_analysis.py","android/app/src/test/java/com/digitaldropkick/pocket/ExportPeriodTest.java"]
+    emulator: "pass · all five presets wrote verified local ZIPs on Android 13. Independent readback reconciled dated records, stable aliases, consented originals and unchanged incremental cursors."
+    physical: "pending · operator-signed RC4.20 export to the phone's selected folder"
+    evidence: ["docs/validation/analysis-export.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Only retained data has a historical record. Whole overlapping originals and current registry context have separate scope."
+    status: "simulated-pass"
+  - id: "live.identity-review"
+    profile: "env"
+    purpose: "Review fresh exact radio identities with no earlier saved measurement or owner classification"
+    entry_points: ["Live → Review new identities", "Live radar point → Classify device"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/IdentityReview.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentState.java","android/app/src/main/java/com/digitaldropkick/pocket/AwarenessActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
+    automated: ["tests/e2e/new_identities.py","android/app/src/test/java/com/digitaldropkick/pocket/ExportPeriodTest.java"]
+    emulator: "pass · RC4.20 distinguished saved and fresh exact Wi-Fi addresses, excluded current expectations and existing registry assignments, and read back a new familiarity mark after restart"
+    physical: "pending · signed OnePlus check with owned equipment"
+    evidence: ["docs/validation/analysis-export.md","docs/ENGINEERING_LOG.md"]
+    limitations: "An address can rotate. Earlier temporary sightings outside the present visit may have no durable record. Ownership requires operator evidence."
     status: "simulated-pass"
   - id: "analysis.complete"
     profile: "archive"

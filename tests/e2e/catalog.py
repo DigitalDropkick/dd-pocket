@@ -73,7 +73,7 @@ def audit():
     java = {str(path.relative_to(ROOT)) for path in (ROOT / JAVA).rglob("*.java")}
     missing = (entrypoints | java) - linked
     assert not missing, "Unregistered product components: " + ", ".join(sorted(missing))
-    assert {"analysis.incremental", "usb", "live.radar", "recovery", "migration"} <= ids
+    assert {"analysis.incremental", "analysis.period", "live.identity-review", "usb", "live.radar", "recovery", "migration"} <= ids
     return {"workflows": len(ids), "by_status": dict(sorted(counts.items())),
             "emulator": dict(emulator), "hardware": dict(physical),
             "enforced_entrypoints": len(entrypoints), "production_java_sources": len(java)}

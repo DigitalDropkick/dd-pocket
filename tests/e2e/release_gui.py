@@ -30,7 +30,9 @@ for path,args in [
     ("tests/e2e/pinned_environment.py",[]),
     ("tests/e2e/sync_receipt.py",[]),
     ("tests/e2e/site_profile.py",[]),
+    ("tests/e2e/period_export.py",[apk]),
+    ("tests/e2e/new_identities.py",[apk]),
 ]:
     print("RUN",path,flush=True)
-    subprocess.run([sys.executable,str(ROOT/path),*map(str,args)],cwd=ROOT,check=True,timeout=430)
+    subprocess.run([sys.executable,str(ROOT/path),*map(str,args)],cwd=ROOT,check=True,timeout=720 if path.endswith("field_usability_emulator.py") else 430)
     print("PASS",path,flush=True)

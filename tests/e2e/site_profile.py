@@ -43,8 +43,11 @@ def run():
     home()
     button("Baseline Manager")
     button("Create site")
-    ui(className="android.widget.EditText").set_text(original)
-    ui(resourceId="android:id/button1").click()
+    assert ui(text="Create local site").wait(timeout=8)
+    site_field = ui(resourceId="android:id/custom").child(className="android.widget.EditText")
+    site_field.set_text(original)
+    assert site_field.get_text() == original
+    ui(resourceId="android:id/button1", textMatches="(?i)create").click(timeout=6)
     query = "SELECT id FROM site_reference WHERE site='" + original + "'"
     wait_for(lambda: bool(sql(query)))
     ref = sql(query)
