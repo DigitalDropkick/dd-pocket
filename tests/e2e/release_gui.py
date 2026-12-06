@@ -28,6 +28,7 @@ for path,args in [
     ("tests/field_usability_emulator.py",[apk]),
     ("tests/collector_fault_emulator.py",[]),
     ("tests/e2e/pinned_environment.py",[]),
+    ("tests/e2e/sync_receipt.py",[]),
 ]:
     print("RUN",path,flush=True)
     subprocess.run([sys.executable,str(ROOT/path),*map(str,args)],cwd=ROOT,check=True,timeout=430)

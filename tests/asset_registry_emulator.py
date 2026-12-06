@@ -36,9 +36,12 @@ def choose_file(name):
     raise AssertionError("Synthetic export unavailable in local picker")
 
 def conflict_fixture(name, document):
-    # MediaStore makes the synthetic local document visible to the Android picker.
+    local_document(name, json.dumps(document).encode(), "application/json")
+
+def local_document(name, contents, mime_type):
+    # Inserting into MediaStore also indexes the document for Android's local file picker.
     uri=shell("content","insert","--uri","content://media/external_primary/downloads",
-              "--bind","_display_name:s:"+name,"--bind","mime_type:s:application/json",
+              "--bind","_display_name:s:"+name,"--bind","mime_type:s:"+mime_type,
               "--bind","relative_path:s:Download/")
     match=re.search(r"content://\S+",uri)
     if match:
@@ -52,7 +55,7 @@ def conflict_fixture(name, document):
     import subprocess
     from live_radar_emulator import serial
     subprocess.run(["adb","-s",serial,"shell","-T","content","write","--uri",uri],
-                   input=json.dumps(document).encode(),stdout=subprocess.DEVNULL,check=True)
+                   input=contents,stdout=subprocess.DEVNULL,check=True)
 
 def main():
     assert shell("getprop","ro.kernel.qemu")=="1"

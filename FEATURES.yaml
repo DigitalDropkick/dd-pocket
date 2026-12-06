@@ -209,12 +209,12 @@ features:
     purpose: "Calibrate an owned advertiser at controlled distances; show uncertainty"
     entry_points: ["Inventory → observation → Calibrate"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldPanel.java","android/app/src/main/java/com/digitaldropkick/pocket/SignalLocator.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/e2e/advertiser_inventory.py"]
+    emulator: "pass · RC4.18 refused calibration of an unlabeled advertiser and stored a 15 m reference with its measured virtual RSSI samples after explicit labeling"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/bluetooth-validation.md"]
+    evidence: ["docs/bluetooth-validation.md","docs/ENGINEERING_LOG.md"]
     limitations: "An approximate RSSI threshold requires owned equipment and controlled distances. Random addresses do not count physical devices."
-    status: "implemented-untested"
+    status: "partial"
   - id: "record.control"
     profile: "field"
     purpose: "Start and stop one or more compatible bounded recorders and reopen last result"
@@ -275,45 +275,45 @@ features:
     purpose: "Inspect unnamed advertisers, connectability, raw metadata and signal sample counts"
     entry_points: ["Inventory → Bluetooth; Live → point details"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Advertisement.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java","android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/e2e/advertiser_inventory.py"]
+    emulator: "pass · RC4.18 collected an unnamed nonconnectable advertiser and opened its exact address, raw bytes and signal evidence from Inventory"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/bluetooth-validation.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/bluetooth-validation.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Current-candidate reception and RF characteristics of a physical accessory need a handset repeat."
+    status: "simulated-pass"
   - id: "identification"
     profile: "ble"
     purpose: "Interpret locally cached manufacturer and service identifiers with uncertainty"
     entry_points: ["Bluetooth observation details"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AssignedNumbers.java","android/app/src/main/java/com/digitaldropkick/pocket/Advertisement.java","android/app/src/main/assets/licenses/N0RMA.txt"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/e2e/advertiser_inventory.py"]
+    emulator: "pass · observed company ID 76 and service UUID 180D decoded in the saved row and GUI. No asset match was created"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/bluetooth-validation.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/bluetooth-validation.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The virtual payload exercises two public identifiers. Physical manufacturer, model and ownership require independent evidence."
+    status: "simulated-pass"
   - id: "classic"
     profile: "ble"
     purpose: "Run optional Classic discovery while respecting PAN and platform constraints"
     entry_points: ["Home → Bluetooth Classic"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/e2e/classic_inquiry.py"]
+    emulator: "pass · one operator-confirmed bounded Classic inquiry finished with zero responses. Its saved result reported insufficient after navigation and restart"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/bluetooth-validation.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/bluetooth-validation.md","docs/ENGINEERING_LOG.md"]
+    limitations: "No discoverable Classic peripheral or active PAN was present. Response decoding and coexistence remain open on owned hardware."
+    status: "partial"
   - id: "local.events"
     profile: "ble"
     purpose: "Monitor the phone's own pairing, bond and connection events"
     entry_points: ["Inventory → Phone Bluetooth; collector settings"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/e2e/classic_inquiry.py"]
+    emulator: "pass · local adapter state with discoverability was retained separately from measured discovery responses and reopened after restart"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/bluetooth-validation.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/bluetooth-validation.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The adapter snapshot was observed. Pair requests, bond changes and live connection events need controlled hardware tests."
+    status: "partial"
   - id: "ble.archive"
     profile: "archive"
     purpose: "Retain, import and export v1/v2 reports and recover unfinished surveys"
@@ -675,12 +675,12 @@ features:
     purpose: "Export optional MeshDeck station data and ingest compatible journal identities idempotently"
     entry_points: ["Evidence → LoRa session → Station export"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RfFeed.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshArchive.java","scripts/dd_rf_store.py"]
-    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/beacon_journal_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["tests/meshdeck_station.py","tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/beacon_journal_emulator.py"]
+    emulator: "pass · 300 retained journal entries reopened as history on RC4.18. An independent host test imported the synthetic station records twice into the reviewed in-memory importer"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/live-mesh-camera.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/interfaces.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Delivery from the signed handset to the owner's receiver remains untested."
+    status: "partial"
   - id: "termux.usb"
     profile: "mesh"
     purpose: "Operate independent Termux native USB worker with Android-supplied descriptor"
@@ -690,8 +690,8 @@ features:
     emulator: "pending · suite attached where applicable"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
     evidence: ["docs/rc4/live-mesh-camera.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    limitations: "Host synthetic transfers exercised fragmented Protobuf, pause, stop, and radio disconnect/reconnect. Reception with a real Android-granted USB descriptor needs a signed-handset repeat."
+    status: "partial"
   - id: "independent"
     profile: "gps"
     purpose: "Record GPS with radio absent, show age and retain independent fixes offline"
@@ -785,12 +785,12 @@ features:
     purpose: "Explicitly verify trusted remote receipt before updating synchronized status"
     entry_points: ["Evidence → Synchronization receipts"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SyncReceipt.java","android/app/src/main/java/com/digitaldropkick/pocket/SurveyExports.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/rc4_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/e2e/sync_receipt.py"]
+    emulator: "pass · two API 33 emulators verified local ZIP bytes, rejected a signed receipt for the wrong digest, and retained one acknowledgement across re-import and cold restart"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/saved-results.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The fixture uses a disposable local test station. Delivery to an owner's remote receiver needs independent confirmation."
+    status: "simulated-pass"
   - id: "analysis.complete"
     profile: "archive"
     purpose: "Export all selected evidence and session context with stable identity and integrity manifest"

@@ -16,7 +16,7 @@ import sys
 import time
 
 
-async def transmitter(addresses):
+async def transmitter(addresses, payload=bytes.fromhex("020106050944445034")):
     from bumble import hci
     from bumble.device import AdvertisingType, Device
     from bumble.transport import open_transport
@@ -36,7 +36,7 @@ async def transmitter(addresses):
                     device = Device.with_hci("DD Pocket bench", hci.Address(addr), hci_link.source, hci_link.sink)
                     await asyncio.wait_for(device.power_on(), 8)
                     await device.start_advertising(advertising_type=AdvertisingType.UNDIRECTED,
-                        advertising_data=bytes.fromhex("020106050944445034"),
+                        advertising_data=payload,
                         advertising_interval_min=250, advertising_interval_max=250)
             elif command == "off":
                 # Disconnect the virtual peripherals, just as unplugging owned
@@ -185,5 +185,7 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--emulator-transmitter"]:
         asyncio.run(transmitter(sys.argv[2:]))
+    elif sys.argv[1:2] == ["--emulator-advertisement"]:
+        asyncio.run(transmitter(sys.argv[3:], bytes.fromhex(sys.argv[2])))
     else:
         main()
