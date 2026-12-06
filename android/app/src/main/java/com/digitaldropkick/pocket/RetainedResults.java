@@ -105,12 +105,26 @@ final class RetainedResults {
         JSONArray list = new JSONArray();
         try (Cursor c =
                 db.rawQuery(
-                        "SELECT id,started,sources AS title,state,'android' AS kind FROM field_run"
+                        "SELECT id,started,sources AS title,state,'android' AS kind,NULL AS body FROM field_run"
                             + " UNION ALL SELECT id,started,'LoRa / GPS',CASE WHEN ended IS NULL"
-                            + " THEN 'collecting' ELSE 'closed' END,'receiver' FROM receiver_run"
+                            + " THEN 'open · receiver status unavailable' ELSE 'saved · outcome unavailable' END,'receiver',body FROM receiver_run"
                             + " ORDER BY started DESC",
                         null)) {
-            while (c.moveToNext()) list.put(RfLedger.columns(c));
+            while (c.moveToNext()) {
+                JSONObject row = RfLedger.columns(c);
+                Object body = row.remove("body");
+                if (body != null) {
+                    try {
+                        JSONObject receipt = new JSONObject((String) body);
+                        String outcome = receipt.optString("state");
+                        if (!outcome.isEmpty()) row.put("state", outcome);
+                        row.put("detail", receipt.optString("detail"));
+                    } catch (org.json.JSONException unreadable) {
+                        row.put("detail", "Receiver receipt unreadable. Original journal retained.");
+                    }
+                }
+                list.put(row);
+            }
         }
         return list;
     }
@@ -132,6 +146,8 @@ final class RetainedResults {
                         + " · "
                         + count
                         + " retained rows (journal entries and observation summaries).";
+        if (!row.optString("detail").isEmpty())
+            model.note += "\n" + row.optString("detail");
         try (Cursor c =
                 db.rawQuery(
                         "SELECT received,inserted,duplicates,failed FROM write_health WHERE sid=?",
