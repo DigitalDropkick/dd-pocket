@@ -50,7 +50,12 @@ def run(apk, screenshots):
     ref=int(sql("INSERT INTO site_reference(site,name,origin) VALUES("+quote(site)+",'Exact interfaces','operator');SELECT last_insert_rowid()"))
     for i,(src,addr,kind) in enumerate([("Android Wi-Fi",ids[0],"platform_update"),("Bluetooth LE",ids[1],"advertisement")]):
         insert(dict(src=src,addr=addr,at=stamp,key=sid+"/initial-"+sid+"-"+str(i),session=sid,name="RC413 bench "+str(i),rssi=-48-i,**{"class":kind}))
-    click("Baseline Manager");click("Select site");ui(textStartsWith=site).click();click("Import saved survey")
+    click("Baseline Manager");click("Select site")
+    site_choice=ui(textStartsWith=site)
+    if not site_choice.wait(timeout=1):
+        ui(resourceId="android:id/select_dialog_listview").scroll.to(textStartsWith=site)
+    site_choice.click(timeout=5)
+    click("Import saved survey")
     assert ui(text="Saved survey candidates").wait(timeout=6)
     # Other synthetic sessions can have the same protocol mix. Select this exact session.
     session_choice = ui(textContains=sid)
