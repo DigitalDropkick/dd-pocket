@@ -62,7 +62,8 @@ shell("input","keyevent","KEYCODE_WAKEUP")
 shell("wm","dismiss-keyguard")
 shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",
       "-n",pkg+"/com.digitaldropkick.pocket.DashboardActivity")
-assert sql("PRAGMA user_version;")=="5"
+schema = int(sql("PRAGMA user_version;"))
+assert schema in (5, 6, 7, 9)
 assert sql("SELECT count(*) FROM field_run WHERE state='collecting';")=="0"
 assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL;")=="0"
 
@@ -82,6 +83,9 @@ for index, sid in enumerate(ids):
         f"'Bluetooth LE','{sid}','Bluetooth LE|{addr}|',{at},'{row}','{sid}','advertisement',-60);",
         f"INSERT INTO export_job(id,kind,target,updated) VALUES('{sid}','android','downloads',{at});",
     ])
+    if schema >= 9:
+        statements.append(f"UPDATE observation SET radio_addr='{addr}' WHERE k='{sid}';")
+        statements.append(f"INSERT INTO write_health VALUES('{sid}',1,1,0,0);")
 sql("\n".join([*statements,"COMMIT;"]))
 scope = "id LIKE '"+prefix+"%'"
 
@@ -113,7 +117,13 @@ for receipt in receipts:
     with zipfile.ZipFile(io.BytesIO(bundle)) as z:
         raw = z.read("survey.jsonl")
         assert z.read("SHA256SUMS").split()[0].decode()==hashlib.sha256(raw).hexdigest()
-        assert json.loads(raw.splitlines()[0])["session"]["id"]==sid
+        rows = [json.loads(line) for line in raw.splitlines()]
+        assert rows[0]["session"]["id"] == sid
+        assert rows[0]["session"]["measured"] == sum(r.get("kind") == "observation" for r in rows)
+        if schema >= 9:
+            assert [r["record"] for r in rows if r.get("kind") == "write_health"] == [
+                {"received": 1, "inserted": 1, "duplicates": 0, "failed": 0}
+            ]
 assert int(sql("SELECT count(*) FROM field_run WHERE "+scope+";"))==len(ids)
 sql("UPDATE export_job SET state='pending' WHERE id='"+ids[0]+"';")
 tap("Retry pending")

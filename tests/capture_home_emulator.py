@@ -22,7 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument(
-        "--previous-apk", type=Path, help="RC4.9 debug APK signed by the same test certificate"
+        "--previous-apk", type=Path, help="Schema 6 or 7 debug APK signed by the same test certificate"
     )
     parser.add_argument("--screens", type=Path)
     args = parser.parse_args()
@@ -36,8 +36,12 @@ def main():
         assert "Success" in adb("install", args.previous_apk.resolve())
         launch()
         enable_live_ui()
-        expect_value("pragma user_version", "6")
-        sql("INSERT INTO familiar_identity VALUES('ble','02:00:5E:00:53:30')")
+        old_version = sql("pragma user_version")
+        assert old_version in ("6", "7"), old_version
+        sql("INSERT INTO familiar_identity(protocol,addr) VALUES('ble','02:00:5E:00:53:30')")
+        evidence = '{"src":"Bluetooth LE","addr":"02:00:5E:00:53:30","samples":1}'
+        sql("INSERT INTO observation(src,k,identity,t,row) VALUES('Bluetooth LE','upgrade',"
+            "'Bluetooth LE|02:00:5E:00:53:30||',1,'" + evidence + "')")
         sql("INSERT INTO field_run VALUES('rc49bench',1,30,'Synthetic receiver','complete',31,13)")
         sql("INSERT INTO site_reference VALUES(992,'Bench','Other reference','local')")
         sql("INSERT INTO site_expectation VALUES(992,'ble','02:00:5E:00:53:42',1,1)")
@@ -64,7 +68,7 @@ def main():
     shell("am", "force-stop", pkg)
     launch()
     assert ui(description="Home tab").wait(timeout=10)
-    expect_value("pragma user_version", "7")
+    expect_value("pragma user_version", "9")
     if args.previous_apk:
         expect_value(
             "select relationship||'/'||label from familiar_identity where addr='02:00:5E:00:53:30'",
@@ -72,12 +76,15 @@ def main():
         )
         expect_value("select measured from field_run where id='rc49bench'", "13")
         expect_value("select observed from site_expectation where ref=992", "1")
+        expect_value("select radio_addr||' '||row from observation where k='upgrade'",
+                     "02:00:5E:00:53:30 " + evidence)
+        expect_value("pragma integrity_check", "ok")
         after = subprocess.check_output(
             ["adb", "-s", serial, "exec-out", "run-as", pkg, "cat", archive]
         )
         assert hashlib.sha256(after).digest() == hashlib.sha256(data).digest()
         print(
-            "PASS in-place RC4.9 upgrade with earlier familiar mark, site, survey and archive.",
+            f"PASS schema {old_version} to 9 with retained identity, raw observation, site, survey and archive.",
             flush=True,
         )
 
@@ -107,7 +114,9 @@ def main():
         if button == "Export all":
             assert not ui(text="Include original PCAP files").info["checked"]
             screenshot("export")
-            tap("Cancel")
+            ui(textMatches="(?i)cancel").click()
+            assert ui(text="Export all saved results?").wait_gone(timeout=4)
+            assert ui(text="All saved results").wait(timeout=4)
         shell("input", "keyevent", "KEYCODE_BACK")
         assert ui(description="Home tab").wait(timeout=6), button
     tap("Bluetooth Classic")
