@@ -635,14 +635,16 @@ public final class AwarenessActivity extends Activity {
     protected void onStart() {
         super.onStart();
         start = System.currentTimeMillis();
+        // attach() can synchronously replay Home's state and start a Wi-Fi receiver.
+        // Its callback belongs to this visit, including the first scan after navigation.
+        generation++;
         active = true;
+        lastSeen.clear();
+        storageStatus = "";
         if (!bluetoothEnrollment) {
             engine.sampleListener(cameraSample, true);
             engine.attach(this, stateListener);
         }
-        generation++;
-        lastSeen.clear();
-        storageStatus = "";
         details.reloadExpected();
         permissionsButton();
         if (bleOn) startBle();
