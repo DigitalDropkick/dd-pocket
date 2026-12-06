@@ -57,6 +57,23 @@ final class EnvironmentEngine {
     private final Map<String, Long> arrivals = new HashMap<>();
     private final Map<String, String> states = new TreeMap<>();
     private final Map<String, JSONObject> temporaryHealth = new ConcurrentHashMap<>();
+    static final class Held {
+        final EnvironmentState state;
+        final SnapshotCapture.Frozen evidence;
+
+        Held(EnvironmentState state, SnapshotCapture.Frozen evidence) {
+            this.state = state;
+            this.evidence = evidence;
+        }
+    }
+
+    private final ConcurrentLinkedQueue<Consumer<Held>> holdRequests = new ConcurrentLinkedQueue<>();
+
+    void freeze(Consumer<Held> ready) {
+        holdRequests.add(ready);
+        request();
+    }
+
     private long seq, started, lastPoll, previousRef = -1;
     private volatile long pollMs;
     private volatile String pollError = "", ingestError = "";
@@ -183,6 +200,8 @@ final class EnvironmentEngine {
         long opened = started;
         worker.execute(
                 () -> {
+                    List<Consumer<Held>> requests = new ArrayList<>();
+                    for (Consumer<Held> r; (r = holdRequests.poll()) != null; ) requests.add(r);
                     long beginning = SystemClock.elapsedRealtime();
                     try {
                         long now = System.currentTimeMillis();
@@ -196,18 +215,17 @@ final class EnvironmentEngine {
                                     || !"collecting".equals(durable.optString("state")))
                                 health.put(e.getKey(), e.getValue());
                         }
+                        long ref = context.getSharedPreferences("live-awareness", 0)
+                                .getLong("reference", 0);
                         EnvironmentState s =
                                 EnvironmentState.read(
                                         memory.getReadableDatabase(),
                                         disk.getReadableDatabase(),
                                         ++seq,
                                         now,
-                                        context.getSharedPreferences("live-awareness", 0)
-                                                .getLong("reference", 0),
+                                        ref,
                                         health);
-                        long ref =
-                                context.getSharedPreferences("live-awareness", 0)
-                                        .getLong("reference", 0);
+
                         arrivals.keySet().retainAll(s.observed);
                         for (String id : s.observed) {
                             JSONObject current = s.current.get(id);
@@ -308,9 +326,25 @@ final class EnvironmentEngine {
                         s.pollMs = pollMs;
                         s.projectionMs = SystemClock.elapsedRealtime() - projected;
                         s.error = (ingestError + " " + pollError).trim();
+                        Held held = null;
+                        if (!requests.isEmpty()) {
+                            // Ingestion and projection share this worker. Serializing the hold here
+                            // prevents late or subsequently evicted rows from changing its membership.
+                            SnapshotCapture.Frozen copy = SnapshotCapture.prepare(memory, disk.receipts(),
+                                    now, feed.linked, false, window.capacityEvictions, false);
+                            copy.snapshot.put("environment_sequence", s.sequence)
+                                    .put("projection_cutoff_ms", now)
+                                    .put("durable_ingestion_rowid", window.durableCursor())
+                                    .put("site_reference_id", ref)
+                                    .put("site_revision_id", s.siteRevision)
+                                    .put("selected_site", s.site);
+                            held = new Held(s, copy);
+                        }
+                        Held result = held;
                         main.post(
                                 () -> {
                                     latest = s;
+                                    for (Consumer<Held> r : requests) r.accept(result);
                                     for (Consumer<EnvironmentState> l : new ArrayList<>(listeners))
                                         l.accept(s);
                                 });
@@ -318,6 +352,7 @@ final class EnvironmentEngine {
                         ingestError = "Environment projection: " + e.getClass().getSimpleName();
                         main.post(
                                 () -> {
+                                    for (Consumer<Held> r : requests) r.accept(null);
                                     for (Consumer<EnvironmentState> l : new ArrayList<>(listeners))
                                         l.accept(null);
                                 });

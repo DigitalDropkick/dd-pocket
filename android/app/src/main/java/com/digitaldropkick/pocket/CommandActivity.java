@@ -1304,7 +1304,8 @@ public final class CommandActivity extends Activity {
                 coverage = s.optJSONObject("coverage");
         StringBuilder b =
                 new StringBuilder(
-                        at(s.optLong("at"))
+                        (s.has("environment_sequence") ? "Live sequence " + s.optLong("environment_sequence") + " · " + s.optString("selected_site") + "\n" : "")
+                                + at(s.optLong("at"))
                                 + " · 5 minutes\n"
                                 + (obs == null ? 0 : obs.length())
                                 + " observation rows"

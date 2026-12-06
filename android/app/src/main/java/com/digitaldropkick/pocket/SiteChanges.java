@@ -77,6 +77,8 @@ final class SiteChanges {
                         a,
                         o.getLong("observed"),
                         o.getBoolean(reverse ? "before" : "after"));
+                if (o.getBoolean(reverse ? "before" : "after"))
+                    LiveRegistry.recordFrequency(db, ref, p, a, o.getLong("observed"), o.optInt("mhz"));
             }
             if (reverse)
                 db.execSQL(

@@ -132,6 +132,13 @@ final class LiveRegistry {
                     new String[] {id, p, mac});
     }
 
+    static void recordFrequency(SQLiteDatabase db, long ref, String protocol, String address,
+            long observed, int mhz) {
+        if ("wifi".equals(protocol) && observed > 0 && mhz > 0)
+            db.execSQL("INSERT OR IGNORE INTO site_wifi_frequency(ref,addr,observed,mhz) VALUES(?,?,?,?)",
+                    new Object[]{ref, address, observed, mhz});
+    }
+
     /** Mirror only label metadata for a selected identity into the transient radar buffer. */
     static void refresh(SQLiteDatabase disk, SQLiteDatabase buffer, JSONObject observation)
             throws JSONException {

@@ -18,6 +18,8 @@ public final class MeshWorkspace extends Activity {
     }
 
     private EnvironmentEngine engine;
+    private RecordingPanel recordingPanel;
+    private final java.util.function.Consumer<EnvironmentState> recorder = s -> recordingPanel.update(s);
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean active, busy;
@@ -51,6 +53,7 @@ public final class MeshWorkspace extends Activity {
         }
         ui = new PocketUi(this, "LoRa intelligence", this::finish);
         setContentView(ui.root);
+        recordingPanel = new RecordingPanel(this, ui.body, false);
         LinearLayout controls = ui.panel(ui.body);
         summary = ui.info(controls, "Reading mesh journal…");
         summary.setTextSize(20);
@@ -125,7 +128,7 @@ public final class MeshWorkspace extends Activity {
     protected void onStart() {
         super.onStart();
         active = true;
-        engine.attach(this, null);
+        engine.attach(this, recorder);
         handler.post(tick);
     }
 
@@ -133,7 +136,7 @@ public final class MeshWorkspace extends Activity {
     protected void onStop() {
         active = false;
         handler.removeCallbacks(tick);
-        engine.detach(this, null);
+        engine.detach(this, recorder);
         super.onStop();
     }
 

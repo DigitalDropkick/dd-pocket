@@ -220,6 +220,7 @@ final class RetainedResults {
                                     "site_revision",
                                     "site_note",
                                     "site_expectation",
+                                    "site_wifi_frequency",
                                     "site_edit",
                                     "site_survey",
                                     "mesh_node"));

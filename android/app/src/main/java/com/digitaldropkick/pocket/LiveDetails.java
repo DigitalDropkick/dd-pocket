@@ -847,13 +847,16 @@ final class LiveDetails {
                                                 save(
                                                         row,
                                                         () -> {
-                                                            LiveRegistry.expect(
-                                                                    registry.getWritableDatabase(),
-                                                                    id,
-                                                                    p,
-                                                                    addr,
-                                                                    row.getLong("at"),
-                                                                    !member);
+                                                            SQLiteDatabase db = registry.getWritableDatabase();
+                                                            db.beginTransaction();
+                                                            try {
+                                                                LiveRegistry.expect(db, id, p, addr, row.getLong("at"), !member);
+                                                                if (!member && RfEvidence.localRf(row))
+                                                                    LiveRegistry.recordFrequency(db, id, p, addr, row.getLong("at"), row.optInt("mhz"));
+                                                                db.setTransactionSuccessful();
+                                                            } finally {
+                                                                db.endTransaction();
+                                                            }
                                                             return true;
                                                         },
                                                         updated))

@@ -25,6 +25,7 @@ final class EnvironmentState {
     final int[] trend = new int[5];
     final JSONObject health;
     int unclassified, expected, newHere;
+    final List<JSONObject> measurements = new ArrayList<>();
     final List<JSONObject> temporaryMesh = new ArrayList<>();
     long lastIngestionLatency;
     long rows,
@@ -38,7 +39,11 @@ final class EnvironmentState {
             failures,
             queuedTemporary;
     String site = "No site selected", error = "", gps = "Receiver GPS unavailable";
-    long recordingStarted;
+    long recordingStarted, siteRevision;
+    RecordingPanel.Status recordings = new RecordingPanel.Status();
+    final Set<Integer> measuredFrequencies = new TreeSet<>();
+    final Map<String, Set<Integer>> expectedFrequencies = new HashMap<>();
+    final Map<String, String> coverageNotes = new HashMap<>();
     final Map<String, long[]> stages = new TreeMap<>();
     final Map<String, JSONObject> durableWriters = new TreeMap<>();
 
@@ -57,6 +62,7 @@ final class EnvironmentState {
             JSONObject health)
             throws JSONException {
         EnvironmentState s = new EnvironmentState(seq, now, health);
+        s.recordings = RecordingPanel.read(registry, health, now);
         Map<String, String[]> names = new HashMap<>(), marks = new HashMap<>();
         try (Cursor c =
                 registry.rawQuery(
@@ -90,6 +96,23 @@ final class EnvironmentState {
                         new String[] {"" + ref})) {
             while (c.moveToNext()) s.expectations.add(c.getString(0) + "|" + c.getString(1));
         }
+        s.siteRevision = android.database.DatabaseUtils.longForQuery(registry,
+                "SELECT coalesce(max(id),0) FROM site_revision WHERE ref=?", new String[]{"" + ref});
+        // Existing memberships can reuse the exact enrolled observation in the durable journal.
+        // Keep an enrollment based solely on an equipment name or address explicitly unscoped.
+        try (Cursor c = registry.rawQuery(
+                "SELECT e.addr,o.identity FROM site_expectation e JOIN observation o"
+                + " ON o.radio_addr=e.addr AND o.t=e.observed AND o.src IN (?,?)"
+                + " AND o.category IN ('beacon','platform_update') WHERE e.ref=? AND e.protocol='wifi'",
+                new String[]{RfEvidence.NATIVE, RfEvidence.WIFI, "" + ref})) {
+            while (c.moveToNext()) s.referenceFrequency(c.getString(0), frequencyOf(c.getString(1)));
+        }
+        try (Cursor c = registry.rawQuery(
+                "SELECT f.addr,f.mhz FROM site_wifi_frequency f JOIN site_expectation e"
+                + " ON e.ref=f.ref AND e.addr=f.addr AND e.observed=f.observed"
+                + " WHERE e.protocol='wifi' AND e.ref=?", new String[]{"" + ref})) {
+            while (c.moveToNext()) s.referenceFrequency(c.getString(0), c.getInt(1));
+        }
         String[] time = {"" + (now - RfEvidence.WINDOW), "" + now};
         try (Cursor c =
                 db.rawQuery(
@@ -119,6 +142,11 @@ final class EnvironmentState {
         try (Cursor c = db.rawQuery(sql, time)) {
             while (c.moveToNext()) {
                 String src = c.getString(0), addr = c.getString(1), key = src + "|" + addr;
+                if ((RfEvidence.WIFI.equals(src) || RfEvidence.NATIVE.equals(src))
+                        && RfEvidence.recent(c.getLong(2), now, RfEvidence.freshFor(src))) {
+                    int mhz = frequencyOf(c.getString(5));
+                    if (mhz > 0) s.measuredFrequencies.add(mhz);
+                }
                 Stats v = stats.computeIfAbsent(key, k -> new Stats(src, addr));
                 v.add(
                         c.getLong(2),
@@ -153,6 +181,7 @@ final class EnvironmentState {
                             .put("max", v.max)
                             .put("average", v.total / v.signals)
                             .put("plot_rssi", v.smooth);
+                v.latest = row;
                 s.histories.put(v.src + "|" + v.addr, new ArrayList<>(v.history));
                 s.current.putIfAbsent(id, row);
                 if (!RfEvidence.recent(v.at, now, RfEvidence.freshFor(v.src))) continue;
@@ -174,6 +203,10 @@ final class EnvironmentState {
                     s.event(row, v.at, "Signal changed by at least 10 dB");
             }
         }
+        // Reuse the decoded evidence for each source/identity, including the source-specific time.
+        // This list retains one latest actual reading per source/identity, even when RSSI is absent.
+        for (Stats v : ordered)
+            if (v.latest != null) s.measurements.add(v.latest);
         for (Map.Entry<String, List<JSONObject>> entry : s.sourcesByIdentity.entrySet())
             s.current.put(entry.getKey(), entry.getValue().get(0));
         for (String id : s.observed)
@@ -212,7 +245,28 @@ final class EnvironmentState {
         return s;
     }
 
+    private static int frequencyOf(String identity) {
+        try {
+            int value = Integer.parseInt(identity.substring(identity.lastIndexOf('|') + 1));
+            return value > 0 ? value : 0;
+        } catch (NumberFormatException invalid) {
+            return 0;
+        }
+    }
+
+    private void referenceFrequency(String address, int mhz) {
+        if (mhz > 0) expectedFrequencies.computeIfAbsent("wifi|" + address, k -> new TreeSet<>()).add(mhz);
+    }
+
     boolean covered(String id) {
+        if (id.startsWith("wifi|")) {
+            Set<Integer> reference = expectedFrequencies.getOrDefault(id, Collections.emptySet());
+            boolean comparable = !Collections.disjoint(reference, measuredFrequencies);
+            coverageNotes.put(id, reference.isEmpty() ? "No measured enrollment frequency"
+                    : "Enrolled at " + reference + " MHz · recent measured channels "
+                        + (measuredFrequencies.isEmpty() ? "unavailable" : measuredFrequencies + " MHz"));
+            return comparable;
+        }
         String protocol = id.substring(0, id.indexOf('|'));
         for (String src : RfEvidence.SOURCES)
             if (protocol.equals(AssetRegistry.protocol(src)) && bySource.getOrDefault(src, 0) > 0)
@@ -256,6 +310,7 @@ final class EnvironmentState {
 
     private static final class Stats {
         final String src, addr;
+        JSONObject latest;
         long at, first;
         String key = "", iface = "";
         int count, signals;

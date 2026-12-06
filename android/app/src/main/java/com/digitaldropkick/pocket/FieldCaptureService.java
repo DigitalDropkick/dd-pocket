@@ -157,7 +157,11 @@ public final class FieldCaptureService extends Service {
         if ("stopAndroid".equals(op)) {
             for (String src : new ArrayList<>(runs.keySet())) end(src, "stopped");
         }
-        if ("stopSource".equals(op)) end(i.getStringExtra("source"), "stopped");
+        if ("stopSource".equals(op)) {
+            Slot selected = runs.get(i.getStringExtra("source"));
+            if (selected != null && (!i.hasExtra("sid") || selected.id.equals(i.getStringExtra("sid"))))
+                end(selected.source, "stopped");
+        }
         if ("observe".equals(op)
                 && Arrays.asList(30, 120, 300, 900, 1800, 3600).contains(seconds)) {
             if (i.getBooleanExtra("ble", false) && !runs.containsKey(PhoneBluetooth.CLASSIC))

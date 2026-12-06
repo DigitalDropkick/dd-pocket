@@ -323,10 +323,15 @@ final class EnvironmentOverview {
         dlg.setNegativeButton("Close", null).show();
     }
 
+    private String reason(String id) {
+        String note = state.coverageNotes.get(id);
+        return note == null ? "" : "\n" + note;
+    }
+
     private void missing() {
         List<String> items = new ArrayList<>();
-        for (String id : state.missing) items.add("No recent observation · " + id);
-        for (String id : state.insufficient) items.add("Insufficient coverage · " + id);
+        for (String id : state.missing) items.add("No recent observation · " + id + reason(id));
+        for (String id : state.insufficient) items.add("Insufficient coverage · " + id + reason(id));
         new AlertDialog.Builder(owner)
                 .setTitle(state.site)
                 .setMessage(

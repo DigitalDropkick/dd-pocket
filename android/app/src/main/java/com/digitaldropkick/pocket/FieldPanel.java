@@ -22,10 +22,12 @@ final class FieldPanel {
     int page;
     JSONArray inventory = new JSONArray(), jobs = new JSONArray();
     String census = "";
+    private RecordingPanel recordingPanel;
     private TextView homeCount, homeSite, homeStatus;
 
     void environment(EnvironmentState s) {
         if (homeCount == null) return;
+        if (recordingPanel != null) recordingPanel.update(s);
         if (s == null) {
             homeCount.setText("Waiting for receiver state");
             homeSite.setText("");
@@ -62,20 +64,26 @@ final class FieldPanel {
         CommandUi u = a.ui;
         if (!a.demo) {
             LinearLayout environment = u.card();
-            u.label(environment, "Environmental overview", 20, RfPlot.TEXT);
+            Runnable openOverview = () -> a.startActivity(new Intent(a, AwarenessActivity.class)
+                    .putExtra("overview", true));
+            u.clickable(environment, openOverview);
+            TextView heading = u.label(environment, "Environmental overview", 20, RfPlot.TEXT);
+            u.clickable(heading, openOverview);
             homeCount = u.label(environment, "", 22, RfPlot.TEXT);
             homeSite = u.label(environment, "", 14, RfPlot.DIM);
             homeStatus = u.mono(environment, "", 13, RfPlot.CYAN);
-            environment(EnvironmentEngine.get(a).latest);
+
             u.actions(
                     environment,
                     "Open overview",
-                    () ->
-                            a.startActivity(
-                                    new Intent(a, AwarenessActivity.class)
-                                            .putExtra("overview", true)),
+                    openOverview,
                     "Signal radar",
                     () -> a.go("Live"));
+            u.actions(environment, "Live readings",
+                    () -> a.startActivity(new Intent(a, AwarenessActivity.class).putExtra("readings", true)),
+                    "Saved results", () -> a.savedResults("all"));
+            recordingPanel = new RecordingPanel(a, u.body, false);
+            environment(EnvironmentEngine.get(a).latest);
         }
         if (!a.demo)
             u.actions(
@@ -106,7 +114,8 @@ final class FieldPanel {
                 () -> android(PhoneBluetooth.CLASSIC));
         u.actions(
                 capture, "BLE + Wi-Fi", a.controls::androidSession, "BLE report", a::openBleReport);
-        u.actions(u.body, "Saved results", () -> a.savedResults("all"), "Export all", a::exportAll);
+        if (a.demo) u.actions(u.body, "Saved results", () -> a.savedResults("all"), "Export all", a::exportAll);
+        else u.actions(u.body, "Export all", a::exportAll, null, null);
         u.actions(
                 u.body,
                 "Replay a session",
@@ -337,7 +346,7 @@ final class FieldPanel {
                 RfPlot.DIM);
         new AlertDialog.Builder(a)
                 .setTitle(src + " survey")
-                .setView(form)
+                .setView(RegistryForms.scroll(a, form))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
                         classic ? "PAN idle · discover" : "Start collection",
@@ -432,7 +441,7 @@ final class FieldPanel {
         v.addView(gps);
         new AlertDialog.Builder(a)
                 .setTitle(gpsOnly ? "Independent GPS survey" : "New LoRa survey")
-                .setView(v)
+                .setView(RegistryForms.scroll(a, v))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
                         "Start survey",

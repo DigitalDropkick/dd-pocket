@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 11);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 12);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -40,6 +40,7 @@ final class RfLedger extends SQLiteOpenHelper {
         addRadioAddress(db);
         createOperational(db);
         createFieldEvidence(db);
+        createFrequencyEvidence(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -50,12 +51,20 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 10 || b != 11) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 11 || b != 12) throw new IllegalStateException("Unknown schema");
         if (a < 7) upgradeSeven(db, a);
         if (a < 8) createEnvironment(db);
         if (a < 9) addRadioAddress(db);
         if (a < 10) createOperational(db);
-        createFieldEvidence(db);
+        if (a < 11) createFieldEvidence(db);
+        createFrequencyEvidence(db);
+    }
+
+    private static void createFrequencyEvidence(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX field_ended ON field_run(ended DESC,id)");
+        db.execSQL("CREATE INDEX receiver_ended ON receiver_run(ended DESC,id)");
+        db.execSQL("CREATE TABLE site_wifi_frequency(ref INTEGER NOT NULL,addr TEXT NOT NULL,"
+                + "observed INTEGER NOT NULL,mhz INTEGER NOT NULL,PRIMARY KEY(ref,addr,observed,mhz))");
     }
 
     private static void createFieldEvidence(SQLiteDatabase db) {

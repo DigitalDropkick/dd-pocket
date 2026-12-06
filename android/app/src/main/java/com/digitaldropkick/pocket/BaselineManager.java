@@ -51,6 +51,7 @@ public final class BaselineManager extends Activity {
     private static final class Entry {
         String id, name = "", asset = "";
         long at;
+        int mhz;
         boolean verified, current, historical;
 
         Entry(String id) {
@@ -296,6 +297,7 @@ public final class BaselineManager extends Activity {
                                 Entry e = data.computeIfAbsent(id, Entry::new);
                                 e.current = true;
                                 e.at = row.optLong("at");
+                                e.mhz = row.optInt("mhz");
                                 if (e.name.isEmpty()) e.name = row.optString("name");
                             }
                         if (!session.isEmpty())
@@ -312,7 +314,10 @@ public final class BaselineManager extends Activity {
                                     String id = prot + "|" + c.getString(1);
                                     Entry e = data.computeIfAbsent(id, Entry::new);
                                     e.historical = true;
-                                    e.at = Math.max(e.at, c.getLong(2));
+                                    if (c.getLong(2) > e.at) {
+                                        e.at = c.getLong(2);
+                                        e.mhz = 0;
+                                    }
                                 }
                             }
                         runOnUiThread(
@@ -645,10 +650,13 @@ public final class BaselineManager extends Activity {
                 if (e != null) plus.put(id, e.at);
             }
         try {
-            confirm(
-                    SiteChanges.diff(membership, plus, add ? Collections.emptySet() : selected),
-                    false,
-                    0);
+            JSONArray changes = SiteChanges.diff(membership, plus, add ? Collections.emptySet() : selected);
+            for (int i = 0; add && i < changes.length(); i++) {
+                JSONObject change = changes.getJSONObject(i);
+                Entry e = candidates.get(change.getString("protocol") + "|" + change.getString("addr"));
+                if (e != null && e.mhz > 0) change.put("mhz", e.mhz);
+            }
+            confirm(changes, false, 0);
         } catch (Exception e) {
             error(e);
         }

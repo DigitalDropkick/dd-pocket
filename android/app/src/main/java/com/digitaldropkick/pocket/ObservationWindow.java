@@ -26,6 +26,8 @@ final class ObservationWindow {
                 + " rid,t,row_number() OVER(PARTITION BY radio_addr ORDER BY t DESC,rowid DESC)"
                 + " depth FROM observation WHERE src=?) ORDER BY depth DESC,t,rid LIMIT ?)";
 
+    long durableCursor() { return cursor; }
+
     void forgetLabels() {
         labels.clear();
     }

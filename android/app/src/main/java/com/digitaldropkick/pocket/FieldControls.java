@@ -87,7 +87,7 @@ final class FieldControls {
                 RfPlot.DIM);
         new AlertDialog.Builder(a)
                 .setTitle("Android observation session")
-                .setView(f)
+                .setView(RegistryForms.scroll(a, f))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
                         "Start",
@@ -191,7 +191,7 @@ final class FieldControls {
                 RfPlot.DIM);
         new AlertDialog.Builder(a)
                 .setTitle("New LoRa survey")
-                .setView(f)
+                .setView(RegistryForms.scroll(a, f))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
                         "Review start",

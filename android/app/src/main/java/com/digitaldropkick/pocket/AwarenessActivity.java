@@ -59,10 +59,13 @@ public final class AwarenessActivity extends Activity {
     private final java.util.function.Consumer<EnvironmentState> stateListener =
             this::environmentChanged;
     private EnvironmentOverview overview;
-    private LinearLayout livePage, overviewPage;
+    private LinearLayout livePage, overviewPage, readingPage;
+    private LiveReadings readings;
+    private RecordingPanel recordingPanel;
     private boolean overviewShown;
-    private EnvironmentState held;
-    private Button holdButton;
+    private EnvironmentEngine.Held held;
+    private boolean freezing;
+    private Button holdButton, saveReading;
     private long lastFeedPoll;
     private JSONObject receiverHealth = new JSONObject();
     private final int[] floors = {-200, -90, -75, -60};
@@ -161,7 +164,7 @@ public final class AwarenessActivity extends Activity {
                     new CommandUi(
                             this,
                             "Live",
-                            "Nearby signals · relative received strength",
+                            "Local receivers · radar, site coverage and measured readings",
                             false,
                             this::navigate);
             ui = new PocketUi(this, shell);
@@ -174,28 +177,20 @@ public final class AwarenessActivity extends Activity {
                     () -> selectOverview(true),
                     "Signal radar",
                     () -> selectOverview(false));
-            holdButton =
-                    ui.button(
-                            ui.body,
-                            "Hold reading",
-                            false,
-                            () -> {
-                                if (held == null) {
-                                    held = engine.latest;
-                                    if (held != null) {
-                                        holdButton.setText("Resume readings");
-                                        environmentChanged(held);
-                                    }
-                                } else {
-                                    held = null;
-                                    holdButton.setText("Hold reading");
-                                    if (engine.latest != null) environmentChanged(engine.latest);
-                                }
-                            });
+            ui.button(ui.body, "Live readings", false, this::selectReadings);
+            LinearLayout readingActions = ui.row();
+            ui.body.addView(readingActions);
+            holdButton = ui.action("Hold reading", false, this::toggleHold);
+            saveReading = ui.action("Take snapshot", false, this::snapshot);
+            readingActions.addView(holdButton, new LinearLayout.LayoutParams(0, -2, 1));
+            readingActions.addView(saveReading, new LinearLayout.LayoutParams(0, -2, 1));
+            recordingPanel = new RecordingPanel(this, ui.body, true);
             overviewPage = ui.column();
             ui.body.addView(overviewPage);
             livePage = ui.column();
             ui.body.addView(livePage);
+            readingPage = ui.column();
+            ui.body.addView(readingPage);
             host = livePage;
         }
         LinearLayout card = ui.panel(host);
@@ -274,12 +269,7 @@ public final class AwarenessActivity extends Activity {
                     () -> BaselineManager.open(this));
             wifiAction = ui.button(host, "Scan nearby Wi-Fi", false, this::scanWifi);
             wifiAction.setEnabled(wifiOn);
-            ui.pair(
-                    host,
-                    "Take snapshot",
-                    this::snapshot,
-                    "Collection controls",
-                    () -> navigate("Radios"));
+            ui.button(host, "Collection controls", false, () -> navigate("Radios"));
         }
         health = ui.info(ui.body, "Opening enabled sources…");
 
@@ -307,11 +297,33 @@ public final class AwarenessActivity extends Activity {
                     "Receiver diagnostics",
                     this::diagnostics);
             ui.button(host, "Persistent recording", false, this::recordControls);
-            selectOverview(getIntent().getBooleanExtra("overview", false));
+            readings = new LiveReadings(this, ui, readingPage, details);
+            String page = state == null ? "" : state.getString("page", "");
+            if (page.equals("readings") || (page.isEmpty() && getIntent().getBooleanExtra("readings", false)))
+                selectReadings();
+            else selectOverview(page.isEmpty() ? getIntent().getBooleanExtra("overview", false) : page.equals("overview"));
         }
     }
 
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (readingPage != null) out.putString("page", readingPage.getVisibility() == android.view.View.VISIBLE
+                ? "readings" : overviewShown ? "overview" : "radar");
+    }
+
+    private void selectReadings() {
+        overviewShown = false;
+        livePage.setVisibility(android.view.View.GONE);
+        overviewPage.setVisibility(android.view.View.GONE);
+        readingPage.setVisibility(android.view.View.VISIBLE);
+        ui.title.setText("Live readings");
+        ui.scroll.scrollTo(0, 0);
+        if (engine.latest != null) environmentChanged(engine.latest);
+    }
+
     private void selectOverview(boolean show) {
+        readingPage.setVisibility(android.view.View.GONE);
         overviewShown = show;
         livePage.setVisibility(show ? android.view.View.GONE : android.view.View.VISIBLE);
         overviewPage.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -331,15 +343,18 @@ public final class AwarenessActivity extends Activity {
 
     private void environmentChanged(EnvironmentState state) {
         if (!active || bluetoothEnrollment || overview == null) return;
+        if (recordingPanel != null) recordingPanel.update(state);
         if (state == null) {
             storageStatus = "\n" + engine.diagnosticError();
             overview.unavailable(storageStatus);
+            if (readings != null) readings.unavailable(storageStatus);
             return;
         }
         receiverHealth = state.health;
-        EnvironmentState shown = held == null ? state : held;
+        EnvironmentState shown = held == null ? state : held.state;
         radar.environment(shown);
         overview.show(shown);
+        if (readingPage.getVisibility() == android.view.View.VISIBLE) readings.show(shown);
         JSONObject h = state.health.optJSONObject("beacon-stream");
         boolean monitor =
                 h != null
@@ -505,24 +520,57 @@ public final class AwarenessActivity extends Activity {
         return option;
     }
 
+    private void toggleHold() {
+        if (held != null) {
+            held = null;
+            holdButton.setText("Hold reading");
+            saveReading.setText("Take snapshot");
+            if (engine.latest != null) environmentChanged(engine.latest);
+            return;
+        }
+        if (freezing) return;
+        freezing = true;
+        int token = generation;
+        holdButton.setEnabled(false);
+        saveReading.setEnabled(false);
+        engine.freeze(result -> {
+            if (!active || generation != token) return;
+            freezing = false;
+            holdButton.setEnabled(true);
+            saveReading.setEnabled(true);
+            if (result == null) {
+                RegistryForms.error(this, "Could not hold this reading. Try again.");
+                return;
+            }
+            held = result;
+            holdButton.setText("Resume readings");
+            saveReading.setText("Save held reading");
+            environmentChanged(held.state);
+        });
+    }
+
     private void snapshot() {
-        worker.execute(
-                () -> {
-                    try {
-                        long now = System.currentTimeMillis();
-                        SnapshotCapture.save(
-                                memory,
-                                known,
-                                known.receipts(),
-                                now,
-                                engine.feed.linked,
-                                false,
-                                window.capacityEvictions);
-                        RegistryForms.error(this, "Snapshot saved in Evidence.");
-                    } catch (Exception e) {
-                        RegistryForms.error(this, "Snapshot could not be saved.");
-                    }
-                });
+        if (freezing) return;
+        if (held != null) persist(held);
+        else {
+            int token = generation;
+            engine.freeze(result -> {
+                if (!active || generation != token) return;
+                if (result == null) RegistryForms.error(this, "Could not read the live window.");
+                else persist(result);
+            });
+        }
+    }
+
+    private void persist(EnvironmentEngine.Held chosen) {
+        worker.execute(() -> {
+            try {
+                chosen.evidence.persist(known);
+                RegistryForms.error(this, "Snapshot saved in Evidence · sequence " + chosen.state.sequence);
+            } catch (Exception e) {
+                RegistryForms.error(this, "Snapshot could not be saved.");
+            }
+        });
     }
 
     private void refreshPoint(JSONObject row) {
@@ -891,6 +939,11 @@ public final class AwarenessActivity extends Activity {
     @Override
     protected void onStop() {
         active = false;
+        freezing = false;
+        if (holdButton != null) {
+            holdButton.setEnabled(true);
+            saveReading.setEnabled(true);
+        }
         radar.clearTemporaryView();
         if (enrollment != null) enrollment.interrupt();
         generation++;

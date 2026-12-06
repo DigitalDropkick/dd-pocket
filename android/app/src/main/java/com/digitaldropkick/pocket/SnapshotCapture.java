@@ -23,7 +23,53 @@ final class SnapshotCapture {
             boolean gps,
             long evictions)
             throws JSONException {
-        SQLiteDatabase src = source.getWritableDatabase(), dst = destination.getWritableDatabase();
+        prepare(source, health, until, linked, gps, evictions, source == destination)
+                .persist(destination);
+    }
+
+    /** The operator's held window lives only in memory until explicitly saved. */
+    static final class Frozen {
+        final JSONObject snapshot;
+        final List<String> identities;
+        final BitSet firstSeen;
+
+        Frozen(JSONObject snapshot, List<String> identities, BitSet firstSeen) {
+            this.snapshot = snapshot;
+            this.identities = identities;
+            this.firstSeen = firstSeen;
+        }
+
+        void persist(RfLedger destination) throws JSONException {
+            SQLiteDatabase db = destination.getWritableDatabase();
+            String id = snapshot.getString("id");
+            db.beginTransactionNonExclusive();
+            try {
+                try (Cursor prior = db.rawQuery("SELECT 1 FROM snapshot WHERE id=?", new String[] {id})) {
+                    if (prior.moveToFirst()) {
+                        db.setTransactionSuccessful();
+                        return;
+                    }
+                }
+                destination.save(snapshot);
+                try (android.database.sqlite.SQLiteStatement insert =
+                        db.compileStatement("INSERT INTO snapshot_member VALUES(?,?,?)")) {
+                    insert.bindString(1, id);
+                    for (int i = 0; i < identities.size(); i++) {
+                        insert.bindString(2, identities.get(i));
+                        insert.bindLong(3, firstSeen.get(i) ? 1 : 0);
+                        insert.executeInsert();
+                    }
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
+    }
+
+    static Frozen prepare(RfLedger source, JSONObject health, long until, boolean linked,
+            boolean gps, long evictions, boolean recorded) throws JSONException {
+        SQLiteDatabase src = source.getWritableDatabase();
         String[] time = {Long.toString(until - RfEvidence.WINDOW), Long.toString(until)};
         src.beginTransactionNonExclusive();
         try {
@@ -62,18 +108,17 @@ final class SnapshotCapture {
                             linked,
                             gps,
                             preview.size() < totals.getLong("rows"));
-            String id = snap.getString("id");
             snap.put("schema", "dd-pocket-snapshot-v2")
                     .put("window_totals", totals)
                     .put(
                             "snapshot_scope",
-                            src == dst ? "recorded_journal" : "retained_live_window");
+                            recorded ? "recorded_journal" : "retained_live_window");
             JSONObject coverage = snap.getJSONObject("coverage");
             coverage.remove("journal_window_max_rows");
             coverage.put("detail_max_rows", ROW_LIMIT)
                     .put("detail_payload_budget_bytes", DETAIL_BYTES)
                     .put("full_window_aggregates", true);
-            if (src != dst) snap.put("volatile_capacity_evictions", evictions);
+            if (!recorded) snap.put("volatile_capacity_evictions", evictions);
             JSONObject bins = snap.getJSONObject("signal_bins");
             try (Cursor c =
                     src.rawQuery(
@@ -88,42 +133,32 @@ final class SnapshotCapture {
                 while (c.moveToNext())
                     bins.getJSONArray(c.getString(0)).put(c.getInt(1), c.getLong(2));
             }
-            if (src != dst) dst.beginTransactionNonExclusive();
-            try {
-                String members =
-                        "SELECT w.identity,NOT EXISTS(SELECT 1 FROM observation p"
-                                + " WHERE p.identity=w.identity AND p.t<?1 AND p.category IN "
-                                + MEASURED
-                                + ") FROM observation w WHERE w.t BETWEEN ?1 AND ?2 AND w.category IN "
-                                + MEASURED
-                                + " GROUP BY w.identity ORDER BY w.identity";
-                long all = 0, first = 0;
-                JSONArray examples = new JSONArray();
-                try (Cursor c = src.rawQuery(members, time);
-                        android.database.sqlite.SQLiteStatement insert =
-                                dst.compileStatement("INSERT INTO snapshot_member VALUES(?,?,?)")) {
-                    while (c.moveToNext()) {
-                        insert.bindString(1, id);
-                        insert.bindString(2, c.getString(0));
-                        insert.bindLong(3, c.getInt(1));
-                        insert.executeInsert();
-                        all++;
-                        if (c.getInt(1) == 1) {
-                            first++;
-                            if (examples.length() < 5) examples.put(c.getString(0));
-                        }
+            String members =
+                    "SELECT w.identity,NOT EXISTS(SELECT 1 FROM observation p"
+                            + " WHERE p.identity=w.identity AND p.t<?1 AND p.category IN "
+                            + MEASURED
+                            + ") FROM observation w WHERE w.t BETWEEN ?1 AND ?2 AND w.category IN "
+                            + MEASURED
+                            + " GROUP BY w.identity ORDER BY w.identity";
+            List<String> identities = new ArrayList<>();
+            BitSet firstSeen = new BitSet();
+            JSONArray examples = new JSONArray();
+            try (Cursor c = src.rawQuery(members, time)) {
+                while (c.moveToNext()) {
+                    String identity = c.getString(0);
+                    if (c.getInt(1) == 1) {
+                        firstSeen.set(identities.size());
+                        if (examples.length() < 5) examples.put(identity);
                     }
+                    identities.add(identity);
                 }
-                snap.remove("first_seen_ids");
-                snap.put("first_seen_examples", examples)
-                        .put("first_seen_count", first)
-                        .put("measured_identity_count", all);
-                destination.save(snap);
-                if (src != dst) dst.setTransactionSuccessful();
-            } finally {
-                if (src != dst) dst.endTransaction();
             }
+            snap.remove("first_seen_ids");
+            snap.put("first_seen_examples", examples)
+                    .put("first_seen_count", firstSeen.cardinality())
+                    .put("measured_identity_count", identities.size());
             src.setTransactionSuccessful();
+            return new Frozen(snap, identities, firstSeen);
         } finally {
             src.endTransaction();
         }
