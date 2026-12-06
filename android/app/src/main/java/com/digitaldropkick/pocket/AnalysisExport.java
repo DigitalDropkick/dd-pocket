@@ -109,7 +109,7 @@ final class AnalysisExport {
   }
 
   static void check(String mode, int options) throws IOException {
-    if (!Arrays.asList("complete", "incremental", "diagnostic").contains(mode)
+    if (!Arrays.asList("complete", "incremental", "diagnostic", "period").contains(mode)
         || (options & ~127) != 0)
       throw new IOException("Unknown analysis mode or privacy selection.");
     if ((options & (ORIGINALS | CONTEXT | BACKEND | PCAP)) != 0 && (options & PRIVATE) != PRIVATE)
@@ -214,7 +214,14 @@ final class AnalysisExport {
             .digest((installation + "\n" + id).getBytes(StandardCharsets.UTF_8)));
   }
 
-  private long records(SQLiteDatabase db, String install, long lower, long upper, int opts)
+  private long records(
+      SQLiteDatabase db,
+      String install,
+      long lower,
+      long upper,
+      int opts,
+      ExportPeriod period,
+      PeriodIdentities identities)
       throws Exception {
     open("records.jsonl");
     long last = lower, total = 0;
@@ -222,10 +229,19 @@ final class AnalysisExport {
         "SELECT a.seq,a.kind,coalesce(o.sid,e.sid,''),o.t,o.row,e.t,e.kind,e.row,o.src,a.k FROM"
             + " analysis_stream a LEFT JOIN observation o ON a.kind='observation' AND o.src=a.src"
             + " AND o.k=a.k LEFT JOIN session_event e ON a.kind='event' AND e.seq=CAST(a.k AS"
-            + " INTEGER) WHERE a.seq>? AND a.seq<=? ORDER BY a.seq LIMIT 256";
+            + " INTEGER) WHERE a.seq>? AND a.seq<=?"
+            + (period == null
+                ? ""
+                : " AND coalesce(o.t,e.t)>=CAST(? AS INTEGER) AND coalesce(o.t,e.t)<CAST(? AS"
+                      + " INTEGER)")
+            + " ORDER BY a.seq LIMIT 256";
     while (last < upper) {
       int batch = 0;
-      try (Cursor c = db.rawQuery(sql, new String[] {Long.toString(last), Long.toString(upper)})) {
+      String[] bounds =
+          period == null
+              ? new String[] {"" + last, "" + upper}
+              : new String[] {"" + last, "" + upper, "" + period.start, "" + period.end};
+      try (Cursor c = db.rawQuery(sql, bounds)) {
         while (c.moveToNext()) {
           last = c.getLong(0);
           batch++;
@@ -260,6 +276,11 @@ final class AnalysisExport {
                   .put("journal_time_ms", c.getLong(obs ? 3 : 5))
                   .put("session_ref", alias(install, sid))
                   .put("measurement", fields);
+          if (identities != null && obs) {
+            String ref =
+                identities.observe(c.getString(8), raw.optString("addr"), c.getLong(3), raw);
+            if (!ref.isEmpty()) r.put("identity_ref", ref);
+          }
           if (!obs) r.put("event_type", safeKind(c.getString(6)));
           String provenance =
               obs
@@ -276,6 +297,7 @@ final class AnalysisExport {
           total++;
         }
       }
+      if (period != null && batch < 256) break;
       if (batch == 0)
         throw new IOException("Incomplete ingestion index. Retry without advancing the cursor.");
     }
@@ -300,9 +322,33 @@ final class AnalysisExport {
         : "other";
   }
 
-  private void context(SQLiteDatabase db, String install, String table, int opts) throws Exception {
+  private void context(
+      SQLiteDatabase db, String install, String table, int opts, ExportPeriod period)
+      throws Exception {
     open("context/" + table + ".jsonl");
-    try (Cursor c = db.rawQuery("SELECT * FROM " + table + " ORDER BY rowid", null)) {
+    String filter = "";
+    String[] args = null;
+    if (period != null) {
+      String overlaps = "started<? AND (ended IS NULL OR ended>=?)";
+      if (table.equals("field_run") || table.equals("receiver_run")) filter = overlaps;
+      if (table.equals("write_health"))
+        filter = "sid IN (SELECT id FROM field_run WHERE " + overlaps + ")";
+      if (!filter.isEmpty()) args = new String[] {"" + period.end, "" + period.start};
+      if (table.equals("snapshot") || table.equals("snapshot_member")) {
+        filter =
+            table.equals("snapshot")
+                ? "t>=? AND t<?"
+                : "snapshot_id IN (SELECT id FROM snapshot WHERE t>=? AND t<?)";
+        args = new String[] {"" + period.start, "" + period.end};
+      }
+    }
+    try (Cursor c =
+        db.rawQuery(
+            "SELECT * FROM "
+                + table
+                + (filter.isEmpty() ? "" : " WHERE " + filter)
+                + " ORDER BY rowid",
+            args)) {
       while (c.moveToNext()) {
         JSONObject o = typedColumns(c);
         if (Arrays.asList(CONTEXT_TABLES).contains(table) || (opts & ORIGINALS) != 0) line(o);
@@ -388,10 +434,60 @@ final class AnalysisExport {
     end();
   }
 
+  static void savePeriod(Context c, Path file, String target, String name) throws Exception {
+    android.content.ContentResolver cr = c.getContentResolver();
+    boolean media = SurveyExports.DOWNLOADS.equals(target);
+    android.net.Uri dest = SurveyExports.create(cr, target, media ? name : name + ".partial");
+    try {
+      String sourceSha = SurveyExports.digest(Files.newInputStream(file));
+      try (OutputStream out = cr.openOutputStream(dest, "wt");
+          InputStream in = Files.newInputStream(file)) {
+        if (out == null) throw new IOException("Local folder unavailable");
+        RetainedResults.copy(in, out);
+      }
+      if (!sourceSha.equals(SurveyExports.digest(cr.openInputStream(dest))))
+        throw new IOException("Export verification failed");
+      if (media) {
+        android.content.ContentValues values = new android.content.ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+        if (cr.update(dest, values, null, null) != 1)
+          throw new IOException("Downloads did not publish the ZIP");
+      } else {
+        android.net.Uri finalFile =
+            android.provider.DocumentsContract.renameDocument(cr, dest, name);
+        if (finalFile == null) throw new IOException("Folder could not publish the ZIP");
+        dest = finalFile;
+        if (!sourceSha.equals(SurveyExports.digest(cr.openInputStream(dest))))
+          throw new IOException("Published ZIP changed");
+      }
+    } catch (Exception failure) {
+      try {
+        if (media) cr.delete(dest, null, null);
+        else android.provider.DocumentsContract.deleteDocument(cr, dest);
+      } catch (Exception ignored) {
+      }
+      throw failure;
+    }
+  }
+
   static JSONObject write(
       Context c, RfLedger ledger, Path destination, String mode, int opts, Path backend)
       throws Exception {
+    return write(c, ledger, destination, mode, opts, backend, null);
+  }
+
+  static JSONObject write(
+      Context c,
+      RfLedger ledger,
+      Path destination,
+      String mode,
+      int opts,
+      Path backend,
+      ExportPeriod period)
+      throws Exception {
     check(mode, opts);
+    if ("period".equals(mode) != (period != null))
+      throw new IOException("Missing or unexpected period.");
     if (((opts & BACKEND) != 0) != (backend != null))
       throw new IOException("Selected Termux archive unavailable.");
     SQLiteDatabase db = ledger.getReadableDatabase();
@@ -404,6 +500,21 @@ final class AnalysisExport {
             db,
             "SELECT count(*) FROM analysis_stream WHERE seq>? AND seq<=?",
             new String[] {Long.toString(lower), Long.toString(upper)});
+    if (period != null) {
+      expected =
+          DatabaseUtils.longForQuery(
+                  db,
+                  "SELECT count(*) FROM observation o JOIN analysis_stream a ON"
+                      + " a.kind='observation' AND a.src=o.src AND a.k=o.k WHERE o.t>=?1 AND o.t<?2"
+                      + " AND a.seq<=?3",
+                  new String[] {"" + period.start, "" + period.end, "" + upper})
+              + DatabaseUtils.longForQuery(
+                  db,
+                  "SELECT count(*) FROM session_event e JOIN analysis_stream a ON a.kind='event'"
+                      + " AND a.src='' AND a.k=CAST(e.seq AS TEXT) WHERE e.t>=?1 AND e.t<?2 AND"
+                      + " a.seq<=?3",
+                  new String[] {"" + period.start, "" + period.end, "" + upper});
+    }
     boolean diagnostic = mode.equals("diagnostic");
     JSONObject manifest =
         new JSONObject()
@@ -459,23 +570,105 @@ final class AnalysisExport {
     try (ZipOutputStream zip =
         new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(destination)))) {
       AnalysisExport out = new AnalysisExport(zip);
-      long n = diagnostic ? 0 : out.records(db, install, lower, upper, opts);
+      PeriodIdentities identities =
+          period == null ? null : new PeriodIdentities(c, db, period, opts);
+      long n = diagnostic ? 0 : out.records(db, install, lower, upper, opts, period, identities);
       if (!diagnostic && n != expected) throw new IOException("Stream totals did not reconcile.");
       manifest
           .put("indexed_in_range", expected)
           .put("records_exported", n)
           .put("records_by_source", out.sourceTotals);
+      if (period != null) {
+        manifest
+            .put("window", period.description())
+            .put(
+                "coverage",
+                "Retained phone journal rows within the time window and fixed ingestion ceiling."
+                    + " Temporary-only sightings and undated deletions are outside this export."
+                    + " Session summaries cover their whole overlapping session. Registry and"
+                    + " selected site are current context.")
+            .put(
+                "privacy",
+                "Keyed installation-local identity and equipment aliases allow exact matches across"
+                    + " exports. Radio address rotation can create additional identities.")
+            .put(
+                "native_originals",
+                backend == null
+                    ? "Not selected or linked; journaled native observations are included."
+                    : "Overlapping source files, see termux/results.zip.");
+        out.open("identities.jsonl");
+        for (JSONObject identity : identities.rows()) out.line(identity);
+        out.end();
+        manifest
+            .put("identity_counts", identities.counts())
+            .put("public_bluetooth_clues", identities.publicClues());
+      }
       for (String t : RUN_TABLES) {
+        if (period != null && t.equals("receipt"))
+          continue; // Mutable latest receipts lack a common collection timestamp.
         if (diagnostic && !t.equals("write_health") && !t.equals("receiver_run")) continue;
         if ((t.equals("receipt") || t.equals("snapshot_member")) && (opts & ORIGINALS) == 0)
           continue;
-        out.context(db, install, t, opts);
+        out.context(db, install, t, opts, period);
       }
-      if ((opts & CONTEXT) != 0) for (String t : CONTEXT_TABLES) out.context(db, install, t, opts);
-      if ((opts & ORIGINALS) != 0)
-        for (Path p : new LocalReports(c.getFilesDir().toPath()).list(false))
-          out.file("reports/" + p.getParent().getFileName() + "/" + p.getFileName(), p);
-      if (backend != null) out.file("termux/results.zip", backend);
+      if ((opts & CONTEXT) != 0)
+        for (String t : CONTEXT_TABLES) out.context(db, install, t, opts, null);
+      PeriodAttachments attachments = new PeriodAttachments();
+      LocalReports reports = new LocalReports(c.getFilesDir().toPath());
+      if (period != null) {
+        out.open("reports-index.jsonl");
+        List<Path> chosen = attachments.phone(reports, period);
+        for (Path report : chosen) {
+          boolean ble = report.getParent().equals(reports.folder(true));
+          boolean pending = report.getFileName().toString().endsWith(".pending");
+          JSONObject index =
+              new JSONObject()
+                  .put("collection", ble ? "Bluetooth" : "Saved report")
+                  .put("partial", pending)
+                  .put("original_included", (opts & ORIGINALS) != 0);
+          if (ble && !pending) {
+            JSONObject reportData = LocalReports.read(report, true);
+            BleArchive.Summary s = new BleArchive.Summary(reportData);
+            JSONArray original = reportData.getJSONArray("observations"),
+                summaries = new JSONArray();
+            for (int i = 0; i < original.length(); i++)
+              summaries.put(identities.archived(original.getJSONObject(i)));
+            index
+                .put("advertising_summaries", summaries)
+                .put("ended_utc", reportData.getString("ended_utc"));
+            index
+                .put("started_utc", s.start)
+                .put("addresses", s.addresses)
+                .put("samples", s.samples)
+                .put("outcome", s.outcome)
+                .put("truncated", s.limited);
+          }
+          if ((opts & ORIGINALS) != 0)
+            index.put(
+                "path", "reports/" + report.getParent().getFileName() + "/" + report.getFileName());
+          out.line(index);
+        }
+        out.end();
+        if ((opts & ORIGINALS) != 0)
+          for (Path p : chosen)
+            out.file("reports/" + p.getParent().getFileName() + "/" + p.getFileName(), p);
+        if (backend != null) {
+          Path filtered =
+              Files.createTempFile(c.getCacheDir().toPath(), "analysis-native-", ".zip");
+          try {
+            attachments.nativeFiles(backend, period, filtered);
+            out.file("termux/results.zip", filtered);
+          } finally {
+            Files.deleteIfExists(filtered);
+          }
+        }
+        manifest.put("attachment_coverage", attachments.coverage);
+      } else {
+        if ((opts & ORIGINALS) != 0)
+          for (Path p : reports.list(false))
+            out.file("reports/" + p.getParent().getFileName() + "/" + p.getFileName(), p);
+        if (backend != null) out.file("termux/results.zip", backend);
+      }
       manifest.put("entries", new JSONObject(out.counts.toString()));
       out.open("manifest.json");
       out.line(manifest);

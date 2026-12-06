@@ -2,4 +2,5 @@
     <item type="id" name="analysis_complete" />
     <item type="id" name="analysis_incremental" />
     <item type="id" name="analysis_diagnostic" />
+    <item type="id" name="analysis_period" />
 </resources>

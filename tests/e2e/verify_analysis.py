@@ -32,7 +32,7 @@ def verify(source):
                 require(hashlib.file_digest(data, "sha256").hexdigest() == expected, "Member checksum mismatch")
         manifest = json.loads(archive.read("manifest.json"))
         require(manifest["schema"] == "dd-pocket-analysis-v1", "Unknown export schema")
-        require(manifest["mode"] in ("complete", "incremental", "diagnostic"), "Unknown export mode")
+        require(manifest["mode"] in ("complete", "incremental", "diagnostic", "period"), "Unknown export mode")
         require(set(manifest["entries"]) == set(sums) - {"manifest.json"}, "Incomplete entry inventory")
         for member, count in manifest["entries"].items():
             require(nonnegative(count), "Invalid entry count")
@@ -47,6 +47,14 @@ def verify(source):
         require(nonnegative(lower) and nonnegative(upper) and lower <= upper, "Invalid cursor range")
         total, indexed = manifest["records_exported"], manifest["indexed_in_range"]
         require(nonnegative(total) and nonnegative(indexed), "Invalid stream totals")
+        period = manifest["mode"] == "period"
+        refs = Counter()
+        if period:
+            window = manifest["window"]
+            start, end, hours = window["start_ms"], window["end_exclusive_ms"], window["hours"]
+            require(nonnegative(start) and nonnegative(end) and type(hours) is int and hours in (6, 12, 24, 72, 168)
+                    and end - start == hours * 3600000, "Invalid collection-time window")
+            require("identities.jsonl" in names and "reports-index.jsonl" in names, "Missing period evidence")
         previous, read = lower, 0
         sources = Counter()
         if manifest["mode"] == "diagnostic":
@@ -59,6 +67,12 @@ def verify(source):
                     cursor = row["cursor"]
                     require(nonnegative(cursor) and previous < cursor <= upper, "Invalid stream order")
                     require(row["record_id"] == f"{install}/{cursor}", "Record ID disagrees with cursor")
+                    if period:
+                        stamp = row.get("journal_time_ms")
+                        require(type(stamp) is int and start <= stamp < end, "Record outside export window")
+                        if "identity_ref" in row:
+                            require(re.fullmatch("[a-f0-9]{64}", row["identity_ref"]), "Invalid identity alias")
+                            refs[row["identity_ref"]] += 1
                     if row["kind"] == "removed":
                         old = re.fullmatch(re.escape(install) + "/([1-9][0-9]*)", row["removed_record_id"])
                         require(old and int(old[1]) < cursor, "Invalid removal reference")
@@ -67,7 +81,20 @@ def verify(source):
                         sources[row["source"]] += 1
                     previous = cursor
                     read += 1
-            require(previous == upper and read == indexed, "Indexed range count mismatch")
+            require((period or previous == upper) and read == indexed, "Indexed range count mismatch")
+        if period:
+            statuses, identities = Counter(), {}
+            with archive.open("identities.jsonl") as lines:
+                for line in lines:
+                    row = json.loads(line)
+                    key = row["identity_ref"]
+                    require(key not in identities and key in refs, "Unexpected or duplicate identity")
+                    require(start <= row["first_ms"] <= row["last_ms"] < end, "Identity outside export window")
+                    require(nonnegative(row["journal_rows"]) and nonnegative(row["measured_rows"])
+                            and row["measured_rows"] <= row["journal_rows"], "Invalid identity totals")
+                    identities[key] = row["journal_rows"]
+                    statuses[row["review_status"]] += 1
+            require(identities == dict(refs) and dict(statuses) == manifest["identity_counts"], "Identity totals mismatch")
         require(read == total, "Exported record count mismatch")
         require(dict(sources) == manifest["records_by_source"], "Per-source totals mismatch")
         return manifest

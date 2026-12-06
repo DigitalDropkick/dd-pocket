@@ -39,7 +39,8 @@ final class FieldPanel {
                 s.observed.size()
                         + " current identities · "
                         + s.verified.size()
-                        + " verified assets");
+                        + " verified assets"
+                        + (s.reviewNew.isEmpty() ? "" : "\n" + s.reviewNew.size() + " new to review"));
         int observed = s.expected - s.missing.size() - s.insufficient.size();
         homeSite.setText(
                 s.site
@@ -84,6 +85,8 @@ final class FieldPanel {
             u.actions(environment, "Live readings",
                     () -> a.startActivity(new Intent(a, AwarenessActivity.class).putExtra("readings", true)),
                     "Saved results", () -> a.savedResults("all"));
+            u.actions(environment, "Export time window", () -> a.startActivity(new Intent(a, AnalysisExportActivity.class)
+                    .putExtra("period", true)), null, null);
             recordingPanel = new RecordingPanel(a, u.body, false);
             environment(EnvironmentEngine.get(a).latest);
         }
