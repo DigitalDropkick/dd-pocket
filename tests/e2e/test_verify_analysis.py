@@ -14,12 +14,16 @@ class VerifyAnalysis(unittest.TestCase):
         row = {"kind": "observation", "source": "Bluetooth LE", "cursor": 1, "record_id": "bench/1"}
         manifest = {"schema": "dd-pocket-analysis-v1", "mode": "complete",
                     "after_cursor": 0, "through_cursor": 1, "indexed_in_range": 1, "records_exported": 1,
-                    "installation_id": "bench", "entries": {"records.jsonl": 1}}
+                    "installation_id": "bench", "entries": {"records.jsonl": 1, "context/write_health.jsonl": 1}}
         verify = Path(__file__).with_name("verify_analysis.py")
-        for fault in ("none", "checksum", "source total"):
+        for fault in ("none", "checksum", "source total", "invalid context line"):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 manifest["records_by_source"] = {"Bluetooth LE": 2 if fault == "source total" else 1}
-                members = {"manifest.json": json.dumps(manifest).encode(), "records.jsonl": json.dumps(row).encode()}
+                health = b'{"received":1}\n'
+                if fault == "invalid context line":
+                    health += b'false\n'
+                members = {"manifest.json": json.dumps(manifest).encode(), "records.jsonl": json.dumps(row).encode(),
+                           "context/write_health.jsonl": health}
                 path = Path(tmp) / "synthetic.zip"
                 with zipfile.ZipFile(path, "w") as archive:
                     sums = []

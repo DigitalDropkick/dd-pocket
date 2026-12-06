@@ -38,8 +38,11 @@ def verify(source):
             require(nonnegative(count), "Invalid entry count")
             if member.endswith(".jsonl"):
                 with archive.open(member) as lines:
-                    require(sum(1 for line in lines if isinstance(json.loads(line), dict)) == count,
-                            "Member row count mismatch")
+                    rows = 0
+                    for line in lines:
+                        require(isinstance(json.loads(line), dict), "Member contains a non-record line")
+                        rows += 1
+                    require(rows == count, "Member row count mismatch")
         lower, upper = manifest["after_cursor"], manifest["through_cursor"]
         require(nonnegative(lower) and nonnegative(upper) and lower <= upper, "Invalid cursor range")
         total, indexed = manifest["records_exported"], manifest["indexed_in_range"]
