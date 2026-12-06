@@ -26,6 +26,7 @@ def main():
                 time.sleep(0.25)
                 return
             ui.swipe_ext("down" if attempt < 3 else "up", scale=0.6)
+            time.sleep(0.6)  # Wait for the scroll animation before tapping the item.
         raise AssertionError("Missing control " + label)
 
     def quote(v):

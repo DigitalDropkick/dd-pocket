@@ -89,6 +89,7 @@ def run(apk, screenshots):
         return bool(match and int(match[1])>=2)
     wait_for(has_current, 30)
     click("Hold reading")
+    wait_for(lambda: ui(textMatches="(?i)save held reading").exists)
     gen=ui(textStartsWith="Sequence ").get_text();seq=int(re.search(r"Sequence (\d+)",gen)[1])
     base=int(re.search(r"(\d+) current identities",ui(textContains="current identities").get_text())[1])
     assert base >= 2

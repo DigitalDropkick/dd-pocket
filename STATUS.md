@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.15 field readings candidate
+
+Product `529ae117ade5d78ca024cca54e95a8f14bd018ed` adds a direct Home Overview entry, a source-filterable list of measured readings, exact held snapshots, channel-specific Wi-Fi coverage, accessible receiver setup and shared local recorder controls. The downloaded private CI artifact matches both local builds. The 74 JVM tests and focused Android 13 emulator workflow passed. The last physical check returned RC4.14 code 18. [Release and evidence](docs/rc4/field-readings.md)
+
 ## December 6 · RC4.14 field evidence candidate
 
 Addam signed product `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae` and installed it through Termux. Android reported code 18 and the installed APK digest matched the Acer’s signed copy. Home consumes the shared environment, snapshots reconcile the full input window of each source store, and mesh plots retain receiver and packet context. Site history is explicitly scoped. The clean Acer rebuild and private CI artifact matched byte for byte, 74 JVM tests passed, and API 33 emulator tests covered high-rate snapshot reconciliation, reversible site links, native journal ingestion and historical replay isolation. Code 18 functional handset acceptance remains open. [Device verification](DEVICE.md) · [Build, limits and operator walkthrough](docs/rc4/field-intelligence.md)

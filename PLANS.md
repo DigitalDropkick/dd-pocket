@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.15 acceptance
+
+Install the owner-signed code 19 in place when the recorder is idle. From Home open the Environmental overview card and Live readings, inspect a known measured signal, then hold and save a reading. Check the last saved recorder result. The remaining route-history and older-evidence browsing work stays in the field usability plan. [Candidate and acceptance](docs/rc4/field-readings.md) · [Field usability plan](docs/rc4/field-usability-plan.md)
+
 ## Next release priorities
 
 Fix held snapshots that admit later measurements, live baseline comparisons that overstate channel coverage, and the GPS choice hidden in the large-text landscape LoRa form. Then make the active recording and last saved result visible from each primary screen. The review includes synthetic reproductions, a staged implementation order and handset acceptance criteria. [Function and usability plan](docs/rc4/field-usability-plan.md)

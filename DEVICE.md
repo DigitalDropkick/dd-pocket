@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## RC4.15 preparation
+
+On December 6, the paired Termux SSH endpoint on the LE2115 returned the internal package at version code 18 and installed APK SHA-256 `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. This matches the owner-signed RC4.14 artifact. The RC4.15 review exercised an API 33 emulator with synthetic observations. [Installation and handset checks](docs/rc4/field-readings.md)
+
 ## December 6 · RC4.14 installed on the OnePlus
 
 At delivery the Downloads copy matched the Acer and Android still reported code 17. Addam reported completing the update through Termux after the Files installer failed. The Files error code and cause are unknown. A later read-only check over host-key-verified SSH identified model LE2115. Android returned `com.digitaldropkick.pocket.internal`, version code 18. Its installed base APK was 1,934,630 bytes, SHA-256 `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. This matches the owner-signed `0.6.0-rc4.14` artifact. The kit verifier checked the reviewed payload and the same public signer as RC4.13.
