@@ -1,5 +1,7 @@
 # DD Pocket RC4 operator review
 
+The current owner-signed release is RC4.12. Its field guide covers the environmental overview, durable recordings, writer receipts, local exports and hardware acceptance. [Collection engine](collection-engine.md)
+
 [Owner signing and field acceptance](acceptance.md) · [Current OnePlus results](../../DEVICE.md) · [Engineering status](../../STATUS.md) · [Source review](upstream.md) · [Export and interoperability](interfaces.md)
 
 The first six screens come from the actual DD Pocket debug application on a disposable Android 13 emulator. Its Bluetooth advertisers, Wi-Fi access point and GPS inputs were virtual. The remaining screens use the explicitly labeled training fixture to illustrate receiver evidence and layout at larger text sizes. Every image is synthetic.

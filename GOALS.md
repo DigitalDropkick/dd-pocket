@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Account for each receiver's measurements
+
+An operator can view the same fresh observations on the radar and environmental overview, leave a bounded recording running with the display off, and reconcile the saved session against its local export. Keep cached, imported and received evidence distinguishable. Expose the limits of each receiver and projection. [Collection engine and measurement definitions](docs/rc4/collection-engine.md)
+
 ## Compare receiver positions for an owned BLE advertiser
 
 Use the existing signal locator with optional camera tracking. Show the phone's measured positions, RSSI and repeatability. Keep camera positions transient and require evidence from a return visit before showing guidance. [Field procedure](docs/rc4/camera-locator.md)

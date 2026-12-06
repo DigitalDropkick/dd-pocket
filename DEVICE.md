@@ -1,5 +1,21 @@
 # OnePlus 9 device record
 
+## December 6 · RC4.12 collection engine
+
+The LE2115 runs Android 13 and owner-signed `0.6.0-rc4.12`, code 16. The Acer matched the old and new public certificates and checked both payloads before installing in place. Android retained the original first-install timestamp. The installed APK matched the signed file byte for byte. The ordinary Termux installer verified all 25 tools and retained the previous utilities in its dated local backup. [Source hashes and rollback](docs/rc4/collection-engine.md)
+
+During a GUI-started Bluetooth LE and Android Wi-Fi recording, the radar rendered 21 identities from each source. The overview then showed 54 current identities, including three verified equipment assets. Returning to the radar showed 25 Bluetooth and 39 Wi-Fi identities. Both views continued to receive measurements. Android's foreground recorder remained active after leaving the app and turning off the screen. These are sequential window samples. A native monitor-mode run and controlled DDM1 reception require separate physical tests.
+
+During the same recording, selecting and pinning a measured Wi-Fi point on the radar opened its exact BSSID from the overview. Clearing the test pin restored the prior selection. The recorder remained active throughout.
+
+Both source sessions ran for 1,800 seconds and reported complete. The phone's own writer receipts matched the local ZIPs. The Acer independently verified both ZIP hashes, both inner manifests, all 64,958 stored keys and each source's measurement count. The BLE export contained 58,547 advertisements across 82 observed advertising addresses and five local Bluetooth events. The Wi-Fi export contained 6,381 timestamp-verified AP measurements across 72 observed BSSIDs and 25 separately classified cached results. Neither writer reported a duplicate or an uncommitted row. Both sources had measurements in each of the 30 one-minute intervals. These identity counts do not establish a number of physical devices.
+
+The phone marked 582 BLE callbacks as screen-off. RC4.12 uses selected advertising data types with the display asleep, so screen-off coverage can be narrower. Over the whole session the longest interval between measured rows from any identity was 11.12 seconds for BLE and 4.42 seconds for managed Wi-Fi. Each Wi-Fi row describes one AP observation. The receiver can hear platform scans requested by other Android components.
+
+The Acer sampled process PSS 26 times during the recording, from 98,917 to 257,029 KiB. The peak occurred during interactive testing. A six-minute gap between samples coincided with loss of wireless ADB before USB took over. The stored surveys contain measurements in every minute of that interval. Battery readings were 33% at the first sample and 34% at the last, and reported battery temperature ranged from 32.9 to 34.6 °C. USB was connected for part of the run. Unplugged battery life, a steady-state upper memory bound and transmissions missed by the radios remain unmeasured.
+
+After the recording ended, the Acer opened the recorded BLE session from **Home → Replay a session**. Its retained count matched the exported count. Scrubbing displayed 31 recorded identities at the selected playhead, and 2× playback, pause and exit worked. The foreground recorder stayed stopped. A separate 30-second recording restored the operator's prior duration preset. It stopped normally, and reopening the controls confirmed the preset. The phone was returned to DD Pocket Home with the recorder idle.
+
 ## RC4.11 physical validation
 
 Wireless ADB verified the LE2115 on Android 13, installed RC4.10 code 14, and Google Play Services for AR 1.57.262640293. Android reports realtime timestamp capability for rear camera configurations. The selected camera must pass that check again at runtime. The owner-signed RC4.11 update installed in place. The package kept its original installation time. During a subsequent 30-second, GUI-started Bluetooth LE and managed Wi-Fi session, the radar showed 429, 933 and 1,471 window records and 40, 50 and 60 rendered identities. These are Live window counts. At completion both measured sources reported Complete, the recording service ended and the phone returned to Home. Physical camera pose correlation and walking trials remain open. [Procedure](docs/rc4/camera-locator.md)

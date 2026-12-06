@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.12 collection engine
+
+Code 16 and the matched 25-file backend are installed. The paired 30-minute BLE and managed Wi-Fi exports have been reconciled on the physical OnePlus. The next field check is a short supervised native beacon capture. First verify the independent control path, working alternate interface and owned recovery peer, then watch for measured beacons before the capture ends and verify each managed-mode restoration stage. An owned HTTPS endpoint is optional for the final internet check. Test DDM1 separately with a controlled incoming RF packet and opt-in receiver location. Repeat the resource test under a consistent screen and power state to quantify long-run memory and battery behavior. [Physical results](DEVICE.md) · [Acceptance and rollback](docs/rc4/collection-engine.md)
+
 ## RC4.11 camera locator
 
 Code 15 is installed. Exercise the optional camera view from an owned BLE observation. Compare three placements with the normal meter. Record measured times and any misleading arrows privately. [Test sheet](docs/rc4/camera-locator.md)
