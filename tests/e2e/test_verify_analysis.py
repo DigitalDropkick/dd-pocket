@@ -1,0 +1,35 @@
+"""The offline reader must reject damaged exports even when Python optimizations are enabled."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+
+class VerifyAnalysis(unittest.TestCase):
+    def test_member_integrity_and_source_totals_with_and_without_optimization(self):
+        row = {"kind": "observation", "source": "Bluetooth LE", "cursor": 1, "record_id": "bench/1"}
+        manifest = {"schema": "dd-pocket-analysis-v1", "mode": "complete",
+                    "after_cursor": 0, "through_cursor": 1, "indexed_in_range": 1, "records_exported": 1,
+                    "installation_id": "bench", "entries": {"records.jsonl": 1}}
+        verify = Path(__file__).with_name("verify_analysis.py")
+        for fault in ("none", "checksum", "source total"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                manifest["records_by_source"] = {"Bluetooth LE": 2 if fault == "source total" else 1}
+                members = {"manifest.json": json.dumps(manifest).encode(), "records.jsonl": json.dumps(row).encode()}
+                path = Path(tmp) / "synthetic.zip"
+                with zipfile.ZipFile(path, "w") as archive:
+                    sums = []
+                    for name, data in members.items():
+                        archive.writestr(name, data)
+                        digest = hashlib.sha256(data).hexdigest()
+                        if fault == "checksum" and name == "records.jsonl":
+                            digest = "0" * 64
+                        sums.append(digest + "  " + name)
+                    archive.writestr("SHA256SUMS", "\n".join(sums) + "\n")
+                for flags in ([], ["-O"]):
+                    result = subprocess.run([sys.executable, *flags, str(verify), str(path)], capture_output=True)
+                    self.assertEqual(result.returncode == 0, fault == "none")

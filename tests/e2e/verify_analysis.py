@@ -1,51 +1,78 @@
-"""Independently verify a local DD Pocket Analysis Export without extracting private members."""
+"""Verify a local Analysis Export without extracting or printing its private records."""
+from collections import Counter
 import hashlib
-import io
 import json
+from pathlib import Path
 import re
 import sys
 import zipfile
-from pathlib import Path
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def nonnegative(value):
+    return type(value) is int and value >= 0
 
 
 def verify(source):
     with zipfile.ZipFile(source) as archive:
         names = archive.namelist()
-        assert len(names) == len(set(names)), "Duplicate ZIP path"
+        require(len(names) == len(set(names)), "Duplicate ZIP path")
         sums = {}
         for line in archive.read("SHA256SUMS").decode().splitlines():
             digest, name = line.split("  ", 1)
-            assert re.fullmatch("[0-9a-f]{64}", digest) and name not in sums
+            require(re.fullmatch("[0-9a-f]{64}", digest) and name not in sums, "Invalid checksum list")
             sums[name] = digest
-        assert set(sums) == set(names) - {"SHA256SUMS"}
+        require(set(sums) == set(names) - {"SHA256SUMS"}, "Checksum coverage mismatch")
         for member, expected in sums.items():
             with archive.open(member) as data:
-                assert hashlib.file_digest(data, "sha256").hexdigest() == expected, "Member checksum mismatch"
+                require(hashlib.file_digest(data, "sha256").hexdigest() == expected, "Member checksum mismatch")
         manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["schema"] == "dd-pocket-analysis-v1"
-        assert set(manifest["entries"]) == set(sums) - {"manifest.json"}
+        require(manifest["schema"] == "dd-pocket-analysis-v1", "Unknown export schema")
+        require(manifest["mode"] in ("complete", "incremental", "diagnostic"), "Unknown export mode")
+        require(set(manifest["entries"]) == set(sums) - {"manifest.json"}, "Incomplete entry inventory")
         for member, count in manifest["entries"].items():
+            require(nonnegative(count), "Invalid entry count")
             if member.endswith(".jsonl"):
                 with archive.open(member) as lines:
-                    assert sum(1 for line in lines if json.loads(line) is not None) == count
-        previous = manifest["after_cursor"]
-        read = 0
-        if manifest["mode"] != "diagnostic":
+                    require(sum(1 for line in lines if isinstance(json.loads(line), dict)) == count,
+                            "Member row count mismatch")
+        lower, upper = manifest["after_cursor"], manifest["through_cursor"]
+        require(nonnegative(lower) and nonnegative(upper) and lower <= upper, "Invalid cursor range")
+        total, indexed = manifest["records_exported"], manifest["indexed_in_range"]
+        require(nonnegative(total) and nonnegative(indexed), "Invalid stream totals")
+        previous, read = lower, 0
+        sources = Counter()
+        if manifest["mode"] == "diagnostic":
+            require("records.jsonl" not in names, "Diagnostics contain a measurement stream")
+        else:
+            install = manifest["installation_id"]
             with archive.open("records.jsonl") as rows:
                 for line in rows:
                     row = json.loads(line)
-                    assert previous < row["cursor"] <= manifest["through_cursor"], "Cursor order"
-                    assert row["record_id"] == f"{manifest['installation_id']}/{row['cursor']}"
-                    previous = row["cursor"]
+                    cursor = row["cursor"]
+                    require(nonnegative(cursor) and previous < cursor <= upper, "Invalid stream order")
+                    require(row["record_id"] == f"{install}/{cursor}", "Record ID disagrees with cursor")
+                    if row["kind"] == "removed":
+                        old = re.fullmatch(re.escape(install) + "/([1-9][0-9]*)", row["removed_record_id"])
+                        require(old and int(old[1]) < cursor, "Invalid removal reference")
+                    else:
+                        require(row["kind"] in ("observation", "receiver_event"), "Unknown journal kind")
+                        sources[row["source"]] += 1
+                    previous = cursor
                     read += 1
-            assert previous == manifest["through_cursor"]
-            assert read == manifest["indexed_in_range"]
-        else:
-            assert "records.jsonl" not in names
-        assert read == manifest["records_exported"]
+            require(previous == upper and read == indexed, "Indexed range count mismatch")
+        require(read == total, "Exported record count mismatch")
+        require(dict(sources) == manifest["records_by_source"], "Per-source totals mismatch")
         return manifest
 
 
 if __name__ == "__main__":
-    doc = verify(Path(sys.argv[1]))
+    try:
+        doc = verify(Path(sys.argv[1]))
+    except (ValueError, KeyError, TypeError, IndexError, OSError, zipfile.BadZipFile) as error:
+        raise SystemExit(f"Verification failed ({type(error).__name__}). Check the archive and manifest.") from error
     print(f"Verified {doc['mode']} archive, {doc['records_exported']} records through cursor {doc['through_cursor']}.")
