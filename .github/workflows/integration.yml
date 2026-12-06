@@ -130,6 +130,14 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/validation-avds"
           avd="$ANDROID_AVD_HOME/validation.avd"
           mkdir -p "$avd"
+          # This Java-only job runs in a disposable hosted VM. Recent emulators
+          # require over 7 GiB free even for a small requested data partition.
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            [[ $(df -Pk "$avd" | awk 'END {print $4}') -ge 10485760 ]] && break
+            [[ -d $ndk ]] || continue
+            sdkmanager --uninstall "ndk;${ndk##*/}"
+          done
+          df -h "$avd"
           test -s "$ANDROID_HOME/system-images/android-33/default/x86_64/system.img"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$avd" > "$ANDROID_AVD_HOME/validation.ini"
           cat > "$avd/config.ini" <<'AVD'

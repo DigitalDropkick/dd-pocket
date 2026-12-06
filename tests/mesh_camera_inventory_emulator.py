@@ -6,7 +6,7 @@ import secrets
 import time
 
 from asset_registry_emulator import wait_for
-from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
+from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql, tap
 
 
 def quoted(value):
@@ -131,8 +131,12 @@ def run(apk, pictures):
     shell("am","force-stop",pkg)
     launch()
     assert ui(description="Inventory tab").wait(timeout=12)
-    ui(description="Inventory tab").click()
-    assert ui(text="Nearby Wi-Fi access points").wait(timeout=15)
+    inventory = ui(text="Nearby Wi-Fi access points")
+    for _ in range(3):
+        tap("Inventory tab")
+        if inventory.wait(timeout=4):
+            break
+    assert inventory.exists, "Tapping Inventory did not open the Wi-Fi inventory"
     row = ui(textMatches=r"(?is)Measured · 02:15:b2:00:00:01.*")
     # Android's reference AVD exposes AndroidWifi through framework scan broadcasts.
     wait_for(lambda:row.exists, 85)
