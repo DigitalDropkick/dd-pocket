@@ -58,7 +58,9 @@ final class SiteReview {
                                     edit.setText(savedNote);
                                     edit.setHint("Private site notes");
                                     form.addView(edit);
-                                    boolean local = "local".equals(selected.optString("origin"));
+                                    String origin = selected.optString("origin");
+                                    // Live and Baseline Manager both create owner-editable references.
+                                    boolean local = "local".equals(origin) || "operator".equals(origin);
                                     site.setEnabled(local);
                                     name.setEnabled(local);
                                     Button history = new Button(a);
@@ -90,7 +92,7 @@ final class SiteReview {
                                                                                             + " SET site=?,name=?"
                                                                                             + " WHERE"
                                                                                             + " id=?"
-                                                                                            + " AND origin='local'",
+                                                                                            + " AND origin=?",
                                                                                         new Object
                                                                                                 [] {
                                                                                             AssetRegistry
@@ -103,7 +105,8 @@ final class SiteReview {
                                                                                                             n,
                                                                                                             80,
                                                                                                             true),
-                                                                                            ref
+                                                                                            ref,
+                                                                                            origin
                                                                                         });
                                                                             writable.execSQL(
                                                                                     "INSERT OR"
@@ -125,6 +128,7 @@ final class SiteReview {
                                                                             writable
                                                                                     .endTransaction();
                                                                         }
+                                                                        EnvironmentEngine.get(a).invalidate();
                                                                     } catch (Exception e) {
                                                                         RegistryForms.error(
                                                                                 a,
