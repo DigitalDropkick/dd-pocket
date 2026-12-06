@@ -68,9 +68,10 @@ def main():
         ui(description="Live tab").click()
         click("Environmental overview")
         wait_for(lambda: count()==21)
-        assert ui(textContains="2412 MHz").wait(timeout=8)
-        # The receiver heartbeat and projection can render on separate refreshes.
-        assert ui(textMatches=r"Native Wi-Fi\s+1 ·.*(?s:.*)").wait(timeout=8)
+        # The receiver section is below the site card on a compact screen.
+        ui(scrollable=True).scroll.to(textContains="Receiver activity")
+        label = ui(textMatches=r"(?s)Native Wi-Fi\s+1 ·.*2412 MHz.*")
+        assert label.wait(timeout=15), "Receiver row must show the measured AP and tuned frequency"
         print("21 measured beacons on the running overview before terminal receipt.",flush=True)
         click("Signal radar")
         append(1057)

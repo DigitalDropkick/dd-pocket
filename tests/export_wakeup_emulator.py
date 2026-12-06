@@ -10,8 +10,8 @@ import secrets
 import shlex
 import subprocess
 import time
-import xml.etree.ElementTree as ET
 import zipfile
+from live_radar_emulator import enable_live_ui
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("apk", type=Path, help="DD Pocket debug APK")
@@ -32,29 +32,6 @@ def sql(query):
     return adb("shell", "-T", "run-as", pkg, "sqlite3", "databases/rf-field-v1.db",
                data=(query+"\n").encode()).decode().strip()
 
-def tap(label):
-    for _ in range(15):
-        data = adb("exec-out", "uiautomator", "dump", "/dev/tty")
-        if b"<hierarchy" not in data:
-            continue
-        view = ET.fromstring(data[data.index(b"<hierarchy"):data.index(b"</hierarchy>")+12])
-        nodes = list(view.iter("node"))
-        match = next((n for n in nodes if n.get("package")==pkg and label in
-                      (n.get("text"), n.get("content-desc"))), None)
-        pane = next((n for n in nodes if n.get("package")==pkg and n.get("scrollable")=="true"), None)
-        target = match if match is not None else pane
-        if target is None:
-            time.sleep(.35)
-            continue
-        x,y,r,b = map(int,re.findall(r"\d+",target.get("bounds")))
-        if match is not None:
-            shell("input","tap",str((x+r)//2),str((y+b)//2))
-            time.sleep(.4)
-            return
-        shell("input","swipe",str((x+r)//2),str(y+(b-y)*3//4),
-              str((x+r)//2),str(y+(b-y)//4),"280")
-    raise AssertionError("Missing emulator control: "+label)
-
 if shell("getprop","ro.kernel.qemu")!="1" or shell("getprop","ro.build.version.sdk")!="33":
     raise SystemExit("Disposable API 33 emulator required")
 assert b"Success" in adb("install","-r",args.apk)
@@ -63,7 +40,7 @@ shell("wm","dismiss-keyguard")
 shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",
       "-n",pkg+"/com.digitaldropkick.pocket.DashboardActivity")
 schema = int(sql("PRAGMA user_version;"))
-assert schema in (5, 6, 7, 9)
+assert schema in (5, 6, 7, 9, 13), f"Unverified queue fixture schema {schema}"
 assert sql("SELECT count(*) FROM field_run WHERE state='collecting';")=="0"
 assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL;")=="0"
 
@@ -98,8 +75,25 @@ def wait_exported():
     raise AssertionError("One wake left "+sql("SELECT count(*) FROM export_job WHERE "+scope+
                                               " AND state='pending';")+" of 65 local sessions pending")
 
-tap("Evidence tab")
-tap("Retry pending")
+ui = enable_live_ui()
+home = ui(text="Portable environmental monitoring")
+queue = ui(text="Saved surveys, local exports and comparisons")
+for _ in range(3):
+    if queue.exists:
+        break
+    if home.exists or ui(description="Home tab").wait(timeout=3):
+        ui(description="Evidence tab").click(timeout=8)
+    if queue.wait(timeout=3):
+        break
+assert queue.exists, "The Evidence tab did not open the local export queue"
+
+def retry_pending():
+    control = ui(text="Retry pending")
+    if not control.wait(timeout=1):
+        ui(scrollable=True).scroll.to(text="Retry pending")
+    control.click(timeout=6)
+
+retry_pending()
 wait_exported()
 receipts = sql("SELECT id,sha FROM export_job WHERE "+scope+" ORDER BY id;").splitlines()
 assert len(receipts)==len(ids)
@@ -126,7 +120,7 @@ for receipt in receipts:
             ]
 assert int(sql("SELECT count(*) FROM field_run WHERE "+scope+";"))==len(ids)
 sql("UPDATE export_job SET state='pending' WHERE id='"+ids[0]+"';")
-tap("Retry pending")
+retry_pending()
 wait_exported()
 assert before==names()
 print("PASS one wake drained 65 sealed sessions; all ZIP/JSONL hashes and originals verified; retry created no duplicate")

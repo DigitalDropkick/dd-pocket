@@ -5,7 +5,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql
+from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql, tap
 
 
 def run():
@@ -21,11 +21,13 @@ def run():
     assert ui(textMatches="(?is).*sequence [1-9][0-9]*.*").wait(timeout=20), "Warm Home projection missing"
     count = sql("SELECT count(*) FROM observation")
     for visit in range(2):
-        ui(description="Live tab").click(timeout=8)
+        tap("Live tab")
         assert ui(text="Signal radar").wait(timeout=10)
         # Trigger real framework broadcasts exclusively on the explicitly identified AVD.
         shell("cmd", "wifi", "start-scan")
         meter = ui(textMatches="(?s).*Received [0-9]+.*Eligible [0-9]+.*Rendered [0-9]+.*")
+        if not meter.wait(timeout=1):
+            ui(scrollable=True).scroll.to(textContains="Received ")
         deadline = time.monotonic() + 22
         while time.monotonic() < deadline:
             if meter.exists:
@@ -37,7 +39,7 @@ def run():
             time.sleep(.3)
         else:
             raise AssertionError("A fresh Android AP did not reach the visible radar after warm Home → Live")
-        ui(description="Home tab").click(timeout=8)
+        tap("Home tab")
         assert ui(textMatches="(?is).*sequence [1-9][0-9]*.*").wait(timeout=10)
     assert sql("SELECT count(*) FROM observation") == count, "Temporary monitoring wrote durable records"
     print("Two warm Home → Live visits rendered framework Wi-Fi measurements; the durable journal stayed unchanged.")

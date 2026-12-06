@@ -47,7 +47,8 @@ def main():
         shell("input", "keyevent", "KEYCODE_HOME")
         assert "PanRecoveryService" in shell("dumpsys", "activity", "services", pkg)
         launch()
-        if not (ui(text="Release Bluetooth recovery link").wait(timeout=2) or ui(text="Advanced Wi-Fi").exists or ui(text="Show connection and recovery setup").exists):
+        if ui(description="Home tab").wait(timeout=4):
+            ui(description="Home tab").click()
             tap_text("System health")
             tap_text("Advanced Wi-Fi monitor")
         if ui(text="Show connection and recovery setup").exists:

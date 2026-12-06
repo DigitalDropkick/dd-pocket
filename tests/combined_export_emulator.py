@@ -142,7 +142,10 @@ def main():
         + "' FROM site_reference WHERE site='Export fixture'")
     shell("input", "keyevent", "KEYCODE_BACK")
     for raw in (False, True):
-        ui(text="Export all").click(timeout=8)
+        action = ui(text="Export all")
+        if not action.wait(timeout=1):
+            ui(scrollable=True).scroll.to(text="Export all")
+        action.click(timeout=8)
         backend = ui(text="Include Termux results")
         assert backend.wait(timeout=8) and backend.info["checked"]
         toggle = ui(text="Include original PCAP files")

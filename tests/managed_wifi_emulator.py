@@ -13,9 +13,13 @@ shell("input", "keyevent", "KEYCODE_WAKEUP")
 shell("wm", "dismiss-keyguard")
 shell("am", "force-stop", pkg)
 launch()
+assert device(description="Live tab").wait(timeout=12), "Launcher did not reach Home"
 tap("Live tab")
+assert device(text="Signal radar").wait(timeout=8), "Live tab did not open the radar"
 # Entering Live requests both sources. Wait for its first framework callback before
 # using the manual button, whose screen position can move with the first frame.
+if not device(textContains="Received ").wait(timeout=2):
+    device(scrollable=True).scroll.to(textContains="Received ")
 rx, eligible, rendered, filtered = meters()
 assert rx >= eligible >= rendered > 0
 scan_button = device(text="Scan nearby Wi-Fi")

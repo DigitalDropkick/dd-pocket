@@ -39,11 +39,12 @@ def verify(apk):
 
     def click(label):
         for i in range(13):
-            obj = ui(textMatches="(?i)" + re.escape(label))
-            if obj.exists:
-                bounds = obj.info["visibleBounds"]
-                if bounds["bottom"] > bounds["top"] and bounds["right"] > bounds["left"]:
-                    obj.click(timeout=2)
+            for n in nodes():
+                if n.get("text","").casefold() != label.casefold():
+                    continue
+                left,top,right,bottom = map(int, re.findall(r"\d+", n.get("bounds","")))
+                if right > left and bottom > top:
+                    ui.click((left+right)//2, (top+bottom)//2)
                     time.sleep(.18)
                     return
             ui.swipe_ext("down" if i < 4 else "up", scale=.65)
@@ -102,13 +103,17 @@ def verify(apk):
 
     def arrive(label):
         home()
-        click(label)
-        wait_for(lambda: ui(text="Browse observations").exists)
+        for _ in range(3):
+            click(label)
+            if ui(text="Browse observations").wait(timeout=3):
+                break
+            assert ui(text="Portable environmental monitoring").exists, "Unexpected destination"
+        assert ui(text="Browse observations").exists
         assert ui.app_current()["activity"].endswith(".AwarenessActivity")
 
     def coverage(expected):
         try:
-            wait_for(lambda: ui(text=expected).exists, 30)
+            wait_for(lambda: any(n.get("text") == expected for n in nodes()), 30)
         except AssertionError:
             print("Coverage view", [n.get("text") for n in nodes() if n.get("text")][:32], flush=True)
             raise
@@ -143,7 +148,8 @@ def verify(apk):
         comparable = "1 without recent reception · 0 insufficient coverage"
         for sample in range(6):
             add(addr_base+"55", "comparable-"+str(sample), now()-1000, 5200)
-            if ui(text=comparable).wait(timeout=2):
+            time.sleep(.6)
+            if any(n.get("text") == comparable for n in nodes()):
                 break
         coverage(comparable)
         print("Overview opens from card and button. Cached, stale, future and wrong-channel rows fail the coverage check; comparable fresh 5200 MHz passes.",flush=True)
