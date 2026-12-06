@@ -38,6 +38,7 @@ def run(old,new):
             assert backup.execute("select row from observation where k='fixture'").fetchone()==(raw,)
             assert backup.execute("pragma user_version").fetchone()==(12,)
     assert "Success" in adb("install","-r",new)
+    instance = None
     for _ in range(2):
         shell("am","force-stop",pkg)
         home()
@@ -46,6 +47,10 @@ def run(old,new):
         assert sql("SELECT name FROM asset WHERE id='%s'"%sid)=="Synthetic owned asset"
         assert sql("SELECT count(*) FROM analysis_stream")==sql("SELECT (SELECT count(*) FROM observation)+(SELECT count(*) FROM session_event)")
         assert sql("SELECT count(*) FROM analysis_watermark")=="0"
+        assert sql("SELECT count(*) FROM analysis_instance")=="1"
+        current = sql("SELECT id FROM analysis_instance")
+        assert current and (instance is None or instance == current)
+        instance = current
     print("Schema 12 online backup independently reopened. Signed-debug in-place 12 → 13 migrated both journals exactly once and preserved originals, asset and empty export cursors across two starts.")
 
 if __name__=="__main__":

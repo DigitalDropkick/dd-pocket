@@ -25,6 +25,9 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
+        // Multiple components may open the same file during launch. SQLiteOpenHelper can read
+        // user_version before waiting for a different helper's migration transaction.
+        if (db.getVersion() == 13) return;
         db.execSQL(
                 "CREATE TABLE observation(src TEXT NOT NULL,k TEXT NOT NULL,identity TEXT NOT"
                         + " NULL,t INTEGER NOT NULL,row TEXT NOT NULL,PRIMARY KEY(src,k))");
@@ -54,6 +57,8 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
+        a = db.getVersion(); // Recheck while holding the framework's migration transaction.
+        if (a == b) return;
         if (a < 1 || a > 12 || b != 13) throw new IllegalStateException("Unknown schema");
         if (a < 7) upgradeSeven(db, a);
         if (a < 8) createEnvironment(db);
