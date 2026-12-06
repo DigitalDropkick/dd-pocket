@@ -21,3 +21,22 @@ The first unchanged-product run passed all ten shell suites plus dashboard backe
 On the framework-only Android 13 emulator the scanner reported two fresh measurements while the radar displayed zero. Home had already generated state. `EnvironmentEngine.attach` replayed it synchronously before `AwarenessActivity.onStart` incremented the generation. That first attached scanner continued to count its own successful callbacks while the old generation caused Live to ignore them.
 
 The new warm-navigation regression failed on RC4.17. After `763d6b1022c9b720c42c4f636de0612d69e1f029`, two Home → Live visits rendered framework measurements and the temporary session left the durable journal unchanged. RC4.18 uses code 22 and the same schema and backend as code 21. Two builds from the product commit, including an independent source archive, gave unsigned SHA-256 `dd0c0a6d0e1763e3fbfeb3da0ffb557bf65ce6fd0c93bf3769d3502c14b08879`. The Acer verified the release APK, all 78 JVM tests and lint. A separate host correction `1cb8e30` rejects corrupt analysis archives even with Python optimization. See [open issues](KNOWN_ISSUES.md) and [the release walkthrough](validation/analysis-export.md).
+
+## December 6 · screen-off recording and evidence readback
+
+The RC4.17 debug build ran the GUI-started BLE and managed Wi-Fi recorders for 30 minutes on an isolated Android 13 emulator. A virtual BLE advertiser sent through the emulator's Bluetooth controller. Wi-Fi measurements came from the Android framework. Both service IDs remained active through screen off, wake and navigation. Both sealed at their original deadline. `PRAGMA integrity_check` returned `ok`.
+
+| Source | Writer received | Durable rows read back | Measured rows | Duplicate deliveries | Failed writes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bluetooth LE | 7,201 | 7,201 | 7,200 | 0 | 0 |
+| Android Wi-Fi | 32 | 32 | 31 | 0 | 0 |
+
+All 7,233 writer rows reconciled. The 7,231 measured rows are the rows in the source-specific measurement categories. The test sampled process PSS 33 times. It ranged from 46.20 to 54.19 MiB and ended at 50.73 MiB. The medians were 49.56 MiB in the first half and 51.77 MiB in the second. These measurements cover the observed stream and this run's memory footprint. They do not quantify missed over-the-air transmissions or predict handset battery runtime.
+
+On RC4.18 a synthetic Termux-provider journal displayed 21 beacons during the open dwell. The test independently matched all 1,080 journal timestamps, signal values and unique source offsets after repeated publication and restart. Another 300 historical mesh records appeared in the archive, with zero fresh RF entries. Replaying the session retained the original row count. The sanitized export and both private export variants, including the optional original PCAP, passed independent checksum checks. The offline queue separately exported 65 sealed sessions. Every ZIP matched its recorded digest, every payload matched the member manifest, and retrying an existing export produced one copy.
+
+The overview correctly kept the expected 5,200 MHz AP under insufficient coverage after cached, expired, future-dated and wrong-frequency inputs. A bounded synthetic dwell at the same frequency made the expectation eligible for review. The held reading excluded two later arrivals, including one with an earlier measurement timestamp. Both source sessions stopped from the shared workspace. The GPS option was accessible at 130% font scale in both orientations. [Field workflow test](../tests/field_usability_emulator.py)
+
+Host verifier `86e988b` rejects an extra JSON scalar in a checksummed context table. Before the fix it counted dictionaries and skipped the extra line. The synthetic regression exercises ordinary and optimized Python. The engineering program keeps signed hardware acceptance separate for the new Wi-Fi callback, physical export readback, incoming DDM1 RF, and supervised native Wi-Fi recovery. [Operator checklist](validation/operator.md)
+
+With Termux absent, RC4.18 on the emulator displayed the measured Wi-Fi point, the successful scan time, cooldown, missing fine-location permission and disabled system Location. A GUI-started Wi-Fi survey delivered a fresh measurement before sealing. Advanced Wi-Fi displayed its PAN instructions, released the requested network and kept monitor entry disabled without a backend. These checks invoked no physical radio changes. Compact-screen test updates are in `b44feb8`.

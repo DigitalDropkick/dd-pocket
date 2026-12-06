@@ -243,9 +243,9 @@ features:
     entry_points: ["Home → Replay a session"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SessionReplay.java","android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
     automated: ["tests/radar_window.py","tests/field_evidence_emulator.py","tests/beacon_journal_emulator.py"]
-    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    emulator: "pass · RC4.18 replay opened the 1080-row session and played at selectable speed without adding live rows"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/operational-state.md","docs/rc4/field-intelligence.md"]
+    evidence: ["docs/rc4/operational-state.md","docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "diagnostics"
@@ -463,7 +463,7 @@ features:
     entry_points: ["Advanced Wi-Fi → Check backend and root"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","android/app/src/main/java/com/digitaldropkick/pocket/BackendCheck.java","scripts/dd-pocket-backend","scripts/dd-pocket-monitor","install.sh","config/lab.example.conf"]
     automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
-    emulator: "pass · code-21 build identity, no-Termux setup, PAN help and blocked start on clean framework-only AVD"
+    emulator: "pass · RC4.17 and RC4.18 build identity, no-Termux setup, PAN help, release and blocked start on framework-only AVD"
     physical: "RC4.16 installed backend v1 fingerprint matched via a live status command. Grouped root readiness retest pending."
     evidence: ["docs/rc4/advanced-wifi.md","DEVICE.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
@@ -507,9 +507,9 @@ features:
     entry_points: ["Live → Native Wi-Fi during authorized capture"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BeaconJournal.java","android/app/src/main/java/com/digitaldropkick/pocket/RfFeed.java","scripts/dd_beacon.py"]
     automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/beacon_journal_emulator.py"]
-    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    emulator: "pass · RC4.18 showed 21 beacons before the receipt, then reconciled 1080 journal offsets across restart"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/advanced-wifi.md","docs/rc4/field-intelligence.md"]
+    evidence: ["docs/rc4/advanced-wifi.md","docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "recovery"
@@ -749,9 +749,9 @@ features:
     entry_points: ["Home → Export all"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RetainedResults.java","android/app/src/main/java/com/digitaldropkick/pocket/SurveyExports.java","scripts/dd-pocket-results"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/combined_export_emulator.py"]
-    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    emulator: "pass · RC4.18 private ZIPs were read back with and without original PCAPs and both checksum manifests verified"
     physical: "RC4.10 handset export manifests independently verified. New analysis export is a separate scope."
-    evidence: ["docs/rc4/saved-results.md","DEVICE.md","docs/rc4/field-intelligence.md"]
+    evidence: ["docs/rc4/saved-results.md","DEVICE.md","docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "sanitized"
@@ -760,9 +760,9 @@ features:
     entry_points: ["Home → Export all → Sanitized copy"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ShareableExport.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/beacon_journal_emulator.py"]
-    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    emulator: "pass · RC4.18 shareable export reconciled to the native journal with both member and bundle hashes verified"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/saved-results.md","docs/rc4/field-intelligence.md"]
+    evidence: ["docs/rc4/saved-results.md","docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "queue"
@@ -771,9 +771,9 @@ features:
     entry_points: ["Evidence → Export folder and Retry pending"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SurveyExports.java","android/app/src/main/java/com/digitaldropkick/pocket/ExportJob.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/export_wakeup_emulator.py"]
-    emulator: "prior-suite · docs/rc4/export-wakeup.md"
+    emulator: "pass · RC4.18 wrote 65 local survey ZIPs, retained the originals and repeated a retry without a duplicate"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/saved-results.md","docs/rc4/export-wakeup.md"]
+    evidence: ["docs/rc4/saved-results.md","docs/rc4/export-wakeup.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "remote.ack"
@@ -837,11 +837,11 @@ features:
     entry_points: ["System health → Integration and permissions"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/DashboardActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ManagedWifi.java","android/app/src/main/java/com/digitaldropkick/pocket/BackendCheck.java"]
     automated: ["tests/dashboard_backend.py","tests/advanced_wifi_emulator.py","tests/managed_wifi_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    emulator: "pass · RC4.18 denied precise location and disabled system location produced distinct Wi-Fi guidance, then restored both on the AVD"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/collection-engine.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md"]
+    limitations: "This case covers managed Wi-Fi. Individual Bluetooth, USB, camera and folder permission flows have separate acceptance."
+    status: "partial"
   - id: "restart"
     profile: "ops"
     purpose: "Preserve partial recording and reconcile writer failures, duplicates and restart"
@@ -914,9 +914,9 @@ features:
     entry_points: ["Home → BLE + Wi-Fi; Overview → Developer diagnostics"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
     automated: ["tests/dashboard_backend.py","tests/collection_engine_emulator.py","tests/projection_capacity_emulator.py"]
-    emulator: "prior-suite · docs/rc4/operational-state.md"
+    emulator: "pass · RC4.17 API 33 mixed BLE and Wi-Fi completed 30 minutes including screen-off, 7233 durable rows and zero failed writes"
     physical: "RC4.12 physical 30-minute BLE and managed Wi-Fi run reconciled 64958 records. Repeat on current candidate."
-    evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/rc4/operational-state.md"]
+    evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/rc4/operational-state.md","docs/ENGINEERING_LOG.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "demo"
