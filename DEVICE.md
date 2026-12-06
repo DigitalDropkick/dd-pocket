@@ -2,7 +2,7 @@
 
 ## December 6 · RC4.14 mobile handoff
 
-The Acer authenticated to ordinary Termux over the owner’s tailnet on port 8022 after verifying the SSH host fingerprint against the owner’s local readout. The phone reported model LE2115. A read-only SHA-256 check of the installed base APK matched the owner-signed RC4.13 code 17 digest below. Termux reported write access to Android Downloads. At this check the Acer kit held the unsigned RC4.14 code 18 candidate from `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae`. Transfer awaits owner signing. [Physical test gates](docs/rc4/field-intelligence.md)
+The Acer authenticated to ordinary Termux over the owner’s tailnet on port 8022 using the independently verified SSH host key. The phone reported model LE2115. Addam signed the RC4.14 code 18 APK. The Acer verified the installed owner certificate and reviewed payload, then staged `DD-Pocket-0.6.0-rc4.14-signed.apk` in Android Downloads. The phone read back 1,934,630 bytes with SHA-256 `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. A separate SSH connection confirmed that digest and the installed RC4.13 code 17 digest below. Installation and code 18 physical acceptance are pending. [Physical test gates](docs/rc4/field-intelligence.md)
 
 ## December 6 · RC4.13 installed on the OnePlus
 

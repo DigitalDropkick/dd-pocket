@@ -2,7 +2,7 @@
 
 ## December 6 · RC4.14 field evidence candidate
 
-Product `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae`, code 18, is ready for owner signing. Home consumes the shared environment, snapshots reconcile the full input window, and mesh plots retain receiver and packet context. Site history is explicitly scoped. The clean Acer rebuild and private CI artifact matched byte for byte, 74 JVM tests passed, and API 33 emulator tests covered high-rate snapshot reconciliation, reversible site links, native journal ingestion and historical replay isolation. Actual code 18 handset acceptance remains pending. [Build, limits and operator walkthrough](docs/rc4/field-intelligence.md)
+Addam signed product `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae`, code 18. The Acer and the OnePlus Downloads copy have matching signed SHA-256 digests. The installed package still read back as RC4.13 after transfer. Home consumes the shared environment, snapshots reconcile the full input window, and mesh plots retain receiver and packet context. Site history is explicitly scoped. The clean Acer rebuild and private CI artifact matched byte for byte, 74 JVM tests passed, and API 33 emulator tests covered high-rate snapshot reconciliation, reversible site links, native journal ingestion and historical replay isolation. Actual code 18 handset acceptance remains pending. [Build, limits and operator walkthrough](docs/rc4/field-intelligence.md)
 
 ## December 6 · RC4.13 operational usability
 

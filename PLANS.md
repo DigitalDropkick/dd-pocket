@@ -2,7 +2,7 @@
 
 ## RC4.14 owner handoff
 
-The code 18 candidate is ready for owner signing. Stage it through an authenticated transfer and defer Android package replacement until current captures and exports have finished. On the OnePlus, verify the shared generation, a reversible site-survey link, a controlled incoming DDM1 packet, receiver GPS, supervised native beacon ingestion and managed recovery, then collect the 30-minute resource and journal reconciliation. [Acceptance matrix](docs/rc4/field-intelligence.md)
+The verified owner-signed code 18 APK is in the OnePlus Downloads folder. After current captures and exports have saved, open the file, choose **Update**, and confirm the installed package digest. On the OnePlus, verify the shared generation, a reversible site-survey link, a controlled incoming DDM1 packet, receiver GPS, supervised native beacon ingestion and managed recovery, then collect the 30-minute resource and journal reconciliation. [Acceptance matrix](docs/rc4/field-intelligence.md)
 
 ## RC4.13 operator acceptance
 
