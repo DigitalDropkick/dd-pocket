@@ -1,8 +1,8 @@
 # OnePlus 9 device record
 
-## RC4.11 physical preflight
+## RC4.11 physical validation
 
-Wireless ADB verified the LE2115 on Android 13, installed RC4.10 code 14, and Google Play Services for AR 1.57.262640293. Android reports realtime timestamp capability for rear camera configurations. The selected camera must pass that check again at runtime. Device access here included package and hardware capability checks only. The owner-signed code 15 camera, real pose correlation and walking trials require physical acceptance. [Procedure](docs/rc4/camera-locator.md)
+Wireless ADB verified the LE2115 on Android 13, installed RC4.10 code 14, and Google Play Services for AR 1.57.262640293. Android reports realtime timestamp capability for rear camera configurations. The selected camera must pass that check again at runtime. The owner-signed RC4.11 update installed in place. The package kept its original installation time. During a subsequent 30-second, GUI-started Bluetooth LE and managed Wi-Fi session, the radar showed 429, 933 and 1,471 window records and 40, 50 and 60 rendered identities. These are Live window counts. At completion both measured sources reported Complete, the recording service ended and the phone returned to Home. Physical camera pose correlation and walking trials remain open. [Procedure](docs/rc4/camera-locator.md)
 
 ## December 5 · RC4.10 installed and combined export verified
 

@@ -2,7 +2,7 @@
 
 ## RC4.11 camera locator
 
-Sign code 15 privately, update in place while collectors are idle and exercise the optional camera view from an owned BLE observation. Compare three placements with the normal meter. Record measured times and any misleading arrows privately. [Test sheet](docs/rc4/camera-locator.md)
+Code 15 is installed. Exercise the optional camera view from an owned BLE observation. Compare three placements with the normal meter. Record measured times and any misleading arrows privately. [Test sheet](docs/rc4/camera-locator.md)
 
 ## RC4.10 owner acceptance
 

@@ -2,7 +2,7 @@
 
 ## RC4.11 camera locator candidate
 
-Product `a40df30c0ed17cbed65409321197e8711f049be0` adds optional local camera tracking to the BLE meter. Code 15, schema 7, and the previous Termux backend are compatible. Two Acer builds matched at 1,742,818 bytes, SHA-256 `ac2b3e5b1edcbfdc59196f79d922079e46271c2391905e9eb380889c619bb11a`. The 62 JVM tests passed, lint reported zero errors and 94 warnings, and the API 33 emulator passed the permission, fallback and meter routes. Owner signing and walking acceptance are pending. [Field guide](docs/rc4/camera-locator.md)
+Product `a40df30c0ed17cbed65409321197e8711f049be0` adds optional local camera tracking to the BLE meter. Code 15, schema 7, and the previous Termux backend are compatible. Two Acer builds matched at 1,742,818 bytes, SHA-256 `ac2b3e5b1edcbfdc59196f79d922079e46271c2391905e9eb380889c619bb11a`. The 62 JVM tests passed, lint reported zero errors and 94 warnings, and the API 33 emulator passed the permission, fallback and meter routes. The owner signed code 15 and the Acer installed it in place on the OnePlus. A readback of the installed APK matched SHA-256 `595999784a719af5fa2ae9111d1e674806a9071a8a1b1b6dd309db451cf3ccb8`. Physical camera walking acceptance remains open. [Field guide](docs/rc4/camera-locator.md)
 
 ## December 5 · RC4.10 installed on the OnePlus
 
