@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.8 offline recovery check
+
+The Acer ran `tests/advanced_wifi.py` and the `radio-common`, `monitor-guard`, `native-recovery` and `site-survey` shell suites with IPv4 and IPv6 socket creation denied to each test and its children. All three advanced monitor tests and all four shell suites passed. The new fixture supplies a directly reachable owned peer with no default gateway. It exercises configuration, survey completion and local export. Separate fixtures exercise cancellation, detached restoration and preservation of partial observations when association or IP verification fails. Radio and peer responses were synthetic. The installed RC4.8 physical start, stop and recovery checks remain open. [Offline operation and recovery](docs/rc4/advanced-wifi.md#operating-without-internet)
+
 ## December 5 · RC4.8 paired iPhone recovery link
 
 Product `6bed47a1246a375ac3f1676a55dec18179f2234a` on `feature/rc48-pan-recovery-link` builds code 12, schema 6. Two Acer release builds and the downloaded [GitHub integration artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47591506920) produced the same 631,452-byte unsigned APK with SHA-256 `e0ae61409da97c78d14d44554d8b9d08db76bc1340486f237f3705c9feee6b79`. The installed RC4.7 Termux tools match this candidate. The Android app adds an explicit, bounded Bluetooth network request with a foreground notification. The existing backend still requires an independent route and a successful probe of an owned peer.

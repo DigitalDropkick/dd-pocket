@@ -2,6 +2,14 @@
 
 **Home → System health → Advanced Wi-Fi monitor** opens the root-assisted beacon receiver. **Live** continues to use Android's managed Wi-Fi and Bluetooth collectors. An operator can select a point and use **Add to site baseline** on Live without a Termux bridge. A frozen native survey reference still uses the Termux inventory and review tools.
 
+## Operating without internet
+
+**Live** can observe Bluetooth advertisements and nearby Wi-Fi access points with the phone on its own. Enable the corresponding radio and grant its scan permissions. Joining a Wi-Fi network or pairing with the observed devices is unnecessary.
+
+**Advanced Wi-Fi monitor** can collect, save and export a beacon survey during a WAN outage. RC4.8 requires two local conditions before changing the driver. Normal Wi-Fi must already be connected with an IP address, and an owned peer must answer through an independent Bluetooth PAN or wired interface. A local peer on that link can answer even when neither device has internet. If there is no gateway on the alternate link, enter the owned peer’s IPv4 address. Without both local conditions, the advanced survey stays blocked.
+
+When a survey ends, times out or is stopped, the collector starts restoring normal managed mode before processing the report. Reconnection can take time. A verified recovery means the driver is back in mode 0 with a managed interface, Android Wi-Fi is enabled, and the phone has associated with an access point and obtained a usable interface address. Android chooses the access point and obtains the address; the receipt does not compare either value with its pre-survey value. If a stage fails verification, partial observations remain available and further monitor runs stay blocked for review.
+
 ## Before the first pass
 
 1. With normal Wi-Fi connected, open **Check backend and root**. The app sends the installed Termux helper a read-only request, checks the fingerprint of its executable set and requests current readiness. The screen shows the release name and code from the running APK. The install receipt is also available under **Bridge setup and report folder**.
@@ -23,6 +31,6 @@ The Bluetooth request lasts up to 16 minutes. If Android cannot supply the trans
 
 ## Compatibility and acceptance
 
-The fixed backend entry point is `dd-pocket-backend monitor` with the expected installed fingerprint. The dashboard uses a separate result callback for inspect, configuration, collection, stop, restore and export. Survey/session state lives in Termux and survives closing the dashboard. The GUI uses the existing `monscan`, `monreport`, shared radio guard and `wifiup`. The earlier `monbt` lab test checks configured lab infrastructure and connectivity. Its BSSIDs are separate from the owned recovery-peer configuration.
+The fixed backend entry point is `dd-pocket-backend monitor` with the expected installed fingerprint. The dashboard uses a separate result callback for inspect, configuration, collection, stop, restore and export. Survey/session state lives in Termux and survives closing the dashboard. The GUI uses the existing `monscan`, `monreport`, shared radio guard and `wifiup`. The separate `monbt` laboratory command checks public HTTPS reachability as part of its connectivity test. Use the graphical beacon survey when operating without internet. The lab BSSIDs are separate from the owned recovery-peer configuration.
 
 The physical acceptance record is in [DEVICE.md](../../DEVICE.md). The product, hashes and test results are in [STATUS.md](../../STATUS.md). Run `python3 tests/advanced_wifi.py` for the synthetic session and independent-peer regressions. On a disposable API 33 emulator without Termux, run `ANDROID_SERIAL=emulator-PORT python3 tests/advanced_wifi_emulator.py path/to/app-debug.apk`. The optional `--screenshot FILE` captures the missing-bridge view. Physical start, stop, screen closure, recovery and export each need a verified alternate link and local supervision.

@@ -14,10 +14,17 @@ c=sys.argv[2]
 mode=os.environ.get("PEER_MODE","online")
 if c=="id -u": print("0" if mode!="noroot" else "2000")
 elif c=="ip -o link show": print("3: bt-pan: <UP>\\n4: wlan0: <UP>\\n5: tun0: <UP>")
-elif c=="ip -4 route show table all dev bt-pan": print("default via 192.0.2.1 dev bt-pan table 102")
+elif c=="ip -4 route show table all dev bt-pan":
+    if mode=="local_only": print("192.0.2.0/24 dev bt-pan scope link")
+    else: print("default via 192.0.2.1 dev bt-pan table 102")
 elif c=="ip -4 -o addr show dev bt-pan scope global": print("3: bt-pan inet 192.0.2.5/24 scope global")
-elif c.startswith("ip -4 route get "): print("192.0.2.1 dev "+("wlan0" if mode=="wrongroute" else "bt-pan"))
-elif c.startswith("/system/bin/ping -I bt-pan "): sys.exit(int(mode=="offline"))
+elif c.startswith("ip -4 route get "):
+    peer=c.split()[4]
+    if mode=="local_only" and peer!="192.0.2.8": sys.exit(1)
+    print(peer+" dev "+("wlan0" if mode=="wrongroute" else "bt-pan"))
+elif c.startswith("/system/bin/ping -I bt-pan "):
+    if mode=="local_only" and c.split()[-1]!="192.0.2.8": sys.exit(1)
+    sys.exit(int(mode=="offline"))
 elif c=="cat /sys/module/wlan/parameters/con_mode": print("0")
 elif c.endswith("dev wlan0 info"): print("type managed\\ntxpower 9.00 dBm")
 elif c.endswith("cmd wifi status"): print("Wifi is enabled")
@@ -90,6 +97,19 @@ class MonitorTests(unittest.TestCase):
         self.assertFalse(self.request("inspect",mode="noroot")["ready"])
         self.assertEqual(self.request("start",self.sid,"quick",mode="offline")["state"],"blocked")
         self.assertFalse(list((self.home/".local/share/dd-pocket/rf-surveys").iterdir()))
+
+    def test_local_peer_without_internet_gateway(self):
+        preflight = self.request("inspect", mode="local_only")
+        self.assertEqual(preflight["interfaces"], [{"interface": "bt-pan", "ipv4": True, "gateway": ""}])
+        self.assertFalse(preflight["ready"])
+        configured = self.request("configure", "bt-pan", "192.0.2.8", mode="local_only")
+        self.assertTrue(configured["peer_verified"] and configured["ready"])
+        result = self.request("start", self.sid, "quick", mode="local_only")
+        self.assertEqual(result["state"], "complete")
+        saved = self.request("export", self.sid, mode="local_only")
+        report = json.loads((self.home / "DD-Pocket-Reports" / saved["file"]).read_text())
+        self.assertEqual(report["recovery"]["outcome"], "verified")
+        self.assertEqual(report["recovery"]["internet"], "not_tested")
 
     def test_session_report_and_cancel(self):
         self.configure()
