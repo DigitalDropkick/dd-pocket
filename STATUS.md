@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.16 installed · active sweep and managed Wi-Fi inventory
+
+Candidate `c5475e43af1364dec284c3b2597d31b46473325f` follows committed USB deliveries during a sweep, overlays the receiving-link graph on the camera, and populates Inventory from managed Android scans. Two independent unsigned builds matched. All 78 JVM tests passed. The Android 13 emulator displayed two incoming test RF measurements out of five deliveries during an open session, opened and stopped the actual USB service with no attached radio, and listed a framework Wi-Fi observation with Termux disabled. GitHub CI reproduced the unsigned APK. The owner-signed update installed over USB on the LE2115. The installed digest and aggregate data counts were verified. Physical Wi-Fi Inventory listed 24 BSSIDs with 17 fresh measurements and opened a measured AP’s details. The remaining acceptance step is a controlled DDM1 transmission and camera walk. [Operating guide and evidence](docs/rc4/live-mesh-camera.md)
+
 ## RC4.15 field readings installed
 
 Product `529ae117ade5d78ca024cca54e95a8f14bd018ed` adds a direct Home Overview entry, a source-filterable list of measured readings, exact held snapshots, channel-specific Wi-Fi coverage, accessible receiver setup and shared local recorder controls. The downloaded private CI artifact matches both local builds. The 74 JVM tests and focused Android 13 emulator workflow passed. The OnePlus installed owner-signed code 19 in place. Its installed APK matched the Acer digest, and the measured database counts survived migration. [Release and evidence](docs/rc4/field-readings.md)

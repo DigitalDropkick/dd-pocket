@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.16 physical acceptance
+
+Use the owner-signed candidate to check a controlled DDM1 transmission during a sweep, then a second transmission after moving the receiver. Confirm the live RSSI or SNR graph updates on the camera, inspect the sampled handset position, and reconcile the completed session. Managed Wi-Fi Inventory and AP details passed the physical check on the installed build. Follow this acceptance with the owner's requested simplification of the routine controls. [Exact steps and limits](docs/rc4/live-mesh-camera.md)
+
 ## RC4.15 acceptance
 
 The OnePlus now has owner-signed code 19. From Home open the Environmental overview card and Live readings, inspect a known measured signal, then hold and save a reading. Check the last saved recorder result. The remaining route-history and older-evidence browsing work stays in the field usability plan. [Candidate and acceptance](docs/rc4/field-readings.md) · [Field usability plan](docs/rc4/field-usability-plan.md)

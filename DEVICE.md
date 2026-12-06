@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 6 · RC4.16 installed on the OnePlus
+
+Over direct Acer USB, Android reported the LE2115 on API 33 and RC4.15 code 19 before installation. The owner's code 20 signature and every file in the signed APK matched the reviewed kit. Both Android recorder tables had zero open sessions; the checked Termux native and mesh locks were available and no recovery marker was present. The in-place install returned Success. Android reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.16`, version code 20. The installed base matched the signed SHA-256 `235feda65a16a25cea1275630af53952c5740da6e2cd51ecd8a7758b84049c9a`. The first-install timestamp and before/after counts for registry assets, site memberships, observations, session events and snapshots matched. No production records were exported. During an operator-present managed Wi-Fi Inventory check, the installed app listed 24 BSSIDs. Its 14:57:40 handset-time completion receipt counted 17 fresh measurements. The operator-facing list includes fresh and cached observations. Tapping a measured row showed BSSID, RSSI, frequency and measurement time. The app returned to Home. Only counts and field presence were recorded in this handoff. A controlled DDM1 transmission and camera walking test remain open. [Physical protocol](docs/rc4/live-mesh-camera.md)
+
 ## December 6 · RC4.15 installed on the OnePlus
 
 The Acer verified the owner's signature, permanent package identity, version code and every signed APK entry against the reviewed unsigned build. A second SHA-256 check passed after transferring the signed APK to the handset over the pinned Termux SSH connection. The repository-matched `apkinstall` helper returned `Success` for the in-place update. Android reported code 19. The installed base APK measured 1,951,014 bytes with SHA-256 `f73b473c8a7044ea943174355138556ba9591beebd015788e38c11496d3ffe86`, identical to the signed Acer file.

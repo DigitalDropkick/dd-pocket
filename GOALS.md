@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Field readings during collection
+
+An operator should be able to see what the receiver is hearing before a survey closes, distinguish a quiet receiver from a failed one, and review measured access points from Inventory. The camera should identify sampled phone positions and show real receiving-link measurements as the operator moves. [Active sweep and camera](docs/rc4/live-mesh-camera.md)
+
 ## Field evidence for daily operation
 
 Home, Live and Overview should explain the same current environment. Saving a busy window should preserve its receiver totals and rare measurements. A recorded survey can belong to a site without approving its observations. A link measurement on a mesh packet describes reception at the phone’s attached radio. [Field workflows and acceptance](docs/rc4/field-intelligence.md)
