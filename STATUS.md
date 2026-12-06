@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.11 camera locator candidate
+
+Product `a40df30c0ed17cbed65409321197e8711f049be0` adds optional local camera tracking to the BLE meter. Code 15, schema 7, and the previous Termux backend are compatible. Two Acer builds matched at 1,742,818 bytes, SHA-256 `ac2b3e5b1edcbfdc59196f79d922079e46271c2391905e9eb380889c619bb11a`. The 62 JVM tests passed, lint reported zero errors and 94 warnings, and the API 33 emulator passed the permission, fallback and meter routes. Owner signing and walking acceptance are pending. [Field guide](docs/rc4/camera-locator.md)
+
 ## December 5 · RC4.10 installed on the OnePlus
 
 RC4.10, code 14, puts the recorders, saved results and a combined local export on Home. The signal locator now edits an exact identity's personal label and selected site expectation in place. Database schema 7 adds two columns to existing familiarity marks. The code 13 backend remains compatible. [Operator walkthrough with screenshots](docs/rc4/capture-controls.md)

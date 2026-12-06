@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.11 camera locator
+
+Sign code 15 privately, update in place while collectors are idle and exercise the optional camera view from an owned BLE observation. Compare three placements with the normal meter. Record measured times and any misleading arrows privately. [Test sheet](docs/rc4/camera-locator.md)
+
 ## RC4.10 owner acceptance
 
 Code 14 is installed. All Home shortcuts, a combined local export including original PCAPs, its checksum readback, and the locator's classification and site controls were checked on the handset. The RC4.9 backend matches. The next operator check is to save a chosen family or managed label for a personally confirmed identity. Use the separate Live acceptance reference to test site membership, cold reopen and independent removal. A new root survey requires an independently verified recovery path and supervised confirmation. [Operator paths and rollback](docs/rc4/capture-controls.md)

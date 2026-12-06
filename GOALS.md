@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Compare receiver positions for an owned BLE advertiser
+
+Use the existing signal locator with optional camera tracking. Show the phone's measured positions, RSSI and repeatability. Keep camera positions transient and require evidence from a return visit before showing guidance. [Field procedure](docs/rc4/camera-locator.md)
+
 ## Capture and classify during daily use
 
 Reach each recorder from Home, pull all retained captures into one locally verified ZIP and classify one exact identity directly from its signal meter. Keep personal relationship labels, evidence-backed equipment assignments and expectations for a selected site independently editable. [Capture controls walkthrough](docs/rc4/capture-controls.md)

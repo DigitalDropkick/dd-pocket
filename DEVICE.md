@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## RC4.11 physical preflight
+
+Wireless ADB verified the LE2115 on Android 13, installed RC4.10 code 14, and Google Play Services for AR 1.57.262640293. Android reports realtime timestamp capability for rear camera configurations. The selected camera must pass that check again at runtime. Device access here included package and hardware capability checks only. The owner-signed code 15 camera, real pose correlation and walking trials require physical acceptance. [Procedure](docs/rc4/camera-locator.md)
+
 ## December 5 · RC4.10 installed and combined export verified
 
 The operator reported managing a root capture on RC4.9. That report supplied no frequency coverage or recovery receipt. After the RC4.10 owner signing, the Acer verified the installed code 13 checkpoint, the incoming payload and the pinned certificate. With the LE2115 connected over USB, managed Wi-Fi associated, the launcher open and collectors idle, Android installed code 14 in place. First-install time was retained. The signed APK read back from the handset matched SHA-256 `595595ed6596dccf74a505509ea4c268306001a8c45be6126dad47c7c8f07c29`.
