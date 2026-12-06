@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.6 field check
+
+Sign the code 10 candidate on the Acer. Once any active survey has ended, verify the owner certificate, candidate payload and an in-place upgrade from code 9. On Live, select a known local AP or an owned advertising accessory. Check the meter, sample age and identity on the OnePlus. With the owner holding the phone, enable vibration, vary reception and distinguish a felt pulse from a changing screen. The meter and enrollment use the same point panel. [Procedure](docs/rc4/signal-locator.md)
+
 ## RC4.5 acceptance
 
 The owner-signed handset update, live Bluetooth and Wi-Fi, direct point enrollment, site expectation and reopen checks passed. The separate acceptance baseline contains the confirmed test AP. Private evidence is on the Acer. A controlled AP that advertises a Multiple BSSID profile remains the next distinct hardware check for profile parsing.

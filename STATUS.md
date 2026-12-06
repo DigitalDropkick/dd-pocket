@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## December 5 · RC4.6 selected-signal meter
+
+Product `18018315d3515f65c06d4de3632e9a7ee5a86f49` on `feature/rc46-signal-meter` builds version code 10. Two clean Acer release builds and the downloaded [GitHub integration artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47587443509) matched byte for byte, with unsigned SHA-256 `a731fedaf39aedfecd65597c73b33f8fbed356e941345edbbd8ec9ad87e7bf71` (598,624 bytes). The package, schema 6 and backend fingerprint match RC4.5. The point panel puts **Open signal locator** below the site-baseline action. The locator adds a large measurement, accessible fill meter and opt-in haptic feedback for stronger fresh signals.
+
+Acer checks passed all 50 JVM tests, the five radar SQL cases, the ten shell suites and the dashboard/backend contract. Android lint reported zero errors and 88 warnings. On the disposable API 33 emulator, both managed Wi-Fi and Bluetooth points opened the measured meter. After the virtual advertiser stopped, the fill cleared and the feedback control disabled. The unified enrollment regression also passed direct taps from both scopes, immediate labels, reference add/remove and reopening. See DEVICE.md for the physical boundary and the previous release’s completed Live enrollment and persistence checks. [Signal locator](docs/rc4/signal-locator.md)
+
 ## December 5 · RC4.5 unified Live candidate
 
 Production commit `f3f036086be87725672909de25acce9cb7713e3f` on `feature/rc45-unified-live` builds `com.digitaldropkick.pocket.internal` version code 9. Two clean Acer builds and the [downloaded GitHub Actions artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47584368751) produced unsigned SHA-256 `c641493620ac1c5e01f852ecffea1def191b8f48f790ca5f20553612706319e7`. The backend fingerprint remains `63fa49e65eb530e463d655b2d282535b5d6106cf2556cce34dfcaeaca3b2ec9f`. The owner-signing kit is on the Acer Desktop.

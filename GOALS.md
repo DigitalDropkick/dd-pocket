@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Follow a signal from Live
+
+An operator can select one exact observed identity, read its changing signal strength at arm’s length and opt into pulses when new measurements strengthen. Show sample age and clear the meter once fresh measurements stop. An unmatched observation can be reviewed against the site baseline and independent equipment evidence. A quiet display describes the phone’s available coverage.
+
 ## Daily signal identification
 
 An operator can tap a measured Bluetooth or Wi-Fi point on Live, identify equipment, or save a site expectation without leaving the radar. Each action is explicit and reversible. A possible virtual BSSID family supplies review clues. Ownership requires independent evidence. Physical acceptance includes simultaneous OnePlus measurements and reopening the operator's saved associations.

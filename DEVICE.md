@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 5 · RC4.6 signal-meter candidate
+
+The code 10 candidate inherits the hardware-accepted RC4.5 point-selection workflow. The meter build and synthetic radio tests run on the Acer. A code 10 OnePlus installation, an exact observed measurement on that build and tactile feedback while the operator holds the OnePlus require separate confirmation. Field screenshots remain on the Acer. [Signal locator acceptance](docs/rc4/signal-locator.md)
+
 ## December 5 · RC4.5 physical acceptance
 
 The physical OnePlus 9 LE2115 reported Android 13 and owner-signed RC4.4 version code 8 during the initial read-only audit. Its installed APK matched the previous acceptance bytes. The source review found that the former Live tab read the survey journal while temporary monitoring opened a separate activity. The private report grant and Termux bridge retain their previous access boundaries.
