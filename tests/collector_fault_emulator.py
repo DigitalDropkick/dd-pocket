@@ -24,7 +24,7 @@ def main():
                 cols="src,k,identity,t,row,sid,category,nickname,signal,screen,radio_addr"
                 values=",".join("NEW."+col for col in cols.split(","))
                 sql("CREATE TRIGGER "+name+" BEFORE INSERT ON observation WHEN NOT EXISTS(SELECT 1 FROM observation WHERE src=NEW.src AND k=NEW.k) BEGIN INSERT INTO observation("+cols+") VALUES("+values+"); END")
-            tap("BLE + Wi-Fi")
+            tap("BLE + Wi-Fi", scroll=True)
             ui(description="Duration",className="android.widget.Spinner").click()
             tap("30 seconds")
             for label in ("Bluetooth LE advertisements","Managed Android Wi-Fi discovery"):

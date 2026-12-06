@@ -1,13 +1,12 @@
 """Read a sealed receiver outcome through Home, the saved library and the reopened detail."""
 import json
-import re
 import sys
 import time
 import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
+from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql, tap
 
 
 def run():
@@ -20,16 +19,17 @@ def run():
                detail="Critical handset battery · survey saved", packets=0)
     sql("INSERT INTO receiver_run VALUES('%s',%d,%d,'%s')" %
         (sid, (now-34)*1000, now*1000, json.dumps(row)))
-    def click(label):
-        item = ui(textMatches="(?i)" + re.escape(label))
-        if not item.exists:
-            ui(scrollable=True).scroll.to(textMatches="(?i)" + re.escape(label))
-        item.click(timeout=5)
     for _ in range(2):
         shell("am","force-stop",pkg)
         launch()
         assert ui(description="Home tab").wait(timeout=8)
-        click("Saved results")
+        for _ in range(3):
+            if ui(text="All saved results").exists:
+                break
+            assert ui(description="Home tab").exists
+            tap("Saved results", scroll=True)
+            if ui(text="All saved results").wait(timeout=3):
+                break
         assert ui(text="All saved results").wait(timeout=8)
         published = ui(textMatches="(?is).*USB / GPS.*partial.*")
         if not published.exists:

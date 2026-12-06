@@ -141,14 +141,14 @@ features:
   - id: "live.pin"
     profile: "env"
     purpose: "Find and pin an identity across Live and Overview"
-    entry_points: ["Live → Search or pin"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LiveReadings.java","android/app/src/main/java/com/digitaldropkick/pocket/AwarenessActivity.java"]
-    automated: ["tests/radar_window.py","tests/field_usability_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    entry_points: ["Home → Open overview → Search or pin","Overview → Signal radar","Overview → Open pinned signal"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentOverview.java","android/app/src/main/java/com/digitaldropkick/pocket/AwarenessActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarPane.java"]
+    automated: ["tests/e2e/pinned_environment.py","tests/radar_window.py"]
+    emulator: "pass · RC4.18 searched, pinned and reopened the exact synthetic Wi-Fi identity after a cold restart, then removed the pin and verified the source row"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/operational-state.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/ENGINEERING_LOG.md","docs/rc4/operational-state.md"]
+    limitations: "Test used one synthetic Wi-Fi identity on API 33. Pinning does not confirm equipment ownership or site membership."
+    status: "simulated-pass"
   - id: "readings.hold"
     profile: "env"
     purpose: "Hold exact readings, inspect measurements, units and ages"
@@ -361,10 +361,10 @@ features:
   - id: "network.roles"
     profile: "reg"
     purpose: "Inspect client, Ethernet and AP roles, hostname, recorded IP and attribution"
-    entry_points: ["Inventory → Equipment → Interfaces"]
+    entry_points: ["Home → Known equipment → asset → interface","Known equipment → Network evidence"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/NetworkReports.java","android/app/src/main/java/com/digitaldropkick/pocket/AssetRegistry.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/expanded_radar_emulator.py"]
-    emulator: "prior-suite · docs/rc4/network-inventory.md"
+    emulator: "pass · RC4.18 imported two synthetic client interfaces, reopened the USB interface's hostname, recorded IP and source note, and compared AP association lists and survey coverage"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
     evidence: ["docs/rc4/unified-live.md","docs/rc4/network-inventory.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
@@ -427,14 +427,14 @@ features:
   - id: "infrastructure"
     profile: "reg"
     purpose: "Review authorized infrastructure observations and exact role-aware matches"
-    entry_points: ["Inventory → Network review"]
+    entry_points: ["Home → Known equipment → Network evidence → Import local AP list or Wi-Fi review"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/NetworkReviewActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/NetworkReports.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/portable_registry_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/expanded_radar_emulator.py"]
+    emulator: "pass · RC4.18 imported two synthetic AP client lists, separated associated, wired and offline entries, showed exact approval matches and retained an unverified Wi-Fi frequency"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/unified-live.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/network-inventory.md","docs/ENGINEERING_LOG.md"]
+    limitations: "A saved infrastructure record describes membership at its reported time. Physical import of current equipment remains pending."
+    status: "simulated-pass"
   - id: "managed.scan"
     profile: "wifi"
     purpose: "Start a managed scan and observe genuine callbacks, cooldown and cached status"
