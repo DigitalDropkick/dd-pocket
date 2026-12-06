@@ -92,7 +92,7 @@ for freq in "${frequencies[@]}"; do
         continue
     fi
     sleep 2
-    dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -n -e -l 'type mgt subtype beacon'" 14 > "$OUT/$freq.log"
+    dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -tt -n -e -l 'type mgt subtype beacon'" 14 > "$OUT/$freq.log"
     rc=$?
     if (( rc != 0 && rc != 124 )); then
         printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"

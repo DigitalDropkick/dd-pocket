@@ -122,6 +122,21 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(result["site_import"],"unconfirmed")
         self.assertIn("survey",result)
 
+    def test_bound_path_check_is_scoped_and_exported(self):
+        self.request("verify-link",self.sid,"1","-","",ok=False)
+        self.request("verify-link","manual","0","-","",ok=False)
+        self.request("verify-link","manual","1","-","example.test/path",ok=False)
+        manual=self.request("verify-link","manual","1","-","")
+        self.assertEqual((manual["dns"],manual["https"]),("not_tested","not_tested"))
+        self.configure()
+        self.assertEqual(self.request("start",self.sid,"quick")["state"],"complete")
+        receipt=self.request("verify-link",self.sid,"1","-","")
+        self.assertEqual(receipt["session"],self.sid)
+        stored=self.request("session",self.sid)["wifi_path"]
+        self.assertEqual(stored["checked_at_ms"],receipt["checked_at_ms"])
+        saved=self.request("export",self.sid)["file"]
+        self.assertEqual(json.loads((self.home/"DD-Pocket-Reports"/saved).read_text())["session"]["wifi_path"],stored)
+
     def test_session_report_and_cancel(self):
         self.configure()
         self.assertEqual(self.request("start",self.sid,"quick")["state"],"complete")

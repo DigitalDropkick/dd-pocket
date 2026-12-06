@@ -2,7 +2,7 @@
 # Parse saved beacon text locally; no radio changes or root required.
 set -euo pipefail
 umask 077
-exec python - "$@" <<'PY'
+DD_BEACON_LIB="$(dirname -- "${BASH_SOURCE[0]}")" exec python - "$@" <<'PY'
 import csv
 import os
 import tempfile
@@ -11,6 +11,9 @@ import re
 import sys
 from pathlib import Path
 from statistics import mean
+sys.path.insert(0, os.environ["DD_BEACON_LIB"])
+sys.dont_write_bytecode = True
+from dd_beacon import parse
 
 base = Path.home() / ".local/share/dd-pocket/rf-surveys"
 feed = len(sys.argv)==4 and sys.argv[1]=="--field-channel"
@@ -69,26 +72,17 @@ for channel in coverage:
         channel["status"] = "missing_log"
         continue
     for line in file.read_text(errors="replace").splitlines():
-        if "bad-fcs" in line or "[|802.11]" in line:
-            continue
-        mac = re.search(r"\bBSSID:([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b", line, re.I)
-        rssi = re.search(r"(-?\d+)dBm signal", line)
-        actual = re.search(r"\b(\d+) MHz\b", line)
-        beacon = re.search(r"\bBeacon \((.*?)\)(?: \[| ESS| IBSS|$)", line)
-        if not all((mac, rssi, actual, beacon)):
-            continue
-        if int(actual.group(1)) != freq:
+        frame, reason = parse(line, freq)
+        if reason == "other_frequency":
             channel["other_frequency_frames"] += 1
+        if not frame:
             continue
-        signal = int(rssi.group(1))
-        if not -127 <= signal <= 0:
-            continue
-        bssid = mac.group(1).lower()
+        bssid = frame["bssid"]
         key = (bssid, freq)
-        d = devices.setdefault(key, dict(bssid=bssid, frequency_mhz=freq, ssid=beacon.group(1), signals=[]))
-        if beacon.group(1):
-            d["ssid"] = beacon.group(1)
-        d["signals"].append(signal)
+        d = devices.setdefault(key, dict(bssid=bssid, frequency_mhz=freq, ssid=frame["ssid"], signals=[]))
+        if frame["ssid"]:
+            d["ssid"] = frame["ssid"]
+        d["signals"].append(frame["rssi"])
         channel["valid_beacons"] += 1
     channel["status"] = "observed" if channel["valid_beacons"] else "no_verified_beacons"
 rows = []
