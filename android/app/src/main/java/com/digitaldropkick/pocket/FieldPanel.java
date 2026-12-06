@@ -117,7 +117,8 @@ final class FieldPanel {
         u.actions(
                 capture, "BLE + Wi-Fi", a.controls::androidSession, "BLE report", a::openBleReport);
         if (a.demo) u.actions(u.body, "Saved results", () -> a.savedResults("all"), "Export all", a::exportAll);
-        else u.actions(u.body, "Export all", a::exportAll, null, null);
+        else u.actions(u.body, "Export all", a::exportAll, "Analysis export",
+                () -> a.startActivity(new Intent(a, AnalysisExportActivity.class)));
         u.actions(
                 u.body,
                 "Replay a session",

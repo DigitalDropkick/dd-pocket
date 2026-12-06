@@ -546,8 +546,10 @@ public final class SavedResultsActivity extends Activity {
                             + " read access to its reports folder.");
             ui.button(ui.body, "Connect saved Termux results", false, this::setup);
         }
-        if (view.equals("all"))
+        if (view.equals("all")) {
             ui.button(ui.body, "Export all saved results", true, this::confirmAll);
+            ui.button(ui.body, "Analysis export", false, () -> startActivity(new Intent(this, AnalysisExportActivity.class)));
+        }
         if (view.equals("beacons"))
             ui.button(
                     ui.body,

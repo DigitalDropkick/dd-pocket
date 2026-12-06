@@ -10,14 +10,16 @@ import java.util.*;
 
 final class RfLedger extends SQLiteOpenHelper {
     final boolean demo;
+    private final boolean memoryOnly;
 
     RfLedger(Context c, boolean demo) {
         this(c, demo, false);
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 12);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 13);
         this.demo = demo;
+        this.memoryOnly = memoryOnly;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
 
@@ -41,6 +43,7 @@ final class RfLedger extends SQLiteOpenHelper {
         createOperational(db);
         createFieldEvidence(db);
         createFrequencyEvidence(db);
+        if (!memoryOnly) AnalysisExport.create(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -51,13 +54,14 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 11 || b != 12) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 12 || b != 13) throw new IllegalStateException("Unknown schema");
         if (a < 7) upgradeSeven(db, a);
         if (a < 8) createEnvironment(db);
         if (a < 9) addRadioAddress(db);
         if (a < 10) createOperational(db);
         if (a < 11) createFieldEvidence(db);
-        createFrequencyEvidence(db);
+        if (a < 12) createFrequencyEvidence(db);
+        AnalysisExport.create(db);
     }
 
     private static void createFrequencyEvidence(SQLiteDatabase db) {
