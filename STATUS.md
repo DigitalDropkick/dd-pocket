@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## RC4.19 ready for owner signing · RC4.17 last verified on OnePlus
+
+RC4.19, code 23, includes the warm Wi-Fi radar fix and lets the operator rename sites created through Baseline Manager. The API 33 test first reproduced the disabled controls on RC4.18. On RC4.19 it verified that the renamed site appeared in Overview, its private note survived a cold restart, and a native reference kept its original names. Product `b42ded91c59c001456fa47b35c68b5b35bde3019` uses the existing schema 13 and backend. The two Acer builds matched unsigned SHA-256 `56d55622b5c56a374b64f9161de7d991d9c40fb0c8d2cc6b8a3756cefd00194d`. [Engineering log](docs/ENGINEERING_LOG.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Rollback](docs/ROLLBACK.md)
+
+The Acer owner kit is `~/Desktop/DD-Pocket-RC4.19-Owner-Kit/`. Run `bash ~/Desktop/DD-Pocket-RC4.19-Owner-Kit/sign-rc4.19.sh` in a private terminal. The wrapper displays the expected keystore path and alias. The last physical verification was owner-signed RC4.17. Signed-candidate Wi-Fi navigation, independent Analysis ZIP readback, controlled DDM1 reception, native Wi-Fi restoration and a sustained physical run are open. [Handset record](DEVICE.md) · [Operator checklist](docs/validation/operator.md)
+
 ## RC4.17 installed · RC4.18 release candidate
 
 The owner-signed OnePlus runs RC4.17, code 21. It preserved all 16 checked table counts across the schema 12 → 13 upgrade. Its new **Analysis export** offers complete, incremental and diagnostic local ZIPs. Saved results now shows partial receiver outcomes and the recorded end reason. The physical check opened all three export modes, then returned control to the owner. [Handset record](DEVICE.md) · [Export instructions](docs/validation/analysis-export.md)

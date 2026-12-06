@@ -405,14 +405,14 @@ features:
   - id: "site.edit"
     profile: "reg"
     purpose: "Create or rename a site, manage notes, frozen revisions and quick exact membership"
-    entry_points: ["Baseline Manager; Live → point → Site"]
+    entry_points: ["Baseline Manager → Create site","Overview → Frozen revisions and notes","Live → point → Site"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SiteReview.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/SiteChanges.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/unified_live_emulator.py","tests/operational_state_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["tests/e2e/site_profile.py","tests/field_evidence_emulator.py","android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/operational_state_emulator.py"]
+    emulator: "pass · RC4.19 created a site, renamed it and its reference, updated Overview, and read back the private note after restart. Imported native names remained read-only"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/unified-live.md"]
-    limitations: "Never infer ownership from familiarity or promote an unfamiliar signal automatically."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/unified-live.md","docs/ENGINEERING_LOG.md"]
+    limitations: "This lifecycle covers local editing. Historical comparison and a current signed-handset repeat have separate evidence requirements."
+    status: "partial"
   - id: "site.link"
     profile: "reg"
     purpose: "Link or unlink a saved survey to a site and compare channel-specific coverage"

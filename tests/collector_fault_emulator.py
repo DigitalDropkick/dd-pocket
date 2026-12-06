@@ -24,8 +24,15 @@ def main():
                 cols="src,k,identity,t,row,sid,category,nickname,signal,screen,radio_addr"
                 values=",".join("NEW."+col for col in cols.split(","))
                 sql("CREATE TRIGGER "+name+" BEFORE INSERT ON observation WHEN NOT EXISTS(SELECT 1 FROM observation WHERE src=NEW.src AND k=NEW.k) BEGIN INSERT INTO observation("+cols+") VALUES("+values+"); END")
-            tap("BLE + Wi-Fi", scroll=True)
-            ui(description="Duration",className="android.widget.Spinner").click()
+            # New receipts can move the Home controls between discovering and tapping a button.
+            # Retry only while Home is still visible; collection starts at the separate confirmation.
+            for _ in range(3):
+                tap("BLE + Wi-Fi", scroll=True)
+                if ui(text="Android observation session").wait(timeout=3):
+                    break
+                assert ui(description="Home tab").exists, "Unexpected screen while opening the recorder"
+            assert ui(text="Android observation session").exists
+            ui(description="Duration",className="android.widget.Spinner").click(timeout=5)
             tap("30 seconds")
             for label in ("Bluetooth LE advertisements","Managed Android Wi-Fi discovery"):
                 if not ui(text=label).info["checked"]:ui(text=label).click()

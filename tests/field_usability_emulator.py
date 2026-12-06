@@ -200,14 +200,23 @@ def verify(apk):
 
         home()
         click("BLE + Wi-Fi")
+        assert ui(text="Android observation session").wait(timeout=8)
+        # A throttled CI emulator can take longer than the last operator preset to navigate.
+        ui(description="Duration", className="android.widget.Spinner").click(timeout=5)
+        ui(text="5 minutes").click(timeout=5)
         click("Start")
         wait_for(lambda: sql("SELECT count(*) FROM field_run WHERE ended IS NULL")=="2")
         ids=sql("SELECT id FROM field_run WHERE ended IS NULL").splitlines()
         click("Open overview")
         wait_for(lambda:ui(textMatches="(?i)stop and save").exists)
         click("Live readings")
-        click("Stop and save")
-        assert ui(text="Stop and save these recordings?").wait(timeout=8)
+        assert ui(textContains="Latest measurement for each receiver").wait(timeout=10)
+        for _ in range(3):
+            click("Stop and save")
+            if ui(text="Stop and save these recordings?").wait(timeout=4):
+                break
+            assert sql("SELECT count(*) FROM field_run WHERE ended IS NULL") == "2"
+        assert ui(text="Stop and save these recordings?").exists
         ui(resourceId="android:id/button1").click()
         wait_for(lambda:sql("SELECT count(*) FROM field_run WHERE ended IS NULL")=="0")
         assert all(sql("SELECT state FROM field_run WHERE id="+quote(ident))=="stopped" for ident in ids)
