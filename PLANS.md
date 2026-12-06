@@ -2,7 +2,7 @@
 
 ## RC4.8 physical acceptance
 
-Use the version-matched RC4.7 backend already on the handset. Verify the owner's code 12 APK and its in-place upgrade. On **Home → System health → Advanced Wi-Fi monitor**, request the paired iPhone network with Wi-Fi still on, independently verify the phone-owned gateway, then perform the supervised Quick profile and a separate cancellation. Record the managed recovery stages, coverage and local export. Follow up on link loss or process interruption only with a separately verified recovery path.
+Use the version-matched RC4.7 backend already on the handset. The in-place code 12 upgrade, direct bridge, root/recovery checks and Android Bluetooth-specific request passed. The operator then disconnected USB. Resume with the phone on an independently supervised connection. On **Home → System health → Advanced Wi-Fi monitor**, request the paired iPhone network with Wi-Fi still on, independently verify the phone-owned gateway, then perform the supervised Quick profile and a separate cancellation. Record the managed recovery stages, coverage and local export. Follow up on link loss or process interruption only with a separately verified recovery path.
 
 ## RC4.7 advanced Wi-Fi hardware acceptance
 

@@ -1,8 +1,8 @@
 # OnePlus 9 device record
 
-## December 5 · RC4.8 PAN request candidate
+## December 5 · RC4.8 installed and physical readiness
 
-The operator-signed production release last physically installed was RC4.7 code 11. The dedicated 45-second experiment below establishes that this handset provisions the paired iPhone alongside Wi-Fi in response to a Bluetooth-specific Android network request. RC4.8 incorporates that operation with a visible, bounded service. Its own signed installation, source-bound peer reply, supervised survey, cancellation and managed restoration have separate physical acceptance checks. [Procedure](docs/rc4/advanced-wifi.md)
+The owner signed RC4.8 product `6bed47a1246a375ac3f1676a55dec18179f2234a`. Over physical USB, the Acer verified the previous installed code 11 bytes, matched the new APK contents to the independently built code 12 candidate and checked the pinned public certificate. Android installed it in place with the same first-install timestamp. Read-back SHA-256 `8b5382c9c6f8efab2658c73515b6ffb024b95c7c3fcf2cc5b01bc38c4b7b637c` matched the signed Acer file. RC4.8 incorporates the Bluetooth network operation from the dedicated 45-second experiment below. The signed app opened from Home, reported code 12 and obtained a matching direct Termux response. It displayed verified root, local recovery tools, collection tools, driver, Android Wi-Fi, association and IP. The operator's PAN request started the app's service; Android listed a Bluetooth-specific request from the production package. At the last attached sample, the app was awaiting the transport and the backend still showed no saved recovery peer. The operator disconnected USB before a production peer reply or radio test. No monitor-mode survey started. The temporary experiment's previously obtained IPv4 address and gateway remain separate evidence. [Procedure](docs/rc4/advanced-wifi.md)
 
 ## December 5 · RC4.7 advanced Wi-Fi, OnePlus 9 LE2115
 
