@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## December 5 · RC4.8 paired iPhone recovery link
+
+Product `6bed47a1246a375ac3f1676a55dec18179f2234a` on `feature/rc48-pan-recovery-link` builds code 12, schema 6. Two Acer release builds and the downloaded [GitHub integration artifact](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47591506920) produced the same 631,452-byte unsigned APK with SHA-256 `e0ae61409da97c78d14d44554d8b9d08db76bc1340486f237f3705c9feee6b79`. The installed RC4.7 Termux tools match this candidate. The Android app adds an explicit, bounded Bluetooth network request with a foreground notification. The existing backend still requires an independent route and a successful probe of an owned peer.
+
+The Acer passed 50 JVM tests, ten shell suites, five radar SQL cases, two monitor integration tests and the dashboard/backend compatibility checks. Android lint reported zero errors and 93 warnings. On an isolated API 33 emulator, the test opened the primary navigation route, confirmed the request, left the foreground, found the running PAN service, returned to release the request and verified service removal. The advanced collector remained unavailable without a matched Termux execution. On the OnePlus, a separate owner-approved temporary test demonstrated Android provisioning and withdrawing a real Bluetooth IPv4 network alongside managed Wi-Fi. Installed product acceptance and radio recovery are recorded separately in [DEVICE.md](DEVICE.md). [Operator guide](docs/rc4/advanced-wifi.md)
+
 ## December 5 · RC4.7 advanced Wi-Fi
 
 Product `5d58edb90818040e44fe7f7ccac8a52d98999ca1` on `feature/rc47-advanced-wifi` builds code 11, schema 6. Two clean Acer release builds and the downloaded integration artifact matched byte for byte. Unsigned APK SHA-256 `68506790a663ed7f38b63991eb6e12781356c6b814e7e3e69982a900e7d9fda8` (624,296 bytes). The matched 22-file Termux runtime fingerprint is `e7666e00713402e9d007f1f44723cb5c6d5bb2fdccd3d965934a5ef2a4ea9e09`. [Integration run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47589428141)

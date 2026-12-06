@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.8 physical acceptance
+
+Use the version-matched RC4.7 backend already on the handset. Verify the owner's code 12 APK and its in-place upgrade. On **Home → System health → Advanced Wi-Fi monitor**, request the paired iPhone network with Wi-Fi still on, independently verify the phone-owned gateway, then perform the supervised Quick profile and a separate cancellation. Record the managed recovery stages, coverage and local export. Follow up on link loss or process interruption only with a separately verified recovery path.
+
 ## RC4.7 advanced Wi-Fi hardware acceptance
 
 1. Completed the in-place owner-signed code 11 installation, matching 22-tool backend and direct dashboard execution check on the physical OnePlus.

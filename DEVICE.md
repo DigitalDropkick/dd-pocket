@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 5 · RC4.8 PAN request candidate
+
+The operator-signed production release last physically installed was RC4.7 code 11. The dedicated 45-second experiment below establishes that this handset provisions the paired iPhone alongside Wi-Fi in response to a Bluetooth-specific Android network request. RC4.8 incorporates that operation with a visible, bounded service. Its own signed installation, source-bound peer reply, supervised survey, cancellation and managed restoration have separate physical acceptance checks. [Procedure](docs/rc4/advanced-wifi.md)
+
 ## December 5 · RC4.7 advanced Wi-Fi, OnePlus 9 LE2115
 
 The installed APK before the update was the owner-signed RC4.5, code 9. Its bytes matched the earlier RC4.5 acceptance record. The operator enabled Termux external commands and reloaded settings. The existing dashboard obtained a direct response matching the installed backend fingerprint. A separate scoped check in an ordinary Termux session verified root UID 0, driver mode 0 and the absence of a configured recovery peer.
