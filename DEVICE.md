@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 6 · RC4.15 installed on the OnePlus
+
+The Acer verified the owner's signature, permanent package identity, version code and every signed APK entry against the reviewed unsigned build. A second SHA-256 check passed after transferring the signed APK to the handset over the pinned Termux SSH connection. The repository-matched `apkinstall` helper returned `Success` for the in-place update. Android reported code 19. The installed base APK measured 1,951,014 bytes with SHA-256 `f73b473c8a7044ea943174355138556ba9591beebd015788e38c11496d3ffe86`, identical to the signed Acer file.
+
+Immediately before installing, Android had zero open field and receiver sessions. The Termux survey and transport locks and recovery marker were clear. The normal launcher opened Home. After the migration from schema 11 to 12, the registry, site memberships, snapshots, observation rows and both session-table counts matched their pre-install values. The check compared counts locally without exporting any observations. Home and Baseline Manager appeared as physical foreground activities. The remote accessibility check did not verify an Overview or Live readings tap during this handoff. Those routes and matching measurement detail passed on the API 33 emulator.
+
 ## RC4.15 preparation
 
 On December 6, the paired Termux SSH endpoint on the LE2115 returned the internal package at version code 18 and installed APK SHA-256 `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. This matches the owner-signed RC4.14 artifact. The RC4.15 review exercised an API 33 emulator with synthetic observations. [Installation and handset checks](docs/rc4/field-readings.md)

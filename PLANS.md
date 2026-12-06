@@ -2,7 +2,7 @@
 
 ## RC4.15 acceptance
 
-Install the owner-signed code 19 in place when the recorder is idle. From Home open the Environmental overview card and Live readings, inspect a known measured signal, then hold and save a reading. Check the last saved recorder result. The remaining route-history and older-evidence browsing work stays in the field usability plan. [Candidate and acceptance](docs/rc4/field-readings.md) · [Field usability plan](docs/rc4/field-usability-plan.md)
+The OnePlus now has owner-signed code 19. From Home open the Environmental overview card and Live readings, inspect a known measured signal, then hold and save a reading. Check the last saved recorder result. The remaining route-history and older-evidence browsing work stays in the field usability plan. [Candidate and acceptance](docs/rc4/field-readings.md) · [Field usability plan](docs/rc4/field-usability-plan.md)
 
 ## Next release priorities
 
