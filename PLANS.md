@@ -2,7 +2,7 @@
 
 ## Engineering validation and immediate field work
 
-The installed build is RC4.17. RC4.18 fixes the reproduced warm Home → Live Wi-Fi callback loss and is prepared separately for owner signing. Run GUI workflows on a disposable Android 13 device and reserve physical claims for the matching signed build. Group the remaining owner actions around a controlled incoming DDM1 transmission, receiver movement, and an independently recoverable authorized native Wi-Fi pass. Verify exports and performance independently of screen contents. [Validation program](docs/validation/README.md) · [Engineering log](docs/ENGINEERING_LOG.md) · [Operator checklist](docs/validation/operator.md)
+The signed OnePlus runs RC4.19. For routine acceptance, visit **Home → Live**, return Home and reopen Live. Check for fresh BLE and managed Android Wi-Fi measurements on both visits. A separate test site can be renamed from **Overview → Frozen revisions and notes**. For controls that need field equipment, group a controlled incoming DDM1 transmission, receiver movement and an independently recoverable native Wi-Fi pass. Verify exports and sustained recording counts separately. [Validation program](docs/validation/README.md) · [Engineering log](docs/ENGINEERING_LOG.md) · [Operator checklist](docs/validation/operator.md)
 
 ## RC4.16 physical acceptance
 

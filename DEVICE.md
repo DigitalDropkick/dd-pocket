@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 6 · owner-signed RC4.19 installed and launched
+
+The Acer reached the LE2115 through the owner-authorized Termux SSH connection over Tailscale. The host fingerprint matched the owner's independent record. RC4.17 code 21 and its installed digest matched the previous signed kit. Both recorder tables were closed, no DD Pocket foreground service was running, the native radio and mesh locks were available, and the driver reported managed mode 0 with no active recovery guard.
+
+Before the update, a new SQLite online backup inside the application's protected storage passed a full integrity check and matched 19 table counts. The Acer verified the new signature against the established owner certificate and compared the signed contents with the reviewed unsigned APK. Its SHA-256 matched again on the phone. The installed repository-matched Termux helper used Android's in-place install. Android then reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.19`, code 23, and a cold launcher start opened the command center. Installed APK SHA-256 was `1bc35bad98838ad934bc4e2dc09965fe7d9b3207430984c200adee00f6b06f72`, identical to the owner's signed file.
+
+The 19 before-and-after counts matched, including 156,307 observations, 2,793 receiver events, 33 registered assets and 159,100 analysis stream entries. Schema 13 returned `ok` on the post-launch SQLite quick check. Backend v1 reported `df3ef70d0e31ec35fc21e6c8dace4735afe7f5bdc7de24e07efddf12216b8874`. The phone remained in managed mode with zero running collectors at handoff. The owner has the screen for the warm Wi-Fi radar visits and site editing. [Operator checklist](docs/validation/operator.md) · [Rollback](docs/ROLLBACK.md)
+
 ## December 6 · owner-signed RC4.17 update over USB
 
 Verified LE2115, Android 13 and the existing signing certificate. With both recorder tables closed and no DD Pocket foreground service, the Acer performed an in-place install. The protected on-device SQLite online backup was independently opened before the update and passed integrity and 16 table-count checks. Android reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.17`, code 21. The installed base APK matched the signed file, SHA-256 `8b57a415478bd48f439a875e198f95794c664d0bc7749e651c7f7bd4d2c57523`.
