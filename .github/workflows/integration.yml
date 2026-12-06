@@ -1,22 +1,30 @@
 name: DD Pocket integration
 on:
   push:
-    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, feature/rc3-rf-command-center, feature/rc4-bluetooth-inventory, fix/rc4-live-ble-radar, feature/rc4-guided-enrollment, feature/rc4-network-inventory, fix/rc4-managed-wifi-backend, feature/rc45-unified-live, feature/rc46-signal-meter, feature/rc47-advanced-wifi, feature/rc48-pan-recovery-link, feature/rc49-saved-results, feature/rc410-capture-controls, feature/rc411-camera-locator, feature/rc412-environmental-overview, feature/rc413-operational-state, feature/rc414-unified-field-evidence, feature/rc415-field-usability, feature/rc416-live-mesh-camera, dev]
-    paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', 'release/**', '.github/workflows/integration.yml']
+    branches: ['main', 'dev', 'feature/**', 'fix/**', 'integration/**', 'test/**', 'validation/**']
+    paths: ['scripts/**', 'tests/**', 'android/**', 'lora/**', 'config/**', 'install.sh', 'release/**', 'FEATURES.yaml', 'AGENTS.md', 'docs/validation/**', 'docs/ENGINEERING_LOG.md', 'docs/KNOWN_ISSUES.md', 'docs/ROLLBACK.md', '.github/workflows/integration.yml']
   pull_request:
-    branches: [dev, integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui]
   workflow_dispatch:
 permissions:
   contents: read
 
 jobs:
   candidate:
+    needs: operator-workflows
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Validate feature inventory and offline backup
+        run: |
+          python3 -m venv "$RUNNER_TEMP/feature-inventory"
+          "$RUNNER_TEMP/feature-inventory/bin/pip" install PyYAML==6.0.2
+          "$RUNNER_TEMP/feature-inventory/bin/python" tests/e2e/catalog.py
+          python3 tests/e2e/backup.py
+          python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
       - name: Locate the offline PCAP decoder
         shell: bash
         run: |
@@ -68,10 +76,11 @@ jobs:
         run: |
           build_tools="$ANDROID_HOME/build-tools/34.0.0"
           backend=$(bash scripts/dd-pocket-backend source-id)
+          product=$(git log -1 --format=%H -- android/app/src/main android/app/build.gradle android/build.gradle android/settings.gradle scripts install.sh lora)
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 20
-          printf '%s\n' "source_commit=$GITHUB_SHA" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 22
+          printf '%s\n' "source_commit=$GITHUB_SHA" "product_commit=$product" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
           sha256sum "$apk" > SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -83,3 +92,48 @@ jobs:
             android/app/build/outputs/apk/release/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+
+  operator-workflows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'emulator platform-tools platforms;android-35 build-tools;34.0.0 system-images;android-33;default;x86_64'
+      - name: Build debug package and prepare isolated host
+        run: |
+          gradle -p android --no-daemon --max-workers=2 :app:assembleDebug
+          mkdir -p "$RUNNER_TEMP/previous"
+          git archive 8584275abb777ea6aab02bfb83815fc0c69d4861 | tar -x -C "$RUNNER_TEMP/previous"
+          gradle -p "$RUNNER_TEMP/previous/android" --no-daemon --max-workers=2 :app:assembleDebug
+          python3 -m venv "$RUNNER_TEMP/ddp-ui"
+          "$RUNNER_TEMP/ddp-ui/bin/pip" install uiautomator2==3.9.0 Pillow==12.0.0
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+      - name: Exercise launcher, recorders, saved results and verified Analysis Export
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd -n validation --package 'system-images;android-33;default;x86_64' --device pixel_2
+          "$ANDROID_HOME/emulator/emulator" -avd validation -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          avd_pid=$!
+          trap 'kill "$avd_pid" 2>/dev/null || true' EXIT
+          timeout 300 adb -s "$ANDROID_SERIAL" wait-for-device
+          timeout 300 bash -c 'until [[ $(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb -s "$ANDROID_SERIAL" shell wm size 1080x1920
+          adb -s "$ANDROID_SERIAL" shell wm density 420
+          "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/migration.py "$RUNNER_TEMP/previous/android/app/build/outputs/apk/debug/app-debug.apk" android/app/build/outputs/apk/debug/app-debug.apk
+          "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/release_gui.py android/app/build/outputs/apk/debug/app-debug.apk

@@ -1,0 +1,12 @@
+# Owner-present acceptance
+
+| Group | Setup and operator actions | Receipt to check |
+| --- | --- | --- |
+| Everyday operation | Open Home, Overview and Live. Start a bounded BLE and managed Wi-Fi recording. Leave the screen, return, stop and open its result. Repeat once in landscape with larger text. | Same selected state across views, actual scan times, counts and partial/complete outcomes. Compare exported rows to the sealed journal. |
+| Owned equipment | Switch one owned advertiser off and back on at the guided prompts. Confirm an exact identity, add it to a separate test site, reverse it and reopen. | Independent registry, familiarity and site membership. Record uncertainty if the address changes. |
+| DDM1 and movement | Charge first. Connect DDM1, approve Android USB, open LoRa USB, start a bounded survey and wait for listening. Open Camera overlay. Send one short message from a second owned radio. In good light move the receiver, repeat once and inspect its graph and sampled positions. With enough battery, detach and reattach inside the same survey. | Count fresh RF separately from local, history, MQTT and cache. Check RSSI/SNR and receiving-link attribution, GPS accuracy and age, logical session and USB segment receipts. Compare only labeled antennas under a repeatable setup. |
+| Native Wi-Fi | Supervised test at an authorized site. Independently verify USB management or the approved alternate connection and an executable managed restoration path. Use Advanced Wi-Fi preflight before each bounded pass. Repeat in both bands and exercise cancellation. | Watch beacon ingestion during dwell. Check channel coverage, original PCAP and statistics. Verify driver, Android enablement, association, IP, gateway, DNS and HTTPS independently. Offline or untested stages stay explicit. |
+| Sustained operation | With adequate charge, use compatible collectors for 30 minutes including screen-off time. Save before any update. | Baseline and final memory, thermal state, session counts, backlog, drops and export reconciliation. Use emulator fault injection for critical battery and disk limits. |
+| Owner release | Verify your existing public certificate and the reviewed digest. Sign privately and install in place only after saving all sessions. | Record code, signer, installed APK digest, schema and before/after counts. Follow the backup and rollback guide. |
+
+No physical test requires sharing message contents or precise locations. The release report lists the groups still open for the current build.

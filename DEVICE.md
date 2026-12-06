@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 6 · owner-signed RC4.17 update over USB
+
+Verified LE2115, Android 13 and the existing signing certificate. With both recorder tables closed and no DD Pocket foreground service, the Acer performed an in-place install. The protected on-device SQLite online backup was independently opened before the update and passed integrity and 16 table-count checks. Android reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.17`, code 21. The installed base APK matched the signed file, SHA-256 `8b57a415478bd48f439a875e198f95794c664d0bc7749e651c7f7bd4d2c57523`.
+
+First launch returned schema 13 and SQLite integrity `ok`. Counts matched before and after, including 116,501 observation rows, 2,787 receiver events and 33 assets. The 119,288 initial export index entries matched the sum of the two source journals. **Home → Saved results → Analysis export** showed complete, incremental and diagnostic. The handset was returned on Home. RC4.18 has separate physical acceptance. [Known limits](docs/KNOWN_ISSUES.md) · [Operator test groups](docs/validation/operator.md)
+
 ## December 6 · RC4.16 installed on the OnePlus
 
 Over direct Acer USB, Android reported the LE2115 on API 33 and RC4.15 code 19 before installation. The owner's code 20 signature and every file in the signed APK matched the reviewed kit. Both Android recorder tables had zero open sessions. The checked Termux native and mesh locks were available and no recovery marker was present. The in-place install returned Success. Android reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.16`, version code 20. The installed base matched the signed SHA-256 `235feda65a16a25cea1275630af53952c5740da6e2cd51ecd8a7758b84049c9a`. The first-install timestamp and before/after counts for registry assets, site memberships, observations, session events and snapshots matched.

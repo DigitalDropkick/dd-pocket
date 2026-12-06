@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Release acceptance through the operator's workflow
+
+Track every source, control and saved result in the feature ledger. Require evidence for starting, observing, stopping, reopening and independently checking an export. Keep local record provenance and explicit privacy decisions intact across upgrades. [Permanent engineering requirements](AGENTS.md) · [Feature inventory](FEATURES.yaml)
+
 ## Field readings during collection
 
 An operator should be able to see what the receiver is hearing before a survey closes, distinguish a quiet receiver from a failed one, and review measured access points from Inventory. The camera should identify sampled phone positions and show real receiving-link measurements as the operator moves. [Active sweep and camera](docs/rc4/live-mesh-camera.md)

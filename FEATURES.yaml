@@ -1,0 +1,932 @@
+schema: "dd-pocket-feature-inventory-v1"
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.17 is the verified installation and RC4.18 is the development candidate."
+status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
+profiles:
+  field:
+    permissions: "Android foreground service, Nearby devices/Location as selected, notifications"
+    dependencies: "Signed or debug DD Pocket on Android 12+, enabled selected receiver"
+    inputs: "User-selected receivers and duration"
+    outputs: "Timestamped source sessions, health and sealed observations"
+    persistence: "Private field_run and observation journal; temporary awareness is volatile"
+    failure_conditions: "Unavailable adapter, denied permission, interrupted writer or process"
+    recovery: "Read receiver health, grant only requested permission, reopen saved partial result"
+  ble:
+    permissions: "BLUETOOTH_SCAN and BLUETOOTH_CONNECT; Camera or Location only when selected"
+    dependencies: "Working Bluetooth adapter; owned advertiser for controlled validation"
+    inputs: "Passive advertisements or explicitly selected Classic discovery"
+    outputs: "RSSI in dBm, advertising identity, role, counts, timestamps"
+    persistence: "Temporary awareness or private BLE report / field journal for explicit recording"
+    failure_conditions: "Scanner unavailable, address rotation, missing TX power or OS restrictions"
+    recovery: "Inspect health, regrant permission or wait for a fresh advertisement; preserve identity uncertainty"
+  wifi:
+    permissions: "Fine Location, ACCESS_WIFI_STATE and CHANGE_WIFI_STATE"
+    dependencies: "Managed Android adapter with location enabled"
+    inputs: "Framework scan broadcasts, measurement timestamps and optional cache"
+    outputs: "BSSID, frequency, security, RSSI and original scan age"
+    persistence: "Temporary view or selected field recording"
+    failure_conditions: "Cooldown, missing location, cache or concurrent native monitor mode"
+    recovery: "Inspect last successful scan and age; restore managed mode before retry"
+  native:
+    permissions: "Explicit operator authorization; matched Termux execution, radio lock and root for disruptive operations"
+    dependencies: "Rooted Qualcomm target, existing recovery utilities, verified independent management path"
+    inputs: "Approved channel/site and bounded observation; stored fixtures for offline analysis"
+    outputs: "Beacon/PCAP statistics, dwell evidence, staged recovery and coverage"
+    persistence: "Termux originals, inventory and recovery receipts retained independently of app UI"
+    failure_conditions: "Busy lock, alternate link unavailable, incomplete capture or unverified recovery"
+    recovery: "Stop, keep partial result, run independently available wifiup, verify managed stages before another pass"
+  mesh:
+    permissions: "Android USB permission; fine Location or Camera only when selected"
+    dependencies: "One USB radio owner, supported DDM1 and Android USB host; second owned radio for RF"
+    inputs: "Bounded USB frames, antenna selection, reception and delivery timestamps"
+    outputs: "Logical session, metadata-only packets, receiver health, classifications, RSSI/SNR where measured"
+    persistence: "receiver_run and session_event; cache and live results retain separate source and timestamps"
+    failure_conditions: "Permission denial, cable loss, no incoming RF, stale clock, critical power"
+    recovery: "Inspect USB bytes, frames, segments, heartbeat and sealed outcome. Reattach and approve USB when prompted"
+  gps:
+    permissions: "Fine Location and explicit GPS opt-in"
+    dependencies: "Supported location provider; usable receiver fix and time"
+    inputs: "Independent receiver location, accuracy and age"
+    outputs: "Receiver route, fixes, accuracy and optional packet correlation"
+    persistence: "Private session_event and per-packet receiver fix where verified"
+    failure_conditions: "Location stale, unavailable or timing gap"
+    recovery: "Keep original packet and mark missing fix; repeat outdoors with permission"
+  env:
+    permissions: "Source-specific runtime permissions for acquisition; saved reads require no radio access"
+    dependencies: "Shared environment engine or retained journal"
+    inputs: "Timestamped observations, health, site and optional held sequence"
+    outputs: "Observed identities, source freshness, coverage and journal evidence"
+    persistence: "Temporary projections; saved snapshots, sessions and explicit settings in protected storage"
+    failure_conditions: "Insufficient coverage, stale source, empty selection or history"
+    recovery: "Inspect source status, unpause or clear filters and reopen raw evidence"
+  reg:
+    permissions: "No radio permission for local edits; SAF for operator-chosen imports/exports"
+    dependencies: "Private asset and site databases"
+    inputs: "Explicit equipment association, site revision, reviewed survey, or selected identity"
+    outputs: "Verified/probable association, familiarity or site expectation as independently requested"
+    persistence: "Private registry, site membership and reversible edit journal"
+    failure_conditions: "Identity ambiguity, malformed import, duplicate claims or insufficient coverage"
+    recovery: "Review evidence, cancel conflicting import or undo membership edit; retain historical evidence"
+  archive:
+    permissions: "Local files or operator-granted SAF scope; linked Termux only when chosen"
+    dependencies: "Protected local storage, supported format and adequate free space"
+    inputs: "Saved sessions, archived reports or selected export profile"
+    outputs: "Local results and integrity-checked exports with explicit limitations"
+    persistence: "Retains source files; verified folder exports and trusted remote acknowledgements are distinct"
+    failure_conditions: "Missing grant, storage failure, malformed input, stale receipt or checksum mismatch"
+    recovery: "Preserve originals, restore folder grant, retry and independently inspect integrity"
+  ops:
+    permissions: "Read-only status by default; explicit authorization for bridge or install"
+    dependencies: "Matched installation, owner-controlled keys and optional linked Termux provider"
+    inputs: "Installed package, command receipt, permission status, build identity"
+    outputs: "Operator-facing setup, diagnostics, test evidence or trusted local artifact"
+    persistence: "Private settings and receipts; release provenance in repository"
+    failure_conditions: "Version/permission mismatch, lost grant or unavailable optional service"
+    recovery: "Preserve working installation; use setup, independent CLI and documented higher-code rollback"
+features:
+  - id: "app.launch"
+    profile: "field"
+    purpose: "Open the main workspace and return through tabs and Back"
+    entry_points: ["Launcher → Home"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/DashboardActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/CommandActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/CommandUi.java","android/app/src/main/java/com/digitaldropkick/pocket/PocketUi.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldPanel.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/CollectionEvidenceTest.java","tests/field_usability_emulator.py"]
+    emulator: "pass · launcher, Home, saved result and return on API 33"
+    physical: "Signed RC4.17 launcher opened Home, Saved results, Analysis export and returned to Home on the LE2115."
+    evidence: ["docs/rc4/field-readings.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Covers the signed RC4.17 startup and checked route. Whole-application navigation and RC4.18 physical acceptance remain separate."
+    status: "hardware-pass"
+  - id: "overview"
+    profile: "env"
+    purpose: "Read shared totals, receiver sparklines, strongest signals and selected site coverage"
+    entry_points: ["Home → Open overview"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentOverview.java","android/app/src/main/java/com/digitaldropkick/pocket/ActivitySpark.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentState.java"]
+    automated: ["tests/radar_window.py","tests/field_usability_emulator.py","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/operational_state_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "live.radar"
+    profile: "env"
+    purpose: "See current multi-radio RSSI rings, counters, freshness and symbol details"
+    entry_points: ["Live → Signal radar"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AwarenessActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarPane.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarFrame.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarUpdates.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarAccessibility.java","android/app/src/main/assets/radar-window.sql"]
+    automated: ["tests/radar_window.py","tests/unified_live_emulator.py","tests/live_radar_emulator.py","tests/e2e/live_wifi_reentry.py"]
+    emulator: "pass · RC4.17 reproduced the warm-Home Wi-Fi callback loss. RC4.18 rendered managed Wi-Fi on two visits without a durable write."
+    physical: "Signed RC4.5 prior mixed-source radar test. Current candidate screen and filters require repeat."
+    evidence: ["docs/rc4/operational-state.md","DEVICE.md","docs/rc4/unified-live.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The RC4.18 callback fix has an emulator regression. Confirm on the OnePlus with managed Wi-Fi and BLE together."
+    status: "partial"
+  - id: "live.fullscreen"
+    profile: "env"
+    purpose: "Pan and zoom a crowded radar and select from overlapping points"
+    entry_points: ["Live → Expand radar"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RadarPane.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarAccessibility.java"]
+    automated: ["tests/radar_window.py","tests/expanded_radar_emulator.py"]
+    emulator: "prior-suite · docs/rc4/network-inventory.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/rc4/network-inventory.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "live.filters"
+    profile: "env"
+    purpose: "Filter protocols and known, familiar or unclassified identities and paused views"
+    entry_points: ["Live → All sources and filters"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ObservationList.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java"]
+    automated: ["tests/radar_window.py","tests/unified_live_emulator.py"]
+    emulator: "prior-suite · docs/rc4/unified-live.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/rc4/unified-live.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "live.pin"
+    profile: "env"
+    purpose: "Find and pin an identity across Live and Overview"
+    entry_points: ["Live → Search or pin"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LiveReadings.java","android/app/src/main/java/com/digitaldropkick/pocket/AwarenessActivity.java"]
+    automated: ["tests/radar_window.py","tests/field_usability_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "readings.hold"
+    profile: "env"
+    purpose: "Hold exact readings, inspect measurements, units and ages"
+    entry_points: ["Home → Live readings → Hold reading"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LiveReadings.java","android/app/src/main/java/com/digitaldropkick/pocket/SignalReading.java"]
+    automated: ["tests/radar_window.py","tests/field_usability_emulator.py"]
+    emulator: "pass · same sequence and later rows excluded across held views and saved snapshot"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "snapshot"
+    profile: "env"
+    purpose: "Save complete window totals, membership and bounded detail, reopen and compare"
+    entry_points: ["Home → Take snapshot; Evidence → snapshots"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SnapshotCapture.java","android/app/src/main/java/com/digitaldropkick/pocket/CommandActivity.java"]
+    automated: ["tests/radar_window.py","tests/field_evidence_emulator.py"]
+    emulator: "pass · tests/field_evidence_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "change.feed"
+    profile: "env"
+    purpose: "Review a neutral change and its coverage or source evidence"
+    entry_points: ["Overview → Recent environmental changes"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SignalChanges.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentOverview.java"]
+    automated: ["tests/radar_window.py","tests/field_usability_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "signal.locator"
+    profile: "env"
+    purpose: "Inspect RSSI history, smoothing, stronger/weaker cues and optional feedback"
+    entry_points: ["Live → point → Signal locator"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SignalLocator.java","android/app/src/main/java/com/digitaldropkick/pocket/SignalMeter.java","android/app/src/main/java/com/digitaldropkick/pocket/SignalReading.java","android/app/src/main/java/com/digitaldropkick/pocket/StrengthFeedback.java"]
+    automated: ["tests/radar_window.py","tests/signal_meter_emulator.py"]
+    emulator: "prior-suite · docs/rc4/signal-locator.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/rc4/signal-locator.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "signal.camera"
+    profile: "ble"
+    purpose: "Reproject positions at which the phone heard an owned BLE advertiser"
+    entry_points: ["Signal locator → Camera"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CameraLocator.java","android/app/src/main/java/com/digitaldropkick/pocket/CameraRenderer.java","android/app/src/main/java/com/digitaldropkick/pocket/CameraBackground.java","android/app/src/main/java/com/digitaldropkick/pocket/CameraTrail.java","android/app/src/main/java/com/digitaldropkick/pocket/CameraMap.java","android/app/src/main/java/com/digitaldropkick/pocket/PhonePreview.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/signal_meter_emulator.py"]
+    emulator: "prior-suite · docs/rc4/camera-locator.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/bluetooth-validation.md","docs/rc4/camera-locator.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "perimeter"
+    profile: "ble"
+    purpose: "Calibrate an owned advertiser at controlled distances; show uncertainty"
+    entry_points: ["Inventory → observation → Calibrate"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldPanel.java","android/app/src/main/java/com/digitaldropkick/pocket/SignalLocator.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/bluetooth-validation.md"]
+    limitations: "An approximate RSSI threshold requires owned equipment and controlled distances. Random addresses do not count physical devices."
+    status: "implemented-untested"
+  - id: "record.control"
+    profile: "field"
+    purpose: "Start and stop one or more compatible bounded recorders and reopen last result"
+    entry_points: ["Home → Capture or Stop and save"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldControls.java","android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/CollectionEvidenceTest.java","tests/field_usability_emulator.py","tests/collector_restart_emulator.py"]
+    emulator: "pass · two bounded Android source sessions survived navigation and sealed at the GUI stop"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/field-readings.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "awareness"
+    profile: "env"
+    purpose: "Run temporary passive awareness and explicit persistent recording"
+    entry_points: ["Live → Start passive monitoring; Home → BLE + Wi-Fi"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java"]
+    automated: ["tests/radar_window.py","tests/collection_engine_emulator.py"]
+    emulator: "prior-suite · docs/rc4/collection-engine.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/rc4/collection-engine.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "replay"
+    profile: "env"
+    purpose: "Play, pause, scrub and speed a saved session independently of live collection"
+    entry_points: ["Home → Replay a session"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SessionReplay.java","android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
+    automated: ["tests/radar_window.py","tests/field_evidence_emulator.py","tests/beacon_journal_emulator.py"]
+    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/rc4/field-intelligence.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "diagnostics"
+    profile: "env"
+    purpose: "Inspect received, stored, projected, backlog, health and display counts"
+    entry_points: ["Overview → Developer diagnostics"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentDiagnostics.java","android/app/src/main/java/com/digitaldropkick/pocket/RfLedger.java"]
+    automated: ["tests/radar_window.py","tests/projection_capacity_emulator.py"]
+    emulator: "pass · tests/projection_capacity_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/operational-state.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "bounded"
+    profile: "ble"
+    purpose: "Collect configurable BLE reports, save partials and export JSON"
+    entry_points: ["Home → BLE report → Start observation"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MainActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/Advertisement.java","android/app/src/main/java/com/digitaldropkick/pocket/BleEvents.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/live_radar_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "Owner reported 1388 advertisements, 27 advertising identities in 30 seconds on RC4. Repeat on candidate."
+    evidence: ["docs/bluetooth-validation.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "inventory"
+    profile: "ble"
+    purpose: "Inspect unnamed advertisers, connectability, raw metadata and signal sample counts"
+    entry_points: ["Inventory → Bluetooth; Live → point details"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Advertisement.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java","android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/bluetooth-validation.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "identification"
+    profile: "ble"
+    purpose: "Interpret locally cached manufacturer and service identifiers with uncertainty"
+    entry_points: ["Bluetooth observation details"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AssignedNumbers.java","android/app/src/main/java/com/digitaldropkick/pocket/Advertisement.java","android/app/src/main/assets/licenses/N0RMA.txt"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/bluetooth-validation.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "classic"
+    profile: "ble"
+    purpose: "Run optional Classic discovery while respecting PAN and platform constraints"
+    entry_points: ["Home → Bluetooth Classic"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/bluetooth-validation.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "local.events"
+    profile: "ble"
+    purpose: "Monitor the phone's own pairing, bond and connection events"
+    entry_points: ["Inventory → Phone Bluetooth; collector settings"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/Rc4Test.java","tests/rc4_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/bluetooth-validation.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "ble.archive"
+    profile: "archive"
+    purpose: "Retain, import and export v1/v2 reports and recover unfinished surveys"
+    entry_points: ["BLE report → Archive or import"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BleArchive.java","android/app/src/main/java/com/digitaldropkick/pocket/BleArchiveActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ArchivedObservations.java","android/app/src/main/java/com/digitaldropkick/pocket/LocalReports.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/asset_registry_emulator.py"]
+    emulator: "prior-suite · docs/rc4/awareness-registry.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/saved-results.md","docs/rc4/awareness-registry.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "enrollment"
+    profile: "reg"
+    purpose: "Compare on/off/on BLE windows and manually confirm candidate addresses"
+    entry_points: ["Inventory → Guided enrollment"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentGuide.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java","android/app/src/main/java/com/digitaldropkick/pocket/RegistryForms.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/guided_beacon_emulator.py"]
+    emulator: "prior-suite · docs/rc4/guided-enrollment.md"
+    physical: "Prior owned-device field comparison yielded uncertain candidates. Positive confirmation requires independent evidence."
+    evidence: ["docs/rc4/unified-live.md","DEVICE.md","docs/rc4/guided-enrollment.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "assets"
+    profile: "reg"
+    purpose: "Create assets with multiple exact interfaces; identify, rename, edit or remove associations"
+    entry_points: ["Inventory → Known equipment; Live → point"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RegistryActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/AssetRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/RegistryForms.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/asset_registry_emulator.py","tests/portable_registry_emulator.py"]
+    emulator: "prior-suite · docs/rc4/awareness-registry.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md","docs/rc4/awareness-registry.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "familiar"
+    profile: "reg"
+    purpose: "Classify familiar, family and managed identities separately from owned assets"
+    entry_points: ["Live → Signal locator → Classify"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/RegistryForms.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/capture_home_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "network.roles"
+    profile: "reg"
+    purpose: "Inspect client, Ethernet and AP roles, hostname, recorded IP and attribution"
+    entry_points: ["Inventory → Equipment → Interfaces"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/NetworkReports.java","android/app/src/main/java/com/digitaldropkick/pocket/AssetRegistry.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/expanded_radar_emulator.py"]
+    emulator: "prior-suite · docs/rc4/network-inventory.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md","docs/rc4/network-inventory.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "registry.io"
+    profile: "reg"
+    purpose: "Preview and import optional external registry or export the personal registry"
+    entry_points: ["Inventory → Registry import / export"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RegistryActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/AssetRegistry.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/portable_registry_emulator.py","tests/registry_upgrade_emulator.py"]
+    emulator: "prior-suite · docs/rc4/guided-enrollment.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md","docs/rc4/guided-enrollment.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "wifi.families"
+    profile: "reg"
+    purpose: "Inspect candidate virtual BSSID relationships and manually confirm ownership"
+    entry_points: ["Live → Wi-Fi observation → Possible related BSSIDs"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/WifiFamily.java","android/app/src/main/java/com/digitaldropkick/pocket/WifiMetadata.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/unified_live_emulator.py"]
+    emulator: "prior-suite · docs/rc4/unified-live.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md"]
+    limitations: "Probable patterns require confirmation and cannot prove equipment ownership."
+    status: "partial"
+  - id: "baseline.bulk"
+    profile: "reg"
+    purpose: "Stage bulk adds and removals, select verified asset interfaces, review and undo"
+    entry_points: ["Home or Live → Baseline Manager"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BaselineManager.java","android/app/src/main/java/com/digitaldropkick/pocket/SiteChanges.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/operational_state_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "site.edit"
+    profile: "reg"
+    purpose: "Create or rename a site, manage notes, frozen revisions and quick exact membership"
+    entry_points: ["Baseline Manager; Live → point → Site"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SiteReview.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/SiteChanges.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/unified_live_emulator.py","tests/operational_state_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md"]
+    limitations: "Never infer ownership from familiarity or promote an unfamiliar signal automatically."
+    status: "implemented-untested"
+  - id: "site.link"
+    profile: "reg"
+    purpose: "Link or unlink a saved survey to a site and compare channel-specific coverage"
+    entry_points: ["Baseline Manager → Import saved survey; Overview → Review coverage"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SiteChanges.java","android/app/src/main/java/com/digitaldropkick/pocket/BaselineManager.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentOverview.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/field_evidence_emulator.py","tests/field_usability_emulator.py"]
+    emulator: "pass · tests/field_evidence_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "infrastructure"
+    profile: "reg"
+    purpose: "Review authorized infrastructure observations and exact role-aware matches"
+    entry_points: ["Inventory → Network review"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/NetworkReviewActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/NetworkReports.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/portable_registry_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/unified-live.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "managed.scan"
+    profile: "wifi"
+    purpose: "Start a managed scan and observe genuine callbacks, cooldown and cached status"
+    entry_points: ["Live; Home → Managed Wi-Fi"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ManagedWifi.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/ManagedWifiTest.java","tests/mesh_camera_inventory_emulator.py","tests/managed_wifi_emulator.py","tests/e2e/live_wifi_reentry.py"]
+    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.16 managed Inventory reported 17 timestamp-verified measurements and 24 listed BSSIDs."
+    evidence: ["docs/managed-wifi.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Android may throttle, deliver cached results, or return no APs. No guarantee of simultaneous monitor mode."
+    status: "hardware-pass"
+  - id: "managed.inventory"
+    profile: "wifi"
+    purpose: "Open BSSID inventory and drill into RSSI, channel, frequency and actual measurement time"
+    entry_points: ["Inventory → Nearby Wi-Fi access points"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/WifiInventory.java","android/app/src/main/java/com/digitaldropkick/pocket/WifiMetadata.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/ManagedWifiTest.java","tests/mesh_camera_inventory_emulator.py"]
+    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.16 opened a measured AP row with BSSID, frequency, RSSI and time."
+    evidence: ["docs/managed-wifi.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "hardware-pass"
+  - id: "backend.preflight"
+    profile: "native"
+    purpose: "Check matched executable, root and managed readiness"
+    entry_points: ["Advanced Wi-Fi → Check backend and root"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","android/app/src/main/java/com/digitaldropkick/pocket/BackendCheck.java","scripts/dd-pocket-backend","scripts/dd-pocket-monitor","install.sh","config/lab.example.conf"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
+    emulator: "pass · code-21 build identity, no-Termux setup, PAN help and blocked start on clean framework-only AVD"
+    physical: "RC4.16 installed backend v1 fingerprint matched via a live status command. Grouped root readiness retest pending."
+    evidence: ["docs/rc4/advanced-wifi.md","DEVICE.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "pan"
+    profile: "native"
+    purpose: "Request Android's paired PAN network, verify owned peer and release link"
+    entry_points: ["Advanced Wi-Fi → Connection and recovery setup"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/PanRecoveryService.java","scripts/monbt","scripts/dd_linkcheck.py"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "blocked"
+  - id: "offline"
+    profile: "native"
+    purpose: "Configure supervised offline operation with a local restore path"
+    entry_points: ["Advanced Wi-Fi → recovery setup"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/dd-pocket-monitor","scripts/dd-pocket-radio-common"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "blocked"
+  - id: "dwell"
+    profile: "native"
+    purpose: "Collect authorized 2.4 or 5 GHz channel metadata under a shared radio lock"
+    entry_points: ["Advanced Wi-Fi → Start survey"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","scripts/monobserve","scripts/monscan","scripts/dd_beacon.py"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/beacon_journal_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "stream"
+    profile: "native"
+    purpose: "Tail incremental native beacons, deduplicate and expose active dwell and errors"
+    entry_points: ["Live → Native Wi-Fi during authorized capture"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BeaconJournal.java","android/app/src/main/java/com/digitaldropkick/pocket/RfFeed.java","scripts/dd_beacon.py"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/beacon_journal_emulator.py"]
+    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/rc4/field-intelligence.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "recovery"
+    profile: "native"
+    purpose: "Restore managed mode on success, stop, timeout or failure; distinguish driver through network checks"
+    entry_points: ["Advanced Wi-Fi → Stop or Restore; Termux wifiup"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/wifiup","scripts/dd-pocket-radio-common","scripts/monnet"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "Previous hardware tests and a real association/IP failure are documented. Candidate start/stop/restoration requires supervision."
+    evidence: ["docs/rc4/advanced-wifi.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "pcap"
+    profile: "native"
+    purpose: "Read radiotap PCAP statistics in four classic formats, surface unsupported/truncated input"
+    entry_points: ["Evidence → PCAP analysis; Termux monpcap"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SavedResultsActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportModel.java","scripts/monpcap"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    emulator: "pass · valid empty synthetic PCAP, cached analysis detail, review and ZIP readback on API 33; four-format offline parser suite on host"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Four supported classic PCAP byte-order/time combinations. Unsupported link types and PCAPNG require an explicit limitation."
+    status: "partial"
+  - id: "survey.series"
+    profile: "native"
+    purpose: "Bound interval series, verify recovery each pass, cancel, preserve partials and hold out final pass"
+    entry_points: ["Tools → Native baselines; moncollect"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldDashboard.java","scripts/moncollect","scripts/monreview"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "baseline.frozen"
+    profile: "native"
+    purpose: "Import surveys, approve frozen training with a held-out pass and compare without silent approval"
+    entry_points: ["Evidence → Frozen baselines; monbaseline"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReportModel.java","scripts/monbaseline","scripts/moninventory"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "site.history"
+    profile: "native"
+    purpose: "View saved beacon reports and compare labeled site surveys"
+    entry_points: ["Evidence → Site history; monreport and moninventory"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SavedResultsActivity.java","scripts/monreport","scripts/moninventory"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    emulator: "pass · selected site-specific imported history and cached reference drilldown on API 33"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "cli.fieldkit"
+    profile: "native"
+    purpose: "Use the independent CLI field menu, status, archive and managed/native diagnostic options"
+    entry_points: ["Termux → fieldkit"]
+    implementation: ["scripts/fieldkit","scripts/monlab","scripts/montest","scripts/monbt","scripts/monnet"]
+    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/advanced-wifi.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "usb"
+    profile: "mesh"
+    purpose: "Discover DDM1, grant USB, own one CDC session and verify handshake and firmware"
+    entry_points: ["Home → LoRa USB → Start survey"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshWire.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py"]
+    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.16 DDM1 permission and CDC handshake opened a listening segment, 131 frames and 25353 bytes."
+    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "hardware-pass"
+  - id: "session"
+    profile: "mesh"
+    purpose: "Bound survey with antenna label, pause, resume, stop and save; retain logical session across disconnect"
+    entry_points: ["Home → LoRa USB; Mesh workspace → Survey controls"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldControls.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshPulse.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "Signed RC4.16 sealed two intervals including a partial at 5 percent. Reconnect during an active run remains unverified."
+    evidence: ["docs/rc4/live-mesh-camera.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "classification"
+    profile: "mesh"
+    purpose: "Separate fresh, local, cached, historical, MQTT and unknown path; preserve relay ambiguity"
+    entry_points: ["Mesh workspace → Active sweep or packet details"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MeshWire.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshSweep.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md"]
+    limitations: "RSSI/SNR belong to the last receiving link. An origin ID cannot establish an unobserved relay."
+    status: "simulated-pass"
+  - id: "nodes"
+    profile: "mesh"
+    purpose: "Review persistent node inventory with named source and time"
+    entry_points: ["Mesh workspace → Node inventory"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MeshArchive.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshHistory.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/operational_state_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "timeline"
+    profile: "mesh"
+    purpose: "Page complete packet history, per-node time series, hop evidence and logical links"
+    entry_points: ["Mesh workspace → Time window and Packet timeline"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MeshWorkspace.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshSignalChart.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshLinks.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshHistory.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/operational_state_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "active"
+    profile: "mesh"
+    purpose: "Follow current packet deliveries and genuine RSSI/SNR before close"
+    entry_points: ["Mesh workspace → Active sweep"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MeshSweep.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshPulse.java","android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py"]
+    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.16 counter increased while open. Two local packets and zero incoming RF."
+    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "camera"
+    profile: "mesh"
+    purpose: "Plot fresh receiving-link samples and valid sampled handset positions on the camera"
+    entry_points: ["Mesh workspace → Camera overlay"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CameraLocator.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshSignalChart.java","android/app/src/main/java/com/digitaldropkick/pocket/CameraTrail.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py"]
+    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.16 camera opened and rejected local-only samples. Actual incoming sample and movement outstanding."
+    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "A marker requires synchronized local camera tracking and fresh incoming RF. USB frames alone are insufficient."
+    status: "partial"
+  - id: "antenna"
+    profile: "mesh"
+    purpose: "Compare measurements and surveys by selected antenna label"
+    entry_points: ["LoRa survey → Antenna label; survey history comparison"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CommandActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/rc3_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/live-mesh-camera.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "interop"
+    profile: "mesh"
+    purpose: "Export optional MeshDeck station data and ingest compatible journal identities idempotently"
+    entry_points: ["Evidence → LoRa session → Station export"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RfFeed.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshArchive.java","scripts/dd_rf_store.py"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/beacon_journal_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/live-mesh-camera.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "termux.usb"
+    profile: "mesh"
+    purpose: "Operate independent Termux native USB worker with Android-supplied descriptor"
+    entry_points: ["Termux dd-lora or dd-lora-usb"]
+    implementation: ["scripts/dd-lora","scripts/dd-lora-usb","scripts/dd_rf_store.py","lora/baselines/v0.2/meshcli","lora/baselines/v0.2/meshsurvey","lora/baselines/v0.2/meshusbcheck","lora/baselines/v0.2/meshusbcollect","lora/baselines/v0.2/meshusbcollect2","lora/baselines/v0.2/meshusbhello","lora/baselines/v0.2/meshusbscan","lora/baselines/v0.2/SHA256SUMS"]
+    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/rc3_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/live-mesh-camera.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "independent"
+    profile: "gps"
+    purpose: "Record GPS with radio absent, show age and retain independent fixes offline"
+    entry_points: ["Home → GPS route"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldControls.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/FieldEvidenceTest.java","tests/operational_state_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "Earlier operator field report recorded 366 receiver GPS observations in a 46-minute run. Candidate movement test outstanding."
+    evidence: ["docs/rc4/field-intelligence.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "correlation"
+    profile: "gps"
+    purpose: "Correlate available receiver fixes to RF by timing; preserve accuracy and missing reason"
+    entry_points: ["Home → LoRa USB → Record receiver GPS"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/FieldEvidenceTest.java","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/operational_state_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "map"
+    profile: "gps"
+    purpose: "Review route, timed reception markers and independent receiver positions"
+    entry_points: ["Mesh workspace → GPS route or Reception markers"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MeshWorkspace.java","android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/FieldEvidenceTest.java","tests/operational_state_emulator.py"]
+    emulator: "pass · tests/operational_state_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Locations are the receiver's; no transmitter bearing, position or range is established."
+    status: "simulated-pass"
+  - id: "results"
+    profile: "archive"
+    purpose: "Open local results, browse session rows, see terminal status and original end reason"
+    entry_points: ["Home → Saved results"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RetainedResults.java","android/app/src/main/java/com/digitaldropkick/pocket/SavedResultsActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportModel.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportActivity.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/saved_results_emulator.py","tests/e2e/receiver_outcome.py"]
+    emulator: "pass · tests/e2e/receiver_outcome.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "reports"
+    profile: "archive"
+    purpose: "Import reviewed local JSON reports, search observations, export individual results"
+    entry_points: ["Evidence → Reports; BLE archive"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LocalReports.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ReportModel.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/saved_results_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/saved-results.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "bundle"
+    profile: "archive"
+    purpose: "Pull all saved phone and linked native results with optional originals and checksums"
+    entry_points: ["Home → Export all"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RetainedResults.java","android/app/src/main/java/com/digitaldropkick/pocket/SurveyExports.java","scripts/dd-pocket-results"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/combined_export_emulator.py"]
+    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    physical: "RC4.10 handset export manifests independently verified. New analysis export is a separate scope."
+    evidence: ["docs/rc4/saved-results.md","DEVICE.md","docs/rc4/field-intelligence.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "sanitized"
+    profile: "archive"
+    purpose: "Create shareable measurement bundle with selected fields and verified digests"
+    entry_points: ["Home → Export all → Sanitized copy"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ShareableExport.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/beacon_journal_emulator.py"]
+    emulator: "prior-suite · docs/rc4/field-intelligence.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/saved-results.md","docs/rc4/field-intelligence.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "queue"
+    profile: "archive"
+    purpose: "Schedule offline exports, select local folder, retry idempotently, preserve originals"
+    entry_points: ["Evidence → Export folder and Retry pending"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SurveyExports.java","android/app/src/main/java/com/digitaldropkick/pocket/ExportJob.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/export_wakeup_emulator.py"]
+    emulator: "prior-suite · docs/rc4/export-wakeup.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/saved-results.md","docs/rc4/export-wakeup.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "remote.ack"
+    profile: "archive"
+    purpose: "Explicitly verify trusted remote receipt before updating synchronized status"
+    entry_points: ["Evidence → Synchronization receipts"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SyncReceipt.java","android/app/src/main/java/com/digitaldropkick/pocket/SurveyExports.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/rc4_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/saved-results.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "analysis.complete"
+    profile: "archive"
+    purpose: "Export all selected evidence and session context with stable identity and integrity manifest"
+    entry_points: ["Home → Analysis export → Complete"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExportActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java","android/app/src/main/java/com/digitaldropkick/pocket/RetainedResults.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/e2e/analysis_emulator.py","tests/e2e/test_verify_analysis.py"]
+    emulator: "pass · tests/e2e/analysis_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.17 form opened from Saved results and displayed all three modes. No physical destination readback recorded in this pass."
+    evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "File and mutable context are snapshots; originals, precise GPS, names, identifiers and PCAPs require suitable opt-in."
+    status: "simulated-pass"
+  - id: "analysis.incremental"
+    profile: "archive"
+    purpose: "Export new durable records including late measurements and verify readback before checkpoint"
+    entry_points: ["Home → Analysis export → Incremental"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java","android/app/src/main/java/com/digitaldropkick/pocket/RfLedger.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/e2e/analysis_emulator.py"]
+    emulator: "pass · tests/e2e/analysis_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.17 form opened from Saved results and displayed all three modes. No physical destination readback recorded in this pass."
+    evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Every privacy profile has an independent cursor. Mutable context must replace the previous snapshot on ingest."
+    status: "simulated-pass"
+  - id: "analysis.diagnostic"
+    profile: "archive"
+    purpose: "Share aggregate inventory and writer counters without observations or cursor changes"
+    entry_points: ["Home → Analysis export → Diagnostic"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExportActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SavedResultsTest.java","tests/e2e/analysis_emulator.py"]
+    emulator: "pass · tests/e2e/analysis_emulator.py · December 6 Acer synthetic run"
+    physical: "Signed RC4.17 form opened from Saved results and displayed all three modes. No physical destination readback recorded in this pass."
+    evidence: ["docs/rc4/saved-results.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Contains aggregates and writer-health records; intentionally omits raw measurements and remote acknowledgement."
+    status: "simulated-pass"
+  - id: "power"
+    profile: "ops"
+    purpose: "Observe battery, thermal and runtime when available; save partial on critical battery"
+    entry_points: ["Home → System health; active survey"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldPower.java","android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["tests/dashboard_backend.py","tests/collection_engine_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "Signed RC4.16 saved a partial at 5 percent. Thermal and runtime accuracy remain unmeasured."
+    evidence: ["docs/rc4/collection-engine.md","DEVICE.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "permissions"
+    profile: "ops"
+    purpose: "Review and recover runtime permissions and optional Termux report-folder grant"
+    entry_points: ["System health → Integration and permissions"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/DashboardActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ManagedWifi.java","android/app/src/main/java/com/digitaldropkick/pocket/BackendCheck.java"]
+    automated: ["tests/dashboard_backend.py","tests/advanced_wifi_emulator.py","tests/managed_wifi_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/collection-engine.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "restart"
+    profile: "ops"
+    purpose: "Preserve partial recording and reconcile writer failures, duplicates and restart"
+    entry_points: ["Home → Stop and save → Saved results"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java","android/app/src/main/java/com/digitaldropkick/pocket/RfLedger.java","android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java"]
+    automated: ["tests/dashboard_backend.py","tests/collector_restart_emulator.py","tests/collector_fault_emulator.py"]
+    emulator: "pass · tests/collector_restart_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "simulated-pass"
+  - id: "storage"
+    profile: "ops"
+    purpose: "Exercise storage pressure and interrupted database writes, preserve earlier rows"
+    entry_points: ["Saved results and receiver diagnostics"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RfLedger.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentDiagnostics.java"]
+    automated: ["tests/dashboard_backend.py","tests/collector_fault_emulator.py","tests/e2e/test_storage_limit.py"]
+    emulator: "pass · tests/collector_fault_emulator.py · December 6 Acer synthetic run"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Android writer rejection and duplicate receipts were injected. Host SQLite exhausted a bounded file, preserved committed rows and retried. Android OS-wide ENOSPC remains untested."
+    status: "partial"
+  - id: "migration"
+    profile: "ops"
+    purpose: "Migrate prior data, independently reopen backup, verify original rows and schema"
+    entry_points: ["In-place owner update; local backup guide"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RfLedger.java","android/app/src/main/java/com/digitaldropkick/pocket/AssetRegistry.java"]
+    automated: ["tests/dashboard_backend.py","tests/live_upgrade_emulator.py","tests/e2e/backup.py","tests/e2e/migration.py"]
+    emulator: "pass · signed debug upgrade from schema 12 to 13, online backup, two cold readbacks and stable journal ordinals"
+    physical: "Signed RC4.17 first launch migrated schema 12 to 13. Online backup and all 16 original table counts verified, export index and integrity check reconciled."
+    evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Initial upgrade preserved the checked journals and index. Older migrations and full device disaster recovery retain independent acceptance requirements."
+    status: "hardware-pass"
+  - id: "sign"
+    profile: "ops"
+    purpose: "Build reproducible APK and verify public signer and owner-controlled higher-code install"
+    entry_points: ["Owner release workflow; Termux apkinstall or apkmenu"]
+    implementation: ["scripts/apkinstall","scripts/apkmenu","release/sign-local.sh","release/verify-apk.sh"]
+    automated: ["tests/dashboard_backend.py","tests/live_upgrade_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "Signed RC4.17 installed in place over USB. Pinned public signer, signed contents and installed base APK matched. RC4.18 handset install pending."
+    evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/ENGINEERING_LOG.md"]
+    limitations: "RC4.17 signed bytes were verified on the handset. RC4.18 requires its own owner signature and installation."
+    status: "hardware-pass"
+  - id: "bridge"
+    profile: "ops"
+    purpose: "Verify compatibility, explicit fixed commands, permissions, read-only SAF receipts and setup"
+    entry_points: ["System health → Backend setup"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BackendCheck.java","android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","android/app/src/main/java/com/digitaldropkick/pocket/TermuxResult.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldDashboard.java","scripts/dd-pocket-backend"]
+    automated: ["tests/dashboard_backend.py","tests/advanced_wifi_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/collection-engine.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"
+  - id: "navigation"
+    profile: "ops"
+    purpose: "Use portrait, landscape, text scaling, accessible labels, back navigation and empty states"
+    entry_points: ["Home tabs, reports and instrument workspaces"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/PocketUi.java","android/app/src/main/java/com/digitaldropkick/pocket/CommandUi.java","android/app/src/main/java/com/digitaldropkick/pocket/RadarAccessibility.java","android/app/src/main/java/com/digitaldropkick/pocket/DashboardActivity.java"]
+    automated: ["tests/dashboard_backend.py","tests/field_usability_emulator.py"]
+    emulator: "prior-suite · docs/rc4/field-readings.md"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/collection-engine.md","docs/rc4/field-readings.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "soak"
+    profile: "ops"
+    purpose: "Observe mixed BLE/Wi-Fi load, screen-off, memory, backlog and source evictions"
+    entry_points: ["Home → BLE + Wi-Fi; Overview → Developer diagnostics"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["tests/dashboard_backend.py","tests/collection_engine_emulator.py","tests/projection_capacity_emulator.py"]
+    emulator: "prior-suite · docs/rc4/operational-state.md"
+    physical: "RC4.12 physical 30-minute BLE and managed Wi-Fi run reconciled 64958 records. Repeat on current candidate."
+    evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/rc4/operational-state.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "partial"
+  - id: "demo"
+    profile: "ops"
+    purpose: "Use explicitly selected synthetic or debug preview independently of operational data"
+    entry_points: ["Debug fixture launcher and test emulator only"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CommandActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
+    automated: ["tests/dashboard_backend.py","tests/rc3_emulator.py"]
+    emulator: "pending · suite attached where applicable"
+    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    evidence: ["docs/rc4/collection-engine.md"]
+    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
+    status: "implemented-untested"

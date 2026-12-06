@@ -1,0 +1,33 @@
+"""Required operator workflows. Refuse to install, clear or seed on physical devices."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT=Path(__file__).resolve().parents[2]
+serial=os.environ.get("ANDROID_SERIAL","")
+if not re.fullmatch(r"emulator-[0-9]+",serial):
+    raise SystemExit("Set ANDROID_SERIAL to a disposable Android 13 emulator.")
+def adb(*args):
+    return subprocess.check_output(["adb","-s",serial,*args],text=True,timeout=45).strip()
+if adb("shell","getprop","ro.kernel.qemu")!="1" or adb("shell","getprop","ro.build.version.sdk")!="33":
+    raise SystemExit("This suite seeds only a disposable API 33 AVD.")
+apk=Path(sys.argv[1]).resolve()
+pkg="com.digitaldropkick.pocket.internal.debug"
+# The tested APK must also have the debug application identity before any install.
+sdk=Path(os.environ["ANDROID_HOME"])/"build-tools"/"34.0.0"/"aapt"
+badging=subprocess.check_output([str(sdk),"dump","badging",str(apk)],text=True)
+assert badging.splitlines()[0].startswith("package: name='"+pkg+"' ")
+assert "Success" in adb("install","-r",str(apk))
+for path,args in [
+    ("tests/e2e/analysis_emulator.py",[apk]),
+    ("tests/e2e/receiver_outcome.py",[]),
+    ("tests/e2e/live_wifi_reentry.py",[]),
+    ("tests/mesh_camera_inventory_emulator.py",[apk]),
+    ("tests/field_usability_emulator.py",[apk]),
+    ("tests/collector_fault_emulator.py",[]),
+]:
+    print("RUN",path,flush=True)
+    subprocess.run([sys.executable,str(ROOT/path),*map(str,args)],cwd=ROOT,check=True,timeout=430)
+    print("PASS",path,flush=True)

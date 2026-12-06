@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## RC4.17 installed · RC4.18 release candidate
+
+The owner-signed OnePlus runs RC4.17, code 21. It preserved all 16 checked table counts across the schema 12 → 13 upgrade. Its new **Analysis export** offers complete, incremental and diagnostic local ZIPs. Saved results now shows partial receiver outcomes and the recorded end reason. The physical check opened all three export modes, then returned control to the owner. [Handset record](DEVICE.md) · [Export instructions](docs/validation/analysis-export.md)
+
+Development product `763d6b1022c9b720c42c4f636de0612d69e1f029` on `feature/engineering-validation` is RC4.18, code 22. A reproducible API 33 failure caused fresh native Android Wi-Fi measurements to miss the radar after returning from Home. The corrected callback rendered on both visits and left temporary observations in memory. The local unsigned build and clean archive rebuild matched. Active physical DDM1 reception, managed restoration, candidate export readback and sustained mixed-receiver acceptance remain open. [Feature inventory](FEATURES.yaml) · [Engineering log](docs/ENGINEERING_LOG.md) · [Rollback](docs/ROLLBACK.md)
+
 ## RC4.16 installed · active sweep and managed Wi-Fi inventory
 
 Installed product `c5475e43af1364dec284c3b2597d31b46473325f` follows committed USB deliveries during a sweep, overlays the receiving-link graph on the camera, and populates Inventory from managed Android scans. All 78 JVM tests passed. The Android 13 emulator plotted two incoming RF fixtures out of five deliveries. GitHub CI reproduced both independent unsigned builds. The signed OnePlus installation preserved the checked data counts. Physical Wi-Fi Inventory listed 24 BSSIDs with 17 fresh measurements and opened a measured AP’s details.

@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## Engineering validation and immediate field work
+
+The installed build is RC4.17. RC4.18 fixes the reproduced warm Home → Live Wi-Fi callback loss and is prepared separately for owner signing. Run GUI workflows on a disposable Android 13 device and reserve physical claims for the matching signed build. Group the remaining owner actions around a controlled incoming DDM1 transmission, receiver movement, and an independently recoverable authorized native Wi-Fi pass. Verify exports and performance independently of screen contents. [Validation program](docs/validation/README.md) · [Engineering log](docs/ENGINEERING_LOG.md) · [Operator checklist](docs/validation/operator.md)
+
 ## RC4.16 physical acceptance
 
 Recharge the OnePlus before the next DDM1 test. The signed build has demonstrated live USB delivery counts, local-packet exclusion and a saved critical-battery stop. Once **Native USB · listening** is visible and the camera overlay is open, send from another owned radio. Verify the fresh packet and graph sample, move the handset under good visual tracking, repeat once and reconcile the saved session. Managed Wi-Fi Inventory and AP details passed the physical check. Follow reception and camera acceptance with the owner's requested simplification of the routine controls. [Exact steps and limits](docs/rc4/live-mesh-camera.md)

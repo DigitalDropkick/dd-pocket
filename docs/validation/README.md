@@ -1,0 +1,30 @@
+# DD Pocket validation
+
+The working ledger is [FEATURES.yaml](../../FEATURES.yaml). Each entry declares what opens it, what it consumes, what it stores and what can be claimed from the available evidence. Shared subsystem defaults are inherited by name. Run `python3 tests/e2e/catalog.py` for derived counts and uncovered entry points. Keep hardware and emulator receipts separately attributable to the build tested.
+
+For an operator workflow, record the entry control, configuration and starting state. Record live progress, navigate away and back, stop or wait for timeout and inspect the saved result. Reopen after process restart, run the export, independently check hashes, counts, stable IDs and units, then repeat. Mark a partial lifecycle with the specific missing steps. Use the [operator checklist](operator.md) for physical work and the [engineering log](../ENGINEERING_LOG.md) for run results. No operational captures belong here.
+
+A green CI run certifies only the tests that ran. Re-run blocked physical cases on the signed candidate and record aggregate results before making field acceptance claims. Checkout the validated product lineage for future releases. Older independently maintained branches adopt these requirements through normal reviewed integration.
+
+## Running the checks locally
+
+From the repository root, run the following with Python 3.11 or newer and PyYAML available. The backup and disk-limit fixtures use temporary local databases.
+
+```bash
+python3 tests/e2e/catalog.py
+python3 tests/e2e/backup.py
+python3 -m unittest discover -s tests/e2e -p 'test_*.py' -v
+```
+
+Build Android with JDK 17, Android SDK 35, Build Tools 34.0.0 and Gradle 8.9. The [integration workflow](../../.github/workflows/integration.yml) records the exact backend and SDK checks and AVD setup. Use a disposable API 33 emulator and the separate debug application for the following. The first migration command expects the old and new debug APKs, signed by the same local debug signer, and a fresh AVD. The GUI gate seeds its own debug fixture.
+
+```bash
+gradle -p android :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+export ANDROID_SERIAL=emulator-5554
+python3 tests/e2e/migration.py /path/to/rc416/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk
+python3 tests/e2e/release_gui.py android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The catalog gate checks unique workflow IDs, evidence paths, required metadata, all manifest components, native utility entry points, fallback collector files, release scripts and production Java classes. A matching source file maps a feature to its implementation. Only a separately recorded test establishes behavior. New screens, dialogs and failure paths must extend the relevant workflow and its acceptance record.
+
+The hosted pipeline uploads an unsigned candidate only after the GUI and integration jobs pass. Signed physical acceptance remains an explicit separate release gate. Review build-specific results in the [engineering log](../ENGINEERING_LOG.md).
