@@ -604,6 +604,18 @@ final class RadarPane extends LinearLayout {
         locator = new SignalLocator(activity, ledger, worker, clock, proof, row, editor);
     }
 
+    void cameraPermission(boolean granted) {
+        if (locator != null) locator.cameraPermission(granted);
+    }
+
+    void closeCamera() {
+        if (locator != null) locator.closeCamera();
+    }
+
+    void liveAdvertisement(String address, long measuredNanos, long arrivedNanos, int dbm) {
+        if (locator != null) locator.advertisement(address, measuredNanos, arrivedNanos, dbm);
+    }
+
     void clearTemporaryView() {
         generation++;
         if (locator != null) locator.dismiss();

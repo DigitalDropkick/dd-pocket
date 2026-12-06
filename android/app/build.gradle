@@ -21,11 +21,13 @@ android {
         applicationId 'com.digitaldropkick.pocket.internal'
         minSdk 31
         targetSdk 34
-        versionCode 14
-        versionName '0.6.0-rc4.10'
+        versionCode 15
+        versionName '0.6.0-rc4.11'
         buildConfigField 'String', 'BACKEND_ID', '"' + backendId + '"'
     }
     buildTypes { debug { applicationIdSuffix '.debug' } }
+    // Preserve the publisher's prebuilt AR libraries across build hosts with different NDKs.
+    packaging.jniLibs.keepDebugSymbols += ['**/libarcore_sdk_c.so', '**/libarcore_sdk_jni.so']
     buildFeatures { buildConfig true }
     sourceSets.test.resources.srcDir(fixtureDir)
     sourceSets.test.resources.srcDir(new File(repo, "tests/fixtures/rc3"))
@@ -38,6 +40,7 @@ tasks.configureEach {
     if (name.startsWith('process') && name.endsWith('UnitTestJavaRes')) dependsOn(dashboardFixtures)
 }
 dependencies {
+    implementation 'com.google.ar:core:1.49.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
 }

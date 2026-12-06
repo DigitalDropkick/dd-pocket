@@ -7,8 +7,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
-import android.widget.CheckBox;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,6 +41,10 @@ final class SignalLocator {
     private final TextView identity;
     private final StrengthFeedback feedback = new StrengthFeedback();
     private final Runnable poll = this::read;
+    static final int CAMERA_PERMISSION = 419;
+    private CameraLocator camera;
+    private boolean awaitingCamera;
+    private TextView cameraHelp;
 
     SignalLocator(
             Activity activity,
@@ -81,6 +85,14 @@ final class SignalLocator {
                     "Site baseline",
                     () -> classification.locatorSite(selected, this::refreshIdentity));
         }
+        if (classification != null
+                && activity instanceof AwarenessActivity
+                && RfEvidence.BLE.equals(selected.optString("src"))) {
+            LinearLayout cameras = new LinearLayout(activity);
+            body.addView(cameras);
+            action(cameras, "Camera locator", this::requestCamera);
+            cameraHelp = text(body, "Experimental · walk between measured spots", 14);
+        }
         meterValue = text(body, activity.getString(R.string.locator_no_fresh), 27);
         meterValue.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
         meter = new SignalMeter(activity, selected.optString("src"));
@@ -119,10 +131,55 @@ final class SignalLocator {
                         .setView(scroll)
                         .setPositiveButton("Done", null)
                         .create();
-        dialog.setOnDismissListener(d -> main.removeCallbacks(poll));
+        dialog.setOnDismissListener(
+                d -> {
+                    awaitingCamera = false;
+                    closeCamera();
+                    main.removeCallbacks(poll);
+                });
         dialog.show();
         refreshIdentity();
         read();
+    }
+
+    private void requestCamera() {
+        if (activity.checkSelfPermission(android.Manifest.permission.CAMERA)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) openCamera();
+        else {
+            awaitingCamera = true;
+            activity.requestPermissions(
+                    new String[] {android.Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+        }
+    }
+
+    void cameraPermission(boolean granted) {
+        if (!awaitingCamera || !visible()) return;
+        awaitingCamera = false;
+        if (granted) openCamera();
+        else cameraHelp.setText(R.string.camera_denied);
+    }
+
+    private void openCamera() {
+        if (camera != null || !visible()) return;
+        camera =
+                new CameraLocator(
+                        activity,
+                        selected,
+                        classification,
+                        haptics.isChecked(),
+                        () -> {
+                            if (camera != null) haptics.setChecked(camera.vibration());
+                            camera = null;
+                            refreshIdentity();
+                        });
+    }
+
+    void closeCamera() {
+        if (camera != null) camera.dismiss();
+    }
+
+    void advertisement(String address, long measuredNanos, long arrivedNanos, int dbm) {
+        if (camera != null) camera.sample(address, measuredNanos, arrivedNanos, dbm);
     }
 
     private void action(LinearLayout row, String label, Runnable open) {
@@ -184,6 +241,7 @@ final class SignalLocator {
                                 if (result == null) {
                                     clearMeter();
                                     measurement.setText("Local history unavailable.");
+                                    if (camera != null) camera.noReading();
                                 } else render(result, now);
                                 main.postDelayed(poll, 1000);
                             });
@@ -197,6 +255,7 @@ final class SignalLocator {
     }
 
     private void render(SignalReading r, long now) {
+        if (camera != null) camera.reading(r, now);
         JSONObject latest = r.latest;
         chart.set(r.history, now, false, true, 0);
         history.setText(
@@ -233,7 +292,11 @@ final class SignalLocator {
                 meterValue.setText(activity.getString(R.string.locator_meter_dbm, r.smooth));
                 haptics.setEnabled(true);
                 if (feedback.update(
-                        haptics.isChecked(), r.smooth, t, now, SystemClock.elapsedRealtime()))
+                        camera == null && haptics.isChecked(),
+                        r.smooth,
+                        t,
+                        now,
+                        SystemClock.elapsedRealtime()))
                     haptics.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             } else clearMeter();
         }

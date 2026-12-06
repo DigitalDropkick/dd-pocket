@@ -21,11 +21,36 @@ def open_locator(radio, address):
     reading = find(lambda node: re.fullmatch(r"-?\d+\.\d dBm", node.get("text", "")))
     return float(reading.get("text").split()[0])
 
+def check_optional_camera(ui):
+    """Exercise the actual camera route on a fixture image without the AR service."""
+    assert not shell("pm", "list", "packages", "com.google.ar.core")
+    tap("Camera locator")
+    deny = ui(resourceId="com.android.permissioncontroller:id/permission_deny_button")
+    assert deny.wait(timeout=8)
+    deny.click()
+    assert ui(textStartsWith="Camera access is off").wait(timeout=6)
+    assert ui(text="Signal locator").exists
+    tap("Camera locator")
+    allow = ui(resourceId="com.android.permissioncontroller:id/permission_allow_foreground_only_button")
+    assert allow.wait(timeout=8)
+    allow.click()
+    assert ui(textStartsWith="Camera locator · experimental").wait(timeout=12)
+    assert ui(text="Retry camera").wait(timeout=20)
+    assert not ui(text="Sampled spots").info["enabled"]
+    assert ui(text="Classify device").exists and ui(text="Site baseline").exists
+    tap("Classify device")
+    assert ui(description="Relationship").wait(timeout=5)
+    ui.press("back")
+    assert ui(textStartsWith="Camera locator · experimental").wait(timeout=6)
+    tap("Done")
+    assert ui(text="Signal locator").wait(timeout=5)
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
     parser.add_argument("--screenshot", type=Path)
+    parser.add_argument("--camera-fallback", action="store_true")
     args = parser.parse_args()
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert shell("getprop", "ro.build.version.sdk") == "33"
@@ -37,6 +62,9 @@ def main():
     for permission in ("BLUETOOTH_SCAN", "BLUETOOTH_CONNECT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"):
         shell("pm", "grant", pkg, "android.permission." + permission)
     shell("settings", "put", "system", "user_rotation", "0")
+    if args.camera_fallback:
+        shell("pm", "revoke", pkg, "android.permission.CAMERA")
+        shell("pm", "clear-permission-flags", pkg, "android.permission.CAMERA", "user-set", "user-fixed")
     shell("am", "force-stop", pkg)
     launch()
     find(lambda node: node.get("content-desc") == "Live tab")
@@ -53,6 +81,7 @@ def main():
 
     wifi = point("Android Wi-Fi").get("content-desc").split(" · ")[2]
     assert open_locator("Android Wi-Fi", wifi) < 0
+    assert not ui(text="Camera locator").exists
     checkbox = ui(text="Vibrate when the signal strengthens")
     assert checkbox.info["enabled"] and not checkbox.info["checked"]
     if args.screenshot:
@@ -80,6 +109,8 @@ def main():
             command("on")
             open_locator("Bluetooth LE", BLE)
             assert checkbox.info["enabled"] and not checkbox.info["checked"]
+            if args.camera_fallback:
+                check_optional_camera(ui)
             tap("Classify device")
             ui(description="Relationship").click()
             ui(text="Device I manage").click()

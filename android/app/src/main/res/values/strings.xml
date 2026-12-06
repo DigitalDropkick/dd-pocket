@@ -13,4 +13,10 @@
     <string name="export_termux_results">Include Termux results</string>
     <string name="export_original_pcaps">Include original PCAP files</string>
     <string name="export_private_labels">Include private device and site labels</string>
+    <string name="camera_title">Camera locator · experimental</string>
+    <string name="camera_identity">%1$s · %2$s\n%3$s</string>
+    <string name="camera_checking">Checking local AR service…</string>
+    <string name="camera_waiting">Waiting for camera tracking</string>
+    <string name="camera_history_unavailable">Signal history unavailable</string>
+    <string name="camera_denied">Camera access is off. To enable it, use Android Settings → Apps → DD Pocket → Permissions.</string>
 </resources>

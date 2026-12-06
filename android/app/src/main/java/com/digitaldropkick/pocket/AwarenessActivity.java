@@ -407,6 +407,10 @@ public final class AwarenessActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
         super.onRequestPermissionsResult(code, names, grants);
+        if (code == SignalLocator.CAMERA_PERMISSION && radar != null) {
+            radar.cameraPermission(granted(Manifest.permission.CAMERA));
+            return;
+        }
         if (code == 71 && active) {
             if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) requestWhenReady = false;
             if (bleOn && callback == null) startBle();
@@ -479,7 +483,14 @@ public final class AwarenessActivity extends Activity {
                                         JSONObject e =
                                                 BleEvents.observation(
                                                         value, "passive", start, false, false);
-                                        if (e != null) accept(e, token);
+                                        if (e != null) {
+                                            radar.liveAdvertisement(
+                                                    e.getString("addr"),
+                                                    value.getTimestampNanos(),
+                                                    SystemClock.elapsedRealtimeNanos(),
+                                                    value.getRssi());
+                                            accept(e, token);
+                                        }
                                     } catch (Exception error) {
                                         bleStatus = "advertisement metadata unavailable";
                                     }
@@ -705,6 +716,12 @@ public final class AwarenessActivity extends Activity {
         receiverListener = null;
         radioStatus = "Off";
         lastSeen.remove(RfEvidence.LORA);
+    }
+
+    @Override
+    protected void onPause() {
+        if (radar != null) radar.closeCamera();
+        super.onPause();
     }
 
     @Override
