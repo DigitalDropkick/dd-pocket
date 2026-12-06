@@ -1,6 +1,6 @@
 # DD Pocket Android dashboard and BLE companion
 
-The integration candidate builds the dashboard against the Termux utilities in this same checkout. The permanent release application ID is `com.digitaldropkick.pocket.internal`. RC2 is version code 2. The daily dashboard opens Wi-Fi, Bluetooth, Baselines, Inventory and Reports. The working preview and the status of owner-controlled signing are documented in the [shared handoff](https://github.com/DigitalDropkick/dd-pocket/blob/docs/project-handoff/STATUS.md).
+This checkout builds DD Pocket Internal and its matched Termux utilities. The permanent application ID is `com.digitaldropkick.pocket.internal`. The OnePlus runs owner-signed RC4.14, version code 18. Earlier preview workflows are documented below. [Current operator walkthrough](../docs/rc4/field-intelligence.md) · [Engineering handoff](../STATUS.md)
 
 ## Build
 

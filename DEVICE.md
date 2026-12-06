@@ -1,8 +1,10 @@
 # OnePlus 9 device record
 
-## December 6 · RC4.14 mobile handoff
+## December 6 · RC4.14 installed on the OnePlus
 
-The Acer authenticated to ordinary Termux over the owner’s tailnet on port 8022 using the independently verified SSH host key. The phone reported model LE2115. Addam signed the RC4.14 code 18 APK. The Acer verified the installed owner certificate and reviewed payload, then staged `DD-Pocket-0.6.0-rc4.14-signed.apk` in Android Downloads. The phone read back 1,934,630 bytes with SHA-256 `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. A separate SSH connection confirmed that digest and the installed RC4.13 code 17 digest below. Installation and code 18 physical acceptance are pending. [Physical test gates](docs/rc4/field-intelligence.md)
+At delivery the Downloads copy matched the Acer and Android still reported code 17. Addam reported completing the update through Termux after the Files installer failed. The Files error code and cause are unknown. A later read-only check over host-key-verified SSH identified model LE2115. Android returned `com.digitaldropkick.pocket.internal`, version code 18. Its installed base APK was 1,934,630 bytes, SHA-256 `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. This matches the owner-signed `0.6.0-rc4.14` artifact. The kit verifier checked the reviewed payload and the same public signer as RC4.13.
+
+At the follow-up check the Termux radio, native monitor and survey-series locks were available, the Termux mesh survey lock file was absent, and there was no native recovery guard marker. Those checks cover Termux. The earlier trip’s Android stop/save receipt and radio behavior on code 18 still need independent verification. [Physical test gates](docs/rc4/field-intelligence.md)
 
 ## December 6 · RC4.13 installed on the OnePlus
 

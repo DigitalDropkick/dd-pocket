@@ -37,7 +37,7 @@ The debug validation APK was `9bdee676d2f88a213248a14a3ff2e94cd9bd85df690ced5427
 
 - The private full export test opened both nested ZIP archives, verified their manifests, and recovered a membership edit as its original JSON array. Operator-selected raw PCAP, classification files and the device-local mesh journal followed the export options.
 
-**Physical acceptance remains open.** Addam signed code 18. The kit verifier matched its signing certificate to the installed owner certificate and compared every APK entry with the reviewed unsigned build. The signed SHA-256 is `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. After SSH staging, a second authenticated connection verified the Downloads copy and read back RC4.13, code 17, as the installed package. Regression driver refinements are at `186bdc6d9019397d6b7b8c319f7b9c2e33cbbb66`. The previously reconciled 64,958-row physical recording belongs to RC4.12.
+**Installation verified. Functional handset acceptance remains open.** Addam signed code 18. The kit verifier matched its signing certificate to the installed owner certificate and compared every APK entry with the reviewed unsigned build. The signed SHA-256 is `ec5f7a57ef922052e08ed6ee067e644d81da34ff5bebcbfa63909504a153066b`. Android reported code 17 immediately after staging. After the owner’s Termux update, Android reported code 18 and its installed base APK matched the signed digest. Regression driver refinements are at `186bdc6d9019397d6b7b8c319f7b9c2e33cbbb66`. The previously reconciled 64,958-row physical recording belongs to RC4.12. [Handset receipt](../../DEVICE.md)
 
 | OnePlus check for code 18 | Evidence to retain privately |
 | --- | --- |

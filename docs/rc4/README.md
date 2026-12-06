@@ -1,6 +1,8 @@
 # DD Pocket RC4 operator review
 
-The current owner-signed release is RC4.13, code 17. [Live, Baseline Manager and mesh workspace](operational-state.md)
+The verified release on the OnePlus is RC4.14, code 18. [Current operator walkthrough](field-intelligence.md) · [Installed APK verification](../../DEVICE.md) · [Function and usability review](field-usability-plan.md)
+
+RC4.13 introduced the shared environment state, bulk site membership editing and mesh workspace. [RC4.13 workflows](operational-state.md)
 
 RC4.12 introduced the collection engine. Its field guide covers the environmental overview, durable recordings, writer receipts, local exports and hardware acceptance. [Collection engine](collection-engine.md)
 

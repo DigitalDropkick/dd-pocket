@@ -1,8 +1,12 @@
 # DD Pocket field acceptance
 
+## Next release priorities
+
+Fix held snapshots that admit later measurements, live baseline comparisons that overstate channel coverage, and the GPS choice hidden in the large-text landscape LoRa form. Then make the active recording and last saved result visible from each primary screen. The review includes synthetic reproductions, a staged implementation order and handset acceptance criteria. [Function and usability plan](docs/rc4/field-usability-plan.md)
+
 ## RC4.14 owner handoff
 
-The verified owner-signed code 18 APK is in the OnePlus Downloads folder. After current captures and exports have saved, open the file, choose **Update**, and confirm the installed package digest. On the OnePlus, verify the shared generation, a reversible site-survey link, a controlled incoming DDM1 packet, receiver GPS, supervised native beacon ingestion and managed recovery, then collect the 30-minute resource and journal reconciliation. [Acceptance matrix](docs/rc4/field-intelligence.md)
+The installed code 18 base APK matches the owner-signed release. On the OnePlus, verify the shared generation, a reversible site-survey link, a controlled incoming DDM1 packet, receiver GPS, supervised native beacon ingestion and managed recovery, then collect the 30-minute resource and journal reconciliation. [Device verification](DEVICE.md) · [Acceptance matrix](docs/rc4/field-intelligence.md)
 
 ## RC4.13 operator acceptance
 
