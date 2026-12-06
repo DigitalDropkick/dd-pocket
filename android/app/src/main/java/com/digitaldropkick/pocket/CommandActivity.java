@@ -770,16 +770,24 @@ public final class CommandActivity extends Activity {
         ui.rule(c);
         ui.entry(
                 c,
-                "Wi-Fi collection and recovery",
-                "Advanced monitor mode · local Termux confirmation",
+                "Advanced Wi-Fi monitor",
+                "Beacon surveys · alternate connection and managed Wi-Fi recovery",
                 CYAN,
-                () -> legacy("Wi-Fi"));
+                this::openAdvancedWifi);
         ui.label(
                 c,
                 "Managed Android Wi-Fi can be unavailable during native monitor dwells. Verified"
                         + " beacons appear after each finished dwell.",
                 13,
                 DIM);
+    }
+
+    private void openAdvancedWifi() {
+        if (demo) {
+            notice("Exit training to use the physical radio.");
+            return;
+        }
+        startActivity(new Intent(this, AdvancedWifiActivity.class));
     }
 
     void lora() {
@@ -1414,6 +1422,8 @@ public final class CommandActivity extends Activity {
 
     void system() {
         LinearLayout c = ui.card();
+        ui.entry(c, "Advanced Wi-Fi monitor", "Authorized beacons and managed Wi-Fi recovery", CYAN, this::openAdvancedWifi);
+
         Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int lvl = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = battery == null ? 0 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, 0),
@@ -1525,7 +1535,7 @@ public final class CommandActivity extends Activity {
         ui.entry(local, "Backend fingerprint", controls.guard(), TEXT, controls::check);
         ui.entry(
                 local,
-                "RC2 dashboard and CLI tools",
+                "Dashboard and CLI tools",
                 "Inventory, PCAP reports, BLE archives and operator recovery",
                 TEXT,
                 () -> legacy("Home"));

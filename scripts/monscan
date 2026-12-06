@@ -3,14 +3,26 @@
 set -o pipefail
 umask 077
 site=""
+frequencies=(2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805)
 if [[ "${1:-}" != --authorized ]]; then
-    echo "Usage: monscan --authorized [--site SITE]"
+    echo "Usage: monscan --authorized [--profile quick|2g|5g|dual] [--site SITE]"
     exit 2
 fi
 shift
+if [[ ${1:-} == --profile ]]; then
+    [[ $# -ge 2 ]] || exit 2
+    case "$2" in
+        quick) frequencies=(2412 5200) ;;
+        2g) frequencies=(2412 2427 2437 2462) ;;
+        5g) frequencies=(5180 5200 5220 5240 5745 5765 5785 5805) ;;
+        dual) ;;
+        *) echo "Unsupported beacon survey profile." >&2; exit 2 ;;
+    esac
+    shift 2
+fi
 if (( $# )); then
     if [[ $# -ne 2 || "$1" != --site || ! "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]]; then
-        echo "Usage: monscan --authorized [--site SITE]" >&2
+        echo "Usage: monscan --authorized [--profile quick|2g|5g|dual] [--site SITE]" >&2
         exit 2
     fi
     site="$2"
@@ -57,6 +69,7 @@ dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disa
 sleep 3
 status=$(dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status" 4) || exit 1
 grep -qi "wifi is disabled" <<< "$status" || exit 1
+dd_check_recovery_path || exit 1
 dd_root "ip link set wlan0 down" 4 || :
 dd_root "echo 4 > /sys/module/wlan/parameters/con_mode" 4 || exit 1
 sleep 3
@@ -69,7 +82,8 @@ publish_channel() {
 }
 failed=0
 # Selected non-DFS frequencies; not exhaustive spectrum coverage.
-for freq in 2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805; do
+for freq in "${frequencies[@]}"; do
+    dd_check_recovery_path || { echo "Alternate connection lost. Restoring managed Wi-Fi." >&2; exit 1; }
     echo "Listening on $freq MHz..."
     if ! dd_root "$IW dev wlan0 set freq $freq" 4 > "$OUT/$freq.tune.txt"; then
         printf "%s,tune_failed\n" "$freq" >> "$OUT/coverage.csv"

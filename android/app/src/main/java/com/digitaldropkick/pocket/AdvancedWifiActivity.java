@@ -1,0 +1,635 @@
+package com.digitaldropkick.pocket;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.DocumentsContract;
+import android.widget.*;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.*;
+import java.util.ArrayList;
+import java.util.UUID;
+
+/** Operator-present, single bounded beacon survey. The backend owns radio safety and recovery. */
+public final class AdvancedWifiActivity extends Activity {
+    private static final String[] PROFILES = {"quick", "2g", "5g", "dual"};
+    private static final int SAVE = 48, PERM = 49;
+    private PocketUi ui;
+    private TextView bridgeStatus, checks, peerStatus, progress, outcome;
+    private Button check, peer, start, stop, restore, export;
+    private Spinner profile;
+    private SharedPreferences prefs;
+    private JSONObject ready = new JSONObject(), session = new JSONObject();
+    private String message = "", id = "", exportName = "", restoration = "";
+    private boolean visible, matched;
+    private long nextPoll, readyAt;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final String[] actions = {
+        "bridge", "inspect", "configure", "start", "session", "stop", "restore", "export"
+    };
+    private final long[] handled = new long[actions.length];
+    private final Runnable tick =
+            new Runnable() {
+                public void run() {
+                    if (!visible) return;
+                    update();
+                    handler.postDelayed(this, 700);
+                }
+            };
+
+    @Override
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = MonitorBridge.prefs(this);
+        id = prefs.getString("selected", "");
+        if (state != null) exportName = state.getString("export", "");
+        ui = new PocketUi(this, "Advanced Wi-Fi", this::finish);
+        ui.info(
+                ui.body,
+                "DD Pocket Internal "
+                        + BuildConfig.VERSION_NAME
+                        + " · code "
+                        + BuildConfig.VERSION_CODE);
+        ui.info(
+                ui.body,
+                "Root-assisted reception of infrastructure beacons. The ordinary Wi-Fi and"
+                        + " Bluetooth radar is available under Live.");
+        ui.section(ui.body, "Backend and recovery path");
+        bridgeStatus = ui.info(ui.body, "");
+        check = ui.button(ui.body, "Check backend and root", true, () -> checkBridge());
+        ui.button(
+                ui.body,
+                "Bridge setup and report folder",
+                false,
+                () -> {
+                    startActivity(
+                            new Intent(this, DashboardActivity.class)
+                                    .putExtra("page", "Integration"));
+                });
+        ui.button(ui.body, "Bluetooth PAN setup", false, this::panHelp);
+        checks = ui.info(ui.body, "");
+        peerStatus = ui.info(ui.body, "");
+        peer = ui.button(ui.body, "Choose and verify owned peer", false, this::choosePeer);
+        ui.section(ui.body, "Authorized beacon survey");
+        profile =
+                ui.options(
+                        ui.body,
+                        "Beacon survey profile",
+                        new String[] {
+                            "Quick · 2412 and 5200 MHz",
+                            "2.4 GHz · four frequencies",
+                            "5 GHz · eight frequencies",
+                            "Dual band · twelve frequencies"
+                        },
+                        0);
+        start = ui.button(ui.body, "Start beacon survey", true, this::confirmStart);
+        progress = ui.info(ui.body, "");
+        stop =
+                ui.button(
+                        ui.body,
+                        "Stop and restore",
+                        false,
+                        () ->
+                                confirm(
+                                        "Stop this survey?",
+                                        "The backend keeps partial observations and verifies"
+                                                + " managed Wi-Fi recovery.",
+                                        "Stop and restore",
+                                        () -> send("stop", id)));
+        restore =
+                ui.button(
+                        ui.body,
+                        "Emergency Wi-Fi restoration",
+                        false,
+                        () ->
+                                confirm(
+                                        "Restore managed Wi-Fi?",
+                                        "An active survey must stop first. The independent Termux"
+                                                + " wifiup tool uses the shared lock and verifies"
+                                                + " association and IP.",
+                                        "Restore Wi-Fi",
+                                        () -> emergency()));
+        outcome = ui.info(ui.body, "");
+        ui.button(
+                ui.body,
+                "Refresh session",
+                false,
+                () -> {
+                    if (matched) send("session", id.isEmpty() ? "latest" : id);
+                    else checkBridge();
+                });
+        export = ui.button(ui.body, "Export survey report", false, () -> send("export", id));
+        ui.button(
+                ui.body,
+                "Open local Termux",
+                false,
+                () -> {
+                    Intent i = getPackageManager().getLaunchIntentForPackage("com.termux");
+                    if (i != null) startActivity(i);
+                    else notice("Termux is unavailable.");
+                });
+        ui.info(
+                ui.body,
+                "If DD Pocket closes, the bounded collector and its recovery guard run in Termux."
+                        + " At the handset, wifiup is the independent restoration command.");
+        // Consume only replies delivered after this instance opens. Previously stored output cannot
+        // grant readiness.
+        for (int i = 0; i < actions.length; i++)
+            handled[i] = prefs.getLong("done." + actions[i], 0);
+        render();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+        handler.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        visible = false;
+        handler.removeCallbacks(tick);
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle s) {
+        super.onSaveInstanceState(s);
+        s.putString("export", exportName);
+    }
+
+    private void notice(String note) {
+        message = note;
+        render();
+    }
+
+    private void confirm(String title, String text, String button, Runnable run) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(text)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(button, (dialog, which) -> run.run())
+                .show();
+    }
+
+    private void send(String action, String... args) {
+        if (!action.equals("bridge") && !matched) {
+            notice("Run Check backend and root first.");
+            return;
+        }
+        try {
+            MonitorBridge.send(this, action, args);
+            if (!action.equals("session")) message = "Waiting for Termux · " + action;
+        } catch (RuntimeException ex) {
+            message = ex.getMessage();
+        }
+        render();
+    }
+
+    private void checkBridge() {
+        if (checkSelfPermission(MonitorBridge.PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            confirm(
+                    "Allow Termux commands?",
+                    "This Android permission can execute broad Termux commands. DD Pocket uses a"
+                        + " fixed, version-checked helper. Grant only if you approve the optional"
+                        + " bridge.",
+                    "Request permission",
+                    () -> requestPermissions(new String[] {MonitorBridge.PERMISSION}, PERM));
+            return;
+        }
+        matched = false;
+        ready = new JSONObject();
+        readyAt = 0;
+        send("bridge");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] grants) {
+        super.onRequestPermissionsResult(code, perms, grants);
+        if (code == PERM && grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED)
+            checkBridge();
+        else
+            notice(
+                    "Android Settings → Apps → DD Pocket Internal → Permissions → Additional"
+                            + " permissions → Run commands in Termux.");
+    }
+
+    private void panHelp() {
+        new AlertDialog.Builder(this)
+                .setTitle("Use your iPhone as a recovery peer")
+                .setMessage(
+                        "On your iPhone, enable Personal Hotspot → Allow Others to Join. Keep its"
+                            + " Bluetooth settings open while connecting.\n\n"
+                            + "On the OnePlus, open the paired iPhone’s Bluetooth settings and"
+                            + " enable Internet access if offered. Keep managed Wi-Fi on for"
+                            + " verification. Check backend and root, select the PAN interface and"
+                            + " confirm the gateway belongs to your iPhone, or enter another owned"
+                            + " peer reachable on that link.\n\n"
+                            + "A route and a reply bound to the alternate interface are required. A"
+                            + " Bluetooth pairing by itself is insufficient.")
+                .setPositiveButton(
+                        "Open Bluetooth settings",
+                        (x, y) ->
+                                startActivity(
+                                        new Intent(
+                                                android.provider.Settings
+                                                        .ACTION_BLUETOOTH_SETTINGS)))
+                .setNegativeButton("Back", null)
+                .show();
+    }
+
+    private void choosePeer() {
+        JSONArray choices = ready.optJSONArray("interfaces");
+        if (choices == null || choices.length() == 0) {
+            notice(
+                    "No eligible interface was detected. Connect the iPhone PAN or wired Ethernet"
+                            + " and check again.");
+            return;
+        }
+        ArrayList<JSONObject> interfaces = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+        for (int i = 0; i < choices.length(); i++) {
+            JSONObject row = choices.optJSONObject(i);
+            if (row != null) {
+                interfaces.add(row);
+                labels.add(
+                        row.optString("interface")
+                                + " · "
+                                + (row.optBoolean("ipv4") ? "IPv4 available" : "awaiting IPv4"));
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Select alternate interface")
+                .setItems(labels.toArray(new String[0]), (dlg, i) -> peerForm(interfaces.get(i)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void peerForm(JSONObject row) {
+        LinearLayout body = ui.column();
+        ui.pad(body, 20, 8, 20, 4);
+        String iface = row.optString("interface");
+        JSONArray previous = ready.optJSONArray("configured");
+        String gateway = row.optString("gateway");
+        ui.info(
+                body,
+                iface
+                        + (gateway.isEmpty()
+                                ? " · no IPv4 gateway reported"
+                                : " · reported gateway " + gateway));
+        EditText entry = new EditText(this);
+        entry.setSingleLine();
+        entry.setHint("Owned peer IPv4");
+        entry.setContentDescription("Owned peer IPv4");
+        entry.setText(
+                previous != null && iface.equals(previous.optString(0))
+                        ? previous.optString(1)
+                        : gateway);
+        body.addView(entry);
+        ui.info(
+                body,
+                "Choose your iPhone’s PAN-side address or another owned host on this link. Saving"
+                        + " replaces the previous peer only after a bound reply.");
+        new AlertDialog.Builder(this)
+                .setTitle("Confirm an owned recovery peer")
+                .setView(body)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(
+                        "Verify and save",
+                        (dlg, i) -> {
+                            readyAt = 0;
+                            send("configure", iface, entry.getText().toString().trim());
+                        })
+                .show();
+    }
+
+    private boolean freshReady() {
+        return ready.optBoolean("ready")
+                && readyAt > 0
+                && SystemClock.elapsedRealtime() - readyAt < 120000;
+    }
+
+    private void confirmStart() {
+        if (!freshReady()) {
+            notice("Check backend and root again to refresh the preflight.");
+            return;
+        }
+        int index = profile.getSelectedItemPosition();
+        String selected = PROFILES[index];
+        confirm(
+                "Authorize monitor mode?",
+                "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
+                    + " The selected profile listens for beacons for five seconds per frequency."
+                    + " Keep the verified alternate link active and local recovery within reach.",
+                "Start authorized survey",
+                () -> {
+                    id = UUID.randomUUID().toString().replace("-", "");
+                    prefs.edit().putString("selected", id).apply();
+                    session = new JSONObject();
+                    readyAt = 0;
+                    nextPoll = 0;
+                    send("start", id, selected);
+                });
+    }
+
+    private void emergency() {
+        if (active() && !id.isEmpty()) {
+            send("stop", id);
+            return;
+        }
+        readyAt = 0;
+        restoration = "";
+        send("restore");
+    }
+
+    private boolean active() {
+        String s = session.optString("state");
+        return s.equals("starting")
+                || s.equals("checking")
+                || s.equals("listening")
+                || s.equals("restoring")
+                || s.equals("stop_requested")
+                || MonitorBridge.pending(prefs, "start");
+    }
+
+    private void update() {
+        long now = SystemClock.elapsedRealtime();
+        for (int i = 0; i < actions.length; i++) {
+            String action = actions[i];
+            long done = prefs.getLong("done." + action, 0);
+            if (done != 0 && done != handled[i]) {
+                handled[i] = done;
+                accept(action, MonitorBridge.result(prefs, action));
+            }
+            if (prefs.contains("id." + action) && !MonitorBridge.pending(prefs, action)) {
+                prefs.edit().remove("id." + action).apply();
+                if (action.equals("bridge")
+                        || action.equals("inspect")
+                        || action.equals("configure")) {
+                    readyAt = 0;
+                    matched = false;
+                }
+                message =
+                        "No current reply for "
+                                + action
+                                + ". Check the local Termux session and refresh.";
+            }
+        }
+        if (matched && active() && now >= nextPoll && !MonitorBridge.pending(prefs, "session")) {
+            nextPoll = now + 3500;
+            send("session", id.isEmpty() ? "latest" : id);
+        }
+        render();
+    }
+
+    private void accept(String action, JSONObject r) {
+        if (action.equals("bridge")) {
+            matched = r.optBoolean("matched");
+            message = r.optString("note", "No verified reply.");
+            if (matched) {
+                if (!active()) send("inspect");
+                send("session", id.isEmpty() ? "latest" : id);
+            }
+            return;
+        }
+        if (r.has("error")) {
+            message = r.optString("error");
+            if (action.equals("inspect") || action.equals("configure")) readyAt = 0;
+            return;
+        }
+        switch (action) {
+            case "configure":
+            case "inspect":
+                ready = r;
+                readyAt = SystemClock.elapsedRealtime();
+                message = "Preflight received from Termux.";
+                break;
+            case "restore":
+                restoration = r.optString("note") + " " + stages(r.optJSONObject("recovery"));
+                send("inspect");
+                break;
+            case "stop":
+                message = "Stop requested. Wait for the recovery receipt.";
+                break;
+            case "start":
+            case "session":
+                String found = r.optString("id");
+                if (!found.isEmpty() && !found.matches("[0-9a-f]{32}")) break;
+                if (id.isEmpty() && !found.isEmpty()) {
+                    id = found;
+                    prefs.edit().putString("selected", id).apply();
+                }
+                if (found.equals(id) || id.isEmpty()) {
+                    session = r;
+                    if (action.equals("start")) {
+                        readyAt = 0;
+                        send("session", id);
+                    }
+                }
+                break;
+            case "export":
+                String name = r.optString("file");
+                if (name.equals("monitor-" + id + ".json")) {
+                    exportName = name;
+                    if (FieldDashboard.linkedTree(this) == null)
+                        message =
+                                "Export saved in Termux → DD-Pocket-Reports. Link this folder under"
+                                    + " Integration for a second local copy.";
+                    else chooseExport();
+                }
+                break;
+        }
+    }
+
+    private static String stages(JSONObject j) {
+        if (j == null) return "No staged recovery receipt.";
+        return "Driver "
+                + j.optString("driver", "unknown")
+                + " · Android Wi-Fi "
+                + j.optString("android_wifi", "unknown")
+                + " · association "
+                + j.optString("association", "unknown")
+                + " · IP "
+                + j.optString("global_ip", "unknown")
+                + (j.has("outcome") ? " · internet " + j.optString("internet", "not_tested") : "");
+    }
+
+    private void render() {
+        if (ui == null || outcome == null) return;
+        bridgeStatus.setText(
+                matched
+                        ? "Matched by direct Termux execution."
+                        : "Run the direct backend check. An installer receipt alone cannot"
+                                + " authorize collection.");
+        check.setEnabled(
+                !MonitorBridge.pending(prefs, "bridge")
+                        && !MonitorBridge.pending(prefs, "inspect")
+                        && (!active() || !matched));
+        checks.setText(
+                ready.length() == 0
+                        ? "Root and recovery prerequisites unverified."
+                        : "Root "
+                                + yes(ready, "root")
+                                + " · local wifiup and guard tools "
+                                + yes(ready, "restore")
+                                + " · collection tools "
+                                + yes(ready, "tools")
+                                + "\n"
+                                + stages(ready.optJSONObject("managed"))
+                                + (ready.optBoolean("guard_present")
+                                        ? "\n"
+                                                + "Existing guard or unresolved recovery. Review"
+                                                + " before starting."
+                                        : ""));
+        JSONArray selected = ready.optJSONArray("configured");
+        peerStatus.setText(
+                (selected == null
+                                ? "No saved recovery peer."
+                                : selected.optString(0) + " → " + selected.optString(1))
+                        + "\n"
+                        + ready.optString(
+                                "peer_note", "Select a PAN or wired link and an owned peer.")
+                        + (ready.has("checked_at")
+                                ? "\nChecked " + ready.optString("checked_at")
+                                : ""));
+        peer.setEnabled(
+                matched
+                        && !active()
+                        && ready.optBoolean("root")
+                        && !MonitorBridge.pending(prefs, "configure"));
+        start.setEnabled(
+                matched && freshReady() && !active() && !MonitorBridge.pending(prefs, "configure"));
+        stop.setEnabled(matched && active() && !id.isEmpty());
+        restore.setEnabled(matched && !MonitorBridge.pending(prefs, "restore"));
+        StringBuilder line =
+                new StringBuilder("Native beacon survey · ")
+                        .append(session.optString("state", "No current session").replace('_', ' '));
+        if (session.has("started_at"))
+            line.append("\nStarted ").append(session.optString("started_at"));
+        if (session.has("frequency_mhz"))
+            line.append("\nListening on ").append(session.optInt("frequency_mhz")).append(" MHz");
+        JSONArray channels = session.optJSONArray("channels");
+        if (channels != null) {
+            line.append("\n")
+                    .append(channels.length())
+                    .append(" / ")
+                    .append(session.optInt("planned"))
+                    .append(" dwells saved");
+            for (int i = 0; i < channels.length(); i++) {
+                JSONObject c = channels.optJSONObject(i);
+                if (c != null)
+                    line.append("\n")
+                            .append(c.optInt("frequency_mhz"))
+                            .append(" MHz · ")
+                            .append(c.optInt("valid_beacons"))
+                            .append(" beacons · ")
+                            .append(c.optString("status").replace('_', ' '));
+            }
+        }
+        JSONArray signals = session.optJSONArray("signals");
+        if (signals != null && signals.length() > 0) {
+            JSONObject s = signals.optJSONObject(0);
+            if (s != null)
+                line.append("\nStrongest reported mean · ")
+                        .append(s.optDouble("rssi_avg"))
+                        .append(" dBm · ")
+                        .append(s.optInt("samples"))
+                        .append(" samples");
+        }
+        if (session.has("recovery"))
+            line.append("\n").append(stages(session.optJSONObject("recovery")));
+        if (session.has("note")) line.append("\n").append(session.optString("note"));
+        progress.setText(line.toString());
+        outcome.setText(
+                message
+                        + (restoration.isEmpty()
+                                ? ""
+                                : "\nLast manual restoration · " + restoration));
+        export.setEnabled(
+                matched
+                        && !active()
+                        && session.has("survey")
+                        && !MonitorBridge.pending(prefs, "export"));
+    }
+
+    private static String yes(JSONObject o, String key) {
+        return o.optBoolean(key) ? "verified" : "unverified";
+    }
+
+    private void chooseExport() {
+        Intent i =
+                new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, exportName);
+        i.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        try {
+            startActivityForResult(i, SAVE);
+        } catch (RuntimeException unavailable) {
+            notice("No local document picker. The report is in Termux → DD-Pocket-Reports.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != SAVE || result != RESULT_OK || data == null || data.getData() == null) return;
+        String file = exportName;
+        Uri destination = data.getData();
+        if (!file.matches("monitor-[0-9a-f]{32}\\.json")) return;
+        new Thread(
+                        () -> {
+                            String note;
+                            try {
+                                if (!"com.android.externalstorage.documents"
+                                        .equals(destination.getAuthority()))
+                                    throw new IOException(
+                                            "Choose internal storage or an attached local drive.");
+                                Uri tree = FieldDashboard.linkedTree(this);
+                                if (tree == null)
+                                    throw new IOException(
+                                            "The report is in Termux → DD-Pocket-Reports. Link that"
+                                                + " one folder under Integration to save a second"
+                                                + " copy.");
+                                String parent = DocumentsContract.getTreeDocumentId(tree);
+                                Uri source =
+                                        DocumentsContract.buildDocumentUriUsingTree(
+                                                tree, parent + "/" + file);
+                                try (InputStream in = getContentResolver().openInputStream(source);
+                                        OutputStream out =
+                                                getContentResolver()
+                                                        .openOutputStream(destination, "wt")) {
+                                    if (in == null || out == null)
+                                        throw new IOException("Local storage unavailable.");
+                                    byte[] block = new byte[8192];
+                                    int n;
+                                    while ((n = in.read(block)) != -1) out.write(block, 0, n);
+                                }
+                                note =
+                                        "Survey report saved. The Termux originals remain"
+                                                + " available.";
+                            } catch (Exception failure) {
+                                note =
+                                        "Export copy incomplete. "
+                                                + (failure instanceof IOException
+                                                        ? failure.getMessage()
+                                                        : "Check the linked Termux reports folder"
+                                                                + " and local destination.");
+                            }
+                            String finalNote = note;
+                            runOnUiThread(() -> notice(finalNote));
+                        })
+                .start();
+    }
+}

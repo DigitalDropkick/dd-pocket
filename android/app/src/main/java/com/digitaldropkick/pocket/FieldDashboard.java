@@ -41,7 +41,7 @@ final class FieldDashboard {
             for(EditText e:new EditText[]{first,second,third})e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             app.ui.section(p,"Session presets");
             app.ui.pair(p,"12 minutes",()->preset(first,second,third,"4","3","12"),"105 minutes",()->preset(first,second,third,"4","30","105"));
-            app.ui.info(p,"Each pass asks for confirmation in local Termux. The final pass is held out.");
+            app.ui.info(p,"Supervised dashboard sessions require approval for each pass. The final pass is held out.");
         } else if(records[2]!=null){
             JSONObject siteRecord=records[2];String recordSite=siteRecord.optString("site");
             app.ui.section(p,"From site "+recordSite);
@@ -127,6 +127,13 @@ final class FieldDashboard {
         }catch(RuntimeException e){app.notice("Choose Termux → DD-Pocket-Reports. Single JSON files can also be opened in the report viewer.");}
     }
     boolean linked(){return app.getPreferences(0).contains(PREF);}
+    static Uri linkedTree(android.content.Context context){
+        String value=context.getSharedPreferences("DashboardActivity",0).getString(PREF,null);
+        if(value==null) value=context.getSharedPreferences(DashboardActivity.class.getName(),0).getString(PREF,null);
+        if(value==null)return null;
+        Uri tree=Uri.parse(value);
+        return AUTHORITY.equals(tree.getAuthority()) && DIRECTORY.equals(DocumentsContract.getTreeDocumentId(tree)) ? tree:null;
+    }
     void refresh(){
         String value=app.getPreferences(0).getString(PREF,null);if(value==null||reading)return;
         reading=true;

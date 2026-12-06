@@ -1,0 +1,160 @@
+package com.digitaldropkick.pocket;
+
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+
+import org.json.JSONObject;
+
+import java.util.Arrays;
+import java.util.UUID;
+
+/**
+ * Explicit Termux component, exact executable, one-use result per action and bounded local results.
+ */
+public final class MonitorBridge extends BroadcastReceiver {
+    static final String PERMISSION = "com.termux.permission.RUN_COMMAND";
+    static final String SCHEMA = "dd-pocket-advanced-wifi-v1";
+    static final String PREF = "advanced-wifi-bridge";
+    private static final String[] ACTIONS = {
+        "bridge", "inspect", "configure", "start", "session", "stop", "restore", "export"
+    };
+
+    static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    static boolean pending(SharedPreferences p, String action) {
+        if (!p.contains("id." + action)) return false;
+        long age = SystemClock.elapsedRealtime() - p.getLong("at." + action, 0);
+        return age >= 0 && age < timeout(action);
+    }
+
+    static long timeout(String action) {
+        return action.equals("start") ? 540000 : action.equals("restore") ? 120000 : 50000;
+    }
+
+    static JSONObject result(SharedPreferences p, String action) {
+        try {
+            return new JSONObject(p.getString("result." + action, "{}"));
+        } catch (Exception invalid) {
+            return new JSONObject();
+        }
+    }
+
+    static void send(Context context, String action, String... args) {
+        if (!Arrays.asList(ACTIONS).contains(action))
+            throw new IllegalArgumentException("Unsupported action.");
+        if (context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED)
+            throw new IllegalStateException(
+                    "Grant the Termux command permission in Android Settings first.");
+        SharedPreferences p = prefs(context);
+        if (pending(p, action))
+            throw new IllegalStateException("A request is already in progress.");
+        String id = UUID.randomUUID().toString();
+        Intent callback =
+                new Intent(context, MonitorBridge.class)
+                        .setData(
+                                new Uri.Builder()
+                                        .scheme("dd-pocket-monitor")
+                                        .authority("result")
+                                        .appendPath(action)
+                                        .appendPath(id)
+                                        .build());
+        PendingIntent receipt =
+                PendingIntent.getBroadcast(
+                        context,
+                        0,
+                        callback,
+                        PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_MUTABLE);
+        String[] argv;
+        if (action.equals("bridge")) argv = new String[] {"status"};
+        else {
+            argv = new String[args.length + 3];
+            argv[0] = "monitor";
+            argv[1] = BuildConfig.BACKEND_ID;
+            argv[2] = action;
+            System.arraycopy(args, 0, argv, 3, args.length);
+        }
+        Intent command =
+                new Intent("com.termux.RUN_COMMAND")
+                        .setClassName("com.termux", "com.termux.app.RunCommandService");
+        command.putExtra(
+                "com.termux.RUN_COMMAND_PATH",
+                "/data/data/com.termux/files/usr/bin/dd-pocket-backend");
+        command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", argv);
+        command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home");
+        command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
+        command.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", receipt);
+        p.edit()
+                .putString("id." + action, id)
+                .putLong("at." + action, SystemClock.elapsedRealtime())
+                .remove("result." + action)
+                .apply();
+        try {
+            if (context.startService(command) == null)
+                throw new IllegalStateException("Install or open Termux on the phone.");
+        } catch (RuntimeException failure) {
+            receipt.cancel();
+            p.edit().remove("id." + action).apply();
+            throw new IllegalStateException(
+                    "Android could not reach Termux. Open the installed Termux app and check its"
+                            + " command permission.");
+        }
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        Uri uri = intent.getData();
+        if (uri == null || uri.getPathSegments().size() != 2) return;
+        String action = uri.getPathSegments().get(0), id = uri.getPathSegments().get(1);
+        SharedPreferences p = prefs(context);
+        if (!id.equals(p.getString("id." + action, "")) || !pending(p, action)) return;
+        Bundle b = intent.getBundleExtra("result");
+        JSONObject result = new JSONObject();
+        try {
+            String out = b == null ? "" : b.getString("stdout", "");
+            int service = b == null ? 0 : b.getInt("err", 0),
+                    exit = b == null ? -1 : b.getInt("exitCode", -1);
+            if (action.equals("bridge")) {
+                BackendCheck.Result reason =
+                        BackendCheck.classify(
+                                service,
+                                exit,
+                                out,
+                                b == null
+                                        ? ""
+                                        : b.getString("errmsg", "")
+                                                + " "
+                                                + b.getString("stderr", ""));
+                result.put("matched", reason == BackendCheck.Result.MATCH).put("note", reason.text);
+            } else if (service == Activity.RESULT_OK && out != null && out.length() <= 32768) {
+                JSONObject parsed = new JSONObject(out);
+                if (!SCHEMA.equals(parsed.optString("schema")))
+                    throw new IllegalArgumentException();
+                if (exit != 0 && !parsed.has("error")) throw new IllegalArgumentException();
+                result = parsed;
+            } else throw new IllegalArgumentException();
+        } catch (Exception invalid) {
+            try {
+                result.put(
+                        "error",
+                        "Termux did not return a valid result. Check the backend version,"
+                                + " permission and external-command policy.");
+            } catch (Exception ignored) {
+            }
+        }
+        p.edit()
+                .remove("id." + action)
+                .putString("result." + action, result.toString())
+                .putLong("done." + action, SystemClock.elapsedRealtime())
+                .apply();
+    }
+}

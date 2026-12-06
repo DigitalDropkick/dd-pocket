@@ -14,6 +14,7 @@ done
 cat > "$fixture/bin/dd-pocket-radio-common" <<'MOCK'
 sleep() { :; }
 dd_begin() { :; }
+dd_check_recovery_path() { [[ ${MOCK_PEER:-ok} == ok ]]; }
 dd_pending_health() { :; }
 dd_restore() { [[ "${MOCK_RECOVERY:-ok}" == ok ]]; }
 dd_root() {
@@ -43,6 +44,10 @@ chmod +x "$fixture/bin/"*
 run() { bash "$fixture/bin/monscan" "$@"; }
 if run --authorized --site "invalid site"; then exit 1; fi
 [[ ! -e "$HOME/.local/share/dd-pocket/rf-surveys" ]]
+if run --authorized --profile invalid; then exit 1; fi
+run --authorized --profile quick
+[[ $(wc -l < "$(cat "$HOME/reported")/coverage.csv") == 3 ]]
+if MOCK_PEER=lost run --authorized --profile quick; then exit 1; fi
 run --authorized
 [[ ! -e "$HOME/imported" ]]
 run --authorized --site lab

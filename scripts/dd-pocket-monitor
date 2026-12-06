@@ -1,0 +1,343 @@
+#!/data/data/com.termux/files/usr/bin/python
+"""Owner-controlled beacon surveys. Only fixed commands reach the existing radio tools."""
+import fcntl
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+
+BIN = Path(__file__).resolve().parent
+HOME = Path.home()
+CONFIG = HOME / ".config/dd-pocket/recovery-peer"
+STATE = HOME / ".local/state/dd-pocket/monitor-sessions"
+SURVEYS = HOME / ".local/share/dd-pocket/rf-surveys"
+COMMON = BIN / "dd-pocket-radio-common"
+INTERFACE = r"(?:bt-pan|bnep[0-9]+|eth[0-9]+|usb[0-9]+|rndis[0-9]+)"
+SID = r"[0-9a-f]{32}"
+SURVEY = r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9]+"
+PROFILES = {"quick": 2, "2g": 4, "5g": 8, "dual": 12}
+SCHEMA = "dd-pocket-advanced-wifi-v1"
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def save(path, value):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        f.write(value)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+
+
+def read(path):
+    try:
+        if path.stat().st_size <= 8 * 1024 * 1024:
+            return json.loads(path.read_text())
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def safe_peer(value):
+    try:
+        a = ipaddress.IPv4Address(value)
+        return not (a.is_multicast or a.is_loopback or a.is_unspecified or a.is_reserved or a.packed[0] == 0)
+    except ValueError:
+        return False
+
+
+def common(body, *args, timeout=12):
+    # Caller supplies fixed source text; operator values are positional arguments only.
+    try:
+        return subprocess.run(["bash", "-c", 'source "$1" || exit 1; shift; ' + body,
+                               "monitor", str(COMMON), *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess([], 124, "", "Timed out.")
+
+
+def enrolled_peer():
+    try:
+        if CONFIG.is_symlink() or CONFIG.stat().st_size > 128:
+            return None
+        values = CONFIG.read_text().split()
+        if len(values) == 2 and re.fullmatch(INTERFACE, values[0]) and safe_peer(values[1]):
+            return values
+    except OSError:
+        pass
+    return None
+
+
+def interfaces():
+    result = common('dd_root "ip -o link show" 3')
+    if result.returncode:
+        raise ValueError("Android could not list interfaces. Check Termux root approval and retry.")
+    names = re.findall(r"^\d+: ([A-Za-z0-9-]+)(?:@[^: ]+)?:", result.stdout, re.M)
+    rows = []
+    for name in sorted(set(n for n in names if re.fullmatch(INTERFACE, n)))[:16]:
+        addr = common('dd_root "ip -4 -o addr show dev $1 scope global" 3', name)
+        routes = common('dd_root "ip -4 route show table all dev $1" 3', name)
+        gw = re.search(r"^default via ([0-9.]+)(?:\s|$)", routes.stdout, re.M)
+        rows.append({"interface": name, "ipv4": addr.returncode == 0 and bool(re.search(r"\binet [0-9.]+/", addr.stdout)),
+                     "gateway": gw[1] if gw and safe_peer(gw[1]) else ""})
+    return rows
+
+
+def readiness():
+    root = common("""dd_root 'id -u' 4""").stdout.strip() == "0"
+    restore = common("dd_recovery_available").returncode == 0
+    tools = common("for t in iw tcpdump timeout python monreport; do command -v \"$t\" >/dev/null || exit 1; done").returncode == 0
+    rows = interfaces() if root else []
+    stages = []
+    if root and tools:
+        response = common('iw_bin=$(command -v iw); dd_read_managed_stages; printf "%s %s %s %s" "$driver" "$android" "$association" "$ip"', timeout=20)
+        stages = response.stdout.strip().split()
+    if len(stages) != 4 or not all(s in ("unknown", "verified", "unverified") for s in stages):
+        stages = ["unknown"] * 4
+    pair = enrolled_peer()
+    reason = "Select an alternate interface and an owned IPv4 peer."
+    reachable = False
+    if pair and root and restore:
+        probe = common('dd_check_recovery_path')
+        reachable = probe.returncode == 0
+        reason = "Bound route and reply verified." if reachable else (probe.stderr.strip().splitlines() or ["Alternate peer unreachable."])[-1][:180]
+    guard = (STATE.parent / "active-guard").exists()
+    return {"root": root, "restore": restore, "tools": tools, "interfaces": rows, "configured": pair,
+            "peer_verified": reachable, "peer_note": reason, "guard_present": guard,
+            "managed": dict(zip(("driver", "android_wifi", "association", "global_ip"), stages)),
+            "ready": root and restore and tools and reachable and not guard and stages == ["verified"] * 4,
+            "checked_at": now()}
+
+
+def configure(iface, peer):
+    if not re.fullmatch(INTERFACE, iface) or not safe_peer(peer):
+        raise ValueError("Select a supported PAN or wired interface and a numeric unicast IPv4 peer.")
+    # Bind probe, save and release the same lock used by all radio operations.
+    result = common('''dd_lock && [[ ! -e "$HOME/.local/state/dd-pocket/active-guard" ]] &&
+dd_recovery_available && dd_probe_peer "$1" "$2" || exit 1
+dir="$HOME/.config/dd-pocket"; mkdir -p -- "$dir" && [[ ! -L "$dir/recovery-peer" ]] || exit 1
+stage=$(mktemp "$dir/.peer-XXXXXXXX") || exit 1
+printf '%s %s\\n' "$1" "$2" > "$stage" && mv -fT -- "$stage" "$dir/recovery-peer"''', iface, peer)
+    if result.returncode:
+        raise ValueError((result.stderr.strip().splitlines() or ["Busy or peer check failed; existing configuration retained."])[-1][:180])
+    return readiness()
+
+
+def session_folder(sid):
+    if not re.fullmatch(SID, sid):
+        raise ValueError("Invalid session ID.")
+    return STATE / sid
+
+
+def survey_folder(folder):
+    try:
+        with (folder / "collector.log").open(errors="replace") as f:
+            line = f.readline(512).strip()
+        actual = Path(line.removeprefix("Survey directory: "))
+        if line.startswith("Survey directory: ") and actual.parent == SURVEYS and re.fullmatch(SURVEY, actual.name):
+            return actual
+    except OSError:
+        pass
+    return None
+
+
+def health(value):
+    keys = ("outcome", "driver", "android_wifi", "association", "global_ip", "internet", "ended_utc", "tx_power_dbm")
+    return {k: value[k] for k in keys if k in value}
+
+
+def persist(folder, state):
+    state["updated_at"] = now()
+    save(folder / "session.json", json.dumps(state))
+
+
+def operation_busy():
+    gate = STATE / "operation.lock"
+    if not gate.exists():
+        return False
+    with gate.open("r") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return False
+        except BlockingIOError:
+            return True
+
+
+def run_session(sid, profile):
+    folder = session_folder(sid)
+    if profile not in PROFILES:
+        raise ValueError("Choose a supported beacon profile.")
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # A second launch must never cancel, replace or reuse another session.
+    with (STATE / "operation.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another advanced survey is active.")
+        folder.mkdir(mode=0o700)
+        state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(), "planned": PROFILES[profile]}
+        persist(folder, state)
+        save(STATE / "latest", sid)
+        requested = False
+
+        def interrupt(*_):
+            nonlocal requested
+            requested = True
+
+        for event in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(event, interrupt)
+        try:
+            if not readiness()["ready"]:
+                raise ValueError("Readiness changed. Check root, managed Wi-Fi, the alternate peer and recovery guard.")
+            if requested or (folder / "stop").exists():
+                state["state"] = "cancelled_before_entry"
+                return state
+            state["state"] = "starting"
+            persist(folder, state)
+            with (folder / "collector.log").open("w") as out:
+                child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", "--profile", profile],
+                                         stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                deadline = time.monotonic() + 300
+                stopping = False
+                while child.poll() is None:
+                    if not stopping and (requested or (folder / "stop").exists() or time.monotonic() >= deadline):
+                        stopping = True
+                        state["state"] = "stop_requested"
+                        persist(folder, state)
+                        child.terminate()
+                    time.sleep(0.25)
+            actual = survey_folder(folder)
+            recovery = health(read(actual / "recovery.json")) if actual else {}
+            state["recovery"] = recovery
+            inventory = read(actual / "inventory.json") if actual else {}
+            count = sum(row.get("valid_beacons", 0) for row in inventory.get("coverage", []))
+            if recovery.get("outcome") != "verified":
+                state["state"] = "recovery_unverified" if recovery else "stopped_without_recovery_receipt"
+            elif stopping:
+                state["state"] = "cancelled"
+            elif child.returncode != 0:
+                state["state"] = "partial"
+            else:
+                state["state"] = "complete" if count else "insufficient_observations"
+        except (OSError, ValueError) as error:
+            state.update(state="blocked", note=str(error)[:180])
+        finally:
+            persist(folder, state)
+        return state
+
+
+def session_status(sid):
+    if sid == "latest":
+        try:
+            sid = (STATE / "latest").read_text().strip()
+        except FileNotFoundError:
+            return {"state": "idle"}
+    folder = session_folder(sid)
+    record = read(folder / "session.json")
+    if record.get("id") != sid:
+        return {"state": "unknown", "id": sid}
+    actual = survey_folder(folder)
+    if actual:
+        record["survey"] = actual.name
+        feed = read(HOME / "DD-Pocket-Reports/rf-wifi.json")
+        if feed.get("survey") == actual.name:
+            channels = list(feed.get("channels", {}).values())
+            record["channels"] = [{
+                k: c[k] for k in ("frequency_mhz", "status", "valid_beacons", "time") if k in c
+            } for c in channels]
+            latest = max(channels, key=lambda c: c.get("time", 0), default={})
+            record["signals"] = [{k: r[k] for k in ("frequency_mhz", "samples", "rssi_avg") if k in r}
+                                 for r in latest.get("observations", [])[:4]]
+        inventory = read(actual / "inventory.json")
+        if inventory.get("coverage"):
+            record["channels"] = inventory["coverage"]
+            record["signals"] = [{k: r[k] for k in ("frequency_mhz", "samples", "rssi_avg") if k in r}
+                                 for r in inventory.get("observations", [])[:4]]
+        if record["state"] in ("starting", "stop_requested"):
+            try:
+                with (folder / "collector.log").open("rb") as f:
+                    f.seek(max(0, os.fstat(f.fileno()).st_size - 2048))
+                    tail = f.read().decode(errors="replace")
+                listening = re.findall(r"Listening on (\d+) MHz", tail)
+                if "Restoring managed Wi-Fi" in tail: record["state"] = "restoring"
+                elif listening and record["state"] == "starting":
+                    record.update(state="listening", frequency_mhz=int(listening[-1]))
+            except OSError:
+                pass
+    if record["state"] in ("checking", "starting", "listening", "stop_requested", "restoring"):
+        if not operation_busy():
+            final = read(folder / "session.json")
+            if final.get("state") in ("checking", "starting", "stop_requested"):
+                record["state"] = "interrupted"
+                if actual:
+                    record["recovery"] = health(read(actual / "recovery.json"))
+            else:
+                record.update(final)
+    return record
+
+
+def export(sid):
+    folder = session_folder(sid)
+    record = session_status(sid)
+    if record.get("state") not in ("complete", "partial", "insufficient_observations", "cancelled", "recovery_unverified", "interrupted"):
+        raise ValueError("Wait for a final or partial session receipt before exporting.")
+    actual = survey_folder(folder)
+    if not actual:
+        raise ValueError("No survey directory recorded.")
+    inventory = read(actual / "inventory.json")
+    if "coverage" not in inventory:
+        raise ValueError("A completed coverage report is unavailable. Original partial files remain in Termux.")
+    bundle = {"schema": "dd-pocket-monitor-export-v1", "source": "native_beacons", "session": record,
+              "inventory": inventory, "recovery": read(actual / "recovery.json")}
+    name = "monitor-" + sid + ".json"
+    save(HOME / "DD-Pocket-Reports" / name, json.dumps(bundle, ensure_ascii=True))
+    return {"file": name, "state": record["state"]}
+
+
+def main(args):
+    if args == ["inspect"]:
+        return readiness()
+    if len(args) == 3 and args[0] == "configure":
+        return configure(*args[1:])
+    if len(args) == 3 and args[0] == "start":
+        return run_session(*args[1:])
+    if len(args) == 2 and args[0] == "session":
+        return session_status(args[1])
+    if len(args) == 2 and args[0] == "stop":
+        folder = session_folder(args[1])
+        if not folder.is_dir():
+            raise ValueError("The selected session has not started.")
+        (folder / "stop").touch(mode=0o600, exist_ok=True)
+        return session_status(args[1])
+    if args == ["restore"]:
+        receipt_file = HOME / "DD-Pocket-Reports/instrument-health.json"
+        before = receipt_file.read_bytes() if receipt_file.is_file() else None
+        result = subprocess.run(["bash", str(BIN / "wifiup")], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=100)
+        receipt = health(read(receipt_file)) if receipt_file.is_file() and (result.returncode == 0 or receipt_file.read_bytes() != before) else {}
+        return {"restored": result.returncode == 0 and receipt.get("outcome") == "verified",
+                "recovery": receipt,
+                "note": "Check the recovery stages." if result.returncode == 0 else "Busy or recovery unverified. Stop the owning session and review its receipt."}
+    if len(args) == 2 and args[0] == "export":
+        return export(args[1])
+    raise ValueError("Unsupported advanced Wi-Fi action.")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        result = main(sys.argv[1:])
+        print(json.dumps(dict(result, schema=SCHEMA), separators=(",", ":")))
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        print(json.dumps({"schema": SCHEMA, "error": str(exc)[:220]}))
+        sys.exit(1)

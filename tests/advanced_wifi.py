@@ -1,0 +1,123 @@
+"""Exercise the installed monitor commands using fake root responses and synthetic beacons only."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import unittest
+
+REPO = Path(__file__).resolve().parents[1]
+FAKE_ROOT = """#!/usr/bin/env python3
+import os, sys
+c=sys.argv[2]
+mode=os.environ.get("PEER_MODE","online")
+if c=="id -u": print("0" if mode!="noroot" else "2000")
+elif c=="ip -o link show": print("3: bt-pan: <UP>\\n4: wlan0: <UP>\\n5: tun0: <UP>")
+elif c=="ip -4 route show table all dev bt-pan": print("default via 192.0.2.1 dev bt-pan table 102")
+elif c=="ip -4 -o addr show dev bt-pan scope global": print("3: bt-pan inet 192.0.2.5/24 scope global")
+elif c.startswith("ip -4 route get "): print("192.0.2.1 dev "+("wlan0" if mode=="wrongroute" else "bt-pan"))
+elif c.startswith("/system/bin/ping -I bt-pan "): sys.exit(int(mode=="offline"))
+elif c=="cat /sys/module/wlan/parameters/con_mode": print("0")
+elif c.endswith("dev wlan0 info"): print("type managed\\ntxpower 9.00 dBm")
+elif c.endswith("cmd wifi status"): print("Wifi is enabled")
+elif c.endswith("dev wlan0 link"): print("Connected to 02:00:5e:00:53:01")
+elif c=="ip -o addr show dev wlan0 scope global": print("3: wlan0 inet 198.51.100.5/24 scope global")
+else: sys.exit(1)
+"""
+COLLECTOR = """set -eu
+out=$(mktemp -d "$HOME/.local/share/dd-pocket/rf-surveys/20260101-120000-XXXXXX")
+echo "Survey directory: $out"
+echo "Listening on 2412 MHz..."
+finish(){
+  echo '{"outcome":"verified","driver":"verified","android_wifi":"verified","association":"verified","global_ip":"verified","internet":"not_tested"}' > "$out/recovery.json"
+  echo '{"observations":[{"frequency_mhz":2412,"rssi_avg":-60,"samples":3}],"coverage":[{"frequency_mhz":2412,"valid_beacons":3,"status":"observed"}]}' > "$out/inventory.json"
+}
+trap 'finish; exit 143' TERM
+for i in $(seq 1 "$FAKE_DWELL"); do sleep .1; done
+finish
+"""
+
+
+class MonitorTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.home = self.base / "home"
+        self.tools = self.base / "mock"
+        self.tools.mkdir()
+        self.bin = self.base / "prefix/bin"
+        self.bin.mkdir(parents=True)
+        self.home.mkdir()
+        self.env = os.environ | {"HOME": str(self.home), "PREFIX": str(self.bin.parent),
+                                "PATH": str(self.tools)+":"+os.environ["PATH"], "FAKE_DWELL":"1"}
+        for tool in ("iw","tcpdump","su"):
+            f=self.tools/tool
+            f.write_text(FAKE_ROOT if tool=="su" else "#!/bin/sh\nexit 1\n")
+            f.chmod(0o755)
+        subprocess.run(["bash", REPO/"install.sh","--apply"],env=self.env,stdout=subprocess.DEVNULL,check=True)
+        (self.bin/"monscan").write_text(COLLECTOR)
+        (self.home/".local/share/dd-pocket/rf-surveys").mkdir(parents=True)
+        self.backend=["bash",str(self.bin/"dd-pocket-backend")]
+        self.digest=subprocess.check_output(self.backend+["status"],env=self.env,text=True).split()[-1]
+        self.sid="1"*32
+
+    def request(self,*args,ok=True,mode="online"):
+        r=subprocess.run(self.backend+["monitor",self.digest,*args],env=self.env|{"PEER_MODE":mode},
+                         capture_output=True,text=True,timeout=15)
+        self.assertEqual(r.returncode==0,ok,(args,r.stdout,r.stderr))
+        doc=json.loads(r.stdout)
+        self.assertEqual(doc["schema"],"dd-pocket-advanced-wifi-v1")
+        return doc
+
+    def configure(self):
+        return self.request("configure","bt-pan","192.0.2.1")
+
+    def test_preflight_does_not_write_and_configuration_is_verified(self):
+        initial=self.request("inspect")
+        self.assertTrue(initial["root"] and initial["restore"])
+        self.assertFalse(initial["ready"])
+        self.assertEqual(initial["interfaces"],[{"interface":"bt-pan","ipv4":True,"gateway":"192.0.2.1"}])
+        file=self.home/".config/dd-pocket/recovery-peer"
+        self.assertFalse(file.exists())
+        self.assertTrue(self.configure()["ready"])
+        for peer,mode in (("192.0.2.5","online"),("192.0.2.255","online"),("127.0.0.1","online"),
+                          ("192.0.2.18","wrongroute"),("192.0.2.9","offline"),("bad;echo","online")):
+            self.request("configure","bt-pan",peer,ok=False,mode=mode)
+            self.assertEqual(file.read_text(),"bt-pan 192.0.2.1\n")
+        self.request("configure","wlan0","192.0.2.1",ok=False)
+        self.assertFalse(self.request("inspect",mode="noroot")["ready"])
+        self.assertEqual(self.request("start",self.sid,"quick",mode="offline")["state"],"blocked")
+        self.assertFalse(list((self.home/".local/share/dd-pocket/rf-surveys").iterdir()))
+
+    def test_session_report_and_cancel(self):
+        self.configure()
+        self.assertEqual(self.request("start",self.sid,"quick")["state"],"complete")
+        summary=self.request("session","latest")
+        self.assertEqual(summary["channels"][0]["valid_beacons"],3)
+        self.assertEqual(summary["recovery"]["association"],"verified")
+        saved=self.request("export",self.sid)
+        report=self.home/"DD-Pocket-Reports"/saved["file"]
+        self.assertEqual(json.loads(report.read_text())["inventory"]["coverage"][0]["valid_beacons"],3)
+        self.assertEqual(self.request("export",self.sid)["file"],saved["file"])
+        second="2"*32
+        worker=subprocess.Popen(self.backend+["monitor",self.digest,"start",second,"dual"],
+                                env=self.env|{"FAKE_DWELL":"70"},stdout=subprocess.PIPE,text=True)
+        try:
+            for _ in range(32):
+                if self.request("session",second)["state"]=="listening":break
+                time.sleep(.08)
+            else:self.fail("No live state")
+            self.request("start","3"*32,"2g",ok=False)
+            self.request("stop",second)
+            result=json.loads(worker.communicate(timeout=8)[0])
+            self.assertEqual(result["state"],"cancelled")
+            self.assertEqual(result["recovery"]["global_ip"],"verified")
+            self.assertTrue(report.exists())
+        finally:
+            if worker.poll() is None:worker.terminate();worker.wait(8)
+
+
+if __name__=="__main__":
+    unittest.main()

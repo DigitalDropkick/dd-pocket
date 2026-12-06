@@ -158,6 +158,7 @@ public final class DashboardActivity extends Activity {
         ui.info(content,"Discover nearby access points while the phone stays associated. Requires precise Location and Android Location.");
         ui.button(content,"Scan nearby Wi-Fi",true,this::openManagedWifi);
         ui.section(content,"Advanced monitor-mode surveys");
+        ui.button(content,"Advanced Wi-Fi monitor",true,()->startActivity(new Intent(this,AdvancedWifiActivity.class)));
         ui.info(content,"Termux interrupts managed Wi-Fi for a supervised survey. A verified alternate link and independent recovery guard are required.");
         ui.button(content,"Backend setup",false,this::checkBackend);
         ui.button(content,"Configure session",true,()->field.form("series"));
