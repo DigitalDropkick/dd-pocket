@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 6 · RC4.14 field evidence candidate
+
+Product `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae`, code 18, is ready for owner signing. Home consumes the shared environment, snapshots reconcile the full input window, and mesh plots retain receiver and packet context. Site history is explicitly scoped. The clean Acer rebuild and private CI artifact matched byte for byte, 74 JVM tests passed, and API 33 emulator tests covered high-rate snapshot reconciliation, reversible site links, native journal ingestion and historical replay isolation. Actual code 18 handset acceptance remains pending. [Build, limits and operator walkthrough](docs/rc4/field-intelligence.md)
+
 ## December 6 · RC4.13 operational usability
 
 Product `fae95f58b60e5fc105f07bd6700700e3bdbed2d4` is owner-signed and installed as code 17. Live and Overview now read the same sequence, site membership can be staged by exact interface, and the mesh workspace reads the durable packet history. The build from a clean checkout, the owner kit and private CI matched byte for byte. All 70 JVM tests passed. The Android 13 emulator showed the same two identities at sequence 7 on both screens, completed and reversed a two-interface site edit, and paged through a 132-packet mesh session. In a separate fixture, 1,080 incremental native beacons reconciled and 300 historical mesh imports stayed outside live reception. A synthetic 13,000-row BLE burst preserved a single low-rate mesh identity, retained all 13,001 journal rows, and drained the measured projection backlog to zero. The 30-minute engineering-build emulator run reconciled 7,232 rows and a separate 30-second final-build run reconciled 124. The final debug and physical APK hashes and test boundaries are recorded in the handoff. Physical functional acceptance on this code is pending. [Audit, screenshots and open tests](docs/rc4/operational-state.md) · [Handset install verification](DEVICE.md)

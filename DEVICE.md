@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 6 · RC4.14 mobile handoff
+
+The Acer reached the OnePlus over the owner’s tailnet and received the Termux SSH host key on port 8022. Its fingerprint matched the owner’s independent local readout. The initial client public-key login was declined. Product `a334c907fe3a3f9840a720eac71cfcbb5f50e9ae` is a code 18 candidate. The last installed version verified on the handset is code 17. The phone’s traveling receiver session and its records have not been accessed during this check. [Physical test gates](docs/rc4/field-intelligence.md)
+
 ## December 6 · RC4.13 installed on the OnePlus
 
 The Acer verified the LE2115's existing RC4.12 public signer and the owner's RC4.13 signature. The installed phone had no active DD Pocket survey, recovery or export service. An in-place USB update preserved the original Android install timestamp. Android reported `com.digitaldropkick.pocket.internal`, `0.6.0-rc4.13`, code 17. Reading the installed base APK back gave SHA-256 `7f30087add44807a551dc3ce1bb0b3f4b6a300fa86efacc60b9df39a5517f757`, identical to the owner-signed file. The handset was returned to Addam for a mobile DDM1 survey.

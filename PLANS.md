@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.14 owner handoff
+
+The code 18 candidate is ready for owner signing. Stage it through an authenticated transfer and defer Android package replacement until current captures and exports have finished. On the OnePlus, verify the shared generation, a reversible site-survey link, a controlled incoming DDM1 packet, receiver GPS, supervised native beacon ingestion and managed recovery, then collect the 30-minute resource and journal reconciliation. [Acceptance matrix](docs/rc4/field-intelligence.md)
+
 ## RC4.13 operator acceptance
 
 Start the mobile recording through **Home → LoRa USB** with the DDM1 antenna label, a bounded duration and receiver GPS enabled. Inspect fresh packet timestamps, receiver-link RSSI/SNR, route and packet classifications in **Home → Mesh workspace**. When an owned stationary transmitter is available, record a controlled reception and compare the packet before completion in the workspace and shared environment. A quiet route can validate GPS or transport while yielding no fresh RF evidence.

@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Field evidence for daily operation
+
+Home, Live and Overview should explain the same current environment. Saving a busy window should preserve its receiver totals and rare measurements. A recorded survey can belong to a site without approving its observations. A link measurement on a mesh packet describes reception at the phone’s attached radio. [Field workflows and acceptance](docs/rc4/field-intelligence.md)
+
 ## Read and review the same environment on every screen
 
 Compare the radar and overview at the same sequence, inspect per-receiver evidence, and enroll several selected interfaces at once without changing equipment ownership or frozen references. Read fresh and recorded mesh packets with the originating node, receiving-link measurements and consented receiver position visible. [Operational workflows](docs/rc4/operational-state.md)
