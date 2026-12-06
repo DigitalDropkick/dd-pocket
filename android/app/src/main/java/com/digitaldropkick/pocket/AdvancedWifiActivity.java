@@ -26,7 +26,9 @@ public final class AdvancedWifiActivity extends Activity {
     private static final int SAVE = 48, PERM = 49;
     private PocketUi ui;
     private TextView bridgeStatus, checks, peerStatus, progress, outcome;
-    private Button check, peer, start, stop, restore, export;
+    private Button check, peer, start, stop, restore, export, requestPan, releasePan;
+    private TextView panStatus;
+    private boolean panHadIpv4;
     private Spinner profile;
     private SharedPreferences prefs;
     private JSONObject ready = new JSONObject(), session = new JSONObject();
@@ -77,6 +79,10 @@ public final class AdvancedWifiActivity extends Activity {
                                     .putExtra("page", "Integration"));
                 });
         ui.button(ui.body, "Bluetooth PAN setup", false, this::panHelp);
+        panStatus = ui.info(ui.body, "");
+        requestPan = ui.button(ui.body, "Request paired iPhone network", false, this::requestPan);
+        releasePan = ui.button(ui.body, "Release Bluetooth recovery link", false,
+                () -> PanRecoveryService.release("Bluetooth recovery request released by operator."));
         checks = ui.info(ui.body, "");
         peerStatus = ui.info(ui.body, "");
         peer = ui.button(ui.body, "Choose and verify owned peer", false, this::choosePeer);
@@ -233,7 +239,7 @@ public final class AdvancedWifiActivity extends Activity {
                             + " Bluetooth settings open while connecting.\n\n"
                             + "On the OnePlus, open the paired iPhone’s Bluetooth settings and"
                             + " enable Internet access if offered. Keep managed Wi-Fi on for"
-                            + " verification. Check backend and root, select the PAN interface and"
+                            + " verification. Choose Request paired iPhone network, then Check backend and root. Select the PAN interface and"
                             + " confirm the gateway belongs to your iPhone, or enter another owned"
                             + " peer reachable on that link.\n\n"
                             + "A route and a reply bound to the alternate interface are required. A"
@@ -247,6 +253,19 @@ public final class AdvancedWifiActivity extends Activity {
                                                         .ACTION_BLUETOOTH_SETTINGS)))
                 .setNegativeButton("Back", null)
                 .show();
+    }
+
+    private void requestPan() {
+        confirm("Request the paired Bluetooth network?",
+                "Android will keep the already-paired hotspot available alongside Wi-Fi for up to 16 minutes. "
+                        + "A notification shows the request. Verify the owned peer before any survey.",
+                "Request network", () -> {
+                    try {
+                        PanRecoveryService.request(this);
+                    } catch (RuntimeException unavailable) {
+                        notice("Android could not start the recovery-link service. Reopen this screen and retry.");
+                    }
+                });
     }
 
     private void choosePeer() {
@@ -314,8 +333,16 @@ public final class AdvancedWifiActivity extends Activity {
                 .show();
     }
 
+    private boolean usingRequestedPan() {
+        JSONArray pair = ready.optJSONArray("configured");
+        return PanRecoveryService.held() && pair != null
+                && pair.optString(0).matches("bt-pan|bnep[0-9]+");
+    }
+
     private boolean freshReady() {
         return ready.optBoolean("ready")
+                && (!usingRequestedPan() || (PanRecoveryService.hasIpv4()
+                    && PanRecoveryService.remaining() >= 11 * 60_000L))
                 && readyAt > 0
                 && SystemClock.elapsedRealtime() - readyAt < 120000;
     }
@@ -365,6 +392,12 @@ public final class AdvancedWifiActivity extends Activity {
 
     private void update() {
         long now = SystemClock.elapsedRealtime();
+        boolean panIpv4 = PanRecoveryService.hasIpv4();
+        if (panHadIpv4 != panIpv4) {
+            panHadIpv4 = panIpv4;
+            readyAt = 0;
+            if (matched && !active() && !MonitorBridge.pending(prefs, "inspect")) send("inspect");
+        }
         for (int i = 0; i < actions.length; i++) {
             String action = actions[i];
             long done = prefs.getLong("done." + action, 0);
@@ -467,6 +500,12 @@ public final class AdvancedWifiActivity extends Activity {
 
     private void render() {
         if (ui == null || outcome == null) return;
+        boolean panHeld = PanRecoveryService.held();
+        panStatus.setText(PanRecoveryService.status() + (panHeld ? "\nRequest expires in " + ((PanRecoveryService.remaining() + 999) / 1000) + " s." : "")
+                + (usingRequestedPan() && !active() && PanRecoveryService.remaining() < 11 * 60_000L
+                ? " Release and request again before starting a survey." : ""));
+        requestPan.setEnabled(!active() && !panHeld);
+        releasePan.setEnabled(!active() && panHeld);
         bridgeStatus.setText(
                 matched
                         ? "Matched by direct Termux execution."

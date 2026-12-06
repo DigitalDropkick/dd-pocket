@@ -31,7 +31,25 @@ def main():
     tap_text("System health")
     tap_text("Advanced Wi-Fi monitor")
     assert ui(text="Check backend and root").wait(timeout=4)
-    assert ui(textContains="code 11").exists
+    assert ui(textContains="code 12").exists
+    tap_text("Request paired iPhone network")
+    assert ui(text="Request the paired Bluetooth network?").wait(timeout=4)
+    tap("Cancel")
+    tap_text("Request paired iPhone network")
+    tap("Request network")
+    pending = ui(textContains="Request expires in")
+    terminal = ui(textContains="Android could not supply")
+    assert pending.wait(timeout=4) or terminal.exists
+    if pending.exists:
+        shell("input", "keyevent", "KEYCODE_HOME")
+        assert "PanRecoveryService" in shell("dumpsys", "activity", "services", pkg)
+        launch()
+        if not ui(text="Advanced Wi-Fi").wait(timeout=2):
+            tap_text("System health")
+            tap_text("Advanced Wi-Fi monitor")
+        tap_text("Release Bluetooth recovery link")
+        assert ui(textContains="released by operator").wait(timeout=4)
+        assert "PanRecoveryService" not in shell("dumpsys", "activity", "services", pkg)
     tap_text("Bluetooth PAN setup")
     assert ui(textContains="Personal Hotspot").wait(timeout=4)
     tap("Back")

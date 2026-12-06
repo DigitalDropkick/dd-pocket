@@ -151,6 +151,12 @@ public final class MonitorBridge extends BroadcastReceiver {
             } catch (Exception ignored) {
             }
         }
+        if ("start".equals(action)) {
+            JSONObject recovery = result.optJSONObject("recovery");
+            if (recovery != null && "verified".equals(recovery.optString("outcome"))) {
+                PanRecoveryService.release("Bluetooth recovery request released after verified managed Wi-Fi recovery.");
+            }
+        }
         p.edit()
                 .remove("id." + action)
                 .putString("result." + action, result.toString())
