@@ -72,6 +72,39 @@ final class RadarPane extends LinearLayout {
     private java.util.Set<String> expected = java.util.Collections.emptySet();
     private java.util.Map<String, JSONObject> previous = java.util.Collections.emptyMap();
 
+    boolean shared;
+    private EnvironmentState state;
+    private long displayedSequence;
+    private int displayedPoints;
+    private java.util.Map<String, Integer> displayedBySource = new java.util.HashMap<>();
+
+    int displayed(String src, long seq) {
+        return displayedSequence == seq ? displayedBySource.getOrDefault(src, 0) : -1;
+    }
+
+    int displayed(long seq) {
+        return displayedSequence == seq ? displayedPoints : -1;
+    }
+
+    void environment(EnvironmentState next) {
+        if (state == next && frame != null && frame.sequence == next.sequence) return;
+        state = next;
+        if (shared && !paused) drawShared();
+    }
+
+    private long stateSequence() {
+        return state == null ? 0 : state.sequence;
+    }
+
+    private void drawShared() {
+        if (state == null || !attached) return;
+        try {
+            applyFrame(state.radar(source, confidence, minimum, lookback, limit), state.generated);
+        } catch (org.json.JSONException failure) {
+            applyFrame(null, state.generated);
+        }
+    }
+
     void labels(boolean show) {
         names = show;
         plot.showNames = show;
@@ -202,7 +235,7 @@ final class RadarPane extends LinearLayout {
         source = filter;
         session = sid;
         generation++;
-        request();
+        request(true);
     }
 
     void display(boolean paused, boolean motion, JSONObject site) {
@@ -224,7 +257,7 @@ final class RadarPane extends LinearLayout {
     void minimum(int dbm) {
         minimum = dbm;
         generation++;
-        request();
+        request(true);
     }
 
     @Override
@@ -258,6 +291,10 @@ final class RadarPane extends LinearLayout {
                 || activity.isDestroyed()
                 || ((!isShown() || getWindowVisibility() != View.VISIBLE)
                         && (expanded == null || !expanded.isShowing()))) return;
+        if (shared) {
+            if (refreshLabels || frame == null || frame.sequence != stateSequence()) drawShared();
+            return;
+        }
         if (busy) {
             forceAgain |= refreshLabels;
             again = true;
@@ -315,7 +352,14 @@ final class RadarPane extends LinearLayout {
             return;
         }
         try {
-            decorate(next);
+            if (!shared) decorate(next);
+            else
+                for (JSONObject row : next.points)
+                    row.put(
+                            "pinned",
+                            activity.getSharedPreferences("live-awareness", 0)
+                                    .getString("pin", "")
+                                    .equals(ObservationWindow.identity(row)));
         } catch (org.json.JSONException ignored) {
         }
         for (JSONObject point : next.points) {
@@ -354,8 +398,21 @@ final class RadarPane extends LinearLayout {
                                                 : "";
                                 if (next.received > 0 && next.eligible == 0)
                                     hint += "\nNo current measurements match the active filters.";
+                                displayedSequence = next.sequence;
+                                displayedPoints = n;
+                                displayedBySource.clear();
+                                for (JSONObject hit : plot.hits)
+                                    displayedBySource.merge(hit.optString("src"), 1, Integer::sum);
                                 counts.setText(
-                                        "Received "
+                                        (shared
+                                                        ? "Sequence "
+                                                                + next.sequence
+                                                                + " · "
+                                                                + next.unfiltered
+                                                                + " current identities (all"
+                                                                + " sources)\n"
+                                                        : "")
+                                                + "Received "
                                                 + next.received
                                                 + "  ·  Eligible "
                                                 + next.eligible
@@ -364,6 +421,15 @@ final class RadarPane extends LinearLayout {
                                                 + "  ·  Filtered "
                                                 + next.filtered
                                                 + "\n"
+                                                + (shared
+                                                        ? "Identity filters: "
+                                                                + confidence
+                                                                + " · floor "
+                                                                + minimum
+                                                                + " dBm · "
+                                                                + (lookback / 1000)
+                                                                + " s\n"
+                                                        : "")
                                                 + byRadio
                                                 + "\nLast UI update "
                                                 + TIME.format(Instant.ofEpochMilli(drawnAt))

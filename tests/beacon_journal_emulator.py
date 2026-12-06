@@ -70,7 +70,7 @@ def main():
         wait_for(lambda: count()==21)
         assert ui(textContains="2412 MHz").wait(timeout=8)
         # The receiver heartbeat and projection can render on separate refreshes.
-        assert ui(textContains="Native Wi-Fi  1 ·").wait(timeout=8)
+        assert ui(textMatches=r"Native Wi-Fi\s+1 ·.*(?s:.*)").wait(timeout=8)
         print("21 measured beacons on the running overview before terminal receipt.",flush=True)
         click("Signal radar")
         append(1057)

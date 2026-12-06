@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 9);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 10);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -38,6 +38,7 @@ final class RfLedger extends SQLiteOpenHelper {
         LiveRegistry.create(db);
         createEnvironment(db);
         addRadioAddress(db);
+        createOperational(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -48,10 +49,22 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 8 || b != 9) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 9 || b != 10) throw new IllegalStateException("Unknown schema");
         if (a < 7) upgradeSeven(db, a);
         if (a < 8) createEnvironment(db);
-        addRadioAddress(db);
+        if (a < 9) addRadioAddress(db);
+        createOperational(db);
+    }
+
+    private void createOperational(SQLiteDatabase db) {
+        db.execSQL(
+                "CREATE TABLE site_edit(id INTEGER PRIMARY KEY,ref INTEGER NOT NULL,t INTEGER NOT"
+                    + " NULL,body TEXT NOT NULL,undone INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE INDEX site_edit_by_ref ON site_edit(ref,id)");
+        db.execSQL(
+                "CREATE TABLE mesh_node(receiver TEXT NOT NULL,node TEXT NOT NULL,long_name"
+                    + " TEXT,short_name TEXT,updated INTEGER NOT NULL,source TEXT NOT NULL,PRIMARY"
+                    + " KEY(receiver,node))");
     }
 
     private void addRadioAddress(SQLiteDatabase db) {
@@ -613,6 +626,16 @@ final class RfLedger extends SQLiteOpenHelper {
                                     .put("packets", nativeSession.optLong("packets"))
                                     .put("usb_health", nativeSession.optJSONObject("usb_health")));
             }
+        }
+        JSONObject nativeRx = h.optJSONObject(RfEvidence.LORA);
+        if (nativeRx != null && nativeRx.optBoolean("native")) {
+            JSONObject f = h.optJSONObject("lora-feed");
+            if (f == null) {
+                f = new JSONObject();
+                h.put("lora-feed", f);
+            }
+            f.put("session", nativeRx);
+            if (nativeRx.has("usb_health")) f.put("usb_health", nativeRx.opt("usb_health"));
         }
         return h;
     }

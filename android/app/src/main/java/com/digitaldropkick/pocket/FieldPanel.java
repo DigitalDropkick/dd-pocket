@@ -43,6 +43,13 @@ final class FieldPanel {
                     null,
                     null);
         }
+        if (!a.demo)
+            u.actions(
+                    u.body,
+                    "Baseline Manager",
+                    () -> BaselineManager.open(a),
+                    "Mesh workspace",
+                    () -> MeshWorkspace.open(a));
         u.section("Capture");
         LinearLayout capture = u.card();
         u.actions(
@@ -468,6 +475,8 @@ final class FieldPanel {
     }
 
     void inventory() {
+        if (!a.demo)
+            a.ui.actions(a.ui.body, "Baseline Manager", () -> BaselineManager.open(a), null, null);
         CommandUi u = a.ui;
         LinearLayout c = u.card();
         if (!a.demo)

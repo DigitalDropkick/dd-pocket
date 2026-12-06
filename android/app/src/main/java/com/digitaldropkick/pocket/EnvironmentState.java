@@ -1,0 +1,288 @@
+package com.digitaldropkick.pocket;
+
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+
+import org.json.*;
+
+import java.util.*;
+
+/** A published generation is built on the projection worker and never mutated by a view. */
+final class EnvironmentState {
+    final long sequence, generated;
+    final Map<String, JSONObject> current = new LinkedHashMap<>(),
+            strongest = new LinkedHashMap<>();
+    final Map<String, List<JSONObject>> sourcesByIdentity = new LinkedHashMap<>();
+    final Map<String, List<double[]>> histories = new HashMap<>();
+    final Map<String, Integer> bySource = new LinkedHashMap<>();
+    final Map<String, int[]> activity = new LinkedHashMap<>();
+    final Map<String, Long> receivedRows = new LinkedHashMap<>();
+    final Set<String> observed = new LinkedHashSet<>(),
+            verified = new HashSet<>(),
+            expectations = new TreeSet<>();
+    final List<String> missing = new ArrayList<>(), insufficient = new ArrayList<>();
+    final List<JSONObject> events = new ArrayList<>();
+    final int[] trend = new int[5];
+    final JSONObject health;
+    int unclassified, expected, newHere;
+    final List<JSONObject> temporaryMesh = new ArrayList<>();
+    long lastIngestionLatency;
+    long rows,
+            allRows,
+            backlog,
+            evictions,
+            queueMs,
+            ingestMs,
+            projectionMs,
+            pollMs,
+            failures,
+            queuedTemporary;
+    String site = "No site selected", error = "", gps = "Receiver GPS unavailable";
+    final Map<String, long[]> stages = new TreeMap<>();
+    final Map<String, JSONObject> durableWriters = new TreeMap<>();
+
+    EnvironmentState(long seq, long at, JSONObject health) {
+        sequence = seq;
+        generated = at;
+        this.health = health;
+    }
+
+    static EnvironmentState read(
+            SQLiteDatabase db,
+            SQLiteDatabase registry,
+            long seq,
+            long now,
+            long opened,
+            long ref,
+            JSONObject health)
+            throws JSONException {
+        EnvironmentState s = new EnvironmentState(seq, now, health);
+        Map<String, String[]> names = new HashMap<>(), marks = new HashMap<>();
+        try (Cursor c =
+                registry.rawQuery(
+                        "SELECT i.protocol,i.addr,a.id,a.name,i.confidence,i.hostname FROM"
+                            + " asset_identity i JOIN asset a ON a.id=i.asset_id",
+                        null)) {
+            while (c.moveToNext())
+                names.put(
+                        c.getString(0) + "|" + c.getString(1),
+                        new String[] {
+                            c.getString(2), c.getString(3), c.getString(4), c.getString(5)
+                        });
+        }
+        try (Cursor c =
+                registry.rawQuery(
+                        "SELECT protocol,addr,relationship,label FROM familiar_identity", null)) {
+            while (c.moveToNext())
+                marks.put(
+                        c.getString(0) + "|" + c.getString(1),
+                        new String[] {c.getString(2), c.getString(3)});
+        }
+        try (Cursor c =
+                registry.rawQuery(
+                        "SELECT site,name FROM site_reference WHERE id=?",
+                        new String[] {"" + ref})) {
+            if (c.moveToFirst()) s.site = c.getString(0) + " / " + c.getString(1);
+        }
+        try (Cursor c =
+                registry.rawQuery(
+                        "SELECT protocol,addr FROM site_expectation WHERE ref=?",
+                        new String[] {"" + ref})) {
+            while (c.moveToNext()) s.expectations.add(c.getString(0) + "|" + c.getString(1));
+        }
+        String[] time = {"" + (now - RfEvidence.WINDOW), "" + now};
+        try (Cursor c =
+                db.rawQuery(
+                        "SELECT src,count(*),sum(CASE WHEN category IN "
+                                + ObservationWindow.MEASURED
+                                + " THEN 1 ELSE 0 END),min(4,(t-?1)/60000) bucket FROM observation"
+                                + " WHERE t BETWEEN ?1 AND ?2 GROUP BY src,bucket",
+                        time)) {
+            while (c.moveToNext()) {
+                String src = c.getString(0);
+                int bucket = c.getInt(3), n = c.getInt(2);
+                s.rows += n;
+                s.allRows += c.getLong(1);
+                s.receivedRows.merge(src, c.getLong(1), Long::sum);
+                s.trend[bucket] += n;
+                s.activity.computeIfAbsent(src, k -> new int[5])[bucket] += n;
+            }
+        }
+        // Read compact indexed columns for the history. Decode the latest evidence for each
+        // receiver/identity only.
+        String sql =
+                "SELECT src,radio_addr,t,signal,k,identity FROM observation WHERE t BETWEEN ? AND ?"
+                    + " AND category IN "
+                        + ObservationWindow.MEASURED
+                        + " ORDER BY t,rowid";
+        Map<String, Stats> stats = new LinkedHashMap<>();
+        try (Cursor c = db.rawQuery(sql, time)) {
+            while (c.moveToNext()) {
+                String src = c.getString(0), addr = c.getString(1), key = src + "|" + addr;
+                Stats v = stats.computeIfAbsent(key, k -> new Stats(src, addr));
+                v.add(
+                        c.getLong(2),
+                        c.isNull(3) ? Double.NaN : c.getDouble(3),
+                        c.getString(4),
+                        c.getString(5));
+            }
+        }
+        List<Stats> ordered = new ArrayList<>(stats.values());
+        ordered.sort((a, b) -> Long.compare(b.at, a.at));
+        Set<String> newIds = new HashSet<>();
+        for (Stats v : ordered) {
+            String id = AssetRegistry.protocol(v.src) + "|" + v.addr;
+            try (Cursor c =
+                    db.rawQuery(
+                            "SELECT row FROM observation WHERE src=? AND k=?",
+                            new String[] {v.src, v.key})) {
+                if (!c.moveToFirst()) continue;
+                JSONObject row = new JSONObject(c.getString(0));
+                String[] claim = names.get(id), mark = marks.get(id);
+                String rank = claim != null ? claim[2] : mark != null ? "familiar" : "unclassified";
+                if (claim != null)
+                    row.put("asset_id", claim[0])
+                            .put("asset_name", claim[1])
+                            .put("known_hostname", claim[3]);
+                if (mark != null) row.put("relationship", mark[0]).put("label", mark[1]);
+                row.put("registry_confidence", rank)
+                        .put("site_expected", s.expectations.contains(id))
+                        .put("first", v.first)
+                        .put("window_samples", v.count);
+                if (v.signals > 0)
+                    row.put("min", v.min)
+                            .put("max", v.max)
+                            .put("average", v.total / v.signals)
+                            .put("plot_rssi", v.smooth);
+                s.histories.put(v.src + "|" + v.addr, new ArrayList<>(v.history));
+                s.current.putIfAbsent(id, row);
+                if (!RfEvidence.recent(v.at, now, RfEvidence.freshFor(v.src))) continue;
+                s.sourcesByIdentity.computeIfAbsent(id, k -> new ArrayList<>()).add(row);
+                s.observed.add(id);
+                s.bySource.merge(v.src, 1, Integer::sum);
+                if (claim != null && "verified".equals(rank)) s.verified.add(claim[0]);
+                JSONObject best = s.strongest.get(v.src);
+                if (row.has("rssi")
+                        && (best == null || row.optDouble("rssi") > best.optDouble("rssi")))
+                    s.strongest.put(v.src, row);
+                if (v.first >= opened && newIds.add(id))
+                    s.event(
+                            row,
+                            v.first,
+                            claim != null
+                                    ? "Registered identity observed"
+                                    : "wifi".equals(AssetRegistry.protocol(v.src))
+                                            ? "AP first seen in window"
+                                            : "First seen in window");
+                if (RfEvidence.LORA.equals(v.src))
+                    s.event(
+                            row,
+                            v.at,
+                            "Fresh mesh reception · " + row.optString("path", "unknown"));
+                else if (v.interfaceChanged) s.event(row, v.at, "Frequency changed");
+                else if (Math.abs(v.lastDelta) >= 10)
+                    s.event(row, v.at, "Signal changed by at least 10 dB");
+            }
+        }
+        for (Map.Entry<String, List<JSONObject>> entry : s.sourcesByIdentity.entrySet())
+            s.current.put(entry.getKey(), entry.getValue().get(0));
+        for (String id : s.observed)
+            if ("unclassified"
+                    .equals(s.sourcesByIdentity.get(id).get(0).optString("registry_confidence")))
+                s.unclassified++;
+        s.newHere = newIds.size();
+        s.expected = s.expectations.size();
+        for (String id : s.expectations)
+            if (!s.observed.contains(id)) {
+                if (s.covered(id)) s.missing.add(id);
+                else s.insufficient.add(id);
+            }
+        JSONObject mesh = health.optJSONObject("lora-feed");
+        JSONArray fixes = mesh == null ? null : mesh.optJSONArray("fixes");
+        JSONObject fix = fixes == null ? null : fixes.optJSONObject(0);
+        if (RfEvidence.validFix(fix))
+            s.gps =
+                    "Receiver GPS · "
+                            + Math.max(0, (now - RfEvidence.ms(fix, "time")) / 1000)
+                            + " s old · ±"
+                            + fix.optDouble("accuracy_m")
+                            + " m";
+        return s;
+    }
+
+    boolean covered(String id) {
+        String protocol = id.substring(0, id.indexOf('|'));
+        for (String src : RfEvidence.SOURCES)
+            if (protocol.equals(AssetRegistry.protocol(src)) && bySource.getOrDefault(src, 0) > 0)
+                return true;
+        return false;
+    }
+
+    void event(JSONObject row, long at, String description) throws JSONException {
+        events.add(new JSONObject(row.toString()).put("at", at).put("change", description));
+    }
+
+    RadarFrame radar(String sources, String confidence, int minimum, long lookback, int limit)
+            throws JSONException {
+        RadarFrame f = new RadarFrame();
+        f.received = allRows;
+        f.sequence = sequence;
+        f.unfiltered = observed.size();
+        for (List<JSONObject> alternatives : sourcesByIdentity.values()) {
+            for (JSONObject row : alternatives) {
+                String src = row.optString("src"), rank = row.optString("registry_confidence");
+                if (!("All".equals(sources)
+                        || sources.equals(src)
+                        || sources.contains("|" + src + "|"))) continue;
+                if (!("All".equals(confidence)
+                        || confidence.equals(rank)
+                        || ("known".equals(confidence)
+                                && ("verified".equals(rank) || "probable".equals(rank))))) continue;
+                if (!row.has("rssi")
+                        || row.optDouble("rssi") < minimum
+                        || generated - row.optLong("at") > lookback) continue;
+                f.eligible++;
+                if (f.points.size() < limit) f.points.add(new JSONObject(row.toString()));
+                break;
+            }
+        }
+        f.filtered = f.unfiltered - f.eligible;
+        return f;
+    }
+
+    private static final class Stats {
+        final String src, addr;
+        long at, first;
+        String key = "", iface = "";
+        int count, signals;
+        double min, max, total, smooth, last, lastDelta;
+        boolean interfaceChanged;
+        final ArrayDeque<double[]> history = new ArrayDeque<>();
+
+        Stats(String src, String addr) {
+            this.src = src;
+            this.addr = addr;
+        }
+
+        void add(long t, double signal, String k, String next) {
+            if (count++ == 0) first = t;
+            at = t;
+            key = k;
+            interfaceChanged = !iface.isEmpty() && !iface.equals(next);
+            iface = next;
+            if (!Double.isFinite(signal)) return;
+            if (signals++ == 0) {
+                min = max = smooth = signal;
+            } else {
+                min = Math.min(min, signal);
+                max = Math.max(max, signal);
+                lastDelta = signal - last;
+                smooth = .4 * signal + .6 * smooth;
+            }
+            last = signal;
+            total += signal;
+            if (history.size() == 32) history.removeFirst();
+            history.addLast(new double[] {t, signal});
+        }
+    }
+}

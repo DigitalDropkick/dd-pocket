@@ -60,7 +60,7 @@ public final class CommandActivity extends Activity {
         demo = BuildConfig.DEBUG && new File(getFilesDir(), "rf-fixture.json").isFile();
         db = new RfLedger(this, demo);
         if (!demo) worker.execute(() -> SurveyExports.resumePending(this, db));
-        feed = new RfFeed(this, db);
+        feed = demo ? new RfFeed(this, db) : EnvironmentEngine.get(this).feed;
         controls = new FieldControls(this);
         panel = new FieldPanel(this);
         if (b != null) {
@@ -95,6 +95,8 @@ public final class CommandActivity extends Activity {
             if (LIVE_RETURN_PAGES.contains(section)) page = section;
         }
         draw(false);
+        if (b == null && getIntent().getBooleanExtra("record_controls", false) && !demo)
+            main.post(controls::androidSession);
     }
 
     @Override
@@ -112,6 +114,7 @@ public final class CommandActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!demo) EnvironmentEngine.get(this).attach(this, null);
         visible = true;
         main.post(poll);
     }
@@ -120,6 +123,7 @@ public final class CommandActivity extends Activity {
     protected void onPause() {
         visible = false;
         main.removeCallbacks(poll);
+        if (!demo) EnvironmentEngine.get(this).detach(this, null);
         super.onPause();
     }
 
@@ -169,7 +173,7 @@ public final class CommandActivity extends Activity {
         worker.execute(
                 () -> {
                     try {
-                        feed.refresh();
+                        if (demo) feed.refresh();
                         long t =
                                 demo && fixtureClock > 0
                                         ? fixtureClock
@@ -198,29 +202,16 @@ public final class CommandActivity extends Activity {
                         String status = feed.status;
                         String totals = windowSummary;
                         if (requestedPage.equals("Home") && !demo) {
-                            long site =
-                                    getSharedPreferences("live-awareness", 0)
-                                            .getLong("reference", 0);
-                            EnvironmentOverview.State environment =
-                                    EnvironmentOverview.read(
-                                            db.getReadableDatabase(),
-                                            db.getReadableDatabase(),
-                                            t,
-                                            0,
-                                            site);
-                            totals =
-                                    environment.observed.size()
-                                            + " recently recorded identities · "
-                                            + environment.verified.size()
-                                            + " verified assets\n"
-                                            + environment.unclassified
-                                            + " unclassified · "
-                                            + environment.rows
-                                            + " measured rows in 5 min\n"
-                                            + environment.site
-                                            + " · "
-                                            + environment.missing.size()
-                                            + " expectations without a recent measurement";
+                            EnvironmentState environment = EnvironmentEngine.get(this).latest;
+                            if (environment != null)
+                                totals =
+                                        environment.observed.size()
+                                                + " current identities · "
+                                                + environment.verified.size()
+                                                + " verified assets\n"
+                                                + environment.site
+                                                + " · sequence "
+                                                + environment.sequence;
                         }
                         final String recordedSummary = totals;
                         String signature =
@@ -848,6 +839,8 @@ public final class CommandActivity extends Activity {
     }
 
     void lora() {
+        if (!demo)
+            ui.actions(ui.body, "Mesh workspace", () -> MeshWorkspace.open(this), null, null);
         JSONObject s = session(), f = loraFeed();
         String state = state(RfEvidence.LORA), sid = val(s, "id", "");
         LinearLayout c = ui.card();

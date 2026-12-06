@@ -22,7 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument(
-        "--previous-apk", type=Path, help="Schema 6 or 7 debug APK signed by the same test certificate"
+        "--previous-apk", type=Path, help="Schema 6, 7 or 9 debug APK signed by the same test certificate"
     )
     parser.add_argument("--screens", type=Path)
     args = parser.parse_args()
@@ -37,11 +37,13 @@ def main():
         launch()
         enable_live_ui()
         old_version = sql("pragma user_version")
-        assert old_version in ("6", "7"), old_version
+        assert old_version in ("6", "7", "9"), old_version
         sql("INSERT INTO familiar_identity(protocol,addr) VALUES('ble','02:00:5E:00:53:30')")
         evidence = '{"src":"Bluetooth LE","addr":"02:00:5E:00:53:30","samples":1}'
         sql("INSERT INTO observation(src,k,identity,t,row) VALUES('Bluetooth LE','upgrade',"
             "'Bluetooth LE|02:00:5E:00:53:30||',1,'" + evidence + "')")
+        if old_version == "9":
+            sql("UPDATE observation SET radio_addr='02:00:5E:00:53:30' WHERE k='upgrade'")
         sql("INSERT INTO field_run VALUES('rc49bench',1,30,'Synthetic receiver','complete',31,13)")
         sql("INSERT INTO site_reference VALUES(992,'Bench','Other reference','local')")
         sql("INSERT INTO site_expectation VALUES(992,'ble','02:00:5E:00:53:42',1,1)")
@@ -68,7 +70,7 @@ def main():
     shell("am", "force-stop", pkg)
     launch()
     assert ui(description="Home tab").wait(timeout=10)
-    expect_value("pragma user_version", "9")
+    expect_value("pragma user_version", "10")
     if args.previous_apk:
         expect_value(
             "select relationship||'/'||label from familiar_identity where addr='02:00:5E:00:53:30'",
@@ -84,7 +86,7 @@ def main():
         )
         assert hashlib.sha256(after).digest() == hashlib.sha256(data).digest()
         print(
-            f"PASS schema {old_version} to 9 with retained identity, raw observation, site, survey and archive.",
+            f"PASS schema {old_version} to 10 with retained identity, raw observation, site, survey and archive.",
             flush=True,
         )
 

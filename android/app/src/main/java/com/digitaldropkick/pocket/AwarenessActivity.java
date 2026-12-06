@@ -51,10 +51,18 @@ public final class AwarenessActivity extends Activity {
             storageStatus = "";
     private final Map<String, Long> lastSeen = new HashMap<>();
     private ObservationWindow window;
-    private RfFeed incoming;
+    private EnvironmentEngine engine;
+    private final EnvironmentEngine.BleSample cameraSample =
+            (addr, t, arrival, dbm) -> {
+                if (active && radar != null) radar.liveAdvertisement(addr, t, arrival, dbm);
+            };
+    private final java.util.function.Consumer<EnvironmentState> stateListener =
+            this::environmentChanged;
     private EnvironmentOverview overview;
     private LinearLayout livePage, overviewPage;
-    private boolean overviewShown, readingFeed;
+    private boolean overviewShown;
+    private EnvironmentState held;
+    private Button holdButton;
     private long lastFeedPoll;
     private JSONObject receiverHealth = new JSONObject();
     private final int[] floors = {-200, -90, -75, -60};
@@ -70,7 +78,11 @@ public final class AwarenessActivity extends Activity {
             new Runnable() {
                 public void run() {
                     if (!active) return;
-                    pullSources();
+                    if (!bluetoothEnrollment && engine != null) {
+                        engine.temporaryStatus(RfEvidence.BLE, bleStatus, bleOn);
+                        engine.temporaryStatus(RfEvidence.WIFI, wifiStatus, wifiOn);
+                        engine.temporaryStatus(RfEvidence.LORA, radioStatus, loraOn);
+                    }
                     if (wifi != null) {
                         if (repeatWifi && SystemClock.elapsedRealtime() >= nextWifiScan) scanWifi();
                         wifiStatus = wifi.health();
@@ -104,13 +116,19 @@ public final class AwarenessActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        memory = new RfLedger(this, false, true);
-        known = new RfLedger(this, false);
-        window = new ObservationWindow(known, memory);
-        incoming = new RfFeed(this, known);
         String id = getIntent().getStringExtra("assetId"),
                 label = getIntent().getStringExtra("assetName");
         bluetoothEnrollment = id != null && label != null && !label.isEmpty();
+        engine = EnvironmentEngine.get(this);
+        if (bluetoothEnrollment) {
+            known = new RfLedger(this, false);
+            memory = new RfLedger(this, false, true);
+            window = new ObservationWindow(known, memory);
+        } else {
+            known = engine.disk;
+            memory = engine.memory;
+            window = engine.window;
+        }
         preferences = getSharedPreferences("live-awareness", 0);
         bleOn = bluetoothEnrollment || preferences.getBoolean("ble", true);
         wifiOn =
@@ -120,7 +138,7 @@ public final class AwarenessActivity extends Activity {
         loraOn = !bluetoothEnrollment && preferences.getBoolean("lora", true);
         boolean passiveEntry = getIntent().getBooleanExtra("passive_only", false);
         listenOnly =
-                bluetoothEnrollment || passiveEntry || preferences.getBoolean("listen_only", true);
+                bluetoothEnrollment || passiveEntry || preferences.getBoolean("listen_only", false);
         periodicWifi = !passiveEntry && preferences.getBoolean("periodic_wifi", true);
         interval = preferences.getInt("wifi_seconds", 60);
         requestWhenReady = wifiOn && periodicWifi;
@@ -156,6 +174,24 @@ public final class AwarenessActivity extends Activity {
                     () -> selectOverview(true),
                     "Signal radar",
                     () -> selectOverview(false));
+            holdButton =
+                    ui.button(
+                            ui.body,
+                            "Hold reading",
+                            false,
+                            () -> {
+                                if (held == null) {
+                                    held = engine.latest;
+                                    if (held != null) {
+                                        holdButton.setText("Resume readings");
+                                        environmentChanged(held);
+                                    }
+                                } else {
+                                    held = null;
+                                    holdButton.setText("Hold reading");
+                                    if (engine.latest != null) environmentChanged(engine.latest);
+                                }
+                            });
             overviewPage = ui.column();
             ui.body.addView(overviewPage);
             livePage = ui.column();
@@ -230,7 +266,12 @@ public final class AwarenessActivity extends Activity {
         radar.labels(preferences.getBoolean("labels", true));
         radar.lookback(preferences.getLong("lookback_ms", RfEvidence.WINDOW));
         if (enrollment == null) {
-            ui.pair(host, "View options", this::options, "Site baseline", details::selectSite);
+            ui.pair(
+                    host,
+                    "View options",
+                    this::options,
+                    "Site baseline",
+                    () -> BaselineManager.open(this));
             wifiAction = ui.button(host, "Scan nearby Wi-Fi", false, this::scanWifi);
             wifiAction.setEnabled(wifiOn);
             ui.pair(
@@ -245,9 +286,27 @@ public final class AwarenessActivity extends Activity {
         usbButton = ui.button(ui.body, "Authorize attached DDM1", false, this::authorizeUsb);
         ui.button(ui.body, "Stop monitoring", false, this::finish);
         if (enrollment == null) {
+            radar.shared = true;
             overview =
                     new EnvironmentOverview(
-                            this, ui, overviewPage, memory, known, worker, preferences, details);
+                            this,
+                            ui,
+                            overviewPage,
+                            known,
+                            worker,
+                            preferences,
+                            details,
+                            () -> BaselineManager.open(this),
+                            this::recordControls,
+                            () -> SavedResultsActivity.open(this, "all"),
+                            this::diagnostics);
+            ui.pair(
+                    host,
+                    "Baseline Manager",
+                    () -> BaselineManager.open(this),
+                    "Receiver diagnostics",
+                    this::diagnostics);
+            ui.button(host, "Persistent recording", false, this::recordControls);
             selectOverview(getIntent().getBooleanExtra("overview", false));
         }
     }
@@ -258,54 +317,52 @@ public final class AwarenessActivity extends Activity {
         overviewPage.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
         ui.title.setText(show ? "Environmental overview" : "Live");
         ui.scroll.scrollTo(0, 0);
-        if (overview != null) overview.refresh(receiverHealth, start, window.capacityEvictions);
+        if (engine.latest != null && overview != null) environmentChanged(engine.latest);
         if (!show) radar.registryChanged();
     }
 
-    private void pullSources() {
-        if (readingFeed || !active || bluetoothEnrollment) return;
-        readingFeed = true;
-        final int token = generation;
-        worker.execute(
-                () -> {
-                    JSONObject h = null;
-                    try {
-                        if (SystemClock.elapsedRealtime() - lastFeedPoll >= 1000) {
-                            incoming.refresh();
-                            lastFeedPoll = SystemClock.elapsedRealtime();
-                        }
-                        window.refresh(System.currentTimeMillis());
-                        h = known.observationHealth();
-                    } catch (Exception e) {
-                        main.post(() -> storageStatus = "\nReceiver journal delayed · retrying");
-                    }
-                    JSONObject result = h;
-                    main.post(
-                            () -> {
-                                readingFeed = false;
-                                if (!active || token != generation || result == null) return;
-                                receiverHealth = result;
-                                if (overviewShown && overview != null)
-                                    overview.refresh(result, start, window.capacityEvictions);
-                                org.json.JSONObject nativeHealth =
-                                        result.optJSONObject("beacon-stream");
-                                boolean monitoring =
-                                        nativeHealth != null
-                                                && java.util.Arrays.asList("listening", "restoring")
-                                                        .contains(nativeHealth.optString("state"))
-                                                && RfEvidence.recent(
-                                                        nativeHealth.optLong("heartbeat"),
-                                                        System.currentTimeMillis(),
-                                                        10000);
-                                if (monitoring && wifi != null) {
-                                    stopWifi();
-                                    wifiStatus = "Paused during native Wi-Fi capture";
-                                }
-                                if (!monitoring && wifiOn && wifi == null) startWifi();
-                            });
-                });
+    private void recordControls() {
+        startActivity(new Intent(this, CommandActivity.class).putExtra("record_controls", true));
     }
 
+    private void diagnostics() {
+        EnvironmentDiagnostics.show(this, engine, radar);
+    }
+
+    private void environmentChanged(EnvironmentState state) {
+        if (!active || bluetoothEnrollment || overview == null) return;
+        if (state == null) {
+            storageStatus = "\n" + engine.diagnosticError();
+            overview.unavailable(storageStatus);
+            return;
+        }
+        receiverHealth = state.health;
+        EnvironmentState shown = held == null ? state : held;
+        radar.environment(shown);
+        overview.show(shown);
+        JSONObject h = state.health.optJSONObject("beacon-stream");
+        boolean monitor =
+                h != null
+                        && Arrays.asList("listening", "restoring").contains(h.optString("state"))
+                        && RfEvidence.recent(h.optLong("heartbeat"), state.generated, 10000);
+        if (bleOn && recordingSource(RfEvidence.BLE) && callback != null) {
+            stopBle();
+            bleStatus = "Using the persistent recorder";
+        }
+        if (bleOn
+                && !recordingSource(RfEvidence.BLE)
+                && callback == null
+                && bleStatus.equals("Using the persistent recorder")) startBle();
+        if (wifiOn && recordingSource(RfEvidence.WIFI) && wifi != null) {
+            stopWifi();
+            wifiStatus = "Using the persistent recorder";
+        }
+        if (monitor && wifi != null) {
+            stopWifi();
+            wifiStatus = "Paused during native Wi-Fi capture";
+        }
+        if (!monitor && wifiOn && wifi == null) startWifi();
+    }
     private void navigate(String tab) {
         if ("Live".equals(tab)) {
             if (overview != null) selectOverview(false);
@@ -491,7 +548,10 @@ public final class AwarenessActivity extends Activity {
                                 known.getReadableDatabase(), memory.getWritableDatabase(), row);
                         main.post(
                                 () -> {
-                                    if (token == generation) radar.registryChanged();
+                                    if (token == generation) {
+                                        engine.invalidate();
+                                        radar.registryChanged();
+                                    }
                                 });
                     } catch (Exception ex) {
                         RegistryForms.error(this, "Could not refresh the selected identity.");
@@ -540,6 +600,10 @@ public final class AwarenessActivity extends Activity {
         super.onStart();
         start = System.currentTimeMillis();
         active = true;
+        if (!bluetoothEnrollment) {
+            engine.sampleListener(cameraSample, true);
+            engine.attach(this, stateListener);
+        }
         generation++;
         lastSeen.clear();
         storageStatus = "";
@@ -576,7 +640,18 @@ public final class AwarenessActivity extends Activity {
         permission.setVisibility(missing ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
+    private boolean recordingSource(String src) {
+        android.content.SharedPreferences p = getSharedPreferences(FieldCaptureService.PREF, 0);
+        return !bluetoothEnrollment
+                && FieldCaptureService.observing
+                && p.getLong("end/" + src, 0) > SystemClock.elapsedRealtime();
+    }
+
     private void startBle() {
+        if (recordingSource(RfEvidence.BLE)) {
+            bleStatus = "Using the persistent recorder";
+            return;
+        }
         if (!active || callback != null) return;
         boolean nearby = granted(Manifest.permission.BLUETOOTH_SCAN);
         bleStatus = "Nearby devices permission needed";
@@ -641,6 +716,10 @@ public final class AwarenessActivity extends Activity {
     }
 
     private void startWifi() {
+        if (recordingSource(RfEvidence.WIFI)) {
+            wifiStatus = "Using the persistent recorder";
+            return;
+        }
         if (!active || wifi != null) return;
         int token = generation;
         long epoch = ++wifiEpoch;
@@ -759,6 +838,11 @@ public final class AwarenessActivity extends Activity {
                 storageStatus = "\nUnusable identity omitted from enrollment";
             }
         }
+        if (!bluetoothEnrollment) {
+            engine.offer(e);
+            if (RfEvidence.localRf(e)) lastSeen.merge(src, at, Math::max);
+            return;
+        }
         if (RfEvidence.localRf(e)) lastSeen.put(src, Math.max(lastSeen.getOrDefault(src, 0L), at));
         worker.execute(
                 () -> {
@@ -827,21 +911,28 @@ public final class AwarenessActivity extends Activity {
         stopWifi();
         stopRadio();
         details.close();
-        worker.execute(
-                () -> {
-                    memory.close();
-                    window.reset();
-                });
+        if (!bluetoothEnrollment) {
+            engine.sampleListener(cameraSample, false);
+            engine.detach(this, stateListener);
+            for (String src : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA})
+                engine.temporaryStatus(src, "", false);
+        } else
+            worker.execute(
+                    () -> {
+                        memory.close();
+                        window.reset();
+                    });
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
-        worker.execute(
-                () -> {
-                    memory.close();
-                    known.close();
-                });
+        if (bluetoothEnrollment)
+            worker.execute(
+                    () -> {
+                        memory.close();
+                        known.close();
+                    });
         worker.shutdown();
         super.onDestroy();
     }

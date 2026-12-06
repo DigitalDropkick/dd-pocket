@@ -19,7 +19,6 @@ public final class FieldCaptureService extends Service {
     HandlerThread thread;
     Handler io;
     RfLedger db;
-    RfFeed feeds;
     PowerManager.WakeLock wake;
     SharedPreferences prefs;
     final Map<String, Slot> runs = new LinkedHashMap<>();
@@ -30,7 +29,7 @@ public final class FieldCaptureService extends Service {
     PhoneBluetooth phone;
     long loraEnd, lease;
     String loraId = "";
-    boolean refreshing, restored, closing, locationForeground;
+    boolean restored, closing, locationForeground;
     // Android scanner callbacks run on the main looper. A completion enqueues its final batch
     // first.
     private final ArrayList<JSONObject> pendingRows = new ArrayList<>();
@@ -69,7 +68,7 @@ public final class FieldCaptureService extends Service {
         thread.start();
         io = new Handler(thread.getLooper());
         db = new RfLedger(this, false);
-        feeds = new RfFeed(this, db);
+        EnvironmentEngine.get(this).attach(this, null);
         wake =
                 getSystemService(PowerManager.class)
                         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ddpocket:field-survey");
@@ -316,17 +315,6 @@ public final class FieldCaptureService extends Service {
                     }
                     if (loraEnd > now) {
                         end = Math.max(end, loraEnd);
-                        if (!refreshing) {
-                            refreshing = true;
-                            io.post(
-                                    () -> {
-                                        try {
-                                            feeds.refresh();
-                                        } catch (Exception ignored) {
-                                        }
-                                        main.post(() -> refreshing = false);
-                                    });
-                        }
                     }
                     observing = !runs.isEmpty();
                     long androidEnd = 0;
@@ -395,6 +383,12 @@ public final class FieldCaptureService extends Service {
                 try {
                     JSONObject e = BleEvents.observation(r, slot.id, slot.start, !screen, true);
                     if (e == null) return;
+                    EnvironmentEngine.get(FieldCaptureService.this)
+                            .bleSample(
+                                    e.getString("addr"),
+                                    r.getTimestampNanos(),
+                                    SystemClock.elapsedRealtimeNanos(),
+                                    r.getRssi());
                     slot.last = Math.max(slot.last, e.getLong("at"));
                     record(e);
                 } catch (Exception failure) {
@@ -625,6 +619,7 @@ public final class FieldCaptureService extends Service {
     public void onDestroy() {
         main.removeCallbacks(tick);
         closing = true;
+        EnvironmentEngine.get(this).detach(this, null);
         for (String src : new ArrayList<>(runs.keySet())) end(src, "interrupted");
         observing = false;
         if (wake.isHeld()) wake.release();

@@ -21,6 +21,7 @@ final class MeshArchive {
         JSONObject cursor =
                 db.queryJson("SELECT row FROM receipt WHERE name=?", key).optJSONObject(0);
         if (cursor != null && cursor.optBoolean("complete")) return true;
+        String receiver = cursor == null ? "" : cursor.optString("receiver_node");
         long offset = cursor == null ? 0 : cursor.getLong("offset");
         long packets = cursor == null ? 0 : cursor.getLong("packets");
         long expected = cursor == null ? -1 : cursor.getLong("expected_packets");
@@ -63,6 +64,7 @@ final class MeshArchive {
                                 || !sid.equals(summary.optString("id"))
                                 || RfEvidence.ms(summary, "ended") == 0)
                             throw new IOException("Mesh journal still active or invalid");
+                        receiver = summary.optString("node");
                         gps = summary.optInt("gps") == 1;
                         expected = summary.getLong("packets");
                     } else {
@@ -72,6 +74,7 @@ final class MeshArchive {
                         if ("packet".equals(row.optString("kind"))) {
                             if (!gps) row.remove("observer_gps");
                             JSONObject event = RfEvidence.packet(row, sid);
+                            if (!receiver.isEmpty()) event.put("receiver_node", receiver);
                             event.put("recorded_class", event.getString("class"))
                                     .put("class", "historical_import")
                                     .put("provenance", "Finalized Termux mesh packet journal")
@@ -85,6 +88,7 @@ final class MeshArchive {
                 db.receipt(
                         key,
                         new JSONObject()
+                                .put("receiver_node", receiver)
                                 .put("offset", offset)
                                 .put("seq", previous)
                                 .put("packets", packets)

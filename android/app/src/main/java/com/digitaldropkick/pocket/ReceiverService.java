@@ -32,6 +32,7 @@ public final class ReceiverService extends Service {
     PowerManager.WakeLock wake;
     LocationListener listener;
     JSONObject session, fix, counts, last;
+    final Map<String, JSONObject> incomingNodes = new LinkedHashMap<>();
     final ArrayList<JSONObject> early = new ArrayList<>();
     MeshWire.Framer frames;
     byte[] buffer = new byte[64];
@@ -49,33 +50,44 @@ public final class ReceiverService extends Service {
     private AwarenessListener awareness;
     final class AwarenessBinder extends Binder {
         void listen(AwarenessListener listener) {
-            io.post(() -> {
-                awareness = listener;
-                try {
-                    if (session != null) {
-                        listener.receiverState(session.optString("state"));
-                        return;
-                    }
-                    if (android.database.DatabaseUtils.longForQuery(db.getReadableDatabase(),
-                            "SELECT COUNT(*) FROM receiver_run WHERE ended IS NULL", null) > 0) {
-                        listener.receiverState("existing survey awaiting recovery");
-                        return;
-                    }
-                    temporary = true;
-                    volatileSeq = 0;
-                    selected = -1;
-                    deadline = mono() + 3600000L;
-                    session = new JSONObject().put("id", UUID.randomUUID().toString().replace("-", ""))
-                            .put("gps", 0).put("radio", true).put("packets", 0)
-                            .put("state", "opening").put("selected", -1);
-                    loadCounters();
-                    nextOpen = nextPublish = 0;
-                    io.post(loop);
-                } catch (Exception failure) {
-                    listener.receiverState("receiver unavailable");
-                    endTemporary();
-                }
-            });
+            io.post(
+                    () -> {
+                        awareness = listener;
+                        try {
+                            if (session != null) {
+                                listener.receiverState(session.optString("state"));
+                                return;
+                            }
+                            if (android.database.DatabaseUtils.longForQuery(
+                                            db.getReadableDatabase(),
+                                            "SELECT COUNT(*) FROM receiver_run WHERE ended IS NULL",
+                                            null)
+                                    > 0) {
+                                listener.receiverState("existing survey awaiting recovery");
+                                return;
+                            }
+                            temporary = true;
+                            volatileSeq = 0;
+                            selected = -1;
+                            deadline = mono() + 3600000L;
+                            session =
+                                    new JSONObject()
+                                            .put(
+                                                    "id",
+                                                    UUID.randomUUID().toString().replace("-", ""))
+                                            .put("gps", 0)
+                                            .put("radio", true)
+                                            .put("packets", 0)
+                                            .put("state", "opening")
+                                            .put("selected", -1);
+                            loadCounters();
+                            nextOpen = nextPublish = 0;
+                            io.post(loop);
+                        } catch (Exception failure) {
+                            listener.receiverState("receiver unavailable");
+                            endTemporary();
+                        }
+                    });
         }
         void detach(AwarenessListener listener) {
             io.post(() -> {
@@ -91,6 +103,7 @@ public final class ReceiverService extends Service {
         if (!temporary) return;
         io.removeCallbacks(loop);
         releaseLink();
+        incomingNodes.clear();
         early.clear();
         session = null;
         fix = null;
@@ -116,6 +129,7 @@ public final class ReceiverService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        EnvironmentEngine.get(this).attach(this, null);
         usb = getSystemService(UsbManager.class);
         locations = getSystemService(LocationManager.class);
         db = new RfLedger(this, false);
@@ -405,7 +419,9 @@ public final class ReceiverService extends Service {
     private void publish() throws JSONException {
         session.put("heartbeat", now());
         if (!temporary) db.receiver(session);
-        if (awareness != null) awareness.receiverState(session.optString("state") + " · " + session.optString("detail"));
+        if (awareness != null)
+            awareness.receiverState(
+                    session.optString("state") + " · " + session.optString("detail"));
         nextPublish = mono() + 2500;
     }
 
@@ -451,6 +467,7 @@ public final class ReceiverService extends Service {
                 || link.controlTransfer(0x21, 0x22, 3, 0, null, 0, 1500) < 0)
             throw new IOException("CDC setup failed");
         frames = new MeshWire.Framer();
+        incomingNodes.clear();
         early.clear();
         candidateNode = "";
         candidateFirmware = "";
@@ -485,6 +502,7 @@ public final class ReceiverService extends Service {
             dataClaimed = false;
             controlClaimed = false;
         }
+        incomingNodes.clear();
         early.clear();
     }
 
@@ -498,7 +516,15 @@ public final class ReceiverService extends Service {
         }
         count("frames", 1);
         last.put("frame", now());
-        if (f.kind == 4) count("node_info_frames", 1);
+        if (f.kind == 4) {
+            count("node_info_frames", 1);
+            if (!temporary && f.cachedNode != null) {
+                if ("listening".equals(session.optString("state"))) cacheNode(f.cachedNode);
+                else if (incomingNodes.size() < 4096)
+                    incomingNodes.put(f.cachedNode.getString("node"), f.cachedNode);
+                else count("node_cache_overflow", 1);
+            }
+        }
         if (f.kind == 8) {
             throw new IOException("Radio reported restart");
         }
@@ -518,6 +544,8 @@ public final class ReceiverService extends Service {
                     .put("segments", session.optInt("segments") + 1);
             state("listening", "Configuration nonce and radio identity verified");
             nextHeartbeat = 0;
+            for (JSONObject n : incomingNodes.values()) cacheNode(n);
+            incomingNodes.clear();
             for (JSONObject row : early) packet(row);
             early.clear();
             return;
@@ -530,7 +558,26 @@ public final class ReceiverService extends Service {
         }
     }
 
+    private void cacheNode(JSONObject node) throws JSONException {
+        String receiver = session.optString("node");
+        if (receiver.isEmpty()) return;
+        db.getWritableDatabase()
+                .execSQL(
+                        "INSERT INTO mesh_node VALUES(?,?,?,?,?,?) ON CONFLICT(receiver,node) DO"
+                            + " UPDATE SET"
+                            + " long_name=coalesce(nullif(excluded.long_name,''),mesh_node.long_name),short_name=coalesce(nullif(excluded.short_name,''),mesh_node.short_name),updated=excluded.updated",
+                        new Object[] {
+                            receiver,
+                            node.getString("node"),
+                            node.optString("long_name"),
+                            node.optString("short_name"),
+                            System.currentTimeMillis(),
+                            "Radio node database"
+                        });
+    }
+
     private void packet(JSONObject p) throws Exception {
+        p.put("receiver_node", session.optString("node"));
         String sid = session.getString("id");
         MeshWire.classify(
                 p,
@@ -541,7 +588,7 @@ public final class ReceiverService extends Service {
                 fix);
         JSONObject event;
         if (temporary) {
-            event = RfEvidence.packet(p.put("seq", ++volatileSeq), sid);
+            event = RfEvidence.packet(p.put("seq", ++volatileSeq), sid).put("temporary_usb", true);
         } else {
             android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
             sql.beginTransaction();
@@ -631,19 +678,24 @@ public final class ReceiverService extends Service {
                             if (level >= 0) {
                                 session.put("battery_percent", level);
                                 if (FieldPower.critical(power)) {
-                                    finish("partial", temporary ? "Critical battery · passive receiver stopped" : "Critical handset battery · survey saved");
+                                    finish(
+                                            "partial",
+                                            temporary
+                                                    ? "Critical battery · passive receiver stopped"
+                                                    : "Critical handset battery · survey saved");
                                     return;
                                 }
                                 session.put("battery_warning", FieldPower.low(power));
                             }
                             publish();
-                            if (!temporary) foreground(
-                                    session.optInt("gps") == 1,
-                                    session.optString("state")
-                                            + " · "
-                                            + session.optLong("packets")
-                                            + " packet receipts"
-                                            + (FieldPower.low(power) ? " · low battery" : ""));
+                            if (!temporary)
+                                foreground(
+                                        session.optInt("gps") == 1,
+                                        session.optString("state")
+                                                + " · "
+                                                + session.optLong("packets")
+                                                + " packet receipts"
+                                                + (FieldPower.low(power) ? " · low battery" : ""));
                         }
                         if (!paused && session.optBoolean("radio", true)) {
                             try {
@@ -714,6 +766,7 @@ public final class ReceiverService extends Service {
                     db.close();
                     thread.quitSafely();
                 });
+        EnvironmentEngine.get(this).detach(this, null);
         super.onDestroy();
     }
 }

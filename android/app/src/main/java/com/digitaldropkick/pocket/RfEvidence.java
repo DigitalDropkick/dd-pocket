@@ -103,6 +103,10 @@ final class RfEvidence {
                         .put("packet_id", p.optLong("packet_id"))
                         .put("hop_start", p.opt("hop_start"))
                         .put("hop_limit", p.opt("hop_limit"));
+        for (String key :
+                new String[] {
+                    "receiver_node", "destination", "relay_node", "next_hop", "arrival_phase"
+                }) if (p.has(key) && !p.isNull(key)) e.put(key, p.get(key));
         double snr = p.optDouble("snr");
         if (Double.isFinite(snr) && Math.abs(snr) <= 128) e.put("snr", snr);
         JSONObject fix = p.optJSONObject("observer_gps");

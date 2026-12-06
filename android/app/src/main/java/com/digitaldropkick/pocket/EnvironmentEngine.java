@@ -1,0 +1,312 @@
+package com.digitaldropkick.pocket;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.os.*;
+
+import org.json.*;
+
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.function.Consumer;
+
+/** Process-wide projection owner. Receivers keep their original service and storage ownership. */
+final class EnvironmentEngine {
+    private static EnvironmentEngine instance;
+
+    static synchronized EnvironmentEngine get(Context context) {
+        if (instance == null) instance = new EnvironmentEngine(context.getApplicationContext());
+        return instance;
+    }
+
+    interface BleSample {
+        void received(String address, long measuredNanos, long arrivalNanos, int dbm);
+    }
+
+    private final Set<BleSample> sampleListeners = new LinkedHashSet<>();
+
+    void sampleListener(BleSample l, boolean enabled) {
+        if (enabled) sampleListeners.add(l);
+        else sampleListeners.remove(l);
+    }
+
+    void bleSample(String address, long at, long arrival, int dbm) {
+        for (BleSample l : sampleListeners) l.received(address, at, arrival, dbm);
+    }
+
+    final RfLedger disk, memory;
+    final ObservationWindow window;
+    final RfFeed feed;
+    final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService polling = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Set<Object> owners = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Consumer<EnvironmentState>> listeners = new LinkedHashSet<>();
+    private final Context context;
+    private final AtomicBoolean building = new AtomicBoolean(),
+            reading = new AtomicBoolean(),
+            draining = new AtomicBoolean();
+    private final ArrayBlockingQueue<JSONObject> pending = new ArrayBlockingQueue<>(2048);
+    private final ConcurrentHashMap<String, AtomicLong> rejected = new ConcurrentHashMap<>();
+    private final ArrayDeque<JSONObject> temporaryPackets = new ArrayDeque<>();
+    private final Map<String, JSONObject> timeline = new LinkedHashMap<>();
+    private final Map<String, JSONObject> previouslyObserved = new HashMap<>();
+    private final Map<String, String> states = new TreeMap<>();
+    private final Map<String, JSONObject> temporaryHealth = new ConcurrentHashMap<>();
+    private long seq, started, lastPoll, previousRef = -1;
+    private volatile long pollMs;
+    private volatile String pollError = "", ingestError = "";
+    volatile EnvironmentState latest;
+
+    private EnvironmentEngine(Context c) {
+        context = c;
+        disk = new RfLedger(c, false);
+        memory = new RfLedger(c, false, true);
+        window = new ObservationWindow(disk, memory);
+        feed = new RfFeed(c, disk);
+    }
+
+    void attach(Object owner, Consumer<EnvironmentState> listener) {
+        if (listener != null) {
+            listeners.add(listener);
+            if (latest != null) listener.accept(latest);
+        }
+        if (owners.add(owner) && owners.size() == 1) {
+            started = System.currentTimeMillis();
+            main.post(tick);
+        }
+    }
+
+    void detach(Object owner, Consumer<EnvironmentState> listener) {
+        listeners.remove(listener);
+        owners.remove(owner);
+        if (owners.isEmpty()) main.removeCallbacks(tick);
+    }
+
+    void invalidate() {
+        main.post(
+                () -> {
+                    if (!owners.isEmpty()) request();
+                });
+    }
+
+    void temporaryStatus(String source, String detail, boolean on) {
+        if (!on) {
+            temporaryHealth.remove(source);
+            return;
+        }
+        try {
+            temporaryHealth.put(
+                    source,
+                    new JSONObject().put("at", System.currentTimeMillis()).put("state", detail));
+        } catch (JSONException ignored) {
+        }
+    }
+
+    void offer(JSONObject raw) {
+        if (!pending.offer(raw)) {
+            rejected.computeIfAbsent(raw.optString("src"), k -> new AtomicLong()).incrementAndGet();
+            return;
+        }
+        if (draining.compareAndSet(false, true)) worker.execute(this::drain);
+    }
+
+    private void drain() {
+        try {
+            android.database.sqlite.SQLiteDatabase sql = memory.getWritableDatabase();
+            sql.beginTransaction();
+            try {
+                for (int n = 0; n < 128; n++) {
+                    JSONObject e = pending.poll();
+                    if (e == null) break;
+                    try {
+                        window.accept(e);
+                        if (e.optBoolean("temporary_usb")) {
+                            if (temporaryPackets.size() == 512) temporaryPackets.removeFirst();
+                            temporaryPackets.addLast(e);
+                        }
+                    } catch (Exception ex) {
+                        ingestError = "Temporary observation: " + ex.getClass().getSimpleName();
+                        rejected.computeIfAbsent(e.optString("src"), k -> new AtomicLong())
+                                .incrementAndGet();
+                    }
+                }
+                sql.setTransactionSuccessful();
+            } finally {
+                sql.endTransaction();
+            }
+        } catch (Exception e) {
+            ingestError = "Projection storage: " + e.getClass().getSimpleName();
+        } finally {
+            draining.set(false);
+            if (!pending.isEmpty() && draining.compareAndSet(false, true))
+                worker.execute(this::drain);
+        }
+    }
+
+    private final Runnable tick =
+            new Runnable() {
+                public void run() {
+                    if (owners.isEmpty()) return;
+                    request();
+                    main.postDelayed(this, 500);
+                }
+            };
+
+    private void request() {
+        long scheduled = SystemClock.elapsedRealtime();
+        if (scheduled - lastPoll >= 1000 && reading.compareAndSet(false, true)) {
+            lastPoll = scheduled;
+            polling.execute(
+                    () -> {
+                        long t = SystemClock.elapsedRealtime();
+                        try {
+                            feed.refresh();
+                            pollError =
+                                    feed.status.contains("incomplete")
+                                                    || feed.status.contains("Unavailable report")
+                                            ? feed.status
+                                            : "";
+                        } catch (Exception e) {
+                            pollError = "Receiver journal: " + e.getClass().getSimpleName();
+                        } finally {
+                            pollMs = SystemClock.elapsedRealtime() - t;
+                            reading.set(false);
+                        }
+                    });
+        }
+        if (!building.compareAndSet(false, true)) return;
+        long opened = started;
+        worker.execute(
+                () -> {
+                    long beginning = SystemClock.elapsedRealtime();
+                    try {
+                        long now = System.currentTimeMillis();
+                        window.refresh(now);
+                        long projected = SystemClock.elapsedRealtime();
+                        JSONObject health = disk.observationHealth();
+                        for (Map.Entry<String, JSONObject> e : temporaryHealth.entrySet()) {
+                            JSONObject durable = health.optJSONObject(e.getKey());
+                            if (durable == null
+                                    || !RfEvidence.recent(durable.optLong("at"), now, 15000)
+                                    || !"collecting".equals(durable.optString("state")))
+                                health.put(e.getKey(), e.getValue());
+                        }
+                        EnvironmentState s =
+                                EnvironmentState.read(
+                                        memory.getReadableDatabase(),
+                                        disk.getReadableDatabase(),
+                                        ++seq,
+                                        now,
+                                        opened,
+                                        context.getSharedPreferences("live-awareness", 0)
+                                                .getLong("reference", 0),
+                                        health);
+                        long ref =
+                                context.getSharedPreferences("live-awareness", 0)
+                                        .getLong("reference", 0);
+                        if (ref == previousRef)
+                            for (String id : s.missing)
+                                if (previouslyObserved.containsKey(id)) {
+                                    JSONObject last = previouslyObserved.get(id);
+                                    if (last != null)
+                                        s.event(
+                                                last,
+                                                now,
+                                                "Expected identity without recent reception");
+                                }
+                        previousRef = ref;
+                        previouslyObserved.clear();
+                        previouslyObserved.putAll(s.current);
+                        for (String src : RfEvidence.SOURCES) {
+                            JSONObject h = health.optJSONObject(src);
+                            String status =
+                                    h == null ? "Unavailable" : h.optString("state", "Unavailable");
+                            String old = states.put(src, status);
+                            if (old != null && !old.equals(status) && h != null)
+                                s.event(
+                                        new JSONObject()
+                                                .put("src", src)
+                                                .put("source_event", true)
+                                                .put("state", status)
+                                                .put("name", "Receiver"),
+                                        now,
+                                        "Receiver " + old + " → " + status);
+                            long[] raw = window.stages.getOrDefault(src, new long[5]);
+                            long extra = rejected.containsKey(src) ? rejected.get(src).get() : 0;
+                            s.stages.put(
+                                    src,
+                                    new long[] {
+                                        raw[0] + extra,
+                                        raw[1],
+                                        raw[2],
+                                        raw[3],
+                                        extra,
+                                        window.lostBySource.getOrDefault(src, 0L)
+                                    });
+                        }
+                        for (JSONObject event : s.events) {
+                            String key =
+                                    event.optString("src")
+                                            + "/"
+                                            + event.optString("addr")
+                                            + "/"
+                                            + event.optLong("at")
+                                            + "/"
+                                            + event.optString("change");
+                            timeline.putIfAbsent(key, event);
+                        }
+                        timeline.values().removeIf(e -> e.optLong("at") < now - RfEvidence.WINDOW);
+                        while (timeline.size() > 128)
+                            timeline.remove(timeline.keySet().iterator().next());
+                        s.events.clear();
+                        s.events.addAll(timeline.values());
+                        s.events.sort((a, b) -> Long.compare(b.optLong("at"), a.optLong("at")));
+                        temporaryPackets.removeIf(e -> e.optLong("at") < now - RfEvidence.WINDOW);
+                        s.temporaryMesh.addAll(temporaryPackets);
+                        s.lastIngestionLatency = window.lastLatency;
+                        try (Cursor writer =
+                                disk.getReadableDatabase()
+                                        .rawQuery(
+                                                "SELECT"
+                                                    + " f.sources,f.id,f.started,f.state,w.received,w.inserted,w.duplicates,w.failed"
+                                                    + " FROM field_run f JOIN write_health w ON"
+                                                    + " f.id=w.sid WHERE f.id=(SELECT x.id FROM"
+                                                    + " field_run x WHERE x.sources=f.sources ORDER"
+                                                    + " BY x.started DESC LIMIT 1)",
+                                                null)) {
+                            while (writer.moveToNext())
+                                s.durableWriters.put(writer.getString(0), RfLedger.columns(writer));
+                        }
+                        s.backlog = window.backlog;
+                        s.queuedTemporary = pending.size();
+                        s.evictions = window.capacityEvictions;
+                        s.queueMs = beginning - scheduled;
+                        s.ingestMs = projected - beginning;
+                        s.pollMs = pollMs;
+                        s.projectionMs = SystemClock.elapsedRealtime() - projected;
+                        s.error = (ingestError + " " + pollError).trim();
+                        main.post(
+                                () -> {
+                                    latest = s;
+                                    for (Consumer<EnvironmentState> l : new ArrayList<>(listeners))
+                                        l.accept(s);
+                                });
+                    } catch (Exception e) {
+                        ingestError = "Environment projection: " + e.getClass().getSimpleName();
+                        main.post(
+                                () -> {
+                                    for (Consumer<EnvironmentState> l : new ArrayList<>(listeners))
+                                        l.accept(null);
+                                });
+                    } finally {
+                        building.set(false);
+                    }
+                });
+    }
+
+    String diagnosticError() {
+        return (ingestError + " " + pollError).trim();
+    }
+}

@@ -120,7 +120,7 @@ final class MeshWire {
         int kind;
         long node, nonce;
         String firmware = "";
-        JSONObject packet;
+        JSONObject packet, cachedNode;
     }
 
     static Frame parse(byte[] payload) throws Exception {
@@ -133,7 +133,26 @@ final class MeshWire {
             if (f.number == 7 && f.wire == 0) result.nonce = f.value;
             if (f.wire != 2) continue;
             if (f.number == 2) result.packet = packet(f.bytes);
-            else if (f.number == 3 || f.number == 13)
+            else if (f.number == 4) {
+                JSONObject node = new JSONObject();
+                while (f.bytes.hasRemaining()) {
+                    Field v = new Field(f.bytes);
+                    if (v.number == 1 && v.wire == 0 && v.value > 0 && v.value <= 0xffffffffL)
+                        node.put("node", String.format(Locale.ROOT, "!%08x", v.value));
+                    if (v.number == 2 && v.wire == 2)
+                        while (v.bytes.hasRemaining()) {
+                            Field u = new Field(v.bytes);
+                            if ((u.number == 2 || u.number == 3)
+                                    && u.wire == 2
+                                    && u.bytes.remaining() <= 128)
+                                node.put(
+                                        u.number == 2 ? "long_name" : "short_name",
+                                        RfEvidence.bounded(
+                                                StandardCharsets.UTF_8.decode(u.bytes).toString()));
+                        }
+                }
+                if (node.has("node")) result.cachedNode = node;
+            } else if (f.number == 3 || f.number == 13)
                 while (f.bytes.hasRemaining()) {
                     Field v = new Field(f.bytes);
                     if (v.number != 1) continue;
@@ -155,6 +174,15 @@ final class MeshWire {
                 case 1:
                     if (f.wire == 5 && f.value != 0)
                         row.put("source", String.format(Locale.ROOT, "!%08x", f.value));
+                    break;
+                case 2:
+                    if (f.wire == 5)
+                        row.put("destination", String.format(Locale.ROOT, "!%08x", f.value));
+                    break;
+                case 18:
+                case 19:
+                    if (f.wire == 0 && f.value >= 0 && f.value <= 255)
+                        row.put(f.number == 19 ? "relay_node" : "next_hop", f.value);
                     break;
                 case 6:
                     if (f.wire == 5) row.put("packet_id", f.value);

@@ -16,7 +16,15 @@ final class ObservationWindow {
     private final RfLedger disk, buffer;
     private final Set<String> labels = new HashSet<>();
     private long cursor, prunedAt;
-    volatile long capacityEvictions;
+    volatile long capacityEvictions, backlog;
+    final Map<String, long[]> stages = new TreeMap<>();
+    final Map<String, Long> lostBySource = new TreeMap<>();
+    long lastLatency;
+    // Limit each receiver in memory and remove surplus samples from noisy identities first.
+    static final String EVICT_SQL =
+            "DELETE FROM observation WHERE rowid IN (SELECT rid FROM (SELECT rowid"
+                + " rid,t,row_number() OVER(PARTITION BY radio_addr ORDER BY t DESC,rowid DESC)"
+                + " depth FROM observation WHERE src=?) ORDER BY depth DESC,t,rid LIMIT ?)";
 
     void forgetLabels() {
         labels.clear();
@@ -44,6 +52,9 @@ final class ObservationWindow {
     }
 
     void accept(JSONObject raw) throws JSONException {
+        String src = raw.optString("src");
+        long[] counts = stages.computeIfAbsent(src, k -> new long[5]);
+        counts[0]++;
         if (AssetRegistry.protocol(raw.optString("src")).isEmpty()) return;
         // Receipt summaries have no individual frame timestamp. Historical imports are replay-only.
         if (Arrays.asList("dwell", "dwell_summary", "historical_import")
@@ -54,7 +65,13 @@ final class ObservationWindow {
         // prefixes.
         JSONObject e = new JSONObject(raw.toString());
         e.put("key", frameKey(raw)).put("raw_ref", raw.optString("raw_ref", raw.optString("key")));
-        buffer.add(e);
+        counts[1]++;
+        if (buffer.add(e)) counts[2]++;
+        else counts[3]++;
+        lastLatency =
+                Math.max(
+                        0,
+                        System.currentTimeMillis() - raw.optLong("ingested_at", raw.optLong("at")));
     }
 
     void reset() {
@@ -92,15 +109,30 @@ final class ObservationWindow {
             if (!more) nextCursor = high;
             if (now - prunedAt >= 1000) {
                 dst.delete("observation", "t<?", new String[] {"" + (now - RfEvidence.WINDOW)});
-                long count =
-                        DatabaseUtils.longForQuery(dst, "SELECT count(*) FROM observation", null);
-                if (count > MAX_VOLATILE_ROWS)
-                    capacityEvictions +=
-                            dst.delete(
-                                    "observation",
-                                    "rowid IN (SELECT rowid FROM observation ORDER BY t,rowid LIMIT"
-                                        + " ?)",
-                                    new String[] {"" + (count - MAX_VOLATILE_ROWS)});
+                Map<String, Long> excess = new LinkedHashMap<>();
+                try (Cursor groups =
+                        dst.rawQuery("SELECT src,count(*) FROM observation GROUP BY src", null)) {
+                    while (groups.moveToNext()) {
+                        String source = groups.getString(0);
+                        int quota =
+                                RfEvidence.BLE.equals(source)
+                                        ? 12000
+                                        : RfEvidence.WIFI.equals(source)
+                                                ? 5000
+                                                : RfEvidence.LORA.equals(source)
+                                                        ? 3000
+                                                        : RfEvidence.NATIVE.equals(source)
+                                                                ? 2500
+                                                                : 1500;
+                        long surplus = groups.getLong(1) - quota;
+                        if (surplus > 0) excess.put(source, surplus);
+                    }
+                }
+                for (Map.Entry<String, Long> group : excess.entrySet()) {
+                    dst.execSQL(EVICT_SQL, new Object[] {group.getKey(), group.getValue()});
+                    capacityEvictions += group.getValue();
+                    lostBySource.merge(group.getKey(), group.getValue(), Long::sum);
+                }
                 if (labels.size() > 4096) labels.clear();
                 prunedAt = now;
             }
@@ -109,6 +141,7 @@ final class ObservationWindow {
             dst.endTransaction();
         }
         cursor = nextCursor;
+        backlog = Math.max(0, high - cursor);
     }
 
     static JSONObject totals(SQLiteDatabase db, long from, long until, String sid)

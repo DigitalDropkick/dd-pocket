@@ -399,6 +399,7 @@ final class LiveDetails {
                             + " related "
                             + (data.family.size() == 1 ? "interface" : "interfaces"));
         }
+        action(body, "Baseline Manager", () -> BaselineManager.open(owner, row));
         action(
                 body,
                 data.expected ? "Remove from site baseline" : "Add to site baseline",

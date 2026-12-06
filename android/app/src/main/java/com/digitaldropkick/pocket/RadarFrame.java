@@ -11,7 +11,7 @@ import java.util.List;
 /** Counts journal rows in the time window before limiting the number of distinct plot points. */
 final class RadarFrame {
     final List<JSONObject> points = new ArrayList<>();
-    long received, filtered, eligible;
+    long received, filtered, eligible, sequence, unfiltered;
 
     static RadarFrame read(
             RfLedger ledger,

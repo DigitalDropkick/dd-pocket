@@ -23,11 +23,11 @@ final class RfFeed {
     final Context context;
     final RfLedger db;
     final Map<String, String> previous = new HashMap<>();
-    boolean linked, loraReadable, wifiReadable;
+    volatile boolean linked, loraReadable, wifiReadable;
     private long nextDirectoryRead;
     private final Set<String> incomplete = new LinkedHashSet<>();
     private final Set<String> meshArchives = new LinkedHashSet<>();
-    String status = "Reports folder unlinked";
+    volatile String status = "Reports folder unlinked";
 
     RfFeed(Context c, RfLedger db) {
         context = c;
