@@ -31,12 +31,13 @@ When you authorize the physical install, transfer only the verified signed APK o
 ```bash
 set -e
 umask 077
-bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" 12
+version_code=13
+bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" "$version_code"
 test ! -e "$signed"
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$owner_keystore" --ks-key-alias "$owner_alias" \
   --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
   --v4-signing-enabled false --out "$signed" "$unsigned"
-bash release/verify-apk.sh signed "$signed" "$cert_sha" 12 "$unsigned"
+bash release/verify-apk.sh signed "$signed" "$cert_sha" "$version_code" "$unsigned"
 ```
 
 Keep signed and unsigned hashes, public certificate pin, version, source revision and backend fingerprint as the release receipt. The verifier checks alignment, package, version, debuggability, modern signature, single signer and identical uncompressed entries to the reviewed input. CI receives only unsigned builds. Increment the version code for every subsequent update under this ID.
