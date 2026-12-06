@@ -44,4 +44,17 @@ The Acer installed the owner-signed code 20 in place on the LE2115, verified the
 
 On the signed OnePlus, opening Inventory with normal managed Wi-Fi produced a completed scan at 14:57:40 handset time. The screen listed 24 BSSIDs and reported 17 fresh measurements. A tapped row opened the Wi-Fi observation dialog with BSSID, received signal, frequency and measurement time. The screen returned to Home. These are access-point interface observations, and the two counters have different scopes.
 
-The remaining hardware test is an owned DDM1 transmission while the graph is open, a second controlled transmission after moving the handset, and the marker's position when looking back. Verify a quiet interval, then stop the survey and check its saved packet totals. Do this before undertaking broader navigation simplification.
+### DDM1 and camera on the signed OnePlus
+
+The operator connected DDM1 and granted USB permission. The first two-minute survey reached **Native USB · listening**. With the survey still open, the camera overlay showed the delivery count increase from one to two. It showed zero receiving-link graph samples and waited for a timed USB reception. The physical camera later reported that tracking needed more light.
+
+| Saved survey | Elapsed | USB evidence | Packet evidence | End receipt |
+| --- | ---: | --- | --- | --- |
+| First | 120 s | 1 segment, 131 frames, 25,353 bytes | 2 local, 0 fresh incoming RF, 0 historical | `insufficient`, bounded window ended |
+| Second | 34 s | Awaiting USB, 0 segments, 0 frames | 0 deliveries | `partial`, critical handset battery, saved at 5% |
+
+The first session's two local deliveries supplied neither RSSI nor SNR. The second had a two-minute limit and reached the existing critical-battery stop before a USB segment opened. A read-only check of the receiver journal confirmed both end receipts and zero open receiver sessions. These runs verify the in-sweep delivery counter, exclusion of local packets from the RF plot, and low-battery preservation on this handset. The evidence does not establish receipt of the operator's test message.
+
+After recharging, open **Home → LoRa USB → Start survey → Camera overlay** with DDM1 attached. Wait for **Native USB · listening** before sending from a second owned radio. Verify a new incoming RF delivery and its RSSI or SNR on the open graph. With visual tracking active in a well-lit area, move the handset, repeat once, and inspect its sampled positions. Reconcile the saved incoming count at the end. Both real RF graph updates and a camera marker tied to a real reception remain pending.
+
+The emulator history regression at `8f6416ced39c57724ea1bf15330b0a020c8f351a` now scrolls to the exact site in an accumulated test inventory. Its rerun preserved at least 69,125 synthetic journal rows and read all six pages of a 132-packet session. The change affects the test harness only. [CI for the test change](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47695516746)

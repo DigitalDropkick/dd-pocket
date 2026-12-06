@@ -2,7 +2,7 @@
 
 ## RC4.16 physical acceptance
 
-Use the owner-signed candidate to check a controlled DDM1 transmission during a sweep, then a second transmission after moving the receiver. Confirm the live RSSI or SNR graph updates on the camera, inspect the sampled handset position, and reconcile the completed session. Managed Wi-Fi Inventory and AP details passed the physical check on the installed build. Follow this acceptance with the owner's requested simplification of the routine controls. [Exact steps and limits](docs/rc4/live-mesh-camera.md)
+Recharge the OnePlus before the next DDM1 test. The signed build has demonstrated live USB delivery counts, local-packet exclusion and a saved critical-battery stop. Once **Native USB · listening** is visible and the camera overlay is open, send from another owned radio. Verify the fresh packet and graph sample, move the handset under good visual tracking, repeat once and reconcile the saved session. Managed Wi-Fi Inventory and AP details passed the physical check. Follow reception and camera acceptance with the owner's requested simplification of the routine controls. [Exact steps and limits](docs/rc4/live-mesh-camera.md)
 
 ## RC4.15 acceptance
 

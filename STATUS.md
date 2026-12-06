@@ -2,7 +2,9 @@
 
 ## RC4.16 installed · active sweep and managed Wi-Fi inventory
 
-Candidate `c5475e43af1364dec284c3b2597d31b46473325f` follows committed USB deliveries during a sweep, overlays the receiving-link graph on the camera, and populates Inventory from managed Android scans. Two independent unsigned builds matched. All 78 JVM tests passed. The Android 13 emulator displayed two incoming test RF measurements out of five deliveries during an open session, opened and stopped the actual USB service with no attached radio, and listed a framework Wi-Fi observation with Termux disabled. GitHub CI reproduced the unsigned APK. The owner-signed update installed over USB on the LE2115. The installed digest and aggregate data counts were verified. Physical Wi-Fi Inventory listed 24 BSSIDs with 17 fresh measurements and opened a measured AP’s details. The remaining acceptance step is a controlled DDM1 transmission and camera walk. [Operating guide and evidence](docs/rc4/live-mesh-camera.md)
+Installed product `c5475e43af1364dec284c3b2597d31b46473325f` follows committed USB deliveries during a sweep, overlays the receiving-link graph on the camera, and populates Inventory from managed Android scans. All 78 JVM tests passed. The Android 13 emulator plotted two incoming RF fixtures out of five deliveries. GitHub CI reproduced both independent unsigned builds. The signed OnePlus installation preserved the checked data counts. Physical Wi-Fi Inventory listed 24 BSSIDs with 17 fresh measurements and opened a measured AP’s details.
+
+With DDM1 connected, the signed handset's camera overlay showed the live USB delivery count rise to two. Both packets were local and the receiving-link plot had zero samples. The first survey saved at its two-minute limit. A second saved a partial receipt at 5% battery before USB opened. Verification of an incoming RF graph point and its sampled handset position requires a fresh transmission from a second owned radio. [Operating guide and evidence](docs/rc4/live-mesh-camera.md)
 
 ## RC4.15 field readings installed
 
