@@ -1,7 +1,6 @@
 """Exercise held generations, bulk site edits and full mesh history on a disposable Android 13 AVD."""
 from pathlib import Path
 import json
-import os
 import re
 import subprocess
 import sys
@@ -47,14 +46,10 @@ def run(apk, screenshots):
     def shot(name):
         screenshots.mkdir(parents=True,exist_ok=True)
         (screenshots/(name+".png")).write_bytes(subprocess.check_output(["adb","-s",serial,"exec-out","screencap","-p"]))
-    def field(label,s):
-        o=ui(description=label,className="android.widget.EditText")
-        if not o.exists:o=ui(className="android.widget.EditText")
-        o.set_text(s);ui.press("back")
     assert ui(description="Home tab").wait(timeout=10)
     ref=int(sql("INSERT INTO site_reference(site,name,origin) VALUES("+quote(site)+",'Exact interfaces','operator');SELECT last_insert_rowid()"))
     for i,(src,addr,kind) in enumerate([("Android Wi-Fi",ids[0],"platform_update"),("Bluetooth LE",ids[1],"advertisement")]):
-        insert(dict(src=src,addr=addr,at=stamp,key=sid+"/"+str(i),session=sid,name="RC413 bench "+str(i),rssi=-48-i,**{"class":kind}))
+        insert(dict(src=src,addr=addr,at=stamp,key=sid+"/initial-"+sid+"-"+str(i),session=sid,name="RC413 bench "+str(i),rssi=-48-i,**{"class":kind}))
     click("Baseline Manager");click("Select site");ui(textStartsWith=site).click();click("Import saved survey")
     assert ui(text="Saved survey candidates").wait(timeout=6)
     # Find the candidate by start time and the two measured sources.
@@ -72,17 +67,25 @@ def run(apk, screenshots):
     print("Two reviewed interfaces committed atomically, survived a cold restart and were undone. Frozen revision count remained zero.",flush=True)
     home()
     # The bulk review and cold restart can outlast the BLE freshness window.
+    click("Open overview")
+    # An AVD may still be catching up on a previous overload fixture. Await its journal
+    # cursor before publishing the two ephemeral comparison observations.
+    click("Receiver diagnostics")
+    panel = ui(textContains="Latest ingestion-to-window")
+    assert panel.wait(timeout=10)
+    wait_for(lambda: "durable row-ID lag 0 ·" in panel.get_text(), 100)
+    click("Done")
+    for _ in range(5): ui.swipe_ext("down",scale=.8)
     measured = int(shell("date", "+%s")) * 1000 - 500
     for i, (src, addr, kind) in enumerate([("Android Wi-Fi", ids[0], "platform_update"), ("Bluetooth LE", ids[1], "advertisement")]):
-        insert(dict(src=src, addr=addr, at=measured, key=sid+"/held/"+str(i), session=sid,
+        insert(dict(src=src, addr=addr, at=measured, key=sid+"/held-"+sid+"-"+str(i), session=sid,
                     name="RC413 bench "+str(i), samples=1, rssi=-48-i, **{"class":kind}))
-    click("Open overview")
     def has_current():
         label=ui(textContains="current identities")
         if not label.exists: return False
         match=re.search(r"(\d+) current identities",label.get_text())
         return bool(match and int(match[1])>=2)
-    wait_for(has_current)
+    wait_for(has_current, 30)
     click("Hold reading")
     gen=ui(textStartsWith="Sequence ").get_text();seq=int(re.search(r"Sequence (\d+)",gen)[1])
     base=int(re.search(r"(\d+) current identities",ui(textContains="current identities").get_text())[1])
@@ -95,16 +98,46 @@ def run(apk, screenshots):
     cache="!7F000099"
     sql("INSERT OR REPLACE INTO mesh_node VALUES("+",".join(map(quote,(rx,cache,"Synthetic cache","SYN",stamp,"Radio node database")))+")")
     # Older packet rows stay outside the two-minute live classification. Complete-session pagination must reach every one.
+    fixes = [{"lat":0.001+i*.0001, "lon":0.001+i*.0001, "accuracy_m":5.0,
+              "time":(stamp-470000+i*1000)/1000} for i in range(4)]
+    for fix in fixes:
+        args = (sid, "fix", int(fix["time"]*1000), json.dumps(fix))
+        sql("INSERT INTO session_event(sid,kind,t,row) VALUES("+",".join(map(quote,args))+")")
+    original = {"class":"fresh", "source":node, "path":"relayed", "packet_id":131,
+                "relay_node":19, "receiver_node":rx, "observer_gps":fixes[1]}
+    args = (sid, "packet", stamp-469000, json.dumps(original))
+    seq = int(sql("INSERT INTO session_event(sid,kind,t,row) VALUES("+",".join(map(quote,args))+");SELECT last_insert_rowid()"))
     for i in range(132):
         klass=("fresh","fresh","local","mqtt","unverified","historical")[i%6]
         path=("relayed","no_hop_decrement","unknown")[i%3]
-        insert(dict(src="LoRa",addr=node,at=stamp-600000+i*1000,key=sid+"/mesh/"+str(i),session=sid,name="Synthetic mesh",rssi=-79,snr=1.25,receiver_node=rx,packet_id=i,hop_start=3,hop_limit=2 if path=="relayed" else 3,path=path,**{"class":klass}))
+        key = sid+"/mesh/"+str(i)
+        extras = {}
+        if i == 131:
+            key, klass, path = sid+"/"+str(seq), "fresh", "relayed"
+            extras = {"fix":fixes[1], "relay_node":19}
+        insert(dict(src="LoRa",addr=node,at=stamp-600000+i*1000,key=key,session=sid,name="Synthetic mesh",rssi=-79,snr=1.25,receiver_node=rx,packet_id=i,hop_start=3,hop_limit=2 if path=="relayed" else 3,path=path,**{"class":klass},**extras))
     click("Mesh workspace");click("Node inventory");assert ui(textContains="Synthetic cache").wait(timeout=7);ui.press("back")
     click("Time window");click("Complete session")
     assert ui(text="Complete mesh session").wait(timeout=5);ui(textContains="132 packets").click()
     wait_for(lambda:ui(textContains="132 journal packets").exists)
     assert ui(textContains="0 fresh received RF").exists
     shot("mesh-workspace")
+    click("GPS route");assert ui(textContains="4 plotted receiver GPS fixes").wait(timeout=7)
+    shot("mesh-route")
+    click("Reception markers");assert ui(textContains="1 packet(s) with eligible receiver GPS").wait(timeout=7)
+    shot("mesh-reception")
+    for _ in range(9):
+        packet = ui(text=node.upper())
+        if packet.exists:
+            packet[0].click()
+            break
+        ui.swipe_ext("up", scale=.48)
+    assert ui(text="Packet evidence").wait(timeout=5)
+    assert ui(textContains="Packet ID 131").exists
+    click("Evidence fields");assert ui(text="Recorded receiver packet").wait(timeout=4)
+    assert ui(textContains='"relay_node": 19').exists
+    click("Done")
+    print("Selected session plotted four independent receiver GPS fixes and one packet-linked fix. The packet drilldown read the original native event.",flush=True)
     for n in range(5):click("Older packets")
     assert ui(textContains="Page 6").wait(timeout=7)
     print("Read all six pages of a 132-packet session, retained cached node names and kept historical traffic outside fresh RF totals.",flush=True)
