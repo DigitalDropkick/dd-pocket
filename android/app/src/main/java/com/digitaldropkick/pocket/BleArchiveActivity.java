@@ -37,8 +37,52 @@ public final class BleArchiveActivity extends Activity {
         });reload(null);
     }
     private void reload(String message){
-        io.execute(()->{try{List<Path> saved=library.list(bleOnly);runOnUiThread(()->{if(!isDestroyed()){files=saved;draw();if(message!=null)status.setText(message);}});}
-            catch(IOException e){message("Private report library unavailable.");}});
+        io.execute(
+                () -> {
+                    try {
+                        List<Path> saved = library.list(bleOnly);
+                        int unindexed = 0;
+                        try (RfLedger catalog = new RfLedger(this, false)) {
+                            for (Path p : saved)
+                                if (p.getParent().equals(library.folder(true))
+                                        && p.getFileName().toString().endsWith(".json")) {
+                                    String id =
+                                            "archive-"
+                                                    + p.getFileName()
+                                                            .toString()
+                                                            .replace(".json", "");
+                                    try {
+                                        if (catalog.queryJson(
+                                                                "SELECT row FROM receipt WHERE"
+                                                                    + " name=?",
+                                                                "archive-index/" + id)
+                                                        .length()
+                                                == 0)
+                                            ArchivedObservations.index(
+                                                    catalog, p, LocalReports.read(p, true));
+                                    } catch (Exception invalid) {
+                                        unindexed++;
+                                    }
+                                }
+                        }
+                        final int remaining = unindexed;
+                        runOnUiThread(
+                                () -> {
+                                    if (!isDestroyed()) {
+                                        files = saved;
+                                        draw();
+                                        if (message != null) status.setText(message);
+                                        if (remaining > 0)
+                                            status.append(
+                                                    " · "
+                                                            + remaining
+                                                            + " reports unavailable for replay");
+                                    }
+                                });
+                    } catch (IOException e) {
+                        message("Private report library unavailable.");
+                    }
+                });
     }
     private void draw(){
         entries.removeAllViews();List<Path> matching=new ArrayList<>();
@@ -68,6 +112,13 @@ public final class BleArchiveActivity extends Activity {
                 if(!ReportModel.ble(j.optString("schema"))&&bytes.length>1024*1024)throw new DashboardActivity.ReportTooLarge();
                 if(bleOnly&&!ReportModel.ble(j.optString("schema")))throw new IOException();
                 Path p=library.save(j);
+                if (ReportModel.ble(j.optString("schema"))) {
+                    try (RfLedger ledger = new RfLedger(this, false)) {
+                        ArchivedObservations.index(ledger, p, j);
+                    } catch (Exception unavailable) {
+                        // The private file is already safe. The library retries the index on reload.
+                    }
+                }
                 runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){page=0;reload("Import saved in the private library.");ReportActivity.open(this,p);}});
             }catch(Exception e){message("Import failed. Choose supported JSON within 16 MiB for BLE or 1 MiB for field reports.");}
         });

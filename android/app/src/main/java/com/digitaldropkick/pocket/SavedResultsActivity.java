@@ -900,7 +900,8 @@ public final class SavedResultsActivity extends Activity {
         LinearLayout options = RegistryForms.form(this);
         RegistryForms.text(
                 options,
-                "Save retained Bluetooth, Wi-Fi, LoRa and GPS records, snapshots and archived reports to one local ZIP.");
+                "Save retained Bluetooth, Wi-Fi, LoRa and GPS records, snapshots and archived"
+                    + " reports to one local ZIP.");
         CheckBox backend = new CheckBox(this);
         backend.setText(R.string.export_termux_results);
         backend.setChecked(linked);
@@ -910,14 +911,16 @@ public final class SavedResultsActivity extends Activity {
                 options,
                 linked
                         ? "Adds root beacon logs, measured coverage, recovery and PCAP statistics."
-                        : "Phone records only. Connect saved Termux results to include root captures.");
+                        : "Phone records only. Connect saved Termux results to include root"
+                              + " captures.");
         CheckBox originals = new CheckBox(this);
         originals.setText(R.string.export_original_pcaps);
         originals.setEnabled(linked);
         options.addView(originals);
         RegistryForms.text(
                 options,
-                "Original packet files can contain private traffic. Their statistics are included with Termux results.");
+                "Original packet files can contain private traffic. Their statistics are included"
+                    + " with Termux results.");
         CheckBox labels = new CheckBox(this);
         labels.setText(R.string.export_private_labels);
         options.addView(labels);
@@ -929,6 +932,7 @@ public final class SavedResultsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Export all saved results?")
                 .setView(RegistryForms.scroll(this, options))
+                .setNeutralButton("Sanitized copy", (d, w) -> shareable())
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
                         "Create ZIP",
@@ -983,6 +987,49 @@ public final class SavedResultsActivity extends Activity {
                     return () ->
                             pick(file, "DD-Pocket-results-" + System.currentTimeMillis() + ".zip");
                 });
+    }
+
+    private void shareable() {
+        String[] fields = {
+            "Receiver GPS", "Equipment names", "Radio addresses and node IDs", "Wi-Fi SSIDs"
+        };
+        String[] keys = {"gps", "label", "address", "ssid"};
+        Set<String> include = new LinkedHashSet<>();
+        new AlertDialog.Builder(this)
+                .setTitle("Include in shareable measurements?")
+                .setMultiChoiceItems(
+                        fields,
+                        new boolean[fields.length],
+                        (d, i, on) -> {
+                            if (on) include.add(keys[i]);
+                            else include.remove(keys[i]);
+                        })
+                .setPositiveButton(
+                        "Create local ZIP",
+                        (d, w) ->
+                                task(
+                                        () -> {
+                                            Path dir =
+                                                    Files.createDirectories(
+                                                            getCacheDir()
+                                                                    .toPath()
+                                                                    .resolve("saved-results"));
+                                            Path file =
+                                                    Files.createTempFile(
+                                                            dir, "all-shareable-", ".zip");
+                                            try {
+                                                ShareableExport.write(ledger, file, include);
+                                            } catch (Exception e) {
+                                                Files.deleteIfExists(file);
+                                                throw e;
+                                            }
+                                            return () ->
+                                                    pick(
+                                                            file,
+                                                            "DD-Pocket-shareable-measurements.zip");
+                                        }))
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void exportCompared(Path bundle, Path comparison) {

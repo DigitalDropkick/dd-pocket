@@ -336,7 +336,11 @@ public final class MainActivity extends Activity {
         catch(SecurityException e){finishScan("permission_lost");return;}
         Observation o = rows.get(address);
         if (o == null) {
-            if (rows.size() >= MAX_ADDRESSES) { truncated = true; return; }
+            if (rows.size() >= MAX_ADDRESSES) {
+                truncated = true;
+                publish(result);
+                return;
+            }
             o = new Observation(address, Instant.now().toString());
             rows.put(address, o);
         }

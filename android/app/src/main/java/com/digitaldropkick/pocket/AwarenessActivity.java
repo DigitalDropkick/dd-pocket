@@ -50,7 +50,13 @@ public final class AwarenessActivity extends Activity {
             radioStatus = "",
             storageStatus = "";
     private final Map<String, Long> lastSeen = new HashMap<>();
-    private final Set<String> labelsRead = new HashSet<>();
+    private ObservationWindow window;
+    private RfFeed incoming;
+    private EnvironmentOverview overview;
+    private LinearLayout livePage, overviewPage;
+    private boolean overviewShown, readingFeed;
+    private long lastFeedPoll;
+    private JSONObject receiverHealth = new JSONObject();
     private final int[] floors = {-200, -90, -75, -60};
     private final String[] strengths = {
         "All strengths", "At least −90 dBm", "At least −75 dBm", "At least −60 dBm"
@@ -64,6 +70,7 @@ public final class AwarenessActivity extends Activity {
             new Runnable() {
                 public void run() {
                     if (!active) return;
+                    pullSources();
                     if (wifi != null) {
                         if (repeatWifi && SystemClock.elapsedRealtime() >= nextWifiScan) scanWifi();
                         wifiStatus = wifi.health();
@@ -86,11 +93,11 @@ public final class AwarenessActivity extends Activity {
                             b.append(" · ")
                                     .append(
                                             SignalReading.freshness(
-                                                    at, System.currentTimeMillis()));
+                                                    src, at, System.currentTimeMillis()));
                     }
                     health.setText(b.append(storageStatus).toString());
                     if (enrollment != null) enrollment.tick();
-                    main.postDelayed(this, 1000);
+                    main.postDelayed(this, 500);
                 }
             };
 
@@ -99,6 +106,8 @@ public final class AwarenessActivity extends Activity {
         super.onCreate(state);
         memory = new RfLedger(this, false, true);
         known = new RfLedger(this, false);
+        window = new ObservationWindow(known, memory);
+        incoming = new RfFeed(this, known);
         String id = getIntent().getStringExtra("assetId"),
                 label = getIntent().getStringExtra("assetName");
         bluetoothEnrollment = id != null && label != null && !label.isEmpty();
@@ -139,7 +148,21 @@ public final class AwarenessActivity extends Activity {
                             this::navigate);
             ui = new PocketUi(this, shell);
         }
-        LinearLayout card = ui.panel(ui.body);
+        LinearLayout host = ui.body;
+        if (enrollment == null) {
+            ui.pair(
+                    ui.body,
+                    "Environmental overview",
+                    () -> selectOverview(true),
+                    "Signal radar",
+                    () -> selectOverview(false));
+            overviewPage = ui.column();
+            ui.body.addView(overviewPage);
+            livePage = ui.column();
+            ui.body.addView(livePage);
+            host = livePage;
+        }
+        LinearLayout card = ui.panel(host);
         permission = ui.button(card, "Allow nearby observations", false, this::ask);
         if (enrollment == null) {
             LinearLayout switches = ui.row();
@@ -205,12 +228,13 @@ public final class AwarenessActivity extends Activity {
             describeDiscovery();
         }
         radar.labels(preferences.getBoolean("labels", true));
+        radar.lookback(preferences.getLong("lookback_ms", RfEvidence.WINDOW));
         if (enrollment == null) {
-            ui.pair(ui.body, "View options", this::options, "Site baseline", details::selectSite);
-            wifiAction = ui.button(ui.body, "Scan nearby Wi-Fi", false, this::scanWifi);
+            ui.pair(host, "View options", this::options, "Site baseline", details::selectSite);
+            wifiAction = ui.button(host, "Scan nearby Wi-Fi", false, this::scanWifi);
             wifiAction.setEnabled(wifiOn);
             ui.pair(
-                    ui.body,
+                    host,
                     "Take snapshot",
                     this::snapshot,
                     "Collection controls",
@@ -220,10 +244,73 @@ public final class AwarenessActivity extends Activity {
 
         usbButton = ui.button(ui.body, "Authorize attached DDM1", false, this::authorizeUsb);
         ui.button(ui.body, "Stop monitoring", false, this::finish);
+        if (enrollment == null) {
+            overview =
+                    new EnvironmentOverview(
+                            this, ui, overviewPage, memory, known, worker, preferences, details);
+            selectOverview(getIntent().getBooleanExtra("overview", false));
+        }
+    }
+
+    private void selectOverview(boolean show) {
+        overviewShown = show;
+        livePage.setVisibility(show ? android.view.View.GONE : android.view.View.VISIBLE);
+        overviewPage.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        ui.title.setText(show ? "Environmental overview" : "Live");
+        ui.scroll.scrollTo(0, 0);
+        if (overview != null) overview.refresh(receiverHealth, start, window.capacityEvictions);
+        if (!show) radar.registryChanged();
+    }
+
+    private void pullSources() {
+        if (readingFeed || !active || bluetoothEnrollment) return;
+        readingFeed = true;
+        final int token = generation;
+        worker.execute(
+                () -> {
+                    JSONObject h = null;
+                    try {
+                        if (SystemClock.elapsedRealtime() - lastFeedPoll >= 1000) {
+                            incoming.refresh();
+                            lastFeedPoll = SystemClock.elapsedRealtime();
+                        }
+                        window.refresh(System.currentTimeMillis());
+                        h = known.observationHealth();
+                    } catch (Exception e) {
+                        main.post(() -> storageStatus = "\nReceiver journal delayed · retrying");
+                    }
+                    JSONObject result = h;
+                    main.post(
+                            () -> {
+                                readingFeed = false;
+                                if (!active || token != generation || result == null) return;
+                                receiverHealth = result;
+                                if (overviewShown && overview != null)
+                                    overview.refresh(result, start, window.capacityEvictions);
+                                org.json.JSONObject nativeHealth =
+                                        result.optJSONObject("beacon-stream");
+                                boolean monitoring =
+                                        nativeHealth != null
+                                                && java.util.Arrays.asList("listening", "restoring")
+                                                        .contains(nativeHealth.optString("state"))
+                                                && RfEvidence.recent(
+                                                        nativeHealth.optLong("heartbeat"),
+                                                        System.currentTimeMillis(),
+                                                        10000);
+                                if (monitoring && wifi != null) {
+                                    stopWifi();
+                                    wifiStatus = "Paused during native Wi-Fi capture";
+                                }
+                                if (!monitoring && wifiOn && wifi == null) startWifi();
+                            });
+                });
     }
 
     private void navigate(String tab) {
-        if ("Live".equals(tab)) return;
+        if ("Live".equals(tab)) {
+            if (overview != null) selectOverview(false);
+            return;
+        }
         startActivity(
                 new Intent(this, CommandActivity.class)
                         .putExtra("section", tab)
@@ -256,7 +343,11 @@ public final class AwarenessActivity extends Activity {
         if (bleOn) sources.add(RfEvidence.BLE);
         if (wifiOn) sources.add(RfEvidence.WIFI);
         if (loraOn) sources.add(RfEvidence.LORA);
-        return sources.size() == 3 ? "All" : "|" + String.join("|", sources) + "|";
+        if (!bluetoothEnrollment) {
+            sources.add(RfEvidence.NATIVE);
+            sources.add(PhoneBluetooth.CLASSIC);
+        }
+        return sources.size() == 5 ? "All" : "|" + String.join("|", sources) + "|";
     }
 
     private void describeDiscovery() {
@@ -293,6 +384,18 @@ public final class AwarenessActivity extends Activity {
         int[] seconds = {35, 60, 120, 300};
         for (int i = 0; i < seconds.length; i++) if (interval == seconds[i]) times.setSelection(i);
         Spinner floor = RegistryForms.options(form, "Minimum signal strength", strengths);
+        long[] ages = {30000, 90000, RfEvidence.WINDOW};
+        Spinner age =
+                RegistryForms.options(
+                        form,
+                        "Recent measurements",
+                        "Last 30 seconds",
+                        "Last 90 seconds",
+                        "Last 5 minutes");
+        age.setSelection(2);
+        for (int i = 0; i < ages.length; i++)
+            if (ages[i] == preferences.getLong("lookback_ms", RfEvidence.WINDOW))
+                age.setSelection(i);
         floor.setSelection(preferences.getInt("strength", 0));
         RegistryForms.text(
                 form,
@@ -310,8 +413,11 @@ public final class AwarenessActivity extends Activity {
                             periodicWifi = scheduled.isChecked();
                             repeatWifi = wifiOn && periodicWifi;
                             int strength = floor.getSelectedItemPosition();
+                            long span = ages[age.getSelectedItemPosition()];
+                            radar.lookback(span);
                             preferences
                                     .edit()
+                                    .putLong("lookback_ms", span)
                                     .putInt("wifi_seconds", interval)
                                     .putInt("strength", strength)
                                     .putBoolean("periodic_wifi", periodicWifi)
@@ -358,6 +464,14 @@ public final class AwarenessActivity extends Activity {
                                         false,
                                         false,
                                         clipped);
+                        snap.put(
+                                "window_totals",
+                                ObservationWindow.totals(
+                                        memory.getReadableDatabase(),
+                                        now - RfEvidence.WINDOW,
+                                        now,
+                                        ""));
+                        snap.put("volatile_capacity_evictions", window.capacityEvictions);
                         known.save(snap);
                         RegistryForms.error(this, "Snapshot saved in Evidence.");
                     } catch (Exception e) {
@@ -580,17 +694,10 @@ public final class AwarenessActivity extends Activity {
                                     try {
                                         // Copy only the RF measurement. GPS, message contents and
                                         // channel data stay outside this mode.
-                                        JSONObject local =
-                                                RfEvidence.event(
-                                                        RfEvidence.LORA,
-                                                        e.getString("key"),
-                                                        e.getString("addr"),
-                                                        "Mesh reception",
-                                                        e.getLong("at"),
-                                                        "fresh",
-                                                        e.getDouble("rssi"),
-                                                        1);
-                                        if (e.has("snr")) local.put("snr", e.getDouble("snr"));
+                                        JSONObject local = new JSONObject(e.toString());
+                                        local.remove(
+                                                "fix"); // Volatile awareness never opts the user
+                                                        // into GPS recording.
                                         main.post(
                                                 () -> {
                                                     if (active
@@ -635,10 +742,10 @@ public final class AwarenessActivity extends Activity {
         usb.requestPermission(devices.get(0), receipt);
     }
 
-    private long lastPrune;
+
 
     private void enrolled() {
-        worker.execute(() -> labelsRead.clear());
+        worker.execute(() -> window.forgetLabels());
         RegistryForms.error(this, "Exact identity saved to the personal registry.");
     }
 
@@ -657,22 +764,7 @@ public final class AwarenessActivity extends Activity {
                 () -> {
                     if (token != generation) return;
                     try {
-                        String id = RfEvidence.addressKey(e);
-                        if (labelsRead.add(id)) {
-                            LiveRegistry.refresh(
-                                    known.getReadableDatabase(), memory.getWritableDatabase(), e);
-                        }
-                        memory.add(e);
-                        long now = System.currentTimeMillis();
-                        if (now - lastPrune > 5000) {
-                            memory.getWritableDatabase()
-                                    .delete(
-                                            "observation",
-                                            "t<?",
-                                            new String[] {Long.toString(now - RfEvidence.WINDOW)});
-                            if (labelsRead.size() > 4096) labelsRead.clear();
-                            lastPrune = now;
-                        }
+                        window.accept(e);
                     } catch (Exception failure) {
                         main.post(
                                 () -> {
@@ -738,7 +830,7 @@ public final class AwarenessActivity extends Activity {
         worker.execute(
                 () -> {
                     memory.close();
-                    labelsRead.clear();
+                    window.reset();
                 });
         super.onStop();
     }

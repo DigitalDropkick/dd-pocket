@@ -29,6 +29,20 @@ final class FieldPanel {
 
     void home() {
         CommandUi u = a.ui;
+        if (!a.demo) {
+            LinearLayout environment = u.card();
+            u.label(environment, "Environmental overview", 20, RfPlot.TEXT);
+            u.mono(environment, a.windowSummary, 15, RfPlot.CYAN);
+            u.actions(
+                    environment,
+                    "Open overview",
+                    () ->
+                            a.startActivity(
+                                    new Intent(a, AwarenessActivity.class)
+                                            .putExtra("overview", true)),
+                    null,
+                    null);
+        }
         u.section("Capture");
         LinearLayout capture = u.card();
         u.actions(
@@ -52,14 +66,32 @@ final class FieldPanel {
         u.actions(
                 capture, "BLE + Wi-Fi", a.controls::androidSession, "BLE report", a::openBleReport);
         u.actions(u.body, "Saved results", () -> a.savedResults("all"), "Export all", a::exportAll);
+        u.actions(
+                u.body,
+                "Replay a session",
+                () -> SessionReplay.choose(a, a.db, a.worker),
+                null,
+                null);
         LinearLayout c = u.card();
-        u.actions(c, "Start passive monitoring", () -> {
-            if (a.demo) { a.notice("Training view · use the field build for passive monitoring."); return; }
-            a.startActivity(new Intent(a,AwarenessActivity.class).putExtra("passive_only",true));
-        }, "Known equipment", () -> {
-            if (a.demo) { a.notice("Training view · the personal registry is isolated."); return; }
-            a.startActivity(new Intent(a, RegistryActivity.class));
-        });
+        u.actions(
+                c,
+                "Start passive monitoring",
+                () -> {
+                    if (a.demo) {
+                        a.notice("Training view · use the field build for passive monitoring.");
+                        return;
+                    }
+                    a.startActivity(
+                            new Intent(a, AwarenessActivity.class).putExtra("passive_only", true));
+                },
+                "Known equipment",
+                () -> {
+                    if (a.demo) {
+                        a.notice("Training view · the personal registry is isolated.");
+                        return;
+                    }
+                    a.startActivity(new Intent(a, RegistryActivity.class));
+                });
         u.mono(c, "FIELD INSTRUMENT", 13, RfPlot.GREEN);
         for (String s : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA}) {
             JSONObject h = a.health.optJSONObject(s);
@@ -155,7 +187,12 @@ final class FieldPanel {
                 "Check readiness, observe beacons, restore Wi-Fi and open saved results",
                 RfPlot.CYAN,
                 a::openAdvancedWifi);
-        u.entry(u.card(),"Saved results","All recorded radios and PCAP analysis",RfPlot.CYAN,()->a.savedResults("all"));
+        u.entry(
+                u.card(),
+                "Saved results",
+                "All recorded radios and PCAP analysis",
+                RfPlot.CYAN,
+                () -> a.savedResults("all"));
     }
 
     String sourceLine(String src) {
@@ -433,8 +470,13 @@ final class FieldPanel {
     void inventory() {
         CommandUi u = a.ui;
         LinearLayout c = u.card();
-        if (!a.demo) u.entry(c, "Network evidence", "Compare saved AP clients and Wi-Fi signal reviews", RfPlot.CYAN,
-                () -> a.startActivity(new Intent(a, NetworkReviewActivity.class)));
+        if (!a.demo)
+            u.entry(
+                    c,
+                    "Network evidence",
+                    "Compare saved AP clients and Wi-Fi signal reviews",
+                    RfPlot.CYAN,
+                    () -> a.startActivity(new Intent(a, NetworkReviewActivity.class)));
         u.actions(
                 c,
                 query.isEmpty() ? "Search inventory" : query,

@@ -1,6 +1,6 @@
 -- Inclusive wall-clock window, source, optional session, point limit, minimum dBm.
 WITH local_classes(kind) AS (
-    VALUES ('advertisement'), ('fresh'), ('dwell'), ('platform_update'), ('classic_response')
+    VALUES ('advertisement'), ('fresh'), ('beacon'), ('platform_update'), ('classic_response')
 ), marked AS (
     SELECT identity, t, signal,
            CASE WHEN (?3 = 'All' OR src = ?3 OR instr(?3,'|' || src || '|') > 0)

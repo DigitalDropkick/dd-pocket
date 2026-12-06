@@ -35,7 +35,7 @@ public final class CommandActivity extends Activity {
     int density;
     JSONObject health = new JSONObject(), displayHealth = new JSONObject();
     List<JSONObject> rows = new ArrayList<>(), snaps = new ArrayList<>();
-    String lastContent = "";
+    String lastContent = "", windowSummary = "Reading receiver journal…";
     final Runnable poll =
             new Runnable() {
                 public void run() {
@@ -196,6 +196,33 @@ public final class CommandActivity extends Activity {
                         if (cap) latest.remove(LIMIT);
                         boolean ok = feed.linked;
                         String status = feed.status;
+                        String totals = windowSummary;
+                        if (requestedPage.equals("Home") && !demo) {
+                            long site =
+                                    getSharedPreferences("live-awareness", 0)
+                                            .getLong("reference", 0);
+                            EnvironmentOverview.State environment =
+                                    EnvironmentOverview.read(
+                                            db.getReadableDatabase(),
+                                            db.getReadableDatabase(),
+                                            t,
+                                            0,
+                                            site);
+                            totals =
+                                    environment.observed.size()
+                                            + " recently recorded identities · "
+                                            + environment.verified.size()
+                                            + " verified assets\n"
+                                            + environment.unclassified
+                                            + " unclassified · "
+                                            + environment.rows
+                                            + " measured rows in 5 min\n"
+                                            + environment.site
+                                            + " · "
+                                            + environment.missing.size()
+                                            + " expectations without a recent measurement";
+                        }
+                        final String recordedSummary = totals;
                         String signature =
                                 requestedPage
                                         + term
@@ -229,6 +256,7 @@ public final class CommandActivity extends Activity {
                                     }
                                     panel.inventory = inv;
                                     panel.jobs = jobs;
+                                    windowSummary = recordedSummary;
                                     panel.census = perimeter;
                                     boolean updated = !signature.equals(lastContent);
                                     lastContent = signature;
@@ -481,7 +509,12 @@ public final class CommandActivity extends Activity {
                 filter, "", density, this::evidence);
         card.addView(liveRadar);
         ui.label(card, "Amber ring · first in 30 s    White tick · labeled or bonded", 12, DIM);
-        ui.actions(ui.body, "Take snapshot", this::snapshot, "Collection controls", () -> go("Radios"));
+        ui.actions(
+                ui.body,
+                "Take snapshot",
+                this::snapshot,
+                "Collection controls",
+                () -> go("Radios"));
         liveTail = ui.col();
         ui.body.addView(liveTail);
         updateLive();
@@ -1130,7 +1163,7 @@ public final class CommandActivity extends Activity {
                                                             : observations.size() > LIMIT;
                                             if (observations.size() > LIMIT)
                                                 observations.remove(LIMIT);
-                                            db.save(
+                                            JSONObject snapshot =
                                                     RfLedger.snapshot(
                                                             observations,
                                                             h,
@@ -1138,7 +1171,15 @@ public final class CommandActivity extends Activity {
                                                             demo,
                                                             connection,
                                                             allow,
-                                                            cut));
+                                                            cut);
+                                            snapshot.put(
+                                                    "window_totals",
+                                                    ObservationWindow.totals(
+                                                            db.getReadableDatabase(),
+                                                            t - RfEvidence.WINDOW,
+                                                            t,
+                                                            ""));
+                                            db.save(snapshot);
                                             runOnUiThread(
                                                     () -> {
                                                         if (!isDestroyed()) {
@@ -1159,10 +1200,30 @@ public final class CommandActivity extends Activity {
 
     void history() {
         LinearLayout c = ui.card();
-        ui.entry(c,"Saved results","Open a survey, review coverage or export your retained observations",CYAN,()->savedResults("all"));
-        ui.actions(c,"PCAP analysis",()->savedResults("pcap"),"Site history",()->savedResults("history"));
-        ui.actions(c,"Frozen baselines",()->savedResults("baseline"),"Report archive",this::archive);
-        ui.actions(c,"Take snapshot",this::snapshot,"Root Wi-Fi surveys",()->savedResults("beacons"));
+        ui.entry(
+                c,
+                "Saved results",
+                "Open a survey, review coverage or export your retained observations",
+                CYAN,
+                () -> savedResults("all"));
+        ui.actions(
+                c,
+                "PCAP analysis",
+                () -> savedResults("pcap"),
+                "Site history",
+                () -> savedResults("history"));
+        ui.actions(
+                c,
+                "Frozen baselines",
+                () -> savedResults("baseline"),
+                "Report archive",
+                this::archive);
+        ui.actions(
+                c,
+                "Take snapshot",
+                this::snapshot,
+                "Root Wi-Fi surveys",
+                () -> savedResults("beacons"));
         ui.section("Environmental snapshots");
         LinearLayout box = ui.card();
         if (snaps.isEmpty())
@@ -1269,6 +1330,7 @@ public final class CommandActivity extends Activity {
 
     void snapshotDetail(JSONObject s) {
         JSONArray obs = s.optJSONArray("observations");
+        JSONObject totals = s.optJSONObject("window_totals");
         JSONObject states = s.optJSONObject("sources"),
                 bins = s.optJSONObject("signal_bins"),
                 coverage = s.optJSONObject("coverage");
@@ -1278,7 +1340,16 @@ public final class CommandActivity extends Activity {
                                 + " · 5 minutes\n"
                                 + (obs == null ? 0 : obs.length())
                                 + " observation rows"
-                                + (s.optBoolean("clipped") ? " · limited to newest 1,000" : "")
+                                + (totals == null
+                                        ? ""
+                                        : " shown · "
+                                                + totals.optLong("rows")
+                                                + " available · "
+                                                + totals.optLong("measured_rows")
+                                                + " measured")
+                                + (s.optBoolean("clipped")
+                                        ? " · details and signal bins cover the newest 1,000"
+                                        : "")
                                 + "\n");
         for (String src : RfEvidence.SOURCES)
             b.append("\n")
@@ -1449,7 +1520,12 @@ public final class CommandActivity extends Activity {
 
     void system() {
         LinearLayout c = ui.card();
-        ui.entry(c, "Advanced Wi-Fi monitor", "Authorized beacons and managed Wi-Fi recovery", CYAN, this::openAdvancedWifi);
+        ui.entry(
+                c,
+                "Advanced Wi-Fi monitor",
+                "Authorized beacons and managed Wi-Fi recovery",
+                CYAN,
+                this::openAdvancedWifi);
 
         Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int lvl = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);

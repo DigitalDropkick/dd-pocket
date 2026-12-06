@@ -197,7 +197,20 @@ final class SurveyExports {
                                             .put("record", new JSONObject(cur.getString(3)))
                                             .toString());
                     }
-                    if ("android".equals(kind))
+                    if ("android".equals(kind)) {
+                        try (Cursor cur =
+                                sql.rawQuery(
+                                        "SELECT received,inserted,duplicates,failed FROM"
+                                            + " write_health WHERE sid=?",
+                                        new String[] {id})) {
+                            if (cur.moveToFirst())
+                                bytes(
+                                        out,
+                                        new JSONObject()
+                                                .put("kind", "write_health")
+                                                .put("record", RfLedger.columns(cur))
+                                                .toString());
+                        }
                         try (Cursor cur =
                                 sql.rawQuery(
                                         "SELECT row FROM observation WHERE sid=? ORDER BY t,k",
@@ -210,6 +223,7 @@ final class SurveyExports {
                                                 .put("record", new JSONObject(cur.getString(0)))
                                                 .toString());
                         }
+                    }
                     sql.setTransactionSuccessful();
                 } finally {
                     sql.endTransaction();

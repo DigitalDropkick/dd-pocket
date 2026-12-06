@@ -21,11 +21,12 @@ final class RadarFrame {
             String session,
             int limit,
             int minimum,
-            String confidence)
+            String confidence,
+            long window)
             throws JSONException {
         RadarFrame frame = new RadarFrame();
         String[] args = {
-            Long.toString(now - RfEvidence.WINDOW),
+            Long.toString(now - window),
             Long.toString(now),
             source,
             session,

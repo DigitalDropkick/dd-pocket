@@ -31,7 +31,7 @@ def main():
     tap_text("System health")
     tap_text("Advanced Wi-Fi monitor")
     assert ui(text="Check backend and root").wait(timeout=4)
-    assert ui(textContains="code 15").exists
+    assert ui(textContains="code 16").exists
     tap_text("Show connection and recovery setup")
     tap_text("Request paired iPhone network")
     assert ui(text="Request the paired Bluetooth network?").wait(timeout=4)

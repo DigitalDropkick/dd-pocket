@@ -67,6 +67,8 @@ final class RfPlot extends View {
     }
 
     static int color(String source) {
+        if (source.equals(PhoneBluetooth.CLASSIC)) return 0xffed96c9;
+        if (source.equals(RfEvidence.NATIVE)) return 0xff7aaaff;
         return source.equals(RfEvidence.LORA)
                 ? GREEN
                 : source.equals(RfEvidence.BLE) ? VIOLET : CYAN;
@@ -185,7 +187,7 @@ final class RfPlot extends View {
         Set<String> seen = new HashSet<>();
         for (JSONObject e : rows) {
             if (hits.size() >= density) break;
-            if (!RfEvidence.localRf(e)
+            if (!(RfEvidence.localRf(e) || frozen && e.optBoolean("replay_only"))
                     || !RfEvidence.signal(e.optString("src"), e.optDouble("rssi"))
                     || !RfEvidence.recent(e.optLong("at"), now, RfEvidence.WINDOW)) continue;
             String k = RfEvidence.addressKey(e);
@@ -254,6 +256,10 @@ final class RfPlot extends View {
                 line(c, x + d(5), y - d(4), x + d(8), y - d(7), TEXT, d(2));
             if (e.optBoolean("site_expected"))
                 line(c, x - d(5), y + d(9), x + d(5), y + d(9), GREEN, d(2));
+            if (e.optBoolean("pinned")) {
+                circle(c, x, y, mark + d(7), TEXT, false, d(2));
+                text(c, "★", x + mark + d(5), y - mark - d(2), TEXT, 13);
+            }
             points.add(new PointF(x, y));
             hits.add(e);
         }

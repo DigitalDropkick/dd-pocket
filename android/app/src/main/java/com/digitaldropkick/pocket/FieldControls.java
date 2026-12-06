@@ -61,12 +61,14 @@ final class FieldControls {
             return;
         }
         LinearLayout f = form();
-        int[] secs = {30, 120, 300, 900};
+        int[] secs = {30, 120, 300, 900, 1800};
         Spinner duration =
                 options(
                         f,
                         "Duration",
-                        new String[] {"30 seconds", "2 minutes", "5 minutes", "15 minutes"},
+                        new String[] {
+                            "30 seconds", "2 minutes", "5 minutes", "15 minutes", "30 minutes"
+                        },
                         a.pref.getInt("androidPreset", 1));
         CheckBox ble = new CheckBox(a);
         ble.setText("Bluetooth LE advertisements");
@@ -78,8 +80,9 @@ final class FieldControls {
         f.addView(wifi);
         a.ui.label(
                 f,
-                "DD Pocket requests a managed scan about once a minute. Android controls scan completion. Screen-off BLE uses a bounded set of advertising"
-                    + " data types. Run native monitor Wi-Fi separately.",
+                "DD Pocket requests a managed scan about once a minute. Android controls scan"
+                    + " completion. Screen-off BLE uses a bounded set of advertising data types."
+                    + " Run native monitor Wi-Fi separately.",
                 14,
                 RfPlot.DIM);
         new AlertDialog.Builder(a)

@@ -42,6 +42,18 @@ final class BleEvents {
                         .put("session", session)
                         .put("screen_off", screenOff);
         try {
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                int type = result.getDevice().getAddressType();
+                event.put(
+                        "address_type",
+                        type == BluetoothDevice.ADDRESS_TYPE_PUBLIC
+                                ? "public"
+                                : type == BluetoothDevice.ADDRESS_TYPE_RANDOM
+                                        ? "random"
+                                        : type == BluetoothDevice.ADDRESS_TYPE_ANONYMOUS
+                                                ? "anonymous"
+                                                : "unknown");
+            }
             event.put("bonded", result.getDevice().getBondState() == BluetoothDevice.BOND_BONDED);
         } catch (SecurityException unavailable) {
             // RSSI remains a measurement when Android withholds the local bond table.

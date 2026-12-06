@@ -40,7 +40,15 @@ public final class AdvancedWifiActivity extends Activity {
     private long nextPoll, readyAt;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final String[] actions = {
-        "bridge", "inspect", "configure", "start", "session", "stop", "restore", "export"
+        "bridge",
+        "inspect",
+        "configure",
+        "verify-link",
+        "start",
+        "session",
+        "stop",
+        "restore",
+        "export"
     };
     private final long[] handled = new long[actions.length];
     private final Runnable tick =
@@ -57,7 +65,10 @@ public final class AdvancedWifiActivity extends Activity {
         super.onCreate(state);
         prefs = MonitorBridge.prefs(this);
         id = prefs.getString("selected", "");
-        if (state != null) {exportName = state.getString("export", "");openAfterRecovery=state.getBoolean("openAfterRecovery");}
+        if (state != null) {
+            exportName = state.getString("export", "");
+            openAfterRecovery = state.getBoolean("openAfterRecovery");
+        }
         ui = new PocketUi(this, "Advanced Wi-Fi", this::finish);
         ui.info(
                 ui.body,
@@ -126,7 +137,14 @@ public final class AdvancedWifiActivity extends Activity {
                     if (matched) send("session", id.isEmpty() ? "latest" : id);
                     else checkBridge();
                 });
-        reviewRun=ui.button(ui.body,"Open this survey’s measurements",true,()->SavedResultsActivity.open(this,"beacons",session.optString("survey")));
+        reviewRun =
+                ui.button(
+                        ui.body,
+                        "Open this survey’s measurements",
+                        true,
+                        () ->
+                                SavedResultsActivity.open(
+                                        this, "beacons", session.optString("survey")));
         ui.button(
                 ui.body,
                 "Browse saved root Wi-Fi results",
@@ -140,11 +158,16 @@ public final class AdvancedWifiActivity extends Activity {
         Button setup=ui.button(ui.body,"Show connection and recovery setup",false,()->{});
         ui.body.addView(connectionTools);
         connectionTools.setVisibility(android.view.View.GONE);
-        setup.setOnClickListener(v->{
-            boolean open=connectionTools.getVisibility()!=android.view.View.VISIBLE;
-            connectionTools.setVisibility(open?android.view.View.VISIBLE:android.view.View.GONE);
-            setup.setText(open?"Hide connection and recovery setup":"Show connection and recovery setup");
-        });
+        setup.setOnClickListener(
+                v -> {
+                    boolean open = connectionTools.getVisibility() != android.view.View.VISIBLE;
+                    connectionTools.setVisibility(
+                            open ? android.view.View.VISIBLE : android.view.View.GONE);
+                    setup.setText(
+                            open
+                                    ? "Hide connection and recovery setup"
+                                    : "Show connection and recovery setup");
+                });
         ui.button(
                 connectionTools,
                 "Bridge setup and report folder",
@@ -154,11 +177,21 @@ public final class AdvancedWifiActivity extends Activity {
                             new Intent(this, DashboardActivity.class)
                                     .putExtra("page", "Integration"));
                 });
+        ui.button(
+                connectionTools, "Verify restored Wi-Fi connection", false, this::chooseValidation);
         ui.button(connectionTools, "Bluetooth PAN setup", false, this::panHelp);
         panStatus = ui.info(connectionTools, "");
-        requestPan = ui.button(connectionTools, "Request paired iPhone network", false, this::requestPan);
-        releasePan = ui.button(connectionTools, "Release Bluetooth recovery link", false,
-                () -> PanRecoveryService.release("Bluetooth recovery request released by operator."));
+        requestPan =
+                ui.button(
+                        connectionTools, "Request paired iPhone network", false, this::requestPan);
+        releasePan =
+                ui.button(
+                        connectionTools,
+                        "Release Bluetooth recovery link",
+                        false,
+                        () ->
+                                PanRecoveryService.release(
+                                        "Bluetooth recovery request released by operator."));
         peer = ui.button(connectionTools, "Choose and verify owned peer", false, this::choosePeer);
         ui.button(
                 connectionTools,
@@ -270,9 +303,10 @@ public final class AdvancedWifiActivity extends Activity {
                             + " Bluetooth settings open while connecting.\n\n"
                             + "On the OnePlus, open the paired iPhone’s Bluetooth settings and"
                             + " enable Internet access if offered. Keep managed Wi-Fi on for"
-                            + " verification. Choose Request paired iPhone network, then Check backend and root. Select the PAN interface and"
-                            + " confirm the gateway belongs to your iPhone, or enter another owned"
-                            + " peer reachable on that link.\n\n"
+                            + " verification. Choose Request paired iPhone network, then Check"
+                            + " backend and root. Select the PAN interface and confirm the gateway"
+                            + " belongs to your iPhone, or enter another owned peer reachable on"
+                            + " that link.\n\n"
                             + "A route and a reply bound to the alternate interface are required. A"
                             + " Bluetooth pairing by itself is insufficient.")
                 .setPositiveButton(
@@ -287,14 +321,19 @@ public final class AdvancedWifiActivity extends Activity {
     }
 
     private void requestPan() {
-        confirm("Request the paired Bluetooth network?",
-                "Android will keep the already-paired hotspot available alongside Wi-Fi for up to 16 minutes. "
-                        + "A notification shows the request. Verify the owned peer before any survey.",
-                "Request network", () -> {
+        confirm(
+                "Request the paired Bluetooth network?",
+                "Android will keep the already-paired hotspot available alongside Wi-Fi for up to"
+                    + " 16 minutes. A notification shows the request. Verify the owned peer before"
+                    + " any survey.",
+                "Request network",
+                () -> {
                     try {
                         PanRecoveryService.request(this);
                     } catch (RuntimeException unavailable) {
-                        notice("Android could not start the recovery-link service. Reopen this screen and retry.");
+                        notice(
+                                "Android could not start the recovery-link service. Reopen this"
+                                    + " screen and retry.");
                     }
                 });
     }
@@ -391,8 +430,8 @@ public final class AdvancedWifiActivity extends Activity {
         confirm(
                 "Authorize monitor mode?",
                 "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
-                        + " The selected profile listens for beacons for five seconds per frequency."
-                        + " Keep the verified alternate link active and local recovery within reach."
+                    + " The selected profile listens for beacons for five seconds per frequency."
+                    + " Keep the verified alternate link active and local recovery within reach."
                         + (site.isEmpty()
                                 ? " Save without assigning a site."
                                 : " Add the verified result to site " + site + "."),
@@ -512,9 +551,17 @@ public final class AdvancedWifiActivity extends Activity {
                 }
                 if (found.equals(id) || id.isEmpty()) {
                     session = r;
-                    if(openAfterRecovery && r.has("survey") && java.util.Arrays.asList(
-                            "complete","insufficient_observations","partial","cancelled").contains(r.optString("state"))
-                            && r.optJSONObject("recovery")!=null && "verified".equals(r.optJSONObject("recovery").optString("outcome"))){
+                    if (openAfterRecovery
+                            && r.has("survey")
+                            && java.util.Arrays.asList(
+                                            "complete",
+                                            "insufficient_observations",
+                                            "partial",
+                                            "cancelled")
+                                    .contains(r.optString("state"))
+                            && r.optJSONObject("recovery") != null
+                            && "verified"
+                                    .equals(r.optJSONObject("recovery").optString("outcome"))) {
                         openAfterRecovery=false;
                         SavedResultsActivity.open(this,"beacons",r.optString("survey"));
                     }
@@ -523,6 +570,10 @@ public final class AdvancedWifiActivity extends Activity {
                         send("session", id);
                     }
                 }
+                break;
+            case "verify-link":
+                if (r.optString("session").equals(id) || r.optString("session").equals("manual"))
+                    prefs.edit().putString("link_receipt", r.toString()).apply();
                 break;
             case "export":
                 String name = r.optString("file");
@@ -551,12 +602,91 @@ public final class AdvancedWifiActivity extends Activity {
                 + (j.has("outcome") ? " · internet " + j.optString("internet", "not_tested") : "");
     }
 
+    private void chooseValidation() {
+        EditText host = new EditText(this);
+        host.setSingleLine(true);
+        host.setHint("Owned HTTPS hostname (optional)");
+        host.setText(prefs.getString("validation_host", ""));
+        new AlertDialog.Builder(this)
+                .setTitle("Check this Wi-Fi connection")
+                .setMessage(
+                        "Check the Wi-Fi gateway. To check DNS and TLS, enter a hostname you"
+                            + " control. The Termux helper sends a HEAD request and records status"
+                            + " only. This also enables the same checks after verified"
+                            + " restoration.")
+                .setView(host)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(
+                        "Check",
+                        (d, w) -> {
+                            String name = host.getText().toString().trim();
+                            if (!name.isEmpty()
+                                    && (!name.matches("(?i)[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]")
+                                            || !name.contains("."))) {
+                                notice("Enter an owned hostname without a path.");
+                                return;
+                            }
+                            prefs.edit().putString("validation_host", name).apply();
+                            verifyLink();
+                        })
+                .show();
+    }
+
+    private void verifyLink() {
+        android.net.ConnectivityManager cm =
+                getSystemService(android.net.ConnectivityManager.class);
+        if (!matched || active() || cm == null) {
+            notice("Check the matching backend and finish the survey first.");
+            return;
+        }
+        for (android.net.Network n : cm.getAllNetworks()) {
+            android.net.NetworkCapabilities cap = cm.getNetworkCapabilities(n);
+            android.net.LinkProperties lp = cm.getLinkProperties(n);
+            if (cap == null
+                    || lp == null
+                    || !cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                    || !"wlan0".equals(lp.getInterfaceName())) continue;
+            String gw = "-";
+            for (android.net.RouteInfo route : lp.getRoutes())
+                if (route.isDefaultRoute() && route.getGateway() instanceof java.net.Inet4Address) {
+                    gw = route.getGateway().getHostAddress();
+                    break;
+                }
+            String checked =
+                    session.optJSONObject("recovery") != null
+                                    && "verified"
+                                            .equals(
+                                                    session.optJSONObject("recovery")
+                                                            .optString("outcome"))
+                                    && !id.isEmpty()
+                            ? id
+                            : "manual";
+            send(
+                    "verify-link",
+                    checked,
+                    Long.toUnsignedString(n.getNetworkHandle()),
+                    gw,
+                    prefs.getString("validation_host", ""));
+            return;
+        }
+        notice("Managed Wi-Fi network unavailable · verification pending.");
+    }
+
     private void render() {
         if (ui == null || outcome == null) return;
         boolean panHeld = PanRecoveryService.held();
-        panStatus.setText(PanRecoveryService.status() + (panHeld ? "\nRequest expires in " + ((PanRecoveryService.remaining() + 999) / 1000) + " s." : "")
-                + (usingRequestedPan() && !active() && PanRecoveryService.remaining() < 11 * 60_000L
-                ? " Release and request again before starting a survey." : ""));
+        panStatus.setText(
+                PanRecoveryService.status()
+                        + (panHeld
+                                ? "\nRequest expires in "
+                                        + ((PanRecoveryService.remaining() + 999) / 1000)
+                                        + " s."
+                                : "")
+                        + (usingRequestedPan()
+                                        && !active()
+                                        && PanRecoveryService.remaining() < 11 * 60_000L
+                                ? " Release and request again before starting a survey."
+                                : ""));
         requestPan.setEnabled(!active() && !panHeld);
         releasePan.setEnabled(!active() && panHeld);
         bridgeStatus.setText(
@@ -587,7 +717,8 @@ public final class AdvancedWifiActivity extends Activity {
         JSONArray selected = ready.optJSONArray("configured");
         peerStatus.setText(
                 (selected == null
-                                ? "No saved recovery peer. Open connection and recovery setup below."
+                                ? "No saved recovery peer. Open connection and recovery setup"
+                                      + " below."
                                 : selected.optString(0) + " → " + selected.optString(1))
                         + "\n"
                         + ready.optString(
@@ -642,6 +773,38 @@ public final class AdvancedWifiActivity extends Activity {
         if (session.has("recovery"))
             line.append("\n").append(stages(session.optJSONObject("recovery")));
         if (session.has("note")) line.append("\n").append(session.optString("note"));
+        JSONObject recovered = session.optJSONObject("recovery");
+        if (matched
+                && !active()
+                && !id.isEmpty()
+                && recovered != null
+                && "verified".equals(recovered.optString("outcome"))
+                && !id.equals(prefs.getString("checked_link_session", ""))) {
+            prefs.edit().putString("checked_link_session", id).remove("link_receipt").apply();
+            handler.post(this::verifyLink);
+        }
+        try {
+            JSONObject link = session.optJSONObject("wifi_path");
+            if (link == null) link = new JSONObject(prefs.getString("link_receipt", "{}"));
+            if (link.has("gateway")
+                    && (id.equals(link.optString("session"))
+                            || link.optString("session").equals("manual")))
+                line.append("\n")
+                        .append(
+                                link.optString("session").equals("manual")
+                                        ? "Manual Wi-Fi path check"
+                                        : "Post-recovery Wi-Fi path check")
+                        .append(" · ")
+                        .append(java.time.Instant.ofEpochMilli(link.optLong("checked_at_ms", 0)))
+                        .append("\nGateway ")
+                        .append(link.optString("gateway"))
+                        .append(" · DNS ")
+                        .append(link.optString("dns"))
+                        .append(" · HTTPS ")
+                        .append(link.optString("https"));
+        } catch (org.json.JSONException invalid) {
+            line.append("\nWi-Fi path verification unavailable");
+        }
         progress.setText(line.toString());
         outcome.setText(
                 message

@@ -15,6 +15,14 @@ final class RfEvidence {
     static final String[] SOURCES = {LORA, NATIVE, WIFI, BLE, PhoneBluetooth.CLASSIC};
     static final long FRESH = 30_000, WINDOW = 300_000;
 
+    static long freshFor(String source) {
+        if (WIFI.equals(source)) return 90_000;
+        if (LORA.equals(source)) return 120_000;
+        if (NATIVE.equals(source)) return 20_000;
+        if (PhoneBluetooth.CLASSIC.equals(source)) return 45_000;
+        return FRESH;
+    }
+
     static boolean recent(long time, long now, long span) {
         return time > 0 && time <= now && now - time <= span;
     }
@@ -84,6 +92,9 @@ final class RfEvidence {
                                 p.optDouble("rssi"),
                                 1)
                         .put("path", p.optString("path", "unknown"))
+                        .put("measurement_scope", "receiving radio link")
+                        .put("coordinate_role", "receiver")
+                        .put("via_mqtt", p.optBoolean("via_mqtt"))
                         .put("gps_reason", p.optString("gps_reason", "unrecorded"))
                         .put("received", received)
                         .put("rx_time", rx)
@@ -114,6 +125,7 @@ final class RfEvidence {
     static boolean localRf(JSONObject e) {
         String kind = e.optString("class");
         return kind.equals("fresh")
+                || kind.equals("beacon")
                 || kind.equals("dwell")
                 || kind.equals("advertisement")
                 || kind.equals("platform_update")
@@ -242,10 +254,12 @@ final class RfEvidence {
                         h != null
                                 && (src.equals(NATIVE)
                                         ? h.optString("session").equals(e.optString("survey"))
+                                                || h.optString("session")
+                                                        .equals(e.optString("session"))
                                         : h.optString("session").equals(e.optString("session")));
                 if (same
                         && localRf(e)
-                        && recent(e.optLong("at"), now, FRESH)
+                        && recent(e.optLong("at"), now, freshFor(src))
                         && h != null
                         && recent(h.optLong("at"), now, FRESH)
                         && (s.equals("listening") || s.equals("dwell") || s.equals("collecting")))

@@ -24,6 +24,9 @@ final class RfFeed {
     final RfLedger db;
     final Map<String, String> previous = new HashMap<>();
     boolean linked, loraReadable, wifiReadable;
+    private long nextDirectoryRead;
+    private final Set<String> incomplete = new LinkedHashSet<>();
+    private final Set<String> meshArchives = new LinkedHashSet<>();
     String status = "Reports folder unlinked";
 
     RfFeed(Context c, RfLedger db) {
@@ -46,7 +49,10 @@ final class RfFeed {
     }
 
     InputStream open(String name) throws IOException {
-        if (!Arrays.asList(NAMES).contains(name) && !name.matches("lora-[a-f0-9]{32}\\.jsonl"))
+        if (!Arrays.asList(NAMES).contains(name)
+                && !name.matches("lora-[a-f0-9]{32}\\.jsonl")
+                && !name.equals("beacon-stream.json")
+                && !name.matches("beacons-[a-f0-9]{32}\\.(jsonl|index\\.json)"))
             throw new IOException("Unknown report");
         Uri root = tree();
         if (root == null) throw new IOException("Reports folder unlinked");
@@ -87,6 +93,18 @@ final class RfFeed {
         status = "Termux folder linked";
         boolean any = false;
         String error = "";
+        String current = "";
+        try (InputStream in = open("beacon-stream.json")) {
+            JSONObject index = new JSONObject(read(in));
+            BeaconJournal.ingest(this, index, true);
+            wifiReadable = true;
+            any = true;
+            current = index.optString("session");
+        } catch (FileNotFoundException absent) {
+            // Older matched backends publish only channel receipts.
+        } catch (Exception invalid) {
+            error = "Native beacon stream incomplete · retained raw logs available";
+        }
         for (String name : NAMES) {
             try (InputStream in = open(name)) {
                 String content = read(in);
@@ -104,6 +122,21 @@ final class RfFeed {
                 error = "Unavailable report · " + name;
             }
         }
+        try {
+            resumeBeaconJournals(current);
+        } catch (Exception invalid) {
+            error = "Saved beacon journal incomplete · retry pending";
+        }
+        Iterator<String> mesh = meshArchives.iterator();
+        if (mesh.hasNext()) {
+            String id = mesh.next();
+            mesh.remove();
+            try {
+                if (!MeshArchive.resume(this, id)) meshArchives.add(id);
+            } catch (Exception invalid) {
+                error = "Stored mesh journal incomplete · retry pending";
+            }
+        }
         linked = any;
         status =
                 !error.isEmpty()
@@ -111,6 +144,56 @@ final class RfFeed {
                         : any
                                 ? "Termux reports linked"
                                 : "Linked folder · awaiting readable receipts";
+    }
+
+    private void resumeBeaconJournals(String current) throws Exception {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now >= nextDirectoryRead) {
+            Uri root = tree();
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(root, DIRECTORY);
+            try (android.database.Cursor c =
+                    context.getContentResolver()
+                            .query(
+                                    children,
+                                    new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                                    null,
+                                    null,
+                                    null)) {
+                if (c != null)
+                    while (c.moveToNext()) {
+                        String f = c.getString(0);
+                        if (f != null && f.matches("lora-[a-f0-9]{32}\\.jsonl"))
+                            meshArchives.add(f.substring(5, 37));
+                        if (f != null
+                                && f.matches("beacons-[a-f0-9]{32}\\.index\\.json")
+                                && !f.equals("beacons-" + current + ".index.json")) {
+                            String id = f.substring(8, 40);
+                            if (android.database.DatabaseUtils.longForQuery(
+                                            db.getReadableDatabase(),
+                                            "SELECT count(*) FROM receipt WHERE name=?",
+                                            new String[] {"beacon-complete/" + id})
+                                    == 0) incomplete.add(f);
+                        }
+                    }
+            }
+            nextDirectoryRead = now + 60000;
+        }
+        Iterator<String> it = incomplete.iterator();
+        if (it.hasNext()) {
+            String name = it.next();
+            it.remove();
+            try (InputStream in = open(name)) {
+                JSONObject ix = new JSONObject(read(in));
+                if (!name.equals("beacons-" + ix.getString("session") + ".index.json"))
+                    throw new IOException("Journal index mismatch");
+                BeaconJournal.ingest(this, ix, false);
+                if (db.queryJson(
+                                        "SELECT row FROM receipt WHERE name=?",
+                                        "beacon-complete/" + ix.getString("session"))
+                                .length()
+                        == 0) incomplete.add(name);
+            }
+        }
     }
 
     void ingest(String name, JSONObject doc) throws JSONException {
@@ -132,7 +215,9 @@ final class RfFeed {
                         for (int i = 0; i < Math.min(96, packets.length()); i++) {
                             JSONObject p = packets.getJSONObject(i);
                             if (session.optInt("gps") != 1) p.remove("observer_gps");
-                            db.add(RfEvidence.packet(p, sid));
+                            JSONObject event = RfEvidence.packet(p, sid);
+                            event.put("provenance", "Termux Meshtastic receipt");
+                            db.add(event);
                         }
                         db.receipt(
                                 RfEvidence.LORA,
@@ -163,6 +248,11 @@ final class RfFeed {
                         JSONObject channels = doc.getJSONObject("channels");
                         long newest = 0;
                         String survey = doc.getString("survey");
+                        JSONObject stream =
+                                db.queryJson("SELECT row FROM receipt WHERE name='beacon-stream'")
+                                        .optJSONObject(0);
+                        boolean streamed =
+                                stream != null && survey.equals(stream.optString("survey"));
                         for (Iterator<String> it = channels.keys(); it.hasNext(); ) {
                             String k = it.next();
                             JSONObject ch = channels.getJSONObject(k);
@@ -173,6 +263,7 @@ final class RfFeed {
                             for (int i = 0; i < Math.min(rows.length(), 128); i++) {
                                 JSONObject r = rows.getJSONObject(i);
                                 String mac = r.getString("bssid");
+                                if (streamed) continue;
                                 db.add(
                                         RfEvidence.event(
                                                         RfEvidence.NATIVE,
@@ -180,7 +271,7 @@ final class RfFeed {
                                                         mac,
                                                         r.optString("ssid"),
                                                         t,
-                                                        "dwell",
+                                                        "dwell_summary",
                                                         r.optDouble("rssi_avg"),
                                                         r.getInt("samples"))
                                                 .put("mhz", ch.getInt("frequency_mhz"))
@@ -190,12 +281,13 @@ final class RfFeed {
                                                 .put("max", r.opt("rssi_max")));
                             }
                         }
-                        db.receipt(
-                                RfEvidence.NATIVE,
-                                new JSONObject()
-                                        .put("state", doc.optString("state", "dwell"))
-                                        .put("session", survey)
-                                        .put("at", newest));
+                        if (!streamed)
+                            db.receipt(
+                                    RfEvidence.NATIVE,
+                                    new JSONObject()
+                                            .put("state", doc.optString("state", "dwell"))
+                                            .put("session", survey)
+                                            .put("at", newest));
                         db.receipt("wifi-feed", doc);
                         break;
                     }

@@ -134,6 +134,22 @@ final class RetainedResults {
                         + " retained rows (journal entries and observation summaries).";
         try (Cursor c =
                 db.rawQuery(
+                        "SELECT received,inserted,duplicates,failed FROM write_health WHERE sid=?",
+                        new String[] {id})) {
+            if (c.moveToFirst())
+                model.note +=
+                        "\nWriter received "
+                                + c.getLong(0)
+                                + " · stored "
+                                + c.getLong(1)
+                                + " · duplicates "
+                                + c.getLong(2)
+                                + " · uncommitted "
+                                + c.getLong(3)
+                                + ".";
+        }
+        try (Cursor c =
+                db.rawQuery(
                         "SELECT kind,row,t FROM ("
                                 + union
                                 + ") ORDER BY t,source_order,n LIMIT 30 OFFSET ?",
@@ -187,6 +203,7 @@ final class RetainedResults {
                         new ArrayList<>(
                                 Arrays.asList(
                                         "field_run",
+                                        "write_health",
                                         "receiver_run",
                                         "session_event",
                                         "observation",
@@ -199,6 +216,8 @@ final class RetainedResults {
                                     "familiar_identity",
                                     "identity_note",
                                     "site_reference",
+                                    "site_revision",
+                                    "site_note",
                                     "site_expectation"));
                 for (String table : tables) {
                     String name = "android/" + table + ".jsonl";

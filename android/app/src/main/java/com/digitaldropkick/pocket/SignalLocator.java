@@ -40,6 +40,8 @@ final class SignalLocator {
     private final TextView meterValue;
     private final TextView identity;
     private final StrengthFeedback feedback = new StrengthFeedback();
+    private final StrengthFeedback soundChange = new StrengthFeedback();
+    private android.media.ToneGenerator tone;
     private final Runnable poll = this::read;
     static final int CAMERA_PERMISSION = 419;
     private CameraLocator camera;
@@ -115,6 +117,24 @@ final class SignalLocator {
                     if (!on) feedback.update(false, Double.NaN, 0, 0, 0);
                 });
         body.addView(haptics);
+        CheckBox audible = new CheckBox(activity);
+        audible.setText(R.string.locator_tone);
+        audible.setOnCheckedChangeListener(
+                (b, on) -> {
+                    if (tone != null) {
+                        tone.release();
+                        tone = null;
+                    }
+                    if (on)
+                        try {
+                            tone =
+                                    new android.media.ToneGenerator(
+                                            android.media.AudioManager.STREAM_MUSIC, 35);
+                        } catch (RuntimeException unavailable) {
+                            b.setChecked(false);
+                        }
+                });
+        body.addView(audible);
         measurement = text(body, "Reading signal…", 16);
         text(body, "RSSI history", 17);
         chart = new RfPlot(activity, "rssi", null);
@@ -135,6 +155,10 @@ final class SignalLocator {
                 d -> {
                     awaitingCamera = false;
                     closeCamera();
+                    if (tone != null) {
+                        tone.release();
+                        tone = null;
+                    }
                     main.removeCallbacks(poll);
                 });
         dialog.show();
@@ -263,6 +287,15 @@ final class SignalLocator {
                         + " samples in chart · 5 min · up to 256 samples\n"
                         + "Smoothing uses up to 5 recent samples. Trend compares two groups of 5 at"
                         + " a 4 dB threshold.");
+        if (!r.history.isEmpty())
+            history.append(
+                    String.format(
+                            Locale.ROOT,
+                            "\nWindow min %.0f · max %.0f · mean %.1f dBm · spread %.0f dB",
+                            r.minimum,
+                            r.maximum,
+                            r.sum / r.history.size(),
+                            r.maximum - r.minimum));
         if (latest == null) {
             measurement.setText("Expired · waiting for another measurement.");
             clearMeter();
@@ -278,7 +311,7 @@ final class SignalLocator {
                             + " dBm at "
                             + at
                             + "\n"
-                            + SignalReading.freshness(t, now)
+                            + SignalReading.freshness(selected.optString("src"), t, now)
                             + "\nSmoothed "
                             + (Double.isFinite(r.smooth)
                                     ? String.format(Locale.ROOT, "%.1f dBm", r.smooth)
@@ -286,11 +319,20 @@ final class SignalLocator {
                             + " · "
                             + r.trend());
             boolean fresh =
-                    RfEvidence.recent(t, now, RfEvidence.FRESH) && Double.isFinite(r.smooth);
+                    RfEvidence.recent(t, now, RfEvidence.freshFor(selected.optString("src")))
+                            && Double.isFinite(r.smooth);
             if (fresh) {
                 meter.setReading(r.smooth);
                 meterValue.setText(activity.getString(R.string.locator_meter_dbm, r.smooth));
                 haptics.setEnabled(true);
+                if (soundChange.update(
+                                tone != null && camera == null,
+                                r.smooth,
+                                t,
+                                now,
+                                SystemClock.elapsedRealtime())
+                        && tone != null)
+                    tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 65);
                 if (feedback.update(
                         camera == null && haptics.isChecked(),
                         r.smooth,

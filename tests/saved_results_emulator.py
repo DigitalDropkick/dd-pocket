@@ -59,6 +59,10 @@ def main():
     shell("wm","dismiss-keyguard")
     launch()
     bench_id="e"*32
+    assert ui(description="Home tab").wait(timeout=10)
+    for _ in range(30):
+        if shell("run-as",pkg,"sh","-c","test -f databases/rf-field-v1.db && echo ready || true")=="ready":break
+        time.sleep(.2)
     sql=("INSERT OR REPLACE INTO field_run(id,started,duration,sources,state,ended,measured) VALUES "
          f"('{bench_id}',1700000000000,30,'Bench Bluetooth','completed',1700000030000,1); "
          f"DELETE FROM session_event WHERE sid='{bench_id}'; "

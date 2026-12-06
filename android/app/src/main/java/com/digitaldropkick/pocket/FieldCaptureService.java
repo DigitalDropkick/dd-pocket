@@ -5,7 +5,6 @@ import android.app.*;
 import android.bluetooth.*;
 import android.bluetooth.le.*;
 import android.content.*;
-
 import android.os.*;
 
 import org.json.*;
@@ -32,6 +31,13 @@ public final class FieldCaptureService extends Service {
     long loraEnd, lease;
     String loraId = "";
     boolean refreshing, restored, closing, locationForeground;
+    // Android scanner callbacks run on the main looper. A completion enqueues its final batch
+    // first.
+    private final ArrayList<JSONObject> pendingRows = new ArrayList<>();
+    private final Runnable flushRows = this::flush;
+    private static final int BATCH_SIZE = 64, MAX_QUEUED_BATCHES = 8;
+    private final java.util.concurrent.atomic.AtomicInteger queuedBatches =
+            new java.util.concurrent.atomic.AtomicInteger();
     static final String[] TYPES = {RfEvidence.BLE, RfEvidence.WIFI, PhoneBluetooth.CLASSIC};
 
     static final class Slot {
@@ -115,11 +121,18 @@ public final class FieldCaptureService extends Service {
 
     @Override
     public int onStartCommand(Intent i, int flags, int start) {
-        locationForeground = runs.containsKey(RfEvidence.WIFI) || !prefs.getString("id/" + RfEvidence.WIFI, "").isEmpty()
-                || (i != null && "observe".equals(i.getAction()) && i.getBooleanExtra("wifi", false));
+        locationForeground =
+                runs.containsKey(RfEvidence.WIFI)
+                        || !prefs.getString("id/" + RfEvidence.WIFI, "").isEmpty()
+                        || (i != null
+                                && "observe".equals(i.getAction())
+                                && i.getBooleanExtra("wifi", false));
         notification("Checking collector state");
         if (!restored) {
             restored = true;
+            for (String key : prefs.getAll().keySet()) {
+                if (key.startsWith("finish/")) io.post(() -> finishRecorded(key));
+            }
             for (String src : TYPES) {
                 String saved = prefs.getString("id/" + src, "");
                 if (saved.isEmpty()) continue;
@@ -186,7 +199,19 @@ public final class FieldCaptureService extends Service {
     }
 
     void begin(Slot slot, boolean restored) {
-        io.post(() -> db.startRun(slot.id, slot.start, slot.seconds, slot.source));
+        if (restored) prefs.edit().putBoolean("gap/" + slot.id, true).apply();
+        io.post(
+                () -> {
+                    try {
+                        db.startRun(slot.id, slot.start, slot.seconds, slot.source);
+                    } catch (RuntimeException failed) {
+                        fault();
+                        main.post(
+                                () -> {
+                                    if (runs.get(slot.source) == slot) end(slot.source, "failed");
+                                });
+                    }
+                });
         journal(
                 slot,
                 restored ? "interruption" : "start",
@@ -447,14 +472,74 @@ public final class FieldCaptureService extends Service {
     }
 
     void record(JSONObject e) {
+        pendingRows.add(e);
+        if (pendingRows.size() >= BATCH_SIZE) flush();
+        else if (pendingRows.size() == 1) main.postDelayed(flushRows, 200);
+    }
+
+    private void flush() {
+        main.removeCallbacks(flushRows);
+        if (pendingRows.isEmpty()) return;
+        ArrayList<JSONObject> batch = new ArrayList<>(pendingRows);
+        pendingRows.clear();
+        int depth = queuedBatches.incrementAndGet();
         io.post(
                 () -> {
                     try {
-                        db.add(e);
-                    } catch (Exception failure) {
-                        fault();
+                        writeBatch(batch);
+                    } finally {
+                        queuedBatches.decrementAndGet();
                     }
                 });
+        // Close reception before accepting another batch. Everything accepted so far still drains.
+        if (depth >= MAX_QUEUED_BATCHES) {
+            for (Slot slot : new ArrayList<>(runs.values())) {
+                slot.detail =
+                        "Local writer backlog reached its limit; accepted batches are draining";
+                end(slot.source, "partial");
+            }
+        }
+    }
+
+    private void writeBatch(List<JSONObject> batch) {
+        try {
+            android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+            sql.beginTransactionNonExclusive();
+            try {
+                Map<String, int[]> stats = new HashMap<>();
+                for (JSONObject event : batch) {
+                    int[] counts =
+                            stats.computeIfAbsent(event.getString("session"), k -> new int[2]);
+                    counts[0]++;
+                    if (db.add(event)) counts[1]++;
+                }
+                for (Map.Entry<String, int[]> entry : stats.entrySet()) {
+                    int[] c = entry.getValue();
+                    sql.execSQL(
+                            "INSERT INTO write_health VALUES(?,?,?,?,0) ON CONFLICT(sid) DO UPDATE"
+                                + " SET received=received+excluded.received,inserted=inserted+excluded.inserted,duplicates=duplicates+excluded.duplicates",
+                            new Object[] {entry.getKey(), c[0], c[1], c[0] - c[1]});
+                }
+                sql.setTransactionSuccessful();
+            } finally {
+                sql.endTransaction();
+            }
+        } catch (Exception failed) {
+            fault();
+            Map<String, Integer> lost = new HashMap<>();
+            for (JSONObject row : batch) lost.merge(row.optString("session"), 1, Integer::sum);
+            SharedPreferences.Editor saved = prefs.edit();
+            for (Map.Entry<String, Integer> entry : lost.entrySet()) {
+                String key = "lost/" + entry.getKey();
+                saved.putLong(key, prefs.getLong(key, 0) + entry.getValue());
+            }
+            saved.commit();
+            main.post(
+                    () -> {
+                        for (Slot slot : new ArrayList<>(runs.values()))
+                            if (lost.containsKey(slot.id)) end(slot.source, "partial");
+                    });
+        }
     }
 
     void classicEnded() {
@@ -464,37 +549,76 @@ public final class FieldCaptureService extends Service {
     void end(String src, String state) {
         Slot s = runs.get(src);
         if (s == null) return;
+        runs.remove(src);
+        flush();
         if (src.equals(RfEvidence.BLE)) stopBle();
         if (src.equals(RfEvidence.BLE) || src.equals(PhoneBluetooth.CLASSIC)) {
             if (phone != null) phone.close();
             phone = null;
         }
         if (src.equals(RfEvidence.WIFI) && wifiDiscovery != null) {
-            s.detail = wifiDiscovery.health();
+            if (!state.equals("partial")) s.detail = wifiDiscovery.health();
             wifiDiscovery.close();
             wifiDiscovery = null;
         }
         journal(s, state, s.detail);
-        runs.remove(src);
-        prefs.edit().remove("id/" + src).remove("end/" + src).apply();
-        long t = System.currentTimeMillis();
-        io.post(
-                () -> {
-                    android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
-                    boolean queued;
-                    sql.beginTransaction();
-                    try {
-                        db.finishSource(s.id, src, t, state, s.detail);
-                        queued = SurveyExports.recordCompletion(this, db, s.id, "android");
-                        sql.setTransactionSuccessful();
-                    } catch (Exception e) {
-                        fault();
-                        return;
-                    } finally {
-                        sql.endTransaction();
-                    }
-                    if (queued) SurveyExports.schedule(this);
-                });
+        String key = "finish/" + s.id;
+        try {
+            JSONObject done =
+                    new JSONObject()
+                            .put("source", src)
+                            .put("id", s.id)
+                            .put("state", state)
+                            .put("detail", s.detail)
+                            .put("ended", System.currentTimeMillis());
+            prefs.edit()
+                    .putString(key, done.toString())
+                    .remove("id/" + src)
+                    .remove("end/" + src)
+                    .apply();
+            io.post(() -> finishRecorded(key));
+        } catch (JSONException invalid) {
+            fault();
+        }
+    }
+
+    // Runs on the single journal worker, after the last batch, including after an interrupted
+    // close.
+    private void finishRecorded(String key) {
+        try {
+            String encoded = prefs.getString(key, "");
+            if (encoded.isEmpty()) return;
+            JSONObject done = new JSONObject(encoded);
+            String id = done.getString("id");
+            long lost = prefs.getLong("lost/" + id, 0);
+            String state = done.getString("state"), detail = done.getString("detail");
+            if (lost > 0) {
+                state = "partial";
+                detail = lost + " accepted observations could not be committed. " + detail;
+            } else if (prefs.getBoolean("gap/" + id, false) && state.equals("complete")) {
+                state = "partial";
+                detail = "A service interruption left a coverage gap. " + detail;
+            }
+            boolean queued;
+            android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+            sql.beginTransactionNonExclusive();
+            try {
+                if (lost > 0)
+                    sql.execSQL(
+                            "INSERT INTO write_health VALUES(?,?,0,0,?) ON CONFLICT(sid) DO UPDATE"
+                                + " SET received=inserted+duplicates+excluded.failed,failed=excluded.failed",
+                            new Object[] {id, lost, lost});
+                db.finishSource(id, done.getString("source"), done.getLong("ended"), state, detail);
+                queued = SurveyExports.recordCompletion(this, db, id, "android");
+                sql.setTransactionSuccessful();
+            } finally {
+                sql.endTransaction();
+            }
+            prefs.edit().remove(key).remove("lost/" + id).remove("gap/" + id).apply();
+            if (queued) SurveyExports.schedule(this);
+        } catch (Exception failed) {
+            fault(); // Leave the pending close intact for the next service start.
+        }
     }
 
     @Override

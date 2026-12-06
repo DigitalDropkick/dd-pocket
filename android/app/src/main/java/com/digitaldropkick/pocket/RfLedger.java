@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 7);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 9);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -36,6 +36,8 @@ final class RfLedger extends SQLiteOpenHelper {
         createAcknowledgements(db);
         AssetRegistry.create(db);
         LiveRegistry.create(db);
+        createEnvironment(db);
+        addRadioAddress(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -46,10 +48,37 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 6 || b != 7) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 8 || b != 9) throw new IllegalStateException("Unknown schema");
+        if (a < 7) upgradeSeven(db, a);
+        if (a < 8) createEnvironment(db);
+        addRadioAddress(db);
+    }
+
+    private void addRadioAddress(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE observation ADD COLUMN radio_addr TEXT NOT NULL DEFAULT ''");
+        // Earlier versions indexed each measurement as source|address|site|frequency.
+        db.execSQL(
+                "UPDATE observation SET"
+                    + " radio_addr=upper(substr(substr(identity,length(src)+2),1,instr(substr(identity,length(src)+2),'|')-1))");
+        db.execSQL("CREATE INDEX observations_by_radio ON observation(src,radio_addr,t)");
+    }
+
+    private void createEnvironment(SQLiteDatabase db) {
+        db.execSQL(
+                "CREATE TABLE site_revision(id INTEGER PRIMARY KEY,ref INTEGER NOT NULL,t INTEGER"
+                    + " NOT NULL,body TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX site_revision_by_ref ON site_revision(ref,t)");
+        db.execSQL("CREATE TABLE site_note(ref INTEGER PRIMARY KEY,note TEXT NOT NULL)");
+        db.execSQL(
+                "CREATE TABLE write_health(sid TEXT PRIMARY KEY,received INTEGER NOT NULL,inserted"
+                    + " INTEGER NOT NULL,duplicates INTEGER NOT NULL,failed INTEGER NOT NULL)");
+    }
+
+    private void upgradeSeven(SQLiteDatabase db, int a) {
         if (a == 6) {
             db.execSQL(
-                    "ALTER TABLE familiar_identity ADD COLUMN relationship TEXT NOT NULL DEFAULT 'Familiar'");
+                    "ALTER TABLE familiar_identity ADD COLUMN relationship TEXT NOT NULL DEFAULT"
+                        + " 'Familiar'");
             db.execSQL("ALTER TABLE familiar_identity ADD COLUMN label TEXT NOT NULL DEFAULT ''");
             return;
         }
@@ -248,12 +277,25 @@ final class RfLedger extends SQLiteOpenHelper {
             if (c.moveToFirst()) measured = c.getInt(0);
         }
         String outcome = state.equals("complete") && measured == 0 ? "insufficient" : state;
+        JSONObject accounting = null;
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT received,inserted,duplicates,failed FROM write_health WHERE"
+                                    + " sid=?",
+                                new String[] {id})) {
+            if (c.moveToFirst()) {
+                accounting = columns(c);
+                if (c.getLong(3) > 0) outcome = "partial";
+            }
+        }
         endRun(id, outcome, measured, ended);
         receipt(
                 source,
                 new JSONObject()
                         .put("session", id)
                         .put("state", outcome)
+                        .put("write_health", accounting)
                         .put("at", ended)
                         .put("detail", measured + " verified rows · " + detail));
     }
@@ -474,9 +516,30 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     boolean add(JSONObject e) throws JSONException {
+        if (!e.has("ingested_at")) e.put("ingested_at", System.currentTimeMillis());
+        if (!e.has("radio_identity")) e.put("radio_identity", ObservationWindow.identity(e));
+        if (!e.has("raw_ref")) e.put("raw_ref", e.getString("key"));
+        if (!e.has("provenance"))
+            e.put("provenance", e.optString("src") + " / " + e.optString("class"));
+        if (!e.has("address_role")) {
+            String proto = AssetRegistry.protocol(e.optString("src"));
+            e.put(
+                    "address_role",
+                    proto.equals("wifi")
+                            ? "access point BSSID"
+                            : proto.equals("lora")
+                                    ? "packet origin node"
+                                    : proto.equals("ble")
+                                            ? "advertising identity"
+                                            : proto.equals("classic")
+                                                    ? "Classic discovery address"
+                                                    : "local adapter or profile event");
+            if (proto.equals("ble") && !e.has("address_type")) e.put("address_type", "unknown");
+        }
         ContentValues v = new ContentValues();
         indexValues(v, e);
         v.put("src", e.getString("src"));
+        v.put("radio_addr", e.getString("addr").toUpperCase(Locale.ROOT));
         v.put("k", e.getString("key"));
         v.put("identity", RfEvidence.addressKey(e));
         v.put("t", e.getLong("at"));
@@ -486,6 +549,13 @@ final class RfLedger extends SQLiteOpenHelper {
                                 .insertWithOnConflict(
                                         "observation", null, v, SQLiteDatabase.CONFLICT_IGNORE)
                         != -1;
+        if (!added
+                && android.database.DatabaseUtils.longForQuery(
+                                getReadableDatabase(),
+                                "SELECT count(*) FROM observation WHERE src=? AND k=?",
+                                new String[] {e.getString("src"), e.getString("key")})
+                        != 1)
+            throw new SQLiteException("Observation was rejected without a duplicate key");
         if (added) RadarUpdates.changed();
         return added;
     }
@@ -499,9 +569,63 @@ final class RfLedger extends SQLiteOpenHelper {
                 .insertWithOnConflict("receipt", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
+    JSONObject observationHealth() throws JSONException {
+        JSONObject h = new JSONObject();
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT name,row FROM receipt WHERE name IN ('Bluetooth"
+                                    + " LE','Android Wi-Fi','Bluetooth Classic','Native"
+                                    + " Wi-Fi','LoRa','beacon-stream','recovery','journal_fault')",
+                                null)) {
+            while (c.moveToNext()) h.put(c.getString(0), new JSONObject(c.getString(1)));
+        }
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT row FROM session_event WHERE kind='fix' ORDER BY seq DESC"
+                                    + " LIMIT 1",
+                                null)) {
+            if (c.moveToFirst())
+                h.put(
+                        "lora-feed",
+                        new JSONObject()
+                                .put("fixes", new JSONArray().put(new JSONObject(c.getString(0)))));
+        }
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT body FROM receiver_run ORDER BY started DESC LIMIT 1",
+                                null)) {
+            if (c.moveToFirst()) {
+                JSONObject nativeSession = new JSONObject(c.getString(0));
+                long at = RfEvidence.ms(nativeSession, "heartbeat");
+                JSONObject other = h.optJSONObject(RfEvidence.LORA);
+                if (other == null || at >= other.optLong("at"))
+                    h.put(
+                            RfEvidence.LORA,
+                            new JSONObject()
+                                    .put("at", at)
+                                    .put("native", true)
+                                    .put("session", nativeSession.optString("id"))
+                                    .put("state", nativeSession.optString("state"))
+                                    .put("detail", nativeSession.optString("detail"))
+                                    .put("packets", nativeSession.optLong("packets"))
+                                    .put("usb_health", nativeSession.optJSONObject("usb_health")));
+            }
+        }
+        return h;
+    }
+
     JSONObject receipts() throws JSONException {
         JSONObject all = new JSONObject();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT name,row FROM receipt", null)) {
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT name,row FROM receipt WHERE name NOT LIKE 'beacon-offset/%'"
+                                    + " AND name NOT LIKE 'beacon-complete/%' AND name NOT LIKE"
+                                    + " 'mesh-archive/%' AND name NOT LIKE 'archive-index/%'",
+                                null)) {
             while (c.moveToNext()) all.put(c.getString(0), new JSONObject(c.getString(1)));
         }
         JSONArray sessions = new JSONArray();

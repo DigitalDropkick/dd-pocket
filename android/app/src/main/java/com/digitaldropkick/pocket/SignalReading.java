@@ -13,6 +13,7 @@ final class SignalReading {
     final Set<String> companies = new LinkedHashSet<>(), services = new LinkedHashSet<>();
     JSONObject latest;
     double smooth = Double.NaN, change = Double.NaN;
+    double minimum = Double.POSITIVE_INFINITY, maximum = Double.NEGATIVE_INFINITY, sum;
 
     static SignalReading from(List<JSONObject> descending, long now) {
         SignalReading reading = new SignalReading();
@@ -24,7 +25,12 @@ final class SignalReading {
                     || !RfEvidence.signal(e.optString("src"), e.optDouble("rssi"))) continue;
             if (reading.latest == null) reading.latest = e;
             reading.history.add(e);
-            if (recent.size() < 10 && RfEvidence.recent(time, now, RfEvidence.FRESH))
+            double dbm = e.optDouble("rssi");
+            reading.minimum = Math.min(reading.minimum, dbm);
+            reading.maximum = Math.max(reading.maximum, dbm);
+            reading.sum += dbm;
+            if (recent.size() < 10
+                    && RfEvidence.recent(time, now, RfEvidence.freshFor(e.optString("src"))))
                 recent.add(e.optDouble("rssi"));
             JSONObject m = e.optJSONObject("metadata");
             if (m == null) continue;
@@ -45,9 +51,13 @@ final class SignalReading {
     }
 
     static String freshness(long time, long now) {
+        return freshness(RfEvidence.BLE, time, now);
+    }
+
+    static String freshness(String src, long time, long now) {
         if (!RfEvidence.recent(time, now, RfEvidence.WINDOW)) return "Expired";
         long seconds = (now - time) / 1000;
-        return (RfEvidence.recent(time, now, RfEvidence.FRESH) ? "Fresh" : "Stale")
+        return (RfEvidence.recent(time, now, RfEvidence.freshFor(src)) ? "Fresh" : "Stale")
                 + " · last seen "
                 + seconds
                 + " s ago";

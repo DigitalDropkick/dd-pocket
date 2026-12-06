@@ -193,7 +193,8 @@ final class LiveDetails {
                                     data.mark == null ? "" : data.mark.optString("label"));
                     RegistryForms.text(
                             body,
-                            "Your label applies to this exact identity. Other addresses need their own evidence.");
+                            "Your label applies to this exact identity. Other addresses need their"
+                                + " own evidence.");
                     AlertDialog editor =
                             new AlertDialog.Builder(owner)
                                     .setTitle("Classify device")
@@ -372,7 +373,10 @@ final class LiveDetails {
                                 owner.getString(
                                         R.string.live_signal_reading,
                                         measured.optInt("rssi"),
-                                        SignalReading.freshness(time, System.currentTimeMillis()),
+                                        SignalReading.freshness(
+                                                measured.optString("src"),
+                                                time,
+                                                System.currentTimeMillis()),
                                         timestamp));
                         if (panel != null && panel.isShowing()) clock.postDelayed(this, 1000);
                     }
@@ -491,6 +495,24 @@ final class LiveDetails {
                                     return true;
                                 }));
         action(body, "Classify device", () -> classify(row, () -> show(row)));
+        String pin = ObservationWindow.identity(row);
+        boolean pinned = pin.equals(prefs.getString("pin", ""));
+        action(
+                body,
+                pinned ? "Unpin identity" : "Pin identity",
+                () -> {
+                    prefs.edit().putString("pin", pinned ? "" : pin).apply();
+                    show(row);
+                });
+        action(
+                body,
+                "Raw observation",
+                () ->
+                        new AlertDialog.Builder(owner)
+                                .setTitle("Local measurement record")
+                                .setMessage(measured.toString())
+                                .setPositiveButton("Done", null)
+                                .show());
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
@@ -642,12 +664,13 @@ final class LiveDetails {
                 () -> {
                     java.util.List<JSONObject> members = new java.util.ArrayList<>();
                     String query =
-                            "SELECT x.protocol,x.addr,x.observed,coalesce(a.name,nullif(f.label,'')) AS name,"
-                                    + " f.relationship FROM site_expectation x"
-                                    + " LEFT JOIN asset_identity i ON i.protocol=x.protocol AND"
-                                    + " i.addr=x.addr LEFT JOIN asset a ON a.id=i.asset_id"
-                                    + " LEFT JOIN familiar_identity f ON f.protocol=x.protocol AND f.addr=x.addr"
-                                    + " WHERE x.ref=? ORDER BY name COLLATE NOCASE,x.protocol,x.addr";
+                            "SELECT"
+                                + " x.protocol,x.addr,x.observed,coalesce(a.name,nullif(f.label,''))"
+                                + " AS name, f.relationship FROM site_expectation x LEFT JOIN"
+                                + " asset_identity i ON i.protocol=x.protocol AND i.addr=x.addr"
+                                + " LEFT JOIN asset a ON a.id=i.asset_id LEFT JOIN"
+                                + " familiar_identity f ON f.protocol=x.protocol AND f.addr=x.addr"
+                                + " WHERE x.ref=? ORDER BY name COLLATE NOCASE,x.protocol,x.addr";
                     try (Cursor c =
                             registry.getReadableDatabase()
                                     .rawQuery(query, new String[] {ref.getString("id")})) {

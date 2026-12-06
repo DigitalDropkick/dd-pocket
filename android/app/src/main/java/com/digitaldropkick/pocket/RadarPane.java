@@ -54,6 +54,13 @@ final class RadarPane extends LinearLayout {
     private String confidence = "All";
     private final int limit;
     private int minimum = -200;
+    private long lookback = RfEvidence.WINDOW;
+
+    void lookback(long millis) {
+        lookback = millis;
+        registryChanged();
+    }
+
     private boolean attached, busy, paused, motion, again, forceAgain;
     private int generation;
     private RadarFrame frame;
@@ -87,6 +94,7 @@ final class RadarPane extends LinearLayout {
 
     private void decorate(RadarFrame next) throws org.json.JSONException {
         java.util.Map<String, JSONObject> current = new java.util.HashMap<>();
+        String pinned = activity.getSharedPreferences("live-awareness", 0).getString("pin", "");
         for (JSONObject row : next.points) {
             String key = RfEvidence.addressKey(row);
             JSONObject old = previous.get(key);
@@ -97,6 +105,7 @@ final class RadarPane extends LinearLayout {
                 smooth = old.optLong("at") == row.optLong("at") ? prior : .4 * raw + .6 * prior;
             }
             row.put("plot_rssi", smooth)
+                    .put("pinned", pinned.equals(ObservationWindow.identity(row)))
                     .put(
                             "site_expected",
                             expected.contains(
@@ -269,7 +278,10 @@ final class RadarPane extends LinearLayout {
                                 query = RfFeed.read(in);
                             }
                         }
-                        next = RadarFrame.read(ledger, query, at, filter, sid, limit, floor, rank);
+                        next =
+                                RadarFrame.read(
+                                        ledger, query, at, filter, sid, limit, floor, rank,
+                                        lookback);
                     } catch (Exception unavailable) {
                         // The UI reports the failure without presenting old points as current.
                     }
@@ -318,7 +330,7 @@ final class RadarPane extends LinearLayout {
         java.util.Map<String, Integer> totals = new java.util.TreeMap<>();
         for (JSONObject item : next.points) totals.merge(item.optString("src"), 1, Integer::sum);
         java.util.List<String> bySource = new java.util.ArrayList<>();
-        for (String src : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA})
+        for (String src : RfEvidence.SOURCES)
             if (source.equals("All") || source.contains(src))
                 bySource.add(src + " " + totals.getOrDefault(src, 0));
         final String byRadio = String.join("  ·  ", bySource);
@@ -547,7 +559,7 @@ final class RadarPane extends LinearLayout {
                         + " dBm · "
                         + SignalReading.evidence(e)
                         + " · "
-                        + SignalReading.freshness(e.optLong("at"), at);
+                        + SignalReading.freshness(e.optString("src"), e.optLong("at"), at);
         if (!e.optString("relationship").isEmpty()
                 && !"Familiar".equals(e.optString("relationship")))
             summary += " · " + e.optString("relationship");

@@ -24,7 +24,19 @@ public final class MonitorBridge extends BroadcastReceiver {
     static final String SCHEMA = "dd-pocket-advanced-wifi-v1";
     static final String PREF = "advanced-wifi-bridge";
     private static final String[] ACTIONS = {
-        "bridge", "inspect", "configure", "start", "session", "stop", "restore", "export", "catalog", "detail", "bundle", "assign-site"
+        "bridge",
+        "inspect",
+        "configure",
+        "verify-link",
+        "start",
+        "session",
+        "stop",
+        "restore",
+        "export",
+        "catalog",
+        "detail",
+        "bundle",
+        "assign-site"
     };
 
     static SharedPreferences prefs(Context context) {
@@ -80,7 +92,10 @@ public final class MonitorBridge extends BroadcastReceiver {
         if (action.equals("bridge")) argv = new String[] {"status"};
         else {
             argv = new String[args.length + 3];
-            argv[0] = Arrays.asList("catalog", "detail", "bundle", "assign-site").contains(action) ? "results" : "monitor";
+            argv[0] =
+                    Arrays.asList("catalog", "detail", "bundle", "assign-site").contains(action)
+                            ? "results"
+                            : "monitor";
             argv[1] = BuildConfig.BACKEND_ID;
             argv[2] = action;
             System.arraycopy(args, 0, argv, 3, args.length);
@@ -157,7 +172,9 @@ public final class MonitorBridge extends BroadcastReceiver {
         if ("start".equals(action)) {
             JSONObject recovery = result.optJSONObject("recovery");
             if (recovery != null && "verified".equals(recovery.optString("outcome"))) {
-                PanRecoveryService.release("Bluetooth recovery request released after verified managed Wi-Fi recovery.");
+                PanRecoveryService.release(
+                        "Bluetooth recovery request released after verified managed Wi-Fi"
+                            + " recovery.");
             }
         }
         p.edit()
