@@ -166,5 +166,8 @@ jobs:
           if [[ $ready != true ]]; then tail -100 "$RUNNER_TEMP/avd.log"; exit 1; fi
           adb -s "$ANDROID_SERIAL" shell wm size 1080x1920
           adb -s "$ANDROID_SERIAL" shell wm density 420
+          # Keep the disposable AVD's lock screen from covering long GUI workflows.
+          adb -s "$ANDROID_SERIAL" shell settings put system screen_off_timeout 1800000
+          adb -s "$ANDROID_SERIAL" shell svc power stayon true
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/migration.py "$RUNNER_TEMP/previous/android/app/build/outputs/apk/debug/app-debug.apk" android/app/build/outputs/apk/debug/app-debug.apk
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/release_gui.py android/app/build/outputs/apk/debug/app-debug.apk

@@ -328,10 +328,10 @@ features:
   - id: "enrollment"
     profile: "reg"
     purpose: "Compare on/off/on BLE windows and manually confirm candidate addresses"
-    entry_points: ["Inventory → Guided enrollment"]
+    entry_points: ["Home → Known equipment → Enroll a Bluetooth device"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentGuide.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java","android/app/src/main/java/com/digitaldropkick/pocket/RegistryForms.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/guided_beacon_emulator.py"]
-    emulator: "prior-suite · docs/rc4/guided-enrollment.md"
+    emulator: "pass · RC4.18 GUI verified two explicitly selected virtual addresses for one asset. Each advertised 120 / 0 / 120 times, with an independent constant advertiser throughout."
     physical: "Prior owned-device field comparison yielded uncertain candidates. Positive confirmation requires independent evidence."
     evidence: ["docs/rc4/unified-live.md","DEVICE.md","docs/rc4/guided-enrollment.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
@@ -353,11 +353,11 @@ features:
     entry_points: ["Live → Signal locator → Classify"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/RegistryForms.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/AssetEnrollmentTest.java","tests/capture_home_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    emulator: "pass · RC4.18 saved a family label from the locator, read it on the radar and after cold restart, then independently undid the label and site expectation"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/unified-live.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/unified-live.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The current test exercised the family relationship on exact managed Wi-Fi evidence. Other relationship choices require their own validation."
+    status: "partial"
   - id: "network.roles"
     profile: "reg"
     purpose: "Inspect client, Ethernet and AP roles, hostname, recorded IP and attribution"
@@ -495,12 +495,13 @@ features:
     purpose: "Collect authorized 2.4 or 5 GHz channel metadata under a shared radio lock"
     entry_points: ["Advanced Wi-Fi → Start survey"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","scripts/monobserve","scripts/monscan","scripts/dd_beacon.py"]
-    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/beacon_journal_emulator.py"]
+    automated: ["tests/site-survey.sh","tests/monitor-guard.sh","tests/native-recovery.sh","tests/beacon_journal_emulator.py"]
+    host: "The mock driver completed 2.4 and 5 GHz dwells. A failed tune or restoration prevented inventory import and preserved partial coverage."
     emulator: "pending · suite attached where applicable"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/advanced-wifi.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Mock dwells produced no physical RF measurements. Current signed two-band acceptance and recovery checks remain open."
+    status: "partial"
   - id: "stream"
     profile: "native"
     purpose: "Tail incremental native beacons, deduplicate and expose active dwell and errors"
@@ -539,23 +540,25 @@ features:
     purpose: "Bound interval series, verify recovery each pass, cancel, preserve partials and hold out final pass"
     entry_points: ["Tools → Native baselines; moncollect"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldDashboard.java","scripts/moncollect","scripts/monreview"]
-    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    automated: ["tests/collection.py","tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    host: "The actual scheduler enforced deadlines, cancellation and per-pass authorization. A failed recovery stopped the four-pass fixture after its first pass."
     emulator: "pending · suite attached where applicable"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/advanced-wifi.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
+    limitations: "The scheduler used simulated dwell and recovery outcomes. A full physical series on the candidate is pending."
+    status: "partial"
   - id: "baseline.frozen"
     profile: "native"
     purpose: "Import surveys, approve frozen training with a held-out pass and compare without silent approval"
     entry_points: ["Evidence → Frozen baselines; monbaseline"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReportModel.java","scripts/monbaseline","scripts/moninventory"]
-    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["tests/monbaseline.sh","tests/baseline_coverage.py","tests/saved_results_emulator.py"]
+    host: "Three imported training surveys and a held-out survey exercised explicit approval, per-frequency coverage and a byte-stable frozen reference. Empty and cross-site approvals were refused."
+    emulator: "prior-suite · saved-result GUI reopened a synthetic previously frozen comparison"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/advanced-wifi.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Host CLI tests used synthetic beacons. Physical approval and comparison on the signed candidate remain pending."
+    status: "partial"
   - id: "site.history"
     profile: "native"
     purpose: "View saved beacon reports and compare labeled site surveys"
@@ -572,12 +575,13 @@ features:
     purpose: "Use the independent CLI field menu, status, archive and managed/native diagnostic options"
     entry_points: ["Termux → fieldkit"]
     implementation: ["scripts/fieldkit","scripts/monlab","scripts/montest","scripts/monbt","scripts/monnet"]
-    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    automated: ["tests/dashboard_backend.py","tests/monitor-guard.sh","tests/native-recovery.sh","tests/saved_results_emulator.py"]
+    host: "FieldKit option 13 selected a synthetic capture by path and from the saved-file list in a staged real installation."
     emulator: "pending · suite attached where applicable"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/advanced-wifi.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Option 13 used a recording stub for selection. Radio-changing menu operations require separate physical acceptance."
+    status: "partial"
   - id: "usb"
     profile: "mesh"
     purpose: "Discover DDM1, grant USB, own one CDC session and verify handshake and firmware"
@@ -693,10 +697,10 @@ features:
     purpose: "Record GPS with radio absent, show age and retain independent fixes offline"
     entry_points: ["Home → GPS route"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldControls.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/FieldEvidenceTest.java","tests/operational_state_emulator.py"]
-    emulator: "pending · suite attached where applicable"
+    automated: ["tests/e2e/gps_route.py","android/app/src/test/java/com/digitaldropkick/pocket/FieldEvidenceTest.java","tests/operational_state_emulator.py"]
+    emulator: "pass · RC4.18 recorded receiver fixes from the AVD GPS with the screen off and managed Wi-Fi disabled. The saved map and positional accuracy reopened after restart with no RF packets."
     physical: "Earlier operator field report recorded 366 receiver GPS observations in a 46-minute run. Candidate movement test outstanding."
-    evidence: ["docs/rc4/field-intelligence.md","DEVICE.md"]
+    evidence: ["docs/rc4/field-intelligence.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "correlation"
@@ -892,11 +896,12 @@ features:
     entry_points: ["System health → Backend setup"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BackendCheck.java","android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","android/app/src/main/java/com/digitaldropkick/pocket/TermuxResult.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldDashboard.java","scripts/dd-pocket-backend"]
     automated: ["tests/dashboard_backend.py","tests/advanced_wifi_emulator.py"]
-    emulator: "pending · suite attached where applicable"
-    physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/collection-engine.md"]
-    limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "implemented-untested"
+    host: "A staged installation reported its matching fingerprint and refused altered, unavailable and non-allowlisted commands. Installing preserved the default external-command policy."
+    emulator: "pass · RC4.18 showed missing backend prerequisites and disabled guarded monitor entry without Termux"
+    physical: "The installed v1 status command returned the reviewed fingerprint at the RC4.17 preflight. Candidate GUI dispatch has separate acceptance."
+    evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "A status receipt establishes presence and version for that check. Privileged command execution and wireless restoration require separate evidence."
+    status: "partial"
   - id: "navigation"
     profile: "ops"
     purpose: "Use portrait, landscape, text scaling, accessible labels, back navigation and empty states"

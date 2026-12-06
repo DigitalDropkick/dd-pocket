@@ -70,7 +70,7 @@ def main():
     shell("am", "force-stop", pkg)
     launch()
     assert ui(description="Home tab").wait(timeout=10)
-    expect_value("pragma user_version", "11")
+    expect_value("pragma user_version", "13")
     if args.previous_apk:
         expect_value(
             "select relationship||'/'||label from familiar_identity where addr='02:00:5E:00:53:30'",
@@ -86,7 +86,7 @@ def main():
         )
         assert hashlib.sha256(after).digest() == hashlib.sha256(data).digest()
         print(
-            f"PASS schema {old_version} to 11 with retained identity, raw observation, site, survey and archive.",
+            f"PASS schema {old_version} to 13 with retained identity, raw observation, site, survey and archive.",
             flush=True,
         )
 
@@ -109,7 +109,7 @@ def main():
         ("Saved results", "All saved results"),
         ("Export all", "Export all saved results?"),
     ):
-        tap(button)
+        tap(button, scroll=True)
         assert ui(text=title).wait(timeout=8), button
         if button == "Root Wi-Fi preflight":
             assert not ui(text="Start beacon survey").info["enabled"]
@@ -121,7 +121,7 @@ def main():
             assert ui(text="All saved results").wait(timeout=4)
         shell("input", "keyevent", "KEYCODE_BACK")
         assert ui(description="Home tab").wait(timeout=6), button
-    tap("Bluetooth Classic")
+    tap("Bluetooth Classic", scroll=True)
     # Android can withhold profile state. The existing PAN guard must refuse an ambiguous start.
     if ui(text="Bluetooth Classic survey").wait(timeout=2):
         tap("Cancel")
@@ -169,7 +169,9 @@ def main():
     assert "Bench tablet" in description and "expected here" in description, description
     shell("am", "force-stop", pkg)
     launch()
+    assert ui(description="Live tab").wait(timeout=10)
     tap("Live tab")
+    shell("cmd", "wifi", "start-scan")
     description = point("Android Wi-Fi", wifi).get("content-desc")
     assert (
         "Bench tablet" in description

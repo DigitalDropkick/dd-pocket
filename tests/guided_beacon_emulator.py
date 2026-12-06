@@ -26,30 +26,29 @@ async def transmitter(addresses):
     port = re.search(r"^hci.port=(\d+)$", (runtime / "netsim.ini").read_text(), re.M)
     assert port and re.fullmatch(r"emulator-\d+", os.environ["ANDROID_SERIAL"])
     async with AsyncExitStack() as stack:
-        radios = []
-        for addr in addresses:
-            hci_link = await stack.enter_async_context(await open_transport("tcp-client:127.0.0.1:" + port[1]))
-            device = Device.with_hci("DD Pocket bench", hci.Address(addr), hci_link.source, hci_link.sink)
-            await asyncio.wait_for(device.power_on(), 8)
-            radios.append(device)
         print("ready", flush=True)
         while command := (await asyncio.to_thread(sys.stdin.readline)).strip():
             if command == "exit":
                 break
-            for device in radios:
-                if command == "on":
+            if command == "on":
+                for addr in addresses:
+                    hci_link = await stack.enter_async_context(await open_transport("tcp-client:127.0.0.1:" + port[1]))
+                    device = Device.with_hci("DD Pocket bench", hci.Address(addr), hci_link.source, hci_link.sink)
+                    await asyncio.wait_for(device.power_on(), 8)
                     await device.start_advertising(advertising_type=AdvertisingType.UNDIRECTED,
                         advertising_data=bytes.fromhex("020106050944445034"),
                         advertising_interval_min=250, advertising_interval_max=250)
-                elif command == "off":
-                    await device.stop_advertising()
-                else:
-                    raise ValueError("Unexpected fixture command")
+            elif command == "off":
+                # Disconnect the virtual peripherals, just as unplugging owned
+                # hardware removes the entire controller. Recreate them on "on".
+                await stack.aclose()
+            else:
+                raise ValueError("Unexpected fixture command")
             print(command, flush=True)
 
 
 def main():
-    from asset_registry_emulator import node_click, wait_for
+    from asset_registry_emulator import wait_for
     from live_radar_emulator import adb, enable_live_ui, launch, pkg, serial, shell, sql, tap, tree
 
     assert shell("getprop", "ro.kernel.qemu") == "1" and shell("getprop", "ro.build.version.sdk") == "33"
@@ -81,35 +80,42 @@ def main():
                        for value in (n.get("text", ""), n.get("content-desc", "")) if value]
             if any(value.startswith(expected.casefold()) for value in visible):
                 return
+            if label == "Home tab" and "portable environmental monitoring" in visible:
+                if ui(scrollable=True).scroll.to(text=expected):
+                    return
             if label.casefold() in visible:
                 tap(label)
             time.sleep(.4)
         raise AssertionError("Did not reach " + expected + " from " + label)
 
-    with subprocess.Popen([sys.executable, __file__, "--emulator-transmitter", *addresses],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as tx:
-        def state(word):
+    def process(*identities):
+        return subprocess.Popen([sys.executable, __file__, "--emulator-transmitter", *identities],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    with process(*addresses) as tx, process("C2:00:5E:" + token[:2] + ":" + token[2:] + ":C1") as control:
+        def state(word, radio=tx):
             if word != "ready":
-                tx.stdin.write(word + "\n")
-                tx.stdin.flush()
+                radio.stdin.write(word + "\n")
+                radio.stdin.flush()
             with selectors.DefaultSelector() as ready:
-                ready.register(tx.stdout, selectors.EVENT_READ)
+                ready.register(radio.stdout, selectors.EVENT_READ)
                 assert ready.select(12), "Synthetic transmitter timed out"
-            assert tx.stdout.readline().strip() == word, "Virtual transmitter failed"
+            assert radio.stdout.readline().strip() == word, "Virtual transmitter failed"
 
         try:
             state("ready")
+            state("ready", control)
             state("on")
+            state("on", control)
             shell("input", "keyevent", "KEYCODE_WAKEUP")
             shell("wm", "dismiss-keyguard")
             shell("am", "force-stop", pkg)
             launch()
-            tap("Surveys tab")
-            tap("Bluetooth LE", prefix=True)
-            node_click(next(n for n in tree() if n.get("content-desc") == "Duration"
-                            and n.get("class") == "android.widget.Spinner"))
-            tap("5 minutes")
-            tap("Start collection")
+            assert ui(description="Home tab").wait(timeout=10)
+            open_from("Bluetooth LE", "Bluetooth LE survey")
+            ui(description="Duration", className="android.widget.Spinner").click(timeout=5)
+            ui(text="5 minutes").click(timeout=5)
+            ui(textMatches="(?i)start collection").click(timeout=5)
             wait_for(lambda: sql("SELECT count(*) FROM field_run WHERE state='collecting' AND sources='Bluetooth LE'") == "1")
             open_from("Home tab", "Known equipment")
             open_from("Known equipment", "Enroll a Bluetooth device")
@@ -129,20 +135,21 @@ def main():
             assert sql("SELECT count(*) FROM asset WHERE name='" + name + "'") == "0"
             for i, address in enumerate(addresses):
                 tap("Review changes")
-                ns = tree()
                 expected = "ble|" + address + "\nDisappeared when off · reappeared when on"
-                assert any(n.get("text") == expected for n in ns), "Controlled address missing from on/off/on candidates"
+                assert ui(text=expected).wait(timeout=5), "Controlled address missing from on/off/on candidates"
                 if i == 0:
                     shot("controlled-candidates.png")
                 tap(expected)
                 assert any("Same-radio comparison identities in all windows" in n.get("text", "") for n in tree())
                 tap("Assign to owned asset")
-                fields = tree()
-                assert any(n.get("text") == name and n.get("enabled") == "false" for n in fields)
+                owner = ui(description="Friendly equipment name", text=name, enabled=False)
+                assert owner.wait(timeout=5), "Selected asset must remain locked in the confirmation form"
                 ui(description="Supporting evidence, such as an owned label or inventory record",
                    className="android.widget.EditText").set_text("Exact emulator fixture label")
-                tap("Identification confidence")
-                tap("verified")
+                if "mInputShown=true" in shell("dumpsys", "input_method"):
+                    ui.press("back")
+                ui(description="Identification confidence", className="android.widget.Spinner").click()
+                ui(text="verified").click(timeout=5)
                 tap("Save assignment")
                 wait_for(lambda: sql("SELECT count(*) FROM asset_identity WHERE protocol='ble' AND addr='" + address + "' AND confidence='verified'") == "1")
             assigned = sql("SELECT i.evidence FROM asset_identity i JOIN asset a ON a.id=i.asset_id WHERE a.name='" + name + "' ORDER BY addr")
@@ -155,20 +162,24 @@ def main():
             print("PASS two virtual identities returned after controlled power changes, separate manual verified assignments to one asset; on/off/on target counts",
                   [[w["identity"]["samples"] if w["identity"] else 0 for w in proof["windows"]] for proof in rows],
                   "same-radio controls", [proof["same_protocol_controls"] for proof in rows], flush=True)
-            tap("Stop monitoring")
-            shell("input", "keyevent", "KEYCODE_BACK")
-            tap("Surveys tab")
-            tap("Bluetooth LE", prefix=True)
-            if any(n.get("text", "").casefold() == "stop and save" for n in tree()):
-                tap("Stop and save")
+            for _ in range(6):
+                if ui(description="Home tab").exists:
+                    break
+                ui.press("back")
+            tap("Home tab")
+            tap("Stop and save", scroll=True)
+            assert ui(text="Stop and save these recordings?").wait(timeout=4)
+            ui(resourceId="android:id/button1").click()
+            wait_for(lambda: sql("SELECT count(*) FROM field_run WHERE ended IS NULL") == "0")
         finally:
-            if tx.poll() is None:
-                tx.stdin.write("exit\n")
-                tx.stdin.flush()
-                try:
-                    tx.wait(timeout=6)
-                except subprocess.TimeoutExpired:
-                    tx.terminate()
+            for radio in (tx, control):
+                if radio.poll() is None:
+                    radio.stdin.write("exit\n")
+                    radio.stdin.flush()
+                    try:
+                        radio.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        radio.terminate()
 
 
 if __name__ == "__main__":
