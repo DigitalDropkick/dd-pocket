@@ -5,6 +5,7 @@ import json
 import re
 import struct
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from io import BytesIO
@@ -121,8 +122,14 @@ def main():
             if drawer.exists:drawer.click()
             tap("Termux");tap("DD-Pocket-Reports")
         tap("Use this folder");tap("Allow")
-        grants=shell("dumpsys","activity","uri-permissions")
-        assert "com.termux.documents" in grants and "DD-Pocket-Reports" in grants
+        def retained():
+            sections=shell("dumpsys","activity","permissions").split("UriPermission{")[1:]
+            return any("com.termux.documents/tree/" in block.splitlines()[0] and "DD-Pocket-Reports" in block.splitlines()[0]
+                       and "targetPkg="+pkg in block and "persisted=0x1 " in block for block in sections)
+        for _ in range(20):
+            if retained():break
+            time.sleep(.15)
+        assert retained(), "Expected read-only persisted grant for the exact Termux folder"
         print("PASS real Android picker and persistent scoped Termux documents grant.")
     print("PASS actual Evidence navigation, cached parser result, site-specific history, coverage, frozen comparison, and SAF ZIP export with readback on API 33.")
 

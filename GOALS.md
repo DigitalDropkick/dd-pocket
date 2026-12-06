@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Saved survey measurements
+
+Read retained radio measurements from Evidence and export a complete local copy. Keep native beacon coverage, the site inventory, frozen references and recovery evidence independently reviewable. [Saved-results workflow](docs/rc4/saved-results.md)
+
 ## Supervised advanced Wi-Fi
 
 An operator can use the graphical tools screen to check the actual Termux bridge, verify an owned peer through an independent interface, collect a bounded beacon survey and inspect its managed recovery and coverage. Live Bluetooth, ordinary Android Wi-Fi discovery and exact-identity site expectations work independently. [Advanced Wi-Fi field guide](docs/rc4/advanced-wifi.md)

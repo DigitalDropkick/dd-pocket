@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.9 owner acceptance
+
+Code 13 and the matching backend are installed. The OnePlus opened a saved PCAP, site-history coverage and a retained root survey, and correctly reported the missing exact `home / normal` reference. Remaining handset checks are a combined export to an owner-selected local folder and a comparison against an existing frozen reference with an eligible later survey. For a new Quick survey, verify the independent recovery peer while managed Wi-Fi is up, obtain operator authorization, then verify restoration and the automatic return to the saved measurements. Test cancellation separately. [Acceptance workflow](docs/rc4/saved-results.md)
+
 ## RC4.8 physical acceptance
 
 Use the version-matched RC4.7 backend already on the handset. The in-place code 12 upgrade, direct bridge, root/recovery checks and Android Bluetooth-specific request passed. The operator then disconnected USB. Resume with the phone on an independently supervised connection. On **Home → System health → Advanced Wi-Fi monitor**, request the paired iPhone network with Wi-Fi still on, independently verify the phone-owned gateway, then perform the supervised Quick profile and a separate cancellation. Record the managed recovery stages, coverage and local export. Follow up on link loss or process interruption only with a separately verified recovery path.

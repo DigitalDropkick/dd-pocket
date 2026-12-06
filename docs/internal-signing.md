@@ -1,16 +1,16 @@
 # Internal release and handset acceptance
 
-The operator approved `com.digitaldropkick.pocket.internal`. The current candidate is 0.6.0-rc4.8, code 12. The installed code 11 owner release accepts an in-place update using the same public signing certificate. Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. The new app creates its own private archive. A Termux utility update is a separate operation shared by all dashboards.
+The operator approved `com.digitaldropkick.pocket.internal`. The OnePlus runs owner-signed 0.6.0-rc4.9, code 13. Android accepted the in-place update from code 12 using the existing public signing certificate. Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. DD Pocket Internal uses its own private archive. A Termux utility update is a separate operation shared by all dashboards.
 
 ## Short path for the owner
 
-On the Acer, the prepared code 12 kit includes the reviewed digest and existing public certificate pin. Run this wrapper in a private terminal and enter the existing keystore path, alias `dd-pocket` and password at the prompts.
+On the Acer, the prepared code 13 kit includes the reviewed digest and existing public certificate pin. Run this wrapper in a private terminal and enter the existing keystore path, alias `dd-pocket` and password at the prompts.
 
 ```bash
-bash "$HOME/Desktop/DD-Pocket-RC4.8-Owner-Kit/sign-rc4.8.sh"
+bash "$HOME/Desktop/DD-Pocket-RC4.9-Owner-Kit/sign-rc4.9.sh"
 ```
 
-At **Owner keystore path**, paste the literal absolute path from the owner's private Acer handoff. At **Owner key alias**, enter `dd-pocket`. Enter passwords only in the local signer. The wrapper supplies both public hashes and writes `DD-Pocket-0.6.0-rc4.8-signed.apk` beside the unsigned APK. If that output already exists, verify it before signing again. [RC4.8 PAN request and advanced Wi-Fi acceptance](rc4/advanced-wifi.md)
+At **Owner keystore path**, paste the literal absolute path from the owner's private Acer handoff. At **Owner key alias**, enter `dd-pocket`. Enter passwords only in the local signer. The wrapper supplies both public hashes and writes `DD-Pocket-0.6.0-rc4.9-signed.apk` beside the unsigned APK. If that output already exists, verify it before signing again. [RC4.9 saved results and acceptance](rc4/saved-results.md)
 
 With a backed-up owner key, the reviewed unsigned SHA-256 and the independently recorded public certificate SHA-256, run one command in your private terminal from the candidate checkout. The helper asks for the keystore path and alias. Android's signer prompts for passwords locally.
 

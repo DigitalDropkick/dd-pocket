@@ -1,5 +1,15 @@
 # DD Pocket release status
 
+## December 5 · RC4.9 installed and saved results checked
+
+The OnePlus 9 now runs the owner-signed **0.6.0-rc4.9, code 13** and the matching 23-file Termux backend. Android retained the original first-install time. The signed APK read back from the handset had SHA-256 `6ffc7de5e49177a9531b39f79c3d7723506584bda9de0f55203836abf49b7855`. The installer backed up the previous backend. [Physical record](DEVICE.md#december-5--rc49-saved-results-on-the-oneplus)
+
+On the handset, **Evidence → PCAP analysis** opened a retained capture into measured frame statistics. **Site history** opened a saved survey with verified frequency coverage. **Root Wi-Fi surveys** opened retained measurements. **Frozen baselines** reported that the exact `home / normal` reference is absent and offered the site selector. This session read existing records with managed Wi-Fi on. The successful held-out comparison and complete phone ZIP readback used synthetic records on the Android 13 emulator. Physical acceptance of a new root survey, its automatic return to measurements and a combined phone-and-Termux export remains open. [Saved results and operator walkthrough](docs/rc4/saved-results.md)
+
+Product commit `ee13883e23d378ba4137eb789546e0a3a67f0020` on `feature/rc49-saved-results` carries schema 6 and backend fingerprint `16824ae277c057ecf9d9e523f654b0e07e718d54cf8b1e345eb7a5575e915599`. Two Acer builds and the downloaded CI artifact matched at 689,076 bytes and unsigned SHA-256 `9f6deaec0f0c19f5183412cfd2593d9ea70dd26d0490a910fe7570a69fb63f77`. Checks covered saved-result discovery and decoding, all four classic radiotap PCAP encodings, partial measurements, exact-site comparisons, excluded earlier or training surveys, FieldKit option 13 and the existing recovery guards. The API 33 review also verified the persisted read-only grant to the dedicated Termux reports folder. [Product commit](https://github.com/DigitalDropkick/dd-pocket/commit/ee13883e23d378ba4137eb789546e0a3a67f0020) · [Integration run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47596006610)
+
+The Acer reran `:app:testDebugUnitTest :app:lintDebug` offline. All 52 JVM tests passed and lint reported 93 warnings and zero errors. The six saved-result backend tests and four advanced Wi-Fi integration tests also passed using synthetic inputs.
+
 ## RC4.8 offline recovery check
 
 The Acer ran `tests/advanced_wifi.py` and the `radio-common`, `monitor-guard`, `native-recovery` and `site-survey` shell suites with IPv4 and IPv6 socket creation denied to each test and its children. All three advanced monitor tests and all four shell suites passed. The new fixture supplies a directly reachable owned peer with no default gateway. It exercises configuration, survey completion and local export. Separate fixtures exercise cancellation, detached restoration and preservation of partial observations when association or IP verification fails. Radio and peer responses were synthetic. The installed RC4.8 physical start, stop and recovery checks remain open. [Offline operation and recovery](docs/rc4/advanced-wifi.md#operating-without-internet)
