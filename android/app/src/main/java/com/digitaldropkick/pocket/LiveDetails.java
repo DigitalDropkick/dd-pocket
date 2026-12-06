@@ -233,6 +233,25 @@ final class LiveDetails {
                     if (data.ref == null) chooseSite(ref -> confirmSite(row, ref));
                     else confirmSite(row, data.ref);
                 });
+        action(
+                body,
+                "Open signal locator",
+                () -> {
+                    dismiss();
+                    try {
+                        JSONObject exact =
+                                new JSONObject(measured.toString())
+                                        .put(
+                                                "asset_name",
+                                                data.claim == null
+                                                        ? ""
+                                                        : data.claim.optString("name"))
+                                        .put("registry_confidence", rank);
+                        locator.accept(exact);
+                    } catch (JSONException invalid) {
+                        RegistryForms.error(owner, "Measurement unavailable.");
+                    }
+                });
         if (data.ref != null)
             action(body, "Choose a different site baseline", () -> chooseSite(ref -> show(row)));
         if (data.claim == null) {
@@ -302,25 +321,6 @@ final class LiveDetails {
                                             !data.familiar);
                                     return true;
                                 }));
-        action(
-                body,
-                "Open signal locator",
-                () -> {
-                    dismiss();
-                    try {
-                        JSONObject exact =
-                                new JSONObject(measured.toString())
-                                        .put(
-                                                "asset_name",
-                                                data.claim == null
-                                                        ? ""
-                                                        : data.claim.optString("name"))
-                                        .put("registry_confidence", rank);
-                        locator.accept(exact);
-                    } catch (JSONException invalid) {
-                        RegistryForms.error(owner, "Measurement unavailable.");
-                    }
-                });
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);

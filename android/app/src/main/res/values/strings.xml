@@ -2,4 +2,12 @@
     <string name="backend_check_first">Check the installed Termux backend first.</string>
     <string name="clipboard_unavailable">Clipboard unavailable. Open Termux manually and type the command shown in the tool dialog.</string>
     <string name="live_signal_reading">%1$d dBm · %2$s\n%3$s</string>
+    <string name="locator_meter_dbm">%1$.1f dBm</string>
+    <string name="locator_meter_percent">%1$d%% of the displayed signal scale</string>
+    <string name="locator_meter_description">Received signal strength</string>
+    <string name="locator_weak">Weak %1$d dBm</string>
+    <string name="locator_strong">Strong %1$d dBm</string>
+    <string name="locator_reception">A fuller meter means stronger reception. Walls and reflections can change it.</string>
+    <string name="locator_vibrate">Vibrate when the signal strengthens</string>
+    <string name="locator_no_fresh">No fresh reading</string>
 </resources>

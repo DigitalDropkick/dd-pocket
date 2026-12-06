@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -33,7 +34,9 @@ final class SignalLocator {
     private final RfPlot chart;
     private final TextView measurement, history, evidence;
     private final CheckBox haptics;
-    private long lastTick, lastHaptic;
+    private final SignalMeter meter;
+    private final TextView meterValue;
+    private final StrengthFeedback feedback = new StrengthFeedback();
     private final Runnable poll = this::read;
 
     SignalLocator(
@@ -59,15 +62,34 @@ final class SignalLocator {
                 body,
                 name + " · " + selected.optString("src") + "\n" + selected.optString("addr"),
                 16);
+        meterValue = text(body, activity.getString(R.string.locator_no_fresh), 27);
+        meterValue.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        meter = new SignalMeter(activity, selected.optString("src"));
+        body.addView(meter, new LinearLayout.LayoutParams(-1, dp(44)));
+        LinearLayout scale = new LinearLayout(activity);
+        body.addView(scale);
+        TextView weak =
+                text(scale, activity.getString(R.string.locator_weak, SignalMeter.WEAK), 14);
+        TextView strong =
+                text(scale, activity.getString(R.string.locator_strong, SignalMeter.STRONG), 14);
+        weak.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        strong.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        strong.setGravity(Gravity.END);
+        text(body, activity.getString(R.string.locator_reception), 14);
+        haptics = new CheckBox(activity);
+        haptics.setText(R.string.locator_vibrate);
+        haptics.setMinHeight(dp(48));
+        haptics.setOnCheckedChangeListener(
+                (button, on) -> {
+                    if (!on) feedback.update(false, Double.NaN, 0, 0, 0);
+                });
+        body.addView(haptics);
         measurement = text(body, "Reading signal…", 16);
         text(body, "RSSI history", 17);
         chart = new RfPlot(activity, "rssi", null);
         body.addView(chart, new LinearLayout.LayoutParams(-1, dp(90)));
         chart.setContentDescription("RSSI history in dBm for this exact observed identity");
         history = text(body, "", 13);
-        haptics = new CheckBox(activity);
-        haptics.setText("Vibrate when the signal strengthens");
-        body.addView(haptics);
         text(body, "Identification evidence", 17);
         evidence = text(body, "", 14);
         ScrollView scroll = new ScrollView(activity);
@@ -120,12 +142,19 @@ final class SignalLocator {
                     main.post(
                             () -> {
                                 if (!visible()) return;
-                                if (result == null)
+                                if (result == null) {
+                                    clearMeter();
                                     measurement.setText("Local history unavailable.");
-                                else render(result, now);
+                                } else render(result, now);
                                 main.postDelayed(poll, 1000);
                             });
                 });
+    }
+
+    private void clearMeter() {
+        meter.setReading(Double.NaN);
+        meterValue.setText(R.string.locator_no_fresh);
+        haptics.setEnabled(false);
     }
 
     private void render(SignalReading r, long now) {
@@ -138,7 +167,7 @@ final class SignalLocator {
                         + " a 4 dB threshold.");
         if (latest == null) {
             measurement.setText("Expired · waiting for another measurement.");
-            haptics.setEnabled(false);
+            clearMeter();
         } else {
             long t = latest.optLong("at");
             String at =
@@ -158,16 +187,16 @@ final class SignalLocator {
                                     : "unavailable")
                             + " · "
                             + r.trend());
-            haptics.setEnabled(RfEvidence.recent(t, now, RfEvidence.FRESH));
-            if (haptics.isEnabled()
-                    && haptics.isChecked()
-                    && t > lastTick
-                    && r.change >= 4
-                    && SystemClock.elapsedRealtime() - lastHaptic >= 2500) {
-                haptics.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                lastHaptic = SystemClock.elapsedRealtime();
-            }
-            lastTick = t;
+            boolean fresh =
+                    RfEvidence.recent(t, now, RfEvidence.FRESH) && Double.isFinite(r.smooth);
+            if (fresh) {
+                meter.setReading(r.smooth);
+                meterValue.setText(activity.getString(R.string.locator_meter_dbm, r.smooth));
+                haptics.setEnabled(true);
+                if (feedback.update(
+                        haptics.isChecked(), r.smooth, t, now, SystemClock.elapsedRealtime()))
+                    haptics.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            } else clearMeter();
         }
         String info = proof;
         if (RfEvidence.BLE.equals(selected.optString("src"))) {

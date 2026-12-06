@@ -1,0 +1,93 @@
+"""Exercise the signal locator with virtual BLE and Wi-Fi on a disposable API 33 emulator."""
+
+import argparse
+from pathlib import Path
+import re
+import selectors
+import subprocess
+import sys
+
+from live_radar_emulator import adb, enable_live_ui, launch, pkg, serial, shell, tap
+from unified_live_emulator import BLE, find, hit, point
+
+
+def open_locator(radio, address):
+    hit(radio, address)
+    tap("Open signal locator")
+    find(
+        lambda node: node.get("class") == "android.widget.ProgressBar"
+        and node.get("content-desc") == "Received signal strength"
+    )
+    reading = find(lambda node: re.fullmatch(r"-?\d+\.\d dBm", node.get("text", "")))
+    return float(reading.get("text").split()[0])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--screenshot", type=Path)
+    args = parser.parse_args()
+    assert shell("getprop", "ro.kernel.qemu") == "1"
+    assert shell("getprop", "ro.build.version.sdk") == "33"
+    assert "Success" in adb("install", "-r", args.apk.resolve())
+    ui = enable_live_ui()
+    for permission in ("BLUETOOTH_SCAN", "BLUETOOTH_CONNECT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"):
+        shell("pm", "grant", pkg, "android.permission." + permission)
+    shell("settings", "put", "system", "user_rotation", "0")
+    shell("am", "force-stop", pkg)
+    launch()
+    find(lambda node: node.get("content-desc") == "Live tab")
+    tap("Live tab")
+    ui(scrollable=True).scroll.to(text="View options")
+    ui(text="View options").click()
+    mode = ui(textStartsWith="Bluetooth listen only")
+    assert mode.wait(timeout=4)
+    if mode.info["checked"]:
+        mode.click()
+    tap("Apply")
+    shell("input", "swipe", 500, 650, 500, 1850, 220)
+
+    wifi = point("Android Wi-Fi").get("content-desc").split(" · ")[2]
+    assert open_locator("Android Wi-Fi", wifi) < 0
+    checkbox = ui(text="Vibrate when the signal strengthens")
+    assert checkbox.info["enabled"] and not checkbox.info["checked"]
+    if args.screenshot:
+        args.screenshot.parent.mkdir(parents=True, exist_ok=True)
+        args.screenshot.write_bytes(subprocess.check_output(["adb", "-s", serial, "exec-out", "screencap", "-p"]))
+    tap("Done")
+
+    fixture = Path(__file__).with_name("guided_beacon_emulator.py")
+    with subprocess.Popen(
+        [sys.executable, str(fixture), "--emulator-transmitter", BLE],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    ) as tx:
+        def acknowledgement(expected):
+            with selectors.DefaultSelector() as selector:
+                selector.register(tx.stdout, selectors.EVENT_READ)
+                assert selector.select(12) and tx.stdout.readline().strip() == expected
+
+        def command(word):
+            tx.stdin.write(word + "\n")
+            tx.stdin.flush()
+            acknowledgement(word)
+
+        try:
+            acknowledgement("ready")
+            command("on")
+            open_locator("Bluetooth LE", BLE)
+            assert checkbox.info["enabled"] and not checkbox.info["checked"]
+            checkbox.click()
+            assert checkbox.info["checked"]
+            command("off")
+            find(lambda node: node.get("text") == "No fresh reading", 44)
+            assert not checkbox.info["enabled"]
+            tap("Done")
+        finally:
+            tx.stdin.write("exit\n")
+            tx.stdin.flush()
+            tx.wait(timeout=10)
+    print("PASS virtual Wi-Fi and BLE symbols open a measured meter; feedback is opt-in and blocked after signal loss")
+
+
+if __name__ == "__main__":
+    main()
