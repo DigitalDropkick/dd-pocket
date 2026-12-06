@@ -15,10 +15,7 @@ final class ActivitySpark extends View {
     ActivitySpark(Context c, String s) {
         super(c);
         source = s;
-        paint.setColor(
-                RfEvidence.LORA.equals(s)
-                        ? 0xff5cdda4
-                        : RfEvidence.BLE.equals(s) ? 0xffca9cff : 0xff70d7ed);
+        paint.setColor(RfPlot.color(s));
     }
 
     void show(int[] values) {

@@ -22,6 +22,37 @@ final class FieldPanel {
     int page;
     JSONArray inventory = new JSONArray(), jobs = new JSONArray();
     String census = "";
+    private TextView homeCount, homeSite, homeStatus;
+
+    void environment(EnvironmentState s) {
+        if (homeCount == null) return;
+        if (s == null) {
+            homeCount.setText("Waiting for receiver state");
+            homeSite.setText("");
+            homeStatus.setText(EnvironmentEngine.get(a).diagnosticError());
+            return;
+        }
+        homeCount.setText(
+                s.observed.size()
+                        + " current identities · "
+                        + s.verified.size()
+                        + " verified assets");
+        int observed = s.expected - s.missing.size() - s.insufficient.size();
+        homeSite.setText(
+                s.site
+                        + " · "
+                        + observed
+                        + " / "
+                        + s.expected
+                        + " expected seen"
+                        + " · "
+                        + s.insufficient.size()
+                        + " lack coverage");
+        StringJoiner counts = new StringJoiner("  ·  ");
+        for (String src : RfEvidence.SOURCES)
+            counts.add(src + " " + s.bySource.getOrDefault(src, 0));
+        homeStatus.setText(counts + "\n" + s.gps + " · sequence " + s.sequence);
+    }
 
     FieldPanel(CommandActivity a) {
         this.a = a;
@@ -32,7 +63,10 @@ final class FieldPanel {
         if (!a.demo) {
             LinearLayout environment = u.card();
             u.label(environment, "Environmental overview", 20, RfPlot.TEXT);
-            u.mono(environment, a.windowSummary, 15, RfPlot.CYAN);
+            homeCount = u.label(environment, "", 22, RfPlot.TEXT);
+            homeSite = u.label(environment, "", 14, RfPlot.DIM);
+            homeStatus = u.mono(environment, "", 13, RfPlot.CYAN);
+            environment(EnvironmentEngine.get(a).latest);
             u.actions(
                     environment,
                     "Open overview",
@@ -40,8 +74,8 @@ final class FieldPanel {
                             a.startActivity(
                                     new Intent(a, AwarenessActivity.class)
                                             .putExtra("overview", true)),
-                    null,
-                    null);
+                    "Signal radar",
+                    () -> a.go("Live"));
         }
         if (!a.demo)
             u.actions(
@@ -77,8 +111,8 @@ final class FieldPanel {
                 u.body,
                 "Replay a session",
                 () -> SessionReplay.choose(a, a.db, a.worker),
-                null,
-                null);
+                "Take snapshot",
+                a::snapshot);
         LinearLayout c = u.card();
         u.actions(
                 c,
@@ -99,8 +133,9 @@ final class FieldPanel {
                     }
                     a.startActivity(new Intent(a, RegistryActivity.class));
                 });
-        u.mono(c, "FIELD INSTRUMENT", 13, RfPlot.GREEN);
-        for (String s : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA}) {
+        if (a.demo) {
+            u.mono(c, "FIELD INSTRUMENT", 13, RfPlot.GREEN);
+            for (String s : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.LORA}) {
             JSONObject h = a.health.optJSONObject(s);
             String observed = "Awaiting measured observation";
             for (JSONObject row : a.rows)
@@ -117,6 +152,7 @@ final class FieldPanel {
                         if (s.equals(RfEvidence.LORA)) a.go("LoRa survey");
                         else scope(s);
                     });
+            }
         }
         u.actions(
                 u.body,
@@ -139,7 +175,9 @@ final class FieldPanel {
                 FieldPower.low(b) ? RfPlot.AMBER : RfPlot.TEXT);
         u.label(
                 power,
-                FieldPower.runtime(b, a.getSystemService(BatteryManager.class)),
+                FieldPower.runtime(b, a.getSystemService(BatteryManager.class))
+                        + "\n"
+                        + FieldPower.thermal(a.getSystemService(PowerManager.class)),
                 13,
                 RfPlot.DIM);
     }

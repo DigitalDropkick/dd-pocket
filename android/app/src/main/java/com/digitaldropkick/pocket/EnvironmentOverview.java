@@ -64,6 +64,8 @@ final class EnvironmentOverview {
             label.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
             ActivitySpark chart = new ActivitySpark(owner, src);
             line.addView(chart, new LinearLayout.LayoutParams(ui.dp(82), ui.dp(40)));
+            line.setOnClickListener(v -> receiver(src));
+            line.setFocusable(true);
             radioLabels.put(src, label);
             sparks.put(src, chart);
             ui.divider(radios);
@@ -105,7 +107,14 @@ final class EnvironmentOverview {
                         + state.unclassified
                         + " unclassified · "
                         + state.newHere
-                        + " first seen in window");
+                        + " first seen in window"
+                        + (state.recordingStarted > 0
+                                ? "\nOldest open recording · "
+                                        + Math.max(
+                                                0,
+                                                (state.generated - state.recordingStarted) / 1000)
+                                        + " s"
+                                : ""));
         baseline.setText(
                 state.site
                         + " · "
@@ -125,6 +134,9 @@ final class EnvironmentOverview {
             String status = h == null ? "No receiver receipt" : h.optString("state", "Unavailable");
             if (RfEvidence.NATIVE.equals(src) && h != null && h.optInt("frequency_mhz") > 0)
                 status += " · " + h.optInt("frequency_mhz") + " MHz";
+            if (h != null && h.optLong("at") > 0 && state.generated - h.optLong("at") > 30000)
+                status +=
+                        " · last reported " + (state.generated - h.optLong("at")) / 1000 + " s ago";
             radioLabels
                     .get(src)
                     .setText(
@@ -157,6 +169,59 @@ final class EnvironmentOverview {
                         + " measured records in 5 min · "
                         + state.gps);
     }
+
+    private void receiver(String src) {
+        JSONObject receipt = state.health.optJSONObject(src), best = state.strongest.get(src);
+        StringBuilder body =
+                new StringBuilder("Sequence ")
+                        .append(state.sequence)
+                        .append("\n")
+                        .append(state.bySource.getOrDefault(src, 0))
+                        .append(" current identities")
+                        .append("\n")
+                        .append(state.receivedRows.getOrDefault(src, 0L))
+                        .append(" retained rows in five minutes")
+                        .append("\nFreshness window · ")
+                        .append(RfEvidence.freshFor(src) / 1000)
+                        .append(" s");
+        if (receipt != null) {
+            long heartbeat = receipt.optLong("at");
+            body.append("\nReceiver · ").append(receipt.optString("state", "unavailable"));
+            if (heartbeat > 0)
+                body.append("\nLast receipt · ").append(java.time.Instant.ofEpochMilli(heartbeat));
+            if (receipt.has("detail")) body.append("\n").append(receipt.optString("detail"));
+            if (RfEvidence.NATIVE.equals(src)) {
+                if (receipt.optInt("frequency_mhz") > 0)
+                    body.append("\nTuned frequency · ")
+                            .append(receipt.optInt("frequency_mhz"))
+                            .append(" MHz");
+                JSONObject drops = receipt.optJSONObject("drops_by_mhz");
+                body.append("\nChannel dwells complete · ")
+                        .append(receipt.optString("completed_channels", "unreported"))
+                        .append(" / ")
+                        .append(receipt.optString("planned_channels", "unreported"))
+                        .append("\nFrames / decoded beacons · ")
+                        .append(receipt.optString("frames", "unreported"))
+                        .append(" / ")
+                        .append(receipt.optString("beacons", "unreported"))
+                        .append("\nBeacons committed / ingested · ")
+                        .append(receipt.optString("seq", "unreported"))
+                        .append(" / ")
+                        .append(receipt.optString("ingested", "unreported"))
+                        .append("\nCapture drops by MHz · ")
+                        .append(drops == null || drops.length() == 0 ? "unreported" : drops)
+                        .append("\nThese counts describe captured beacon activity.");
+            }
+        } else body.append("\nNo receiver receipt");
+        AlertDialog.Builder d =
+                new AlertDialog.Builder(owner)
+                        .setTitle(src + " evidence")
+                        .setMessage(body.toString())
+                        .setNegativeButton("Close", null);
+        if (best != null) d.setPositiveButton("Strongest signal", (v, w) -> details.show(best));
+        d.show();
+    }
+
     private String label(JSONObject row) {
         String name = row.optString("asset_name", row.optString("name"));
         return (name.isEmpty() ? row.optString("addr") : name)
@@ -228,14 +293,24 @@ final class EnvironmentOverview {
                         }
                         String key = ObservationWindow.identity(e);
                         boolean pin = key.equals(prefs.getString("pin", ""));
-                        JSONObject measured = state.current.getOrDefault(key, e);
+                        JSONObject measured = e;
+                        if (events && e.has("measured_at")) {
+                            try {
+                                measured =
+                                        new JSONObject(e.toString())
+                                                .put("at", e.getLong("measured_at"));
+                            } catch (JSONException invalid) {
+                                return;
+                            }
+                        }
+                        final JSONObject evidence = measured;
                         new AlertDialog.Builder(owner)
                                 .setTitle(label(e))
                                 .setMessage(
                                         e.optString("addr")
                                                 + "\n"
                                                 + e.optString("provenance", e.optString("class")))
-                                .setPositiveButton("Evidence", (v, w) -> details.show(measured))
+                                .setPositiveButton("Evidence", (v, w) -> details.show(evidence))
                                 .setNeutralButton(
                                         pin ? "Unpin" : "Pin",
                                         (v, w) ->
@@ -255,9 +330,11 @@ final class EnvironmentOverview {
         new AlertDialog.Builder(owner)
                 .setTitle(state.site)
                 .setMessage(
-                        items.isEmpty()
-                                ? "All selected expectations have recent observations."
-                                : String.join("\n", items))
+                        state.expected == 0
+                                ? "This site has no selected expectations."
+                                : items.isEmpty()
+                                        ? "All selected expectations have recent observations."
+                                        : String.join("\n", items))
                 .setPositiveButton("Baseline Manager", (d, w) -> manager.run())
                 .setNegativeButton("Close", null)
                 .show();

@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 10);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 11);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -39,6 +39,7 @@ final class RfLedger extends SQLiteOpenHelper {
         createEnvironment(db);
         addRadioAddress(db);
         createOperational(db);
+        createFieldEvidence(db);
     }
 
     private void createRuns(SQLiteDatabase db) {
@@ -49,11 +50,21 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 9 || b != 10) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 10 || b != 11) throw new IllegalStateException("Unknown schema");
         if (a < 7) upgradeSeven(db, a);
         if (a < 8) createEnvironment(db);
         if (a < 9) addRadioAddress(db);
-        createOperational(db);
+        if (a < 10) createOperational(db);
+        createFieldEvidence(db);
+    }
+
+    private static void createFieldEvidence(SQLiteDatabase db) {
+        db.execSQL(
+                "CREATE TABLE snapshot_member(snapshot_id TEXT NOT NULL,identity TEXT NOT NULL,"
+                        + "first_in_window INTEGER NOT NULL,PRIMARY KEY(snapshot_id,identity))");
+        db.execSQL(
+                "CREATE TABLE site_survey(ref INTEGER NOT NULL,sid TEXT NOT NULL,"
+                        + "linked_at INTEGER NOT NULL,PRIMARY KEY(ref,sid))");
     }
 
     private void createOperational(SQLiteDatabase db) {
@@ -593,49 +604,68 @@ final class RfLedger extends SQLiteOpenHelper {
                                 null)) {
             while (c.moveToNext()) h.put(c.getString(0), new JSONObject(c.getString(1)));
         }
-        try (Cursor c =
-                getReadableDatabase()
-                        .rawQuery(
-                                "SELECT row FROM session_event WHERE kind='fix' ORDER BY seq DESC"
-                                    + " LIMIT 1",
-                                null)) {
-            if (c.moveToFirst())
-                h.put(
-                        "lora-feed",
-                        new JSONObject()
-                                .put("fixes", new JSONArray().put(new JSONObject(c.getString(0)))));
-        }
+        JSONObject external = h.optJSONObject(RfEvidence.LORA);
+        JSONObject session = null, fix = null;
         try (Cursor c =
                 getReadableDatabase()
                         .rawQuery(
                                 "SELECT body FROM receiver_run ORDER BY started DESC LIMIT 1",
                                 null)) {
-            if (c.moveToFirst()) {
-                JSONObject nativeSession = new JSONObject(c.getString(0));
-                long at = RfEvidence.ms(nativeSession, "heartbeat");
-                JSONObject other = h.optJSONObject(RfEvidence.LORA);
-                if (other == null || at >= other.optLong("at"))
-                    h.put(
-                            RfEvidence.LORA,
-                            new JSONObject()
-                                    .put("at", at)
-                                    .put("native", true)
-                                    .put("session", nativeSession.optString("id"))
-                                    .put("state", nativeSession.optString("state"))
-                                    .put("detail", nativeSession.optString("detail"))
-                                    .put("packets", nativeSession.optLong("packets"))
-                                    .put("usb_health", nativeSession.optJSONObject("usb_health")));
-            }
+            if (c.moveToFirst()) session = new JSONObject(c.getString(0));
         }
-        JSONObject nativeRx = h.optJSONObject(RfEvidence.LORA);
-        if (nativeRx != null && nativeRx.optBoolean("native")) {
-            JSONObject f = h.optJSONObject("lora-feed");
-            if (f == null) {
-                f = new JSONObject();
-                h.put("lora-feed", f);
+        if (session != null
+                && (external == null
+                        || RfEvidence.ms(session, "heartbeat") >= external.optLong("at"))) {
+            String sid = session.getString("id");
+            JSONObject source =
+                    new JSONObject()
+                            .put("at", RfEvidence.ms(session, "heartbeat"))
+                            .put("native", true)
+                            .put("session", sid)
+                            .put(
+                                    "state",
+                                    session.optBoolean("radio", true)
+                                            ? session.optString("state")
+                                            : "gps_only")
+                            .put("detail", session.optString("detail"))
+                            .put("packets", session.optLong("packets"))
+                            .put("usb_health", session.optJSONObject("usb_health"));
+            h.put(RfEvidence.LORA, source);
+            if (session.optInt("gps") == 1) {
+                try (Cursor c =
+                        getReadableDatabase()
+                                .rawQuery(
+                                        "SELECT row FROM session_event WHERE sid=? AND kind='fix' ORDER BY seq DESC LIMIT 1",
+                                        new String[] {sid})) {
+                    if (c.moveToFirst()) fix = new JSONObject(c.getString(0));
+                }
             }
-            f.put("session", nativeRx);
-            if (nativeRx.has("usb_health")) f.put("usb_health", nativeRx.opt("usb_health"));
+        } else if (external != null) {
+            // New writers keep a compact receipt. Older installations still have the original feed.
+            JSONObject compact =
+                    queryJson("SELECT row FROM receipt WHERE name='mesh-environment'")
+                            .optJSONObject(0);
+            if (compact == null
+                    || compact.optJSONObject("session") == null
+                    || !external.optString("session")
+                            .equals(compact.optJSONObject("session").optString("id")))
+                compact =
+                        queryJson("SELECT row FROM receipt WHERE name='lora-feed'")
+                                .optJSONObject(0);
+            session = compact == null ? null : compact.optJSONObject("session");
+            if (session != null && external.optString("session").equals(session.optString("id"))) {
+                JSONArray fixes = compact.optJSONArray("fixes");
+                if (session.optInt("gps") == 1 && fixes != null) fix = fixes.optJSONObject(0);
+            } else session = null;
+        }
+        if (session != null) {
+            JSONObject mesh =
+                    new JSONObject()
+                            .put("session", session)
+                            .put("fixes", new JSONArray())
+                            .put("usb_health", session.optJSONObject("usb_health"));
+            if (RfEvidence.validFix(fix)) mesh.getJSONArray("fixes").put(fix);
+            h.put("lora-feed", mesh);
         }
         return h;
     }

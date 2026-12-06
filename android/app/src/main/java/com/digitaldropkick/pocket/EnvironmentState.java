@@ -38,6 +38,7 @@ final class EnvironmentState {
             failures,
             queuedTemporary;
     String site = "No site selected", error = "", gps = "Receiver GPS unavailable";
+    long recordingStarted;
     final Map<String, long[]> stages = new TreeMap<>();
     final Map<String, JSONObject> durableWriters = new TreeMap<>();
 
@@ -52,7 +53,6 @@ final class EnvironmentState {
             SQLiteDatabase registry,
             long seq,
             long now,
-            long opened,
             long ref,
             JSONObject health)
             throws JSONException {
@@ -129,7 +129,6 @@ final class EnvironmentState {
         }
         List<Stats> ordered = new ArrayList<>(stats.values());
         ordered.sort((a, b) -> Long.compare(b.at, a.at));
-        Set<String> newIds = new HashSet<>();
         for (Stats v : ordered) {
             String id = AssetRegistry.protocol(v.src) + "|" + v.addr;
             try (Cursor c =
@@ -165,15 +164,6 @@ final class EnvironmentState {
                 if (row.has("rssi")
                         && (best == null || row.optDouble("rssi") > best.optDouble("rssi")))
                     s.strongest.put(v.src, row);
-                if (v.first >= opened && newIds.add(id))
-                    s.event(
-                            row,
-                            v.first,
-                            claim != null
-                                    ? "Registered identity observed"
-                                    : "wifi".equals(AssetRegistry.protocol(v.src))
-                                            ? "AP first seen in window"
-                                            : "First seen in window");
                 if (RfEvidence.LORA.equals(v.src))
                     s.event(
                             row,
@@ -190,14 +180,26 @@ final class EnvironmentState {
             if ("unclassified"
                     .equals(s.sourcesByIdentity.get(id).get(0).optString("registry_confidence")))
                 s.unclassified++;
-        s.newHere = newIds.size();
         s.expected = s.expectations.size();
         for (String id : s.expectations)
             if (!s.observed.contains(id)) {
                 if (s.covered(id)) s.missing.add(id);
                 else s.insufficient.add(id);
             }
+        try (Cursor c =
+                registry.rawQuery(
+                        "SELECT min(started) FROM field_run WHERE state='collecting'", null)) {
+            if (c.moveToFirst() && !c.isNull(0)) s.recordingStarted = c.getLong(0);
+        }
         JSONObject mesh = health.optJSONObject("lora-feed");
+        JSONObject session = mesh == null ? null : mesh.optJSONObject("session");
+        if (session != null
+                && session.isNull("ended")
+                && RfEvidence.recent(RfEvidence.ms(session, "heartbeat"), now, 30000)) {
+            long start = RfEvidence.ms(session, "started");
+            if (start > 0 && (s.recordingStarted == 0 || start < s.recordingStarted))
+                s.recordingStarted = start;
+        }
         JSONArray fixes = mesh == null ? null : mesh.optJSONArray("fixes");
         JSONObject fix = fixes == null ? null : fixes.optJSONObject(0);
         if (RfEvidence.validFix(fix))
@@ -219,7 +221,9 @@ final class EnvironmentState {
     }
 
     void event(JSONObject row, long at, String description) throws JSONException {
-        events.add(new JSONObject(row.toString()).put("at", at).put("change", description));
+        JSONObject event = new JSONObject(row.toString()).put("at", at).put("change", description);
+        if (row.has("at")) event.put("measured_at", row.optLong("at"));
+        events.add(event);
     }
 
     RadarFrame radar(String sources, String confidence, int minimum, long lookback, int limit)

@@ -20,6 +20,22 @@ final class FieldPower {
         return low(b) && level(b) <= 5;
     }
 
+    static String thermal(android.os.PowerManager manager) {
+        if (manager == null) return "Android thermal status unavailable";
+        int status;
+        try {
+            status = manager.getCurrentThermalStatus();
+        } catch (RuntimeException unavailable) {
+            return "Android thermal status unavailable";
+        }
+        String[] names = {
+            "none", "light", "moderate", "severe", "critical", "emergency", "shutdown"
+        };
+        return status >= 0 && status < names.length
+                ? "Android thermal status · " + names[status]
+                : "Android thermal status unavailable";
+    }
+
     static String runtime(Intent b, BatteryManager m) {
         if (b == null || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
             return "Runtime estimate unavailable while externally powered";

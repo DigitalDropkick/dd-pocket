@@ -333,6 +333,19 @@ final class RfPlot extends View {
         }
     }
 
+    static boolean routeSegment(JSONObject newer, JSONObject older) {
+        if (newer.optBoolean("rf_reception")
+                || older.optBoolean("rf_reception")
+                || newer.has("signal")
+                || older.has("signal")
+                || !newer.optString("session").equals(older.optString("session"))) return false;
+        long gap = RfEvidence.ms(newer, "time") - RfEvidence.ms(older, "time");
+        if (gap <= 0) return false;
+        if (newer.has("route_segment") && older.has("route_segment"))
+            return newer.optInt("route_segment") == older.optInt("route_segment");
+        return gap <= 20000;
+    }
+
     private void map(Canvas c) {
         grid(c);
         float w = getWidth(), h = getHeight();
@@ -365,8 +378,7 @@ final class RfPlot extends View {
                         (h - d(88)) / Math.max(50, maxY - minY));
         for (int i = 1; i < geo.size(); i++) {
             JSONObject older = geo.get(i), newer = geo.get(i - 1);
-            long gap = RfEvidence.ms(newer, "time") - RfEvidence.ms(older, "time");
-            if (older.has("signal") || newer.has("signal") || gap <= 0 || gap > 20000) continue;
+            if (!routeSegment(newer, older)) continue;
             float x1 = w / 2 + (float) ((xx[i] - (minX + maxX) / 2) * scale),
                     x2 = w / 2 + (float) ((xx[i - 1] - (minX + maxX) / 2) * scale);
             float y1 = h / 2 - (float) ((yy[i] - (minY + maxY) / 2) * scale),
@@ -379,7 +391,7 @@ final class RfPlot extends View {
                     y = (float) (h / 2 - (yy[i] - (minY + maxY) / 2) * scale);
             float acc = (float) Math.min(Math.max(w, h), f.optDouble("accuracy_m") * scale);
             circle(c, x, y, acc, 0x244fcf9a, true, 1);
-            if (f.has("signal")) {
+            if (f.has("signal") || f.optBoolean("rf_reception")) {
                 p.setColor(AMBER);
                 p.setStyle(Paint.Style.FILL);
                 c.save();

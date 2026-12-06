@@ -52,6 +52,9 @@ final class EnvironmentEngine {
     private final ArrayDeque<JSONObject> temporaryPackets = new ArrayDeque<>();
     private final Map<String, JSONObject> timeline = new LinkedHashMap<>();
     private final Map<String, JSONObject> previouslyObserved = new HashMap<>();
+    // First reception in a continuous recent episode. A busy sliding window must not mint new
+    // arrivals.
+    private final Map<String, Long> arrivals = new HashMap<>();
     private final Map<String, String> states = new TreeMap<>();
     private final Map<String, JSONObject> temporaryHealth = new ConcurrentHashMap<>();
     private long seq, started, lastPoll, previousRef = -1;
@@ -199,13 +202,31 @@ final class EnvironmentEngine {
                                         disk.getReadableDatabase(),
                                         ++seq,
                                         now,
-                                        opened,
                                         context.getSharedPreferences("live-awareness", 0)
                                                 .getLong("reference", 0),
                                         health);
                         long ref =
                                 context.getSharedPreferences("live-awareness", 0)
                                         .getLong("reference", 0);
+                        arrivals.keySet().retainAll(s.observed);
+                        for (String id : s.observed) {
+                            JSONObject current = s.current.get(id);
+                            long first = current.optLong("first", now);
+                            if (!arrivals.containsKey(id)) {
+                                arrivals.put(id, first);
+                                if (first >= opened) {
+                                    String change =
+                                            current.has("asset_id")
+                                                    ? "Registered identity observed"
+                                                    : id.startsWith("wifi|")
+                                                            ? "AP first seen in window"
+                                                            : "First seen in window";
+                                    s.event(current, first, change);
+                                }
+                            }
+                            if (arrivals.get(id) >= Math.max(opened, now - RfEvidence.WINDOW))
+                                s.newHere++;
+                        }
                         if (ref == previousRef)
                             for (String id : s.missing)
                                 if (previouslyObserved.containsKey(id)) {
@@ -218,7 +239,7 @@ final class EnvironmentEngine {
                                 }
                         previousRef = ref;
                         previouslyObserved.clear();
-                        previouslyObserved.putAll(s.current);
+                        for (String id : s.observed) previouslyObserved.put(id, s.current.get(id));
                         for (String src : RfEvidence.SOURCES) {
                             JSONObject h = health.optJSONObject(src);
                             String status =
@@ -270,11 +291,11 @@ final class EnvironmentEngine {
                                 disk.getReadableDatabase()
                                         .rawQuery(
                                                 "SELECT"
-                                                    + " f.sources,f.id,f.started,f.state,w.received,w.inserted,w.duplicates,w.failed"
-                                                    + " FROM field_run f JOIN write_health w ON"
-                                                    + " f.id=w.sid WHERE f.id=(SELECT x.id FROM"
-                                                    + " field_run x WHERE x.sources=f.sources ORDER"
-                                                    + " BY x.started DESC LIMIT 1)",
+                                                        + " f.sources,f.id,f.started,f.state,w.received,w.inserted,w.duplicates,w.failed"
+                                                        + " FROM field_run f JOIN write_health w ON"
+                                                        + " f.id=w.sid WHERE f.id=(SELECT x.id FROM"
+                                                        + " field_run x WHERE x.sources=f.sources ORDER"
+                                                        + " BY x.started DESC LIMIT 1)",
                                                 null)) {
                             while (writer.moveToNext())
                                 s.durableWriters.put(writer.getString(0), RfLedger.columns(writer));

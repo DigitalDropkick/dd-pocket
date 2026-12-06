@@ -35,7 +35,13 @@ public final class CommandActivity extends Activity {
     int density;
     JSONObject health = new JSONObject(), displayHealth = new JSONObject();
     List<JSONObject> rows = new ArrayList<>(), snaps = new ArrayList<>();
-    String lastContent = "", windowSummary = "Reading receiver journal…";
+    String lastContent = "";
+    private final java.util.function.Consumer<EnvironmentState> homeListener =
+            state -> {
+                if (visible && "Home".equals(page)) panel.environment(state);
+            };
+    private String snapshotHead = "";
+    private List<JSONObject> cachedSnapshots = Collections.emptyList();
     final Runnable poll =
             new Runnable() {
                 public void run() {
@@ -114,8 +120,8 @@ public final class CommandActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!demo) EnvironmentEngine.get(this).attach(this, null);
         visible = true;
+        if (!demo) EnvironmentEngine.get(this).attach(this, homeListener);
         main.post(poll);
     }
 
@@ -123,7 +129,7 @@ public final class CommandActivity extends Activity {
     protected void onPause() {
         visible = false;
         main.removeCallbacks(poll);
-        if (!demo) EnvironmentEngine.get(this).detach(this, null);
+        if (!demo) EnvironmentEngine.get(this).detach(this, homeListener);
         super.onPause();
     }
 
@@ -182,8 +188,23 @@ public final class CommandActivity extends Activity {
                                 db.receipts()
                                         .put("lora_readable", feed.loraReadable)
                                         .put("wifi_readable", feed.wifiReadable);
-                        List<JSONObject> latest = db.latest(0, LIMIT + 1),
-                                history = db.snapshots(25);
+                        boolean fieldHome = !demo && requestedPage.equals("Home");
+                        List<JSONObject> latest =
+                                fieldHome ? Collections.emptyList() : db.latest(0, LIMIT + 1);
+                        if (requestedPage.equals("Evidence") || demo) {
+                            try (android.database.Cursor c =
+                                    db.getReadableDatabase()
+                                            .rawQuery(
+                                                    "SELECT id FROM snapshot ORDER BY t DESC,rowid DESC LIMIT 1",
+                                                    null)) {
+                                String head = c.moveToFirst() ? c.getString(0) : "";
+                                if (!head.equals(snapshotHead)) {
+                                    cachedSnapshots = db.snapshots(25);
+                                    snapshotHead = head;
+                                }
+                            }
+                        }
+                        List<JSONObject> history = cachedSnapshots;
                         JSONArray inv =
                                 requestedPage.equals("Inventory")
                                         ? db.inventory(term, offset, source, t, metres)
@@ -200,20 +221,6 @@ public final class CommandActivity extends Activity {
                         if (cap) latest.remove(LIMIT);
                         boolean ok = feed.linked;
                         String status = feed.status;
-                        String totals = windowSummary;
-                        if (requestedPage.equals("Home") && !demo) {
-                            EnvironmentState environment = EnvironmentEngine.get(this).latest;
-                            if (environment != null)
-                                totals =
-                                        environment.observed.size()
-                                                + " current identities · "
-                                                + environment.verified.size()
-                                                + " verified assets\n"
-                                                + environment.site
-                                                + " · sequence "
-                                                + environment.sequence;
-                        }
-                        final String recordedSummary = totals;
                         String signature =
                                 requestedPage
                                         + term
@@ -247,7 +254,6 @@ public final class CommandActivity extends Activity {
                                     }
                                     panel.inventory = inv;
                                     panel.jobs = jobs;
-                                    windowSummary = recordedSummary;
                                     panel.census = perimeter;
                                     boolean updated = !signature.equals(lastContent);
                                     lastContent = signature;
@@ -1042,8 +1048,11 @@ public final class CommandActivity extends Activity {
                     && s.optString("id").equals(e.optString("session"))
                     && RfEvidence.validFix(fix)) {
                 try {
-                    geo.add(new JSONObject(fix.toString()).put("signal", e.getDouble("rssi")));
-                    correlated++;
+                    JSONObject marker = MeshHistory.marker(e);
+                    if (marker != null) {
+                        geo.add(marker);
+                        correlated++;
+                    }
                 } catch (JSONException ignored) {
                 }
             }
@@ -1123,56 +1132,18 @@ public final class CommandActivity extends Activity {
                 .setPositiveButton(
                         "Save snapshot",
                         (d, w) -> {
-                            final boolean allow = gps.isChecked(), wasPaused = paused;
+                            final boolean allow = gps.isChecked();
                             final long t =
                                     paused
                                             ? clock
                                             : (demo ? fixtureClock : System.currentTimeMillis());
-                            final List<JSONObject> captured = new ArrayList<>(rows);
                             final JSONObject h = paused ? displayHealth : health;
                             final boolean connection = linked;
                             worker.execute(
                                     () -> {
                                         try {
-                                            List<JSONObject> observations =
-                                                    wasPaused
-                                                            ? captured
-                                                            : db.latest(
-                                                                    t - RfEvidence.WINDOW,
-                                                                    LIMIT + 1);
-                                            boolean cut =
-                                                    wasPaused
-                                                            ? clipped
-                                                                    && captured.size() == LIMIT
-                                                                    && !captured.isEmpty()
-                                                                    && RfEvidence.recent(
-                                                                            captured.get(
-                                                                                            captured
-                                                                                                            .size()
-                                                                                                    - 1)
-                                                                                    .optLong("at"),
-                                                                            t,
-                                                                            RfEvidence.WINDOW)
-                                                            : observations.size() > LIMIT;
-                                            if (observations.size() > LIMIT)
-                                                observations.remove(LIMIT);
-                                            JSONObject snapshot =
-                                                    RfLedger.snapshot(
-                                                            observations,
-                                                            h,
-                                                            t,
-                                                            demo,
-                                                            connection,
-                                                            allow,
-                                                            cut);
-                                            snapshot.put(
-                                                    "window_totals",
-                                                    ObservationWindow.totals(
-                                                            db.getReadableDatabase(),
-                                                            t - RfEvidence.WINDOW,
-                                                            t,
-                                                            ""));
-                                            db.save(snapshot);
+                                            SnapshotCapture.save(
+                                                    db, db, h, t, connection, allow, 0);
                                             runOnUiThread(
                                                     () -> {
                                                         if (!isDestroyed()) {
@@ -1227,9 +1198,13 @@ public final class CommandActivity extends Activity {
                     box,
                     at(s.optLong("at")),
                     (s.optBoolean("simulated") ? "Simulated · " : "")
-                            + (obs == null ? 0 : obs.length())
+                            + (s.has("window_totals")
+                                    ? s.optJSONObject("window_totals").optLong("rows")
+                                    : obs == null ? 0 : obs.length())
                             + " rows · "
-                            + RfLedger.members(s).size()
+                            + (SnapshotCapture.complete(s)
+                                    ? s.optLong("measured_identity_count")
+                                    : RfLedger.members(s).size())
                             + " local RF identifiers",
                     TEXT,
                     () -> snapshotDetail(s));
@@ -1341,7 +1316,9 @@ public final class CommandActivity extends Activity {
                                                 + totals.optLong("measured_rows")
                                                 + " measured")
                                 + (s.optBoolean("clipped")
-                                        ? " · details and signal bins cover the newest 1,000"
+                                        ? (SnapshotCapture.complete(s)
+                                                ? " · detail sampled across receivers"
+                                                : " · legacy detail and signal bins limited to 1,000 rows")
                                         : "")
                                 + "\n");
         for (String src : RfEvidence.SOURCES)
@@ -1367,9 +1344,22 @@ public final class CommandActivity extends Activity {
                         s.has("receiver_fix")
                                 ? "one measured receiver fix"
                                 : "omitted or no fresh fix");
-        Set<String> first = RfLedger.firstSeen(s);
+        Set<String> first = new LinkedHashSet<>();
+        JSONArray examples = s.optJSONArray("first_seen_examples");
+        if (examples == null) first = RfLedger.firstSeen(s);
+        else for (int i = 0; i < examples.length(); i++) first.add(examples.optString(i));
+        if (SnapshotCapture.complete(s)) {
+            boolean projected = "retained_live_window".equals(s.optString("snapshot_scope"));
+            b.append(
+                    projected
+                            ? "\nScope: retained Live window. Earlier history can expire."
+                            : "\nScope: recorded journal, including every eligible row in the interval.");
+            if (projected)
+                b.append("\nWindow capacity evictions since monitoring began: ")
+                        .append(s.optLong("volatile_capacity_evictions"));
+        }
         b.append("\nFirst recorded in this window: ")
-                .append(first.size())
+                .append(s.optLong("first_seen_count", first.size()))
                 .append(" scoped identifiers");
         if (!first.isEmpty()) b.append("\n").append(String.join("\n", take(first, 5)));
         b.append("\nFrozen reference: ").append(val(s, "reference", "none selected"));
@@ -1406,43 +1396,81 @@ public final class CommandActivity extends Activity {
                         names,
                         (d, w) -> {
                             JSONObject ref = other.get(w);
-                            Set<String> a = RfLedger.members(current),
-                                    b = RfLedger.members(ref),
-                                    only = new TreeSet<>(a),
-                                    missing = new TreeSet<>(b);
-                            only.removeAll(b);
-                            missing.removeAll(a);
-                            StringBuilder body =
-                                    new StringBuilder(
-                                            "Selected "
-                                                    + at(current.optLong("at"))
-                                                    + "\nReference "
-                                                    + at(ref.optLong("at"))
-                                                    + "\n");
-                            for (String src : RfEvidence.SOURCES)
-                                body.append("\n")
-                                        .append(src)
-                                        .append(": ")
-                                        .append(val(ref.optJSONObject("sources"), src, "unknown"))
-                                        .append(" → ")
-                                        .append(
-                                                val(
-                                                        current.optJSONObject("sources"),
-                                                        src,
-                                                        "unknown"));
-                            body.append("\n\nSeen only in selected window: ")
-                                    .append(only.size())
-                                    .append("\n")
-                                    .append(String.join("\n", take(only, 12)));
-                            body.append("\n\nSeen only in comparison window: ")
-                                    .append(missing.size())
-                                    .append("\n")
-                                    .append(String.join("\n", take(missing, 12)));
-                            body.append(
-                                    "\n\n"
-                                        + "A missing observation can reflect sampling or coverage."
-                                        + " Display limited to 12 identifiers per group.");
-                            dialog("Snapshot comparison", body.toString());
+                            worker.execute(
+                                    () -> {
+                                        try {
+                                            Set<String> a = SnapshotCapture.members(db, current),
+                                                    b = SnapshotCapture.members(db, ref),
+                                                    only = new TreeSet<>(a),
+                                                    missing = new TreeSet<>(b);
+                                            only.removeAll(b);
+                                            missing.removeAll(a);
+                                            StringBuilder body =
+                                                    new StringBuilder(
+                                                            "Selected "
+                                                                    + at(current.optLong("at"))
+                                                                    + "\nReference "
+                                                                    + at(ref.optLong("at"))
+                                                                    + "\n");
+                                            for (String src : RfEvidence.SOURCES)
+                                                body.append("\n")
+                                                        .append(src)
+                                                        .append(": ")
+                                                        .append(
+                                                                val(
+                                                                        ref.optJSONObject(
+                                                                                "sources"),
+                                                                        src,
+                                                                        "unknown"))
+                                                        .append(" → ")
+                                                        .append(
+                                                                val(
+                                                                        current.optJSONObject(
+                                                                                "sources"),
+                                                                        src,
+                                                                        "unknown"));
+                                            body.append("\n\nSeen only in selected window: ")
+                                                    .append(only.size())
+                                                    .append("\n")
+                                                    .append(String.join("\n", take(only, 12)));
+                                            body.append("\n\nSeen only in comparison window: ")
+                                                    .append(missing.size())
+                                                    .append("\n")
+                                                    .append(String.join("\n", take(missing, 12)));
+                                            body.append(
+                                                    "\n\n"
+                                                            + "A missing observation can reflect sampling or coverage."
+                                                            + " Display limited to 12 identifiers per group.");
+                                            if ((!SnapshotCapture.complete(ref)
+                                                            && ref.optBoolean("clipped"))
+                                                    || (!SnapshotCapture.complete(current)
+                                                            && current.optBoolean("clipped")))
+                                                body.append(
+                                                        "\nAn older snapshot contains only sampled membership.");
+                                            if ("retained_live_window"
+                                                            .equals(ref.optString("snapshot_scope"))
+                                                    || "retained_live_window"
+                                                            .equals(
+                                                                    current.optString(
+                                                                            "snapshot_scope")))
+                                                body.append(
+                                                        "\nA Live snapshot covers the retained projection at save time.");
+                                            runOnUiThread(
+                                                    () -> {
+                                                        if (!isDestroyed())
+                                                            dialog(
+                                                                    "Snapshot comparison",
+                                                                    body.toString());
+                                                    });
+                                        } catch (RuntimeException error) {
+                                            runOnUiThread(
+                                                    () -> {
+                                                        if (!isDestroyed())
+                                                            notice(
+                                                                    "Snapshot membership unavailable.");
+                                                    });
+                                        }
+                                    });
                         })
                 .show();
     }
@@ -1708,8 +1736,7 @@ public final class CommandActivity extends Activity {
         worker.execute(
                 () -> {
                     try (FileOutputStream out = new FileOutputStream(staged)) {
-                        if (type.equals("snapshot"))
-                            out.write(record.toString(2).getBytes(StandardCharsets.UTF_8));
+                        if (type.equals("snapshot")) SnapshotCapture.export(db, record, out);
                         else {
                             int n =
                                     feed.export(

@@ -13,13 +13,13 @@ def run(apk, screenshots):
     assert int(sql("select count(*) from field_run where state='collecting'"))==0
     before=int(sql("select count(*) from observation"))
     old=sql("pragma user_version")
-    assert old in ("9","10")
+    assert old in ("9","10","11")
     assert "Success" in adb("install","-r",apk)
     for permission in ("BLUETOOTH_SCAN","BLUETOOTH_CONNECT","ACCESS_COARSE_LOCATION","ACCESS_FINE_LOCATION","POST_NOTIFICATIONS"):
         shell("pm","grant",pkg,"android.permission."+permission)
     shell("am","force-stop",pkg);shell("input","keyevent","KEYCODE_WAKEUP");shell("wm","dismiss-keyguard");launch()
     ui=enable_live_ui()
-    wait_for(lambda:sql("pragma user_version")=="10")
+    wait_for(lambda:sql("pragma user_version")=="11")
     assert int(sql("select count(*) from observation"))>=before
     print("In-place migration from schema",old,"kept",before,"or more observation rows.",flush=True)
     stamp=int(time.time()*1000)

@@ -69,6 +69,7 @@ public final class BaselineManager extends Activity {
         if (b != null) {
             ref = b.getLong("ref", ref);
             sid = b.getString("sid", "");
+            view = b.getString("view", view);
             preselect = "";
             selected.addAll(b.getStringArrayList("chosen"));
         }
@@ -130,6 +131,12 @@ public final class BaselineManager extends Activity {
                 this::assets,
                 "Import saved survey",
                 this::surveys);
+        ui.pair(
+                ui.body,
+                "Link selected survey to site",
+                this::linkSurvey,
+                "Site survey history",
+                this::siteSurveys);
         note = ui.info(ui.body, "");
         staged = ui.info(ui.body, "");
         ui.pair(
@@ -168,6 +175,7 @@ public final class BaselineManager extends Activity {
         super.onSaveInstanceState(b);
         b.putLong("ref", ref);
         b.putString("sid", sid);
+        b.putString("view", view);
         b.putStringArrayList("chosen", new ArrayList<>(selected));
     }
 
@@ -200,6 +208,8 @@ public final class BaselineManager extends Activity {
 
     private void site(long id) {
         selected.clear();
+        sid = "";
+        if ("Saved survey".equals(view)) view = "All candidates";
         ref = id;
         prefs.edit().putLong("reference", id).apply();
         offset = 0;
@@ -453,12 +463,17 @@ public final class BaselineManager extends Activity {
                                         .getReadableDatabase()
                                         .rawQuery(
                                                 "SELECT sid,group_concat(DISTINCT src),max(t) FROM"
-                                                    + " observation WHERE sid<>'' GROUP BY sid"
-                                                    + " ORDER BY max(t) DESC",
+                                                        + " observation WHERE sid<>'' GROUP BY sid"
+                                                        + " ORDER BY max(t) DESC",
                                                 null)) {
                             while (c.moveToNext()) {
                                 ids.add(c.getString(0));
-                                labels.add(c.getString(1) + " · " + new Date(c.getLong(2)));
+                                labels.add(
+                                        c.getString(1)
+                                                + " · "
+                                                + new Date(c.getLong(2))
+                                                + "\n"
+                                                + c.getString(0));
                             }
                         }
                         runOnUiThread(
@@ -478,6 +493,139 @@ public final class BaselineManager extends Activity {
                                                     load();
                                                 });
                                     b.setNegativeButton("Cancel", null).show();
+                                });
+                    } catch (Exception e) {
+                        error(e);
+                    }
+                });
+    }
+
+    private void linkSurvey() {
+        if (ref <= 0) {
+            sites();
+            return;
+        }
+        if (sid.isEmpty()) {
+            modeNote = "Choose a saved survey, then link it here.";
+            draw();
+            surveys();
+            return;
+        }
+        long site = ref;
+        String survey = sid;
+        new AlertDialog.Builder(this)
+                .setTitle("Link survey to this site?")
+                .setMessage(
+                        siteTitle.getText()
+                                + "\n"
+                                + survey
+                                + "\nOnly the survey history link will be saved.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Link survey", (d, w) -> surveyLink(site, survey, true))
+                .show();
+    }
+
+    private void surveyLink(long site, String survey, boolean add) {
+        io.execute(
+                () -> {
+                    try {
+                        SQLiteDatabase db = engine.disk.getWritableDatabase();
+                        if (add)
+                            db.execSQL(
+                                    "INSERT OR IGNORE INTO site_survey(ref,sid,linked_at) "
+                                            + "SELECT id,?,? FROM site_reference WHERE id=? AND EXISTS "
+                                            + "(SELECT 1 FROM observation WHERE sid=?)",
+                                    new Object[] {
+                                        survey, System.currentTimeMillis(), site, survey
+                                    });
+                        else
+                            db.delete(
+                                    "site_survey",
+                                    "ref=? AND sid=?",
+                                    new String[] {"" + site, survey});
+                        try (Cursor c =
+                                db.rawQuery(
+                                        "SELECT 1 FROM site_survey WHERE ref=? AND sid=?",
+                                        new String[] {"" + site, survey})) {
+                            if (c.moveToFirst() != add)
+                                throw new JSONException("Site or saved survey is unavailable.");
+                        }
+                        runOnUiThread(
+                                () -> {
+                                    if (!isDestroyed() && ref == site) {
+                                        modeNote =
+                                                add
+                                                        ? "Survey linked to this site."
+                                                        : "Survey link removed.";
+                                        draw();
+                                    }
+                                });
+                    } catch (Exception e) {
+                        error(e);
+                    }
+                });
+    }
+
+    private void siteSurveys() {
+        if (ref <= 0) {
+            sites();
+            return;
+        }
+        long site = ref;
+        io.execute(
+                () -> {
+                    List<String> ids = new ArrayList<>(), titles = new ArrayList<>();
+                    try (Cursor c =
+                            engine.disk
+                                    .getReadableDatabase()
+                                    .rawQuery(
+                                            "SELECT s.sid,group_concat(DISTINCT o.src),max(o.t),count(o.k) FROM site_survey s "
+                                                    + "LEFT JOIN observation o ON o.sid=s.sid WHERE s.ref=? GROUP BY s.sid "
+                                                    + "ORDER BY max(o.t) DESC",
+                                            new String[] {"" + site})) {
+                        while (c.moveToNext()) {
+                            ids.add(c.getString(0));
+                            titles.add(
+                                    c.getString(1)
+                                            + " · "
+                                            + c.getLong(3)
+                                            + " records\n"
+                                            + new Date(c.getLong(2)));
+                        }
+                        runOnUiThread(
+                                () -> {
+                                    if (isDestroyed() || ref != site) return;
+                                    AlertDialog.Builder d =
+                                            new AlertDialog.Builder(this)
+                                                    .setTitle("Site survey history");
+                                    if (ids.isEmpty())
+                                        d.setMessage("No surveys linked to this site yet.");
+                                    else
+                                        d.setItems(
+                                                titles.toArray(new String[0]),
+                                                (v, i) -> {
+                                                    String survey = ids.get(i);
+                                                    new AlertDialog.Builder(this)
+                                                            .setTitle(titles.get(i))
+                                                            .setMessage(survey)
+                                                            .setPositiveButton(
+                                                                    "Inspect identities",
+                                                                    (x, y) -> {
+                                                                        sid = survey;
+                                                                        view = "Saved survey";
+                                                                        offset = 0;
+                                                                        load();
+                                                                    })
+                                                            .setNeutralButton(
+                                                                    "Remove link",
+                                                                    (x, y) ->
+                                                                            surveyLink(
+                                                                                    site, survey,
+                                                                                    false))
+                                                            .setNegativeButton("Close", null)
+                                                            .show();
+                                                });
+                                    d.setNegativeButton("Close", null).show();
                                 });
                     } catch (Exception e) {
                         error(e);

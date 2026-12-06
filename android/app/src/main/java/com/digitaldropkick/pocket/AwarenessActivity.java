@@ -510,26 +510,14 @@ public final class AwarenessActivity extends Activity {
                 () -> {
                     try {
                         long now = System.currentTimeMillis();
-                        List<JSONObject> rows = memory.latest(now - RfEvidence.WINDOW, 1001);
-                        boolean clipped = rows.size() > 1000;
-                        JSONObject snap =
-                                RfLedger.snapshot(
-                                        clipped ? rows.subList(0, 1000) : rows,
-                                        known.receipts(),
-                                        now,
-                                        false,
-                                        false,
-                                        false,
-                                        clipped);
-                        snap.put(
-                                "window_totals",
-                                ObservationWindow.totals(
-                                        memory.getReadableDatabase(),
-                                        now - RfEvidence.WINDOW,
-                                        now,
-                                        ""));
-                        snap.put("volatile_capacity_evictions", window.capacityEvictions);
-                        known.save(snap);
+                        SnapshotCapture.save(
+                                memory,
+                                known,
+                                known.receipts(),
+                                now,
+                                engine.feed.linked,
+                                false,
+                                window.capacityEvictions);
                         RegistryForms.error(this, "Snapshot saved in Evidence.");
                     } catch (Exception e) {
                         RegistryForms.error(this, "Snapshot could not be saved.");

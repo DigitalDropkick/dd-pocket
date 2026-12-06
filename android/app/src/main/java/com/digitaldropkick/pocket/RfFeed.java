@@ -226,6 +226,13 @@ final class RfFeed {
                                         .put("session", sid)
                                         .put("at", RfEvidence.ms(session, "heartbeat")));
                         db.receipt("lora-feed", doc);
+                        JSONArray fixes = doc.optJSONArray("fixes");
+                        JSONArray newest = new JSONArray();
+                        if (fixes != null && RfEvidence.validFix(fixes.optJSONObject(0)))
+                            newest.put(fixes.get(0));
+                        db.receipt(
+                                "mesh-environment",
+                                new JSONObject().put("session", session).put("fixes", newest));
                         android.content.SharedPreferences settings =
                                 context.getSharedPreferences(SurveyExports.PREF, 0);
                         if (!db.demo && settings.getBoolean("auto", false)) {

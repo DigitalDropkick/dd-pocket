@@ -207,7 +207,8 @@ final class RetainedResults {
                                         "receiver_run",
                                         "session_event",
                                         "observation",
-                                        "snapshot"));
+                                        "snapshot",
+                                        "snapshot_member"));
                 if (includeClassifications)
                     tables.addAll(
                             Arrays.asList(
@@ -218,7 +219,10 @@ final class RetainedResults {
                                     "site_reference",
                                     "site_revision",
                                     "site_note",
-                                    "site_expectation"));
+                                    "site_expectation",
+                                    "site_edit",
+                                    "site_survey",
+                                    "mesh_node"));
                 for (String table : tables) {
                     String name = "android/" + table + ".jsonl";
                     SurveyExports.entry(zip, name);
@@ -230,7 +234,7 @@ final class RetainedResults {
                         while (c.moveToNext()) {
                             JSONObject o = RfLedger.columns(c);
                             for (String key : new String[] {"row", "body", "evidence"})
-                                if (o.has(key)) o.put(key, new JSONObject(o.getString(key)));
+                                if (o.has(key)) o.put(key, new org.json.JSONTokener(o.getString(key)).nextValue());
                             SurveyExports.bytes(out, o.toString());
                             n++;
                         }

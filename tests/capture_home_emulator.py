@@ -70,7 +70,7 @@ def main():
     shell("am", "force-stop", pkg)
     launch()
     assert ui(description="Home tab").wait(timeout=10)
-    expect_value("pragma user_version", "10")
+    expect_value("pragma user_version", "11")
     if args.previous_apk:
         expect_value(
             "select relationship||'/'||label from familiar_identity where addr='02:00:5E:00:53:30'",
@@ -86,7 +86,7 @@ def main():
         )
         assert hashlib.sha256(after).digest() == hashlib.sha256(data).digest()
         print(
-            f"PASS schema {old_version} to 10 with retained identity, raw observation, site, survey and archive.",
+            f"PASS schema {old_version} to 11 with retained identity, raw observation, site, survey and archive.",
             flush=True,
         )
 

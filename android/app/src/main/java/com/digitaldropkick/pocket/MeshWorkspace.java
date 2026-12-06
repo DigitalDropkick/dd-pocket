@@ -225,7 +225,9 @@ public final class MeshWorkspace extends Activity {
                         + (s == null ? "" : " · environment sequence " + s.sequence));
         axes.setText(
                 data.points.size()
-                        + " plotted receiver-link samples · "
+                        + " of "
+                        + data.signalTotal
+                        + " eligible receiver-link samples plotted · "
                         + data.geoTotal
                         + " correlated fixes. Time increases to the right. Signal on relayed"
                         + " traffic describes the final receiving link.");

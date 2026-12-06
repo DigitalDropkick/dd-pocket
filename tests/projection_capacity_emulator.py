@@ -12,7 +12,7 @@ from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql
 def main():
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert shell("getprop", "ro.build.version.sdk") == "33"
-    assert "versionCode=17" in shell("dumpsys", "package", pkg)
+    assert "versionCode=18" in shell("dumpsys", "package", pkg)
     assert sql("SELECT count(*) FROM field_run WHERE state='collecting'") == "0"
     shell("am", "force-stop", pkg)
     shell("input", "keyevent", "KEYCODE_WAKEUP")
