@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Capture and classify during daily use
+
+Reach each recorder from Home, pull all retained captures into one locally verified ZIP and classify one exact identity directly from its signal meter. Keep personal relationship labels, evidence-backed equipment assignments and expectations for a selected site independently editable. [Capture controls walkthrough](docs/rc4/capture-controls.md)
+
 ## Saved survey measurements
 
 Read retained radio measurements from Evidence and export a complete local copy. Keep native beacon coverage, the site inventory, frozen references and recovery evidence independently reviewable. [Saved-results workflow](docs/rc4/saved-results.md)

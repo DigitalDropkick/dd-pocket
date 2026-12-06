@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.10 owner acceptance
+
+Code 14 is installed. All Home shortcuts, a combined local export including original PCAPs, its checksum readback, and the locator's classification and site controls were checked on the handset. The RC4.9 backend matches. The next operator check is to save a chosen family or managed label for a personally confirmed identity. Use the separate Live acceptance reference to test site membership, cold reopen and independent removal. A new root survey requires an independently verified recovery path and supervised confirmation. [Operator paths and rollback](docs/rc4/capture-controls.md)
+
 ## RC4.9 owner acceptance
 
 Code 13 and the matching backend are installed. The OnePlus opened a saved PCAP, site-history coverage and a retained root survey, and correctly reported the missing exact `home / normal` reference. Remaining handset checks are a combined export to an owner-selected local folder and a comparison against an existing frozen reference with an eligible later survey. For a new Quick survey, verify the independent recovery peer while managed Wi-Fi is up, obtain operator authorization, then verify restoration and the automatic return to the saved measurements. Test cancellation separately. [Acceptance workflow](docs/rc4/saved-results.md)

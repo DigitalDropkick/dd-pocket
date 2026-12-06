@@ -31,6 +31,9 @@ def main():
     assert shell("getprop", "ro.build.version.sdk") == "33"
     assert "Success" in adb("install", "-r", args.apk.resolve())
     ui = enable_live_ui()
+    # AOSP's optional keyboard contacts prompt can overlay the classification dialog.
+    shell("pm", "set-permission-flags", "com.android.inputmethod.latin",
+          "android.permission.READ_CONTACTS", "user-set", "user-fixed")
     for permission in ("BLUETOOTH_SCAN", "BLUETOOTH_CONNECT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"):
         shell("pm", "grant", pkg, "android.permission." + permission)
     shell("settings", "put", "system", "user_rotation", "0")
@@ -46,6 +49,7 @@ def main():
         mode.click()
     tap("Apply")
     shell("input", "swipe", 500, 650, 500, 1850, 220)
+    shell("cmd", "wifi", "start-scan")  # Request a new platform callback from the virtual AP.
 
     wifi = point("Android Wi-Fi").get("content-desc").split(" · ")[2]
     assert open_locator("Android Wi-Fi", wifi) < 0

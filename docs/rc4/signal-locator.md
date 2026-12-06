@@ -1,6 +1,6 @@
 # Follow a signal from Live
 
-**DD Pocket Internal 0.6.0-rc4.6**, Android version code 10. Use the signal locator to follow one exact identity that the phone can currently hear. The same control is available from the compact and expanded radar.
+The signal meter was introduced in **DD Pocket Internal 0.6.0-rc4.6**, Android version code 10. It follows one exact identity from either the compact or expanded radar. RC4.10 adds **Classify device** and **Site baseline** inside the same meter. [Current controls and examples](capture-controls.md)
 
 1. Open **DD Pocket Internal → Live**. Give the selected source its normal Android permissions. A triangle represents a Bluetooth advertisement and a square represents an Android Wi-Fi BSSID. If several symbols overlap, choose the row for the intended identity.
 2. Tap the symbol, then **Open signal locator**. The header identifies the source and address. The large number and meter show the median of up to five fresh RSSI measurements in dBm. The fill scale runs from −120 to −40 dBm and clips at either end. The number retains the underlying measurement. For example, −55 dBm is stronger than −75 dBm. Each radio can report at a different rate.

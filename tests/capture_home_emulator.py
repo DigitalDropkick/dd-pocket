@@ -129,6 +129,7 @@ def main():
         "INSERT OR IGNORE INTO site_expectation SELECT id,'ble','02:00:5E:00:53:42',1,1 FROM site_reference WHERE name='Other reference'"
     )
     tap("Live tab")
+    shell("cmd", "wifi", "start-scan")
     wifi = point("Android Wi-Fi").get("content-desc").split(" · ")[2]
     assert ":" in wifi
     hit("Android Wi-Fi", wifi)

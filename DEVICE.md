@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 5 · RC4.10 installed and combined export verified
+
+The operator reported managing a root capture on RC4.9. That report supplied no frequency coverage or recovery receipt. After the RC4.10 owner signing, the Acer verified the installed code 13 checkpoint, the incoming payload and the pinned certificate. With the LE2115 connected over USB, managed Wi-Fi associated, the launcher open and collectors idle, Android installed code 14 in place. First-install time was retained. The signed APK read back from the handset matched SHA-256 `595595ed6596dccf74a505509ea4c268306001a8c45be6126dad47c7c8f07c29`.
+
+On physical Home, all eight recorder shortcuts, **Saved results** and **Export all** were present. In landscape, the lower rows needed a scroll. The actual combined export included both phone and Termux data and original PCAPs. The option to export private registry and site label tables stayed off. Android saved the ZIP to the operator's local Downloads survey folder, and DD Pocket verified SHA-256 by reading it back. Both levels of manifest were inspected locally. Two saved monitor-statistics entries had ended without a statistics report. The archive included retained originals. No linked LoRa journal was present in this export.
+
+An owned Wi-Fi point opened the live locator. Both the relationship editor and the site-baseline action opened and returned to the meter. The check preserved the existing private associations and left the phone on Home. Editing, persistence and independent removal of relationship and site membership were exercised on the emulator. A supervised code 14 root capture and recovery cycle remains open. [Physical and synthetic acceptance steps](docs/rc4/capture-controls.md)
+
 ## December 5 · RC4.9 saved results on the OnePlus
 
 Addam reported that PCAP, home history and the home/normal shortcut did not open usable measurements on RC4.8. The Acer confirmed code 12 over USB. After the owner signed RC4.9, the Acer verified the reviewed payload and the pinned public certificate, installed code 13 in place on the LE2115 and compared the installed bytes to the signed APK. The first-install time matched. The ordinary Termux installer backed up the preceding utilities, and a post-install check verified the new backend fingerprint. [Source and build hashes](STATUS.md#december-5--rc49-installed-and-saved-results-checked)
