@@ -68,5 +68,15 @@ class GrowingCapture(unittest.TestCase):
         self.stream.interrupt()
         self.assertEqual(self.status()["state"],"interrupted")
 
+    def test_next_owner_preserves_the_last_committed_prefix_after_a_crash(self):
+        self.log.write_bytes(self.line)
+        self.stream.poll(self.survey, True)
+        self.stream.file.close()
+        next_stream=BeaconStream(self.root,"d"*32,"quick",2)
+        self.addCleanup(next_stream.file.close)
+        previous=json.loads((self.root/("beacons-"+self.sid+".index.json")).read_text())
+        self.assertEqual((previous["state"],previous["seq"]),("interrupted",1))
+        self.assertEqual(previous["committed_bytes"],Path(self.stream.file.name).stat().st_size)
+
 
 if __name__=="__main__": unittest.main()

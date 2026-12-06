@@ -53,6 +53,8 @@ class BeaconStream:
     def __init__(self, reports, sid, profile, channels):
         self.reports = reports
         reports.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not re.fullmatch(r"[a-f0-9]{32}",sid):
+            raise ValueError("Invalid journal session")
         self.file = (reports / ("beacons-" + sid + ".jsonl")).open("xb")
         os.chmod(self.file.name, 0o600)
         self.status = dict(schema=SCHEMA, session=sid, profile=profile, planned_channels=channels,
@@ -62,7 +64,22 @@ class BeaconStream:
         self.discarding = set()
         self.covered = {}
         self.next_publish = 0
-        self.publish()
+        try:
+            # The supervisor already holds the exclusive operation lock. Preserve the last
+            # published prefix if the previous process ended without running its finalizer.
+            latest=reports/"beacon-stream.json"
+            if latest.is_file():
+                with latest.open() as old:
+                    prior=json.load(old)
+                previous=prior.get("session","")
+                if (prior.get("schema")==SCHEMA and re.fullmatch(r"[a-f0-9]{32}", previous)
+                        and previous!=sid and prior.get("state") in ("starting","listening","restoring")):
+                    prior["state"]="interrupted"
+                    publish(reports/("beacons-"+previous+".index.json"),prior)
+            self.publish()
+        except (OSError, ValueError, TypeError, AttributeError):
+            self.file.close()
+            raise OSError("Unable to preserve or publish the beacon index")
 
     def publish(self):
         self.file.flush()
