@@ -13,7 +13,7 @@ class RadarWindow(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE observation(identity, t INTEGER, src, category, signal REAL, sid, row);
             CREATE INDEX by_identity ON observation(identity,t);
-            CREATE TABLE familiar_identity(protocol,addr,PRIMARY KEY(protocol,addr));
+            CREATE TABLE familiar_identity(protocol,addr,relationship DEFAULT 'Familiar',label DEFAULT '',PRIMARY KEY(protocol,addr));
             CREATE TABLE identity_note(identity PRIMARY KEY,label);
             CREATE TABLE asset(id PRIMARY KEY,name);
             CREATE TABLE asset_identity(protocol,addr,asset_id,confidence,hostname,PRIMARY KEY(protocol,addr));
@@ -70,7 +70,7 @@ class RadarWindow(unittest.TestCase):
         self.sample(addr, NOW, -72)
         self.sample(addr + "||2412", NOW, -55, src="Android Wi-Fi", cls="platform_update")
         self.sample("node", NOW, -99, src="LoRa", cls="fresh")
-        self.db.execute("INSERT INTO familiar_identity VALUES ('wifi',?)", (addr,))
+        self.db.execute("INSERT INTO familiar_identity(protocol,addr) VALUES ('wifi',?)", (addr,))
         self.assertEqual(self.frame(src="|Bluetooth LE|Android Wi-Fi|")[0][:3], (3, 2, 2))
         self.assertEqual(self.frame(rank="familiar")[0][6], "familiar")
         self.assertEqual(self.frame(rank="unclassified")[0][2], 2)
@@ -84,6 +84,18 @@ class RadarWindow(unittest.TestCase):
         self.sample("rec", NOW, -90)
         self.sample("near", NOW, -41)
         self.assertEqual(self.frame(minimum=-60)[0][2], 1)
+
+    def test_family_labels_are_exact_and_do_not_upgrade_confidence(self):
+        addr = "02:00:5E:00:53:0A"
+        self.sample(addr, NOW, -50)
+        self.sample("02:00:5E:00:53:0B", NOW, -50)
+        self.sample(addr, NOW, -50, src="Bluetooth Classic", cls="classic_response")
+        self.db.execute("INSERT INTO familiar_identity VALUES ('ble',?,'Family device','Bench tablet')", (addr,))
+        row = self.frame(rank="familiar")[0]
+        self.assertEqual(row[2], 1)
+        self.assertEqual(row[5:10], ("Bench tablet", "familiar", "", "", "Family device"))
+        self.assertEqual(self.frame(rank="known")[0][2], 0)
+        self.assertEqual(self.frame(rank="unclassified")[0][2], 2)
 
 
 if __name__ == "__main__":

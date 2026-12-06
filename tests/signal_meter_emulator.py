@@ -1,11 +1,11 @@
 """Exercise the signal locator with virtual BLE and Wi-Fi on a disposable API 33 emulator."""
 
 import argparse
-from pathlib import Path
 import re
 import selectors
 import subprocess
 import sys
+from pathlib import Path
 
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, serial, shell, tap
 from unified_live_emulator import BLE, find, hit, point
@@ -76,17 +76,28 @@ def main():
             command("on")
             open_locator("Bluetooth LE", BLE)
             assert checkbox.info["enabled"] and not checkbox.info["checked"]
+            tap("Classify device")
+            ui(description="Relationship").click()
+            ui(text="Device I manage").click()
+            ui(description="Private label (optional)", className="android.widget.EditText").set_text("Bench beacon")
+            tap("Save classification")
+            assert ui(textContains="Device I manage · Bench beacon").wait(timeout=5)
+            assert ui(text="Signal locator").exists
             checkbox.click()
             assert checkbox.info["checked"]
             command("off")
             find(lambda node: node.get("text") == "No fresh reading", 44)
             assert not checkbox.info["enabled"]
+            tap("Classify device")
+            tap("Clear classification", scroll=True)
+            tap("Clear classification")
+            assert ui(textContains="Unclassified").wait(timeout=5)
             tap("Done")
         finally:
             tx.stdin.write("exit\n")
             tx.stdin.flush()
             tx.wait(timeout=10)
-    print("PASS virtual Wi-Fi and BLE symbols open a measured meter; feedback is opt-in and blocked after signal loss")
+    print("PASS measured Wi-Fi and BLE locators, exact managed BLE label, reversible after signal loss, and opt-in feedback.")
 
 
 if __name__ == "__main__":

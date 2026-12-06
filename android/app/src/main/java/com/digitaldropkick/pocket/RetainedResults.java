@@ -160,7 +160,13 @@ final class RetainedResults {
      * Streams unpaged records in one read transaction, including retained observations outside a
      * formal survey.
      */
-    static int phoneArchive(Context context, RfLedger db, Path file, Path termux, int limitations)
+    static int phoneArchive(
+            Context context,
+            RfLedger db,
+            Path file,
+            Path termux,
+            int limitations,
+            boolean includeClassifications)
             throws Exception {
         List<String> sums = new ArrayList<>();
         JSONObject manifest =
@@ -169,6 +175,7 @@ final class RetainedResults {
                         .put("created_utc", java.time.Instant.now().toString())
                         .put("source", "DD Pocket retained measurements")
                         .put("termux_results_included", termux != null)
+                        .put("private_device_and_site_labels_included", includeClassifications)
                         .put("termux_limitations", limitations);
         int count = 0;
         try (ZipOutputStream zip =
@@ -176,10 +183,24 @@ final class RetainedResults {
             SQLiteDatabase sql = db.getReadableDatabase();
             sql.beginTransactionNonExclusive();
             try {
-                for (String table :
-                        new String[] {
-                            "field_run", "receiver_run", "session_event", "observation", "snapshot"
-                        }) {
+                List<String> tables =
+                        new ArrayList<>(
+                                Arrays.asList(
+                                        "field_run",
+                                        "receiver_run",
+                                        "session_event",
+                                        "observation",
+                                        "snapshot"));
+                if (includeClassifications)
+                    tables.addAll(
+                            Arrays.asList(
+                                    "asset",
+                                    "asset_identity",
+                                    "familiar_identity",
+                                    "identity_note",
+                                    "site_reference",
+                                    "site_expectation"));
+                for (String table : tables) {
                     String name = "android/" + table + ".jsonl";
                     SurveyExports.entry(zip, name);
                     MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -189,7 +210,7 @@ final class RetainedResults {
                             sql.rawQuery("SELECT * FROM " + table + " ORDER BY rowid", null)) {
                         while (c.moveToNext()) {
                             JSONObject o = RfLedger.columns(c);
-                            for (String key : new String[] {"row", "body"})
+                            for (String key : new String[] {"row", "body", "evidence"})
                                 if (o.has(key)) o.put(key, new JSONObject(o.getString(key)));
                             SurveyExports.bytes(out, o.toString());
                             n++;

@@ -108,6 +108,7 @@ final class AssetRegistry {
 
     static String protocol(String src) {
         if (RfEvidence.BLE.equals(src)) return "ble";
+        if (PhoneBluetooth.CLASSIC.equals(src)) return "classic";
         if (RfEvidence.WIFI.equals(src) || RfEvidence.NATIVE.equals(src)) return "wifi";
         if (RfEvidence.LORA.equals(src)) return "lora";
         return "";
@@ -115,7 +116,10 @@ final class AssetRegistry {
 
     static String address(String protocol, String input) throws JSONException {
         String canon = input.trim().toUpperCase(Locale.ROOT);
-        if (("ble".equals(protocol) || "wifi".equals(protocol) || CLIENT.equals(protocol))
+        if (("ble".equals(protocol)
+                        || "classic".equals(protocol)
+                        || "wifi".equals(protocol)
+                        || CLIENT.equals(protocol))
                 && canon.matches("([0-9A-F]{2}:){5}[0-9A-F]{2}")) return canon;
         if ("lora".equals(protocol) && canon.matches("![0-9A-F]{8}")) return canon;
         throw new JSONException("Invalid observed address");
@@ -127,6 +131,7 @@ final class AssetRegistry {
                        + " infrastructure record.";
         if ("ble".equals(protocol))
             return "Bluetooth address type unverified on Android 13. A private address can rotate.";
+        if ("classic".equals(protocol)) return "Exact Bluetooth Classic discovery address.";
         if ("wifi".equals(protocol))
             return (Integer.parseInt(addr.substring(0, 2), 16) & 2) != 0
                     ? "Locally administered Wi-Fi address. Randomization is possible."

@@ -49,6 +49,11 @@ public final class SavedResultsActivity extends Activity {
             initial = "";
     private int listPage, detailPage, generation, bundleWarnings;
     private boolean working, visible, bulk, openNormal;
+    private boolean offerExport, includeClassifications;
+
+    static void exportAll(Activity a) {
+        a.startActivity(new Intent(a, SavedResultsActivity.class).putExtra("offer_export", true));
+    }
 
     static void open(Activity a, String view) {
         open(a, view, "");
@@ -65,6 +70,10 @@ public final class SavedResultsActivity extends Activity {
     public void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = MonitorBridge.prefs(this);
+        offerExport =
+                b == null
+                        ? getIntent().getBooleanExtra("offer_export", false)
+                        : b.getBoolean("offer_export");
         view = getIntent().getStringExtra("view");
         if (!Arrays.asList(VIEWS).contains(view)) view = "all";
         site = (view.equals("history") || view.equals("baseline")) ? "home" : "";
@@ -87,6 +96,7 @@ public final class SavedResultsActivity extends Activity {
                 action = b.getString("action", "");
                 request = b.getString("request", "");
                 bulk = b.getBoolean("bulk");
+                includeClassifications = b.getBoolean("include_classifications");
                 bundleWarnings = b.getInt("warnings");
                 String file = b.getString("detail", "");
                 if (!file.isEmpty()) detailFile = store.cacheFile(file);
@@ -162,7 +172,10 @@ public final class SavedResultsActivity extends Activity {
                             poll();
                             return;
                         }
-                        if (choice != null) {
+                        if (offerExport) {
+                            offerExport = false;
+                            confirmAll();
+                        } else if (choice != null) {
                             if (isSession(choice)) openSession();
                             else if (saved != null && Files.isRegularFile(saved)) readDetail(saved);
                             else send("detail", choice.optString("id"));
@@ -355,6 +368,8 @@ public final class SavedResultsActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        b.putBoolean("offer_export", offerExport);
+        b.putBoolean("include_classifications", includeClassifications);
         b.putString("view", view);
         b.putString("site", site);
         b.putInt("page", listPage);
@@ -702,7 +717,7 @@ public final class SavedResultsActivity extends Activity {
                 ui.button(ui.body, "Add recovered survey to site history", false, this::assignSite);
             if (kind.equals("reference"))
                 ui.button(ui.body, "Choose comparison survey", false, this::compareSurvey);
-            ui.button(ui.body, "Export complete result", false, () -> confirmBundle(false));
+            ui.button(ui.body, "Export complete result", false, this::confirmBundle);
             if (detailFile != null)
                 ui.button(
                         ui.body,
@@ -881,31 +896,61 @@ public final class SavedResultsActivity extends Activity {
 
     private void confirmAll() {
         if (busy()) return;
-        AlertDialog.Builder d =
-                new AlertDialog.Builder(this)
-                        .setTitle("Export all saved results?")
-                        .setMessage(
-                                "The local ZIP contains saved phone observations, survey journals,"
-                                        + " snapshots and archived reports, including recorded GPS."
-                                        + " Select both stores to add Termux beacon logs, coverage,"
-                                        + " recovery and PCAP statistics.")
-                        .setNegativeButton("Cancel", null)
-                        .setNeutralButton(
-                                "Phone records",
-                                (x, w) -> {
-                                    bulk = true;
-                                    bundleWarnings = 0;
-                                    allExport(null, 0);
-                                });
-        if (ready()) d.setPositiveButton("Phone + Termux", (x, w) -> confirmBundle(true));
-        d.show();
+        final boolean linked = ready();
+        LinearLayout options = RegistryForms.form(this);
+        RegistryForms.text(
+                options,
+                "Save retained Bluetooth, Wi-Fi, LoRa and GPS records, snapshots and archived reports to one local ZIP.");
+        CheckBox backend = new CheckBox(this);
+        backend.setText(R.string.export_termux_results);
+        backend.setChecked(linked);
+        backend.setEnabled(linked);
+        options.addView(backend);
+        RegistryForms.text(
+                options,
+                linked
+                        ? "Adds root beacon logs, measured coverage, recovery and PCAP statistics."
+                        : "Phone records only. Connect saved Termux results to include root captures.");
+        CheckBox originals = new CheckBox(this);
+        originals.setText(R.string.export_original_pcaps);
+        originals.setEnabled(linked);
+        options.addView(originals);
+        RegistryForms.text(
+                options,
+                "Original packet files can contain private traffic. Their statistics are included with Termux results.");
+        CheckBox labels = new CheckBox(this);
+        labels.setText(R.string.export_private_labels);
+        options.addView(labels);
+        backend.setOnCheckedChangeListener(
+                (button, on) -> {
+                    originals.setEnabled(on);
+                    if (!on) originals.setChecked(false);
+                });
+        new AlertDialog.Builder(this)
+                .setTitle("Export all saved results?")
+                .setView(RegistryForms.scroll(this, options))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(
+                        "Create ZIP",
+                        (dialog, which) -> {
+                            bulk = true;
+                            includeClassifications = labels.isChecked();
+                            bundleWarnings = 0;
+                            if (backend.isChecked())
+                                send(
+                                        "bundle",
+                                        "all",
+                                        originals.isChecked() ? "originals" : "metadata");
+                            else allExport(null, 0);
+                        })
+                .show();
     }
 
-    private void confirmBundle(boolean all) {
+    private void confirmBundle() {
         if (busy()) return;
-        boolean captures = all || "capture".equals(selected.optString("kind"));
-        String id = all ? "all" : selected.optString("id");
-        bulk = all;
+        boolean captures = "capture".equals(selected.optString("kind"));
+        String id = selected.optString("id");
+        bulk = false;
         if (!captures) {
             send("bundle", id, "metadata");
             return;
@@ -929,7 +974,8 @@ public final class SavedResultsActivity extends Activity {
                                     getCacheDir().toPath().resolve("saved-results"));
                     Path file = Files.createTempFile(dir, "all-", ".zip");
                     try {
-                        RetainedResults.phoneArchive(this, ledger, file, termux, warnings);
+                        RetainedResults.phoneArchive(
+                                this, ledger, file, termux, warnings, includeClassifications);
                     } catch (Exception e) {
                         Files.deleteIfExists(file);
                         throw e;

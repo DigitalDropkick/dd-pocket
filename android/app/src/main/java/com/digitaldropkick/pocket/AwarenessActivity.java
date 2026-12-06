@@ -196,6 +196,7 @@ public final class AwarenessActivity extends Activity {
                         radar::locate,
                         radar::expectations);
         radar.pointDetails = details::show;
+        radar.identityTools = details;
         radar.requestWifi = this::scanWifi;
         card.addView(radar);
         radar.display(false, true, null);

@@ -45,7 +45,8 @@ final class RadarFrame {
                                     .put("label", c.getString(5))
                                     .put("registry_confidence", c.getString(6))
                                     .put("asset_name", c.getString(7))
-                                    .put("known_hostname", c.getString(8)));
+                                    .put("known_hostname", c.getString(8))
+                                    .put("relationship", c.getString(9)));
             }
         }
         return frame;

@@ -117,6 +117,7 @@ final class RegistryForms {
     static Spinner options(LinearLayout l, String label, String... values) {
         Spinner s = new Spinner(l.getContext());
         s.setContentDescription(label);
+        s.setMinimumHeight(Math.round(48 * l.getResources().getDisplayMetrics().density));
         ArrayAdapter<String> a =
                 new ArrayAdapter<>(
                         l.getContext(), android.R.layout.simple_spinner_dropdown_item, values);
@@ -152,9 +153,10 @@ final class RegistryForms {
         EditText name =
                 input(l, "Friendly equipment name", asset == null ? "" : asset.optString("name"));
         name.setEnabled(asset == null);
-        Spinner technology = options(l, "Identity technology", "ble", "wifi", "lora");
+        String[] protocols = {"ble", "wifi", "lora", "classic"};
+        Spinner technology = options(l, "Identity technology", protocols);
         if (protocol != null) {
-            technology.setSelection(Arrays.asList("ble", "wifi", "lora").indexOf(protocol));
+            technology.setSelection(Arrays.asList(protocols).indexOf(protocol));
             technology.setEnabled(false);
         }
         EditText addr = input(l, "Exact observed address", address == null ? "" : address);

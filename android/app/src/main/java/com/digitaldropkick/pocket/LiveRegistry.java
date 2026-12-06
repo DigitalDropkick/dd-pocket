@@ -10,10 +10,15 @@ import java.util.*;
 
 /** Explicit operator expectations. The linked native survey/reference is always read-only. */
 final class LiveRegistry {
+    static final String[] RELATIONSHIPS = {
+        "Familiar", "My device", "Family device", "Device I manage"
+    };
+
     static void create(SQLiteDatabase db) {
         db.execSQL(
-                "CREATE TABLE familiar_identity(protocol TEXT,addr TEXT,PRIMARY"
-                    + " KEY(protocol,addr))");
+                "CREATE TABLE familiar_identity(protocol TEXT,addr TEXT,relationship TEXT NOT NULL DEFAULT 'Familiar',"
+                        + "label TEXT NOT NULL DEFAULT '',PRIMARY"
+                        + " KEY(protocol,addr))");
         db.execSQL(
                 "CREATE TABLE site_reference(id INTEGER PRIMARY KEY,site TEXT NOT NULL,name TEXT"
                     + " NOT NULL,origin TEXT NOT NULL,UNIQUE(site,name,origin))");
@@ -69,18 +74,34 @@ final class LiveRegistry {
         }
     }
 
-    static boolean familiar(SQLiteDatabase db, String p, String addr) {
-        return DatabaseUtils.longForQuery(
-                        db,
-                        "SELECT count(*) FROM familiar_identity WHERE protocol=? AND addr=?",
-                        new String[] {p, addr})
-                != 0;
+    static JSONObject classification(SQLiteDatabase db, String p, String addr)
+            throws JSONException {
+        try (Cursor c =
+                db.rawQuery(
+                        "SELECT relationship,label FROM familiar_identity WHERE protocol=? AND addr=?",
+                        new String[] {p, AssetRegistry.address(p, addr)})) {
+            return c.moveToFirst() ? RfLedger.columns(c) : null;
+        }
+    }
+
+    static void classify(
+            SQLiteDatabase db, String p, String addr, String relationship, String label)
+            throws JSONException {
+        if (!Arrays.asList(RELATIONSHIPS).contains(relationship))
+            throw new JSONException("Choose a relationship.");
+        android.content.ContentValues values = new android.content.ContentValues();
+        values.put("protocol", p);
+        values.put("addr", AssetRegistry.address(p, addr));
+        values.put("relationship", relationship);
+        values.put("label", AssetRegistry.text(label, 80, false));
+        db.replaceOrThrow("familiar_identity", null, values);
     }
 
     static void familiarity(SQLiteDatabase db, String p, String addr, boolean value)
             throws JSONException {
         String[] key = {p, AssetRegistry.address(p, addr)};
-        if (value) db.execSQL("INSERT OR IGNORE INTO familiar_identity VALUES(?,?)", key);
+        if (value)
+            db.execSQL("INSERT OR IGNORE INTO familiar_identity(protocol,addr) VALUES(?,?)", key);
         else db.delete("familiar_identity", "protocol=? AND addr=?", key);
     }
 
@@ -136,7 +157,9 @@ final class LiveRegistry {
                             "{}"
                         });
             }
-            familiarity(buffer, p, addr, familiar(disk, p, addr));
+            JSONObject mark = classification(disk, p, addr);
+            if (mark == null) familiarity(buffer, p, addr, false);
+            else classify(buffer, p, addr, mark.getString("relationship"), mark.getString("label"));
             buffer.delete("identity_note", "identity=?", new String[] {id});
             try (Cursor c =
                     disk.rawQuery(

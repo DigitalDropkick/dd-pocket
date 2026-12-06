@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.widget.CheckBox;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,6 +29,7 @@ final class SignalLocator {
     private final Executor worker;
     private final LongSupplier clock;
     private final JSONObject selected;
+    private final LiveDetails classification;
     private final String proof;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AlertDialog dialog;
@@ -36,6 +38,7 @@ final class SignalLocator {
     private final CheckBox haptics;
     private final SignalMeter meter;
     private final TextView meterValue;
+    private final TextView identity;
     private final StrengthFeedback feedback = new StrengthFeedback();
     private final Runnable poll = this::read;
 
@@ -45,23 +48,39 @@ final class SignalLocator {
             Executor worker,
             LongSupplier clock,
             String proof,
-            JSONObject selected) {
+            JSONObject selected,
+            LiveDetails classification) {
         this.activity = activity;
         this.db = db;
         this.worker = worker;
         this.clock = clock;
         this.proof = proof;
         this.selected = selected;
+        this.classification = classification;
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18), dp(8), dp(18), dp(8));
-        String name = selected.optString("asset_name");
-        if (name.isEmpty()) name = selected.optString("label");
-        if (name.isEmpty()) name = selected.optString("name");
+        String name = selected.optString("name");
+        if (name.isEmpty()) name = "Advertised name unavailable";
         text(
                 body,
                 name + " · " + selected.optString("src") + "\n" + selected.optString("addr"),
                 16);
+        identity = text(body, "", 16);
+        identity.setVisibility(
+                classification == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (classification != null) {
+            LinearLayout actions = new LinearLayout(activity);
+            body.addView(actions);
+            action(
+                    actions,
+                    "Classify device",
+                    () -> classification.classify(selected, this::refreshIdentity));
+            action(
+                    actions,
+                    "Site baseline",
+                    () -> classification.locatorSite(selected, this::refreshIdentity));
+        }
         meterValue = text(body, activity.getString(R.string.locator_no_fresh), 27);
         meterValue.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
         meter = new SignalMeter(activity, selected.optString("src"));
@@ -102,7 +121,27 @@ final class SignalLocator {
                         .create();
         dialog.setOnDismissListener(d -> main.removeCallbacks(poll));
         dialog.show();
+        refreshIdentity();
         read();
+    }
+
+    private void action(LinearLayout row, String label, Runnable open) {
+        Button button = new Button(activity);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setMinWidth(0);
+        button.setMinimumHeight(dp(48));
+        button.setOnClickListener(v -> open.run());
+        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private void refreshIdentity() {
+        if (classification != null && visible())
+            classification.locatorStatus(
+                    selected,
+                    status -> {
+                        if (visible()) identity.setText(status);
+                    });
     }
 
     void dismiss() {

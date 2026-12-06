@@ -23,7 +23,8 @@ WITH local_classes(kind) AS (
 ), keyed AS (
     SELECT p.*,
            CASE src WHEN 'Bluetooth LE' THEN 'ble' WHEN 'Android Wi-Fi' THEN 'wifi'
-                    WHEN 'Native Wi-Fi' THEN 'wifi' WHEN 'LoRa' THEN 'lora' END AS protocol,
+                    WHEN 'Native Wi-Fi' THEN 'wifi' WHEN 'LoRa' THEN 'lora'
+                    WHEN 'Bluetooth Classic' THEN 'classic' END AS protocol,
            upper(substr(address_tail, 1, instr(address_tail || '|','|')-1)) AS addr
     FROM picked p
 ), classified AS (
@@ -31,7 +32,8 @@ WITH local_classes(kind) AS (
            CASE WHEN i.confidence IN ('verified','probable') THEN i.confidence
                 WHEN f.addr IS NOT NULL OR length(n.label)>0 THEN 'familiar'
                 ELSE 'unclassified' END AS rank,
-           coalesce(a.name,'') AS friendly, coalesce(i.hostname,'') AS hostname
+           coalesce(a.name,'') AS friendly, coalesce(i.hostname,'') AS hostname,
+           coalesce(f.relationship,'') AS relationship, coalesce(f.label,'') AS operator_label
     FROM keyed p
     LEFT JOIN asset_identity i ON i.protocol=p.protocol AND i.addr=p.addr
     LEFT JOIN familiar_identity f ON f.protocol=p.protocol AND f.addr=p.addr
@@ -40,7 +42,7 @@ WITH local_classes(kind) AS (
 ), matched AS (
     SELECT c.*, (?7='All' OR ?7=rank OR (?7='known' AND rank IN ('verified','probable'))) AS matches FROM classified c
 ), limited AS (
-    SELECT identity, CASE WHEN matches THEN visible_at END AS show_time, rid, rank, friendly, hostname,
+    SELECT identity, CASE WHEN matches THEN visible_at END AS show_time, rid, rank, friendly, hostname, relationship, operator_label,
            sum(received) OVER () AS received_rows,
            sum(CASE WHEN matches THEN accepted ELSE 0 END) OVER () AS accepted_rows,
            count(CASE WHEN matches THEN visible_at END) OVER () AS eligible_ids
@@ -48,7 +50,7 @@ WITH local_classes(kind) AS (
 )
 SELECT g.received_rows, g.accepted_rows, g.eligible_ids, o.row,
        (SELECT min(a.t) FROM observation a WHERE a.identity=o.identity) AS first_seen,
-       coalesce(note.label, '') AS label, g.rank, g.friendly, g.hostname
+       coalesce(nullif(g.operator_label,''),note.label,'') AS label, g.rank, g.friendly, g.hostname, g.relationship
 FROM limited g
 LEFT JOIN observation o ON g.show_time IS NOT NULL AND o.rowid=g.rid
 LEFT JOIN identity_note note ON note.identity=o.identity

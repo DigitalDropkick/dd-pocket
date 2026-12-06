@@ -95,7 +95,10 @@ def main():
     tap("Saved results");expect("Export all saved results");image("library")
     tap("Bench Bluetooth");expect("1 retained rows");expect("Synthetic scanner")
     shell("input","keyevent","KEYCODE_BACK")
-    tap("Export all saved results");tap("Phone records")
+    tap("Export all saved results")
+    linked=ui(text="Include Termux results")
+    if linked.info["checked"]:linked.click()
+    tap("Create ZIP")
     assert ui(resourceId="com.android.documentsui:id/action_menu_select").wait(timeout=6) or ui(textMatches="(?i)save").exists
     ui(textMatches="(?i)save").click()
     expect("Local export verified with SHA-256")

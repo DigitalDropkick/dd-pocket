@@ -29,6 +29,29 @@ final class FieldPanel {
 
     void home() {
         CommandUi u = a.ui;
+        u.section("Capture");
+        LinearLayout capture = u.card();
+        u.actions(
+                capture,
+                "Bluetooth LE",
+                () -> android(RfEvidence.BLE),
+                "Managed Wi-Fi",
+                () -> android(RfEvidence.WIFI));
+        u.actions(
+                capture,
+                "Root Wi-Fi preflight",
+                a::prepareRootWifi,
+                "LoRa USB",
+                () -> receiver(false));
+        u.actions(
+                capture,
+                "GPS route",
+                () -> receiver(true),
+                "Bluetooth Classic",
+                () -> android(PhoneBluetooth.CLASSIC));
+        u.actions(
+                capture, "BLE + Wi-Fi", a.controls::androidSession, "BLE report", a::openBleReport);
+        u.actions(u.body, "Saved results", () -> a.savedResults("all"), "Export all", a::exportAll);
         LinearLayout c = u.card();
         u.actions(c, "Start passive monitoring", () -> {
             if (a.demo) { a.notice("Training view · use the field build for passive monitoring."); return; }
@@ -295,7 +318,8 @@ final class FieldPanel {
                 && current.isNull("ended")
                 && RfEvidence.recent(
                         RfEvidence.ms(current, "heartbeat"), System.currentTimeMillis(), 30000)) {
-            a.notice("A receiver survey is active. Stop or pause it in LoRa / Meshtastic.");
+            a.go("LoRa survey");
+            a.notice("A receiver survey is active. Its controls are here.");
             return;
         }
         LinearLayout v = form();

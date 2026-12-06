@@ -69,12 +69,6 @@ public final class AdvancedWifiActivity extends Activity {
                 ui.body,
                 "Root-assisted reception of infrastructure beacons. The ordinary Wi-Fi and"
                         + " Bluetooth radar is available under Live.");
-        ui.button(ui.body,"Browse saved root Wi-Fi results",false,()->SavedResultsActivity.open(this,"beacons"));
-        ui.section(ui.body, "Backend and recovery path");
-        bridgeStatus = ui.info(ui.body, "");
-        check = ui.button(ui.body, "Check backend and root", true, () -> checkBridge());
-        checks = ui.info(ui.body, "");
-        peerStatus = ui.info(ui.body, "");
         ui.section(ui.body, "Authorized beacon survey");
         profile =
                 ui.options(
@@ -94,8 +88,9 @@ public final class AdvancedWifiActivity extends Activity {
         siteLabel.setText(prefs.getString("last_site",""));
         siteLabel.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
         ui.body.addView(siteLabel);
-        ui.info(ui.body,"Use your existing site label to add a recovered survey to its history. Leave blank to save an unassigned survey.");
         start = ui.button(ui.body, "Start beacon survey", true, this::confirmStart);
+        bridgeStatus = ui.info(ui.body, "");
+        check = ui.button(ui.body, "Check backend and root", false, this::checkBridge);
         progress = ui.info(ui.body, "");
         stop =
                 ui.button(
@@ -132,7 +127,15 @@ public final class AdvancedWifiActivity extends Activity {
                     else checkBridge();
                 });
         reviewRun=ui.button(ui.body,"Open this survey’s measurements",true,()->SavedResultsActivity.open(this,"beacons",session.optString("survey")));
+        ui.button(
+                ui.body,
+                "Browse saved root Wi-Fi results",
+                false,
+                () -> SavedResultsActivity.open(this, "beacons"));
         export = ui.button(ui.body, "Export summary JSON", false, () -> send("export", id));
+        ui.section(ui.body, "Backend and recovery path");
+        checks = ui.info(ui.body, "");
+        peerStatus = ui.info(ui.body, "");
         LinearLayout connectionTools=ui.column();
         Button setup=ui.button(ui.body,"Show connection and recovery setup",false,()->{});
         ui.body.addView(connectionTools);
@@ -175,6 +178,11 @@ public final class AdvancedWifiActivity extends Activity {
         for (int i = 0; i < actions.length; i++)
             handled[i] = prefs.getLong("done." + actions[i], 0);
         render();
+        if (getIntent().getBooleanExtra("check_readiness", false)
+                && checkSelfPermission(MonitorBridge.PERMISSION)
+                        == PackageManager.PERMISSION_GRANTED
+                && !MonitorBridge.pending(prefs, "bridge")
+                && !MonitorBridge.pending(prefs, "inspect")) checkBridge();
     }
 
     @Override
@@ -383,19 +391,29 @@ public final class AdvancedWifiActivity extends Activity {
         confirm(
                 "Authorize monitor mode?",
                 "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
-                    + " The selected profile listens for beacons for five seconds per frequency."
-                    + " Keep the verified alternate link active and local recovery within reach."
-                    + (site.isEmpty()?" Save without assigning a site.":" Add the verified result to site "+site+"."),
+                        + " The selected profile listens for beacons for five seconds per frequency."
+                        + " Keep the verified alternate link active and local recovery within reach."
+                        + (site.isEmpty()
+                                ? " Save without assigning a site."
+                                : " Add the verified result to site " + site + "."),
                 "Start authorized survey",
                 () -> {
+                    if (!matched
+                            || !freshReady()
+                            || active()
+                            || MonitorBridge.pending(prefs, "configure")) {
+                        notice("Readiness changed. Check backend and root again before starting.");
+                        return;
+                    }
                     id = UUID.randomUUID().toString().replace("-", "");
                     prefs.edit().putString("selected", id).apply();
                     session = new JSONObject();
                     readyAt = 0;
                     nextPoll = 0;
-                    openAfterRecovery=true;
-                    prefs.edit().putString("last_site",site).apply();
-                    if(site.isEmpty())send("start",id,selected);else send("start",id,selected,site);
+                    openAfterRecovery = true;
+                    prefs.edit().putString("last_site", site).apply();
+                    if (site.isEmpty()) send("start", id, selected);
+                    else send("start", id, selected, site);
                 });
     }
 

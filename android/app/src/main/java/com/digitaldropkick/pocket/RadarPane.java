@@ -59,6 +59,7 @@ final class RadarPane extends LinearLayout {
     private RadarFrame frame;
     private SignalLocator locator;
     RfPlot.Pick pointDetails;
+    LiveDetails identityTools;
     Runnable requestWifi;
     private boolean names = true;
     private java.util.Set<String> expected = java.util.Collections.emptySet();
@@ -228,6 +229,8 @@ final class RadarPane extends LinearLayout {
     @Override
     protected void onDetachedFromWindow() {
         attached = false;
+        if (locator != null) locator.dismiss();
+        if (identityTools != null) identityTools.close();
         if (expanded != null) expanded.dismiss();
         generation++;
         RadarUpdates.remove(changed);
@@ -545,6 +548,9 @@ final class RadarPane extends LinearLayout {
                         + SignalReading.evidence(e)
                         + " · "
                         + SignalReading.freshness(e.optLong("at"), at);
+        if (!e.optString("relationship").isEmpty()
+                && !"Familiar".equals(e.optString("relationship")))
+            summary += " · " + e.optString("relationship");
         if (e.optBoolean("site_expected")) summary += " · expected here";
         JSONObject m = e.optJSONObject("metadata");
         if (m != null) {
@@ -575,7 +581,27 @@ final class RadarPane extends LinearLayout {
 
     void locate(JSONObject row) {
         if (locator != null) locator.dismiss();
-        locator = new SignalLocator(activity, ledger, worker, clock, selectedLabel(row), row);
+        if (identityTools == null && !ledger.demo) {
+            // The bounded BLE report uses the durable ledger for both readings and registry.
+            identityTools =
+                    new LiveDetails(
+                            activity,
+                            ledger,
+                            ledger,
+                            worker,
+                            activity.getSharedPreferences("live-awareness", 0),
+                            point -> registryChanged(),
+                            this::locate,
+                            this::expectations);
+            identityTools.reloadExpected();
+        }
+        LiveDetails editor =
+                AssetRegistry.protocol(row.optString("src")).isEmpty() ? null : identityTools;
+        String proof =
+                editor == null
+                        ? RfEvidence.provenance(row, site)
+                        : "Source · " + row.optString("src");
+        locator = new SignalLocator(activity, ledger, worker, clock, proof, row, editor);
     }
 
     void clearTemporaryView() {
@@ -591,14 +617,4 @@ final class RadarPane extends LinearLayout {
         recent.setText("");
     }
 
-    private String selectedLabel(JSONObject row) {
-        if (!row.optString("asset_name").isEmpty())
-            return row.optString("asset_name")
-                    + " · "
-                    + row.optString("registry_confidence")
-                    + (row.optString("known_hostname").isEmpty()
-                            ? ""
-                            : "\nKnown hostname · " + row.optString("known_hostname"));
-        return RfEvidence.provenance(row, site);
-    }
 }

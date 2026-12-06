@@ -65,6 +65,7 @@ final class RadarAccessibility extends AccessibilityNodeProvider {
         node.setPackageName(plot.getContext().getPackageName());
         node.setClassName("android.widget.Button");
         String label = row.optString("asset_name");
+        if (label.isEmpty()) label = row.optString("label");
         if (label.isEmpty())
             label =
                     RfEvidence.WIFI.equals(row.optString("src")) && row.has("ssid_state")
@@ -81,6 +82,10 @@ final class RadarAccessibility extends AccessibilityNodeProvider {
                         + row.optInt("rssi")
                         + " dBm · "
                         + SignalReading.evidence(row)
+                        + (row.optString("relationship").isEmpty()
+                                        || "Familiar".equals(row.optString("relationship"))
+                                ? ""
+                                : " · " + row.optString("relationship"))
                         + (row.optBoolean("site_expected") ? " · expected here" : ""));
         node.setBoundsInParent(bounds);
         int[] xy = new int[2];

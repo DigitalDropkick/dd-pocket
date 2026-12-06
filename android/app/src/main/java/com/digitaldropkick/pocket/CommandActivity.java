@@ -760,13 +760,7 @@ public final class CommandActivity extends Activity {
                 "BLE survey and imports",
                 "30 s to 15 min · identification evidence and bonded state",
                 VIOLET,
-                () -> {
-                    if (demo) {
-                        notice("Training data is isolated.");
-                        return;
-                    }
-                    startActivity(new Intent(this, MainActivity.class));
-                });
+                this::openBleReport);
         ui.rule(c);
         ui.entry(
                 c,
@@ -785,6 +779,31 @@ public final class CommandActivity extends Activity {
     void savedResults(String view){
         if(demo){notice("Exit training to open your private results.");return;}
         SavedResultsActivity.open(this,view);
+    }
+
+    void openBleReport() {
+        if (demo) {
+            notice("Training data is isolated.");
+            return;
+        }
+        startActivity(new Intent(this, MainActivity.class));
+    }
+
+    void exportAll() {
+        if (demo) {
+            notice("Exit training to export field results.");
+            return;
+        }
+        SavedResultsActivity.exportAll(this);
+    }
+
+    void prepareRootWifi() {
+        if (demo) {
+            notice("Exit training to check the physical radio.");
+            return;
+        }
+        startActivity(
+                new Intent(this, AdvancedWifiActivity.class).putExtra("check_readiness", true));
     }
 
     void openAdvancedWifi() {

@@ -10,4 +10,7 @@
     <string name="locator_reception">A fuller meter means stronger reception. Walls and reflections can change it.</string>
     <string name="locator_vibrate">Vibrate when the signal strengthens</string>
     <string name="locator_no_fresh">No fresh reading</string>
+    <string name="export_termux_results">Include Termux results</string>
+    <string name="export_original_pcaps">Include original PCAP files</string>
+    <string name="export_private_labels">Include private device and site labels</string>
 </resources>

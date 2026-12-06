@@ -16,7 +16,7 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
-        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 6);
+        super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 7);
         this.demo = demo;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);
     }
@@ -46,7 +46,13 @@ final class RfLedger extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int a, int b) {
-        if (a < 1 || a > 5 || b != 6) throw new IllegalStateException("Unknown schema");
+        if (a < 1 || a > 6 || b != 7) throw new IllegalStateException("Unknown schema");
+        if (a == 6) {
+            db.execSQL(
+                    "ALTER TABLE familiar_identity ADD COLUMN relationship TEXT NOT NULL DEFAULT 'Familiar'");
+            db.execSQL("ALTER TABLE familiar_identity ADD COLUMN label TEXT NOT NULL DEFAULT ''");
+            return;
+        }
         if (a == 1) createRuns(db);
         if (a < 3) createFieldTables(db);
         if (a < 4) {
