@@ -19,11 +19,23 @@ public final class MeshWorkspace extends Activity {
 
     private EnvironmentEngine engine;
     private RecordingPanel recordingPanel;
-    private final java.util.function.Consumer<EnvironmentState> recorder = s -> recordingPanel.update(s);
+    private final java.util.function.Consumer<EnvironmentState> recorder =
+            s -> recordingPanel.update(s);
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean active, busy;
     private int epoch;
+    private String historyError = "";
+    private final ExecutorService liveIo = Executors.newSingleThreadExecutor();
+    private final Runnable sweepChanged = this::onDelivery;
+    private boolean liveBusy, liveAgain;
+    private long cursor;
+    private MeshSweep sweep;
+    private MeshSignalChart liveChart;
+    private TextView liveStatus, liveReading, liveDeliveries;
+    private Button sweepControls;
+    private CameraLocator camera;
+    private static final int CAMERA = 421;
     private static final String[] WINDOWS = {
         "5 minutes", "30 minutes", "1 hour", "24 hours", "Complete session"
     };
@@ -38,7 +50,7 @@ public final class MeshWorkspace extends Activity {
     private MeshLinks links;
     private MeshHistory data;
     private boolean showRoute;
-    private List<JSONObject> route=Collections.emptyList();
+    private List<JSONObject> route = Collections.emptyList();
     private TextView routeStatus;
 
     @Override
@@ -53,7 +65,27 @@ public final class MeshWorkspace extends Activity {
         }
         ui = new PocketUi(this, "LoRa intelligence", this::finish);
         setContentView(ui.root);
+        ui.section(ui.body, "Active sweep");
+        LinearLayout live = ui.panel(ui.body);
+        liveStatus = ui.info(live, "Checking the receiver…");
+        liveReading = ui.info(live, "");
+        liveReading.setTextSize(20);
+        liveDeliveries = ui.info(live, "");
+        ui.info(live, "Received link RSSI · dBm · last 5 minutes");
+        liveChart = new MeshSignalChart(this, "rssi");
+        live.addView(liveChart, -1, ui.dp(80));
+        ui.button(live, "Camera overlay", true, this::requestCamera);
+        sweepControls =
+                ui.button(
+                        live,
+                        "Start LoRa survey",
+                        false,
+                        () ->
+                                startActivity(
+                                        new Intent(this, CommandActivity.class)
+                                                .putExtra("mesh_controls", true)));
         recordingPanel = new RecordingPanel(this, ui.body, false);
+        ui.section(ui.body, "Packet history");
         LinearLayout controls = ui.panel(ui.body);
         summary = ui.info(controls, "Reading mesh journal…");
         summary.setTextSize(20);
@@ -101,8 +133,19 @@ public final class MeshWorkspace extends Activity {
         graph = ui.column();
         ui.body.addView(graph);
         ui.section(ui.body, "Receiver locations at reception");
-        routeStatus=ui.info(ui.body,"Receiver position");
-        ui.pair(ui.body,"GPS route",()->{showRoute=true;reload();},"Reception markers",()->{showRoute=false;reload();});
+        routeStatus = ui.info(ui.body, "Receiver position");
+        ui.pair(
+                ui.body,
+                "GPS route",
+                () -> {
+                    showRoute = true;
+                    reload();
+                },
+                "Reception markers",
+                () -> {
+                    showRoute = false;
+                    reload();
+                });
         map = new RfPlot(this, "map", e -> alert("Receiver fix", e.toString()));
         ui.body.addView(map, -1, ui.dp(175));
         ui.section(ui.body, "Packet timeline");
@@ -128,6 +171,8 @@ public final class MeshWorkspace extends Activity {
     protected void onStart() {
         super.onStart();
         active = true;
+        cursor = MeshPulse.cursor();
+        MeshPulse.listen(sweepChanged);
         engine.attach(this, recorder);
         handler.post(tick);
     }
@@ -136,6 +181,8 @@ public final class MeshWorkspace extends Activity {
     protected void onStop() {
         active = false;
         handler.removeCallbacks(tick);
+        MeshPulse.remove(sweepChanged);
+        if (camera != null) camera.dismiss();
         engine.detach(this, recorder);
         super.onStop();
     }
@@ -144,6 +191,7 @@ public final class MeshWorkspace extends Activity {
     protected void onDestroy() {
         epoch++;
         io.shutdown();
+        liveIo.shutdown();
         super.onDestroy();
     }
 
@@ -160,11 +208,101 @@ public final class MeshWorkspace extends Activity {
             new Runnable() {
                 public void run() {
                     if (active) {
+                        refreshSweep();
                         refresh();
                         handler.postDelayed(this, 2000);
                     }
                 }
             };
+
+    private void onDelivery() {
+        if (!active) return;
+        for (MeshPulse.Delivery d : MeshPulse.since(cursor)) {
+            cursor = d.seq;
+            if (camera != null) camera.delivery(d);
+        }
+        refreshSweep();
+    }
+
+    private void refreshSweep() {
+        if (!active) return;
+        if (liveBusy) {
+            liveAgain = true;
+            return;
+        }
+        liveBusy = true;
+        liveIo.execute(
+                () -> {
+                    MeshSweep next = null;
+                    String failure = "";
+                    try {
+                        next = MeshSweep.read(engine.disk, System.currentTimeMillis());
+                    } catch (JSONException | android.database.SQLException ex) {
+                        failure = "Receiver journal read failed · " + ex.getClass().getSimpleName();
+                    }
+                    MeshSweep view = next;
+                    String error = failure;
+                    runOnUiThread(
+                            () -> {
+                                liveBusy = false;
+                                if (!active || isDestroyed()) return;
+                                sweep = view;
+                                sweepControls.setText(
+                                        view == null ? "Start LoRa survey" : "Survey controls");
+                                liveStatus.setText(
+                                        !error.isEmpty()
+                                                ? error
+                                                : view == null
+                                                        ? "No active LoRa sweep"
+                                                        : view.status());
+                                liveReading.setText(
+                                        view == null
+                                                ? "Start a LoRa USB survey from Home."
+                                                : view.lastReading());
+                                liveDeliveries.setText(
+                                        view == null
+                                                ? ""
+                                                : view.deliverySummary()
+                                                        + "\n"
+                                                        + view.receiverSummary());
+                                liveChart.window(
+                                        view == null ? Collections.emptyList() : view.plot,
+                                        System.currentTimeMillis());
+                                if (camera != null) camera.meshReading(view);
+                                if (liveAgain) {
+                                    liveAgain = false;
+                                    refreshSweep();
+                                }
+                            });
+                });
+    }
+
+    private void requestCamera() {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {android.Manifest.permission.CAMERA}, CAMERA);
+        } else openCamera();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code != CAMERA || isFinishing() || isDestroyed()) return;
+        if (results.length > 0
+                && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) openCamera();
+        else
+            alert(
+                    "Camera permission",
+                    "The live sweep and graph stay available. To use the overlay, allow Camera in"
+                        + " DD Pocket app permissions.");
+    }
+
+    private void openCamera() {
+        if (camera == null) {
+            camera = CameraLocator.mesh(this, () -> camera = null);
+            camera.meshReading(sweep);
+        }
+    }
 
     private void changed() {
         page = 0;
@@ -181,20 +319,24 @@ public final class MeshWorkspace extends Activity {
         busy = true;
         int ticket = epoch, offset = page * MeshHistory.PAGE;
         String sid = session, n = node;
+        boolean needRoute = showRoute;
         long end = System.currentTimeMillis(), from = window == 4 ? 0 : end - LENGTHS[window];
         EnvironmentState state = engine.latest;
         io.execute(
                 () -> {
                     MeshHistory result = null;
-                    List<JSONObject> receiverRoute=Collections.emptyList();
+                    String failure = "";
+                    List<JSONObject> receiverRoute = Collections.emptyList();
                     try {
-                        receiverRoute=MeshHistory.route(engine.disk,from,end,sid,n);
                         result = MeshHistory.read(engine.disk, from, end, sid, n, offset, state);
+                        if (needRoute)
+                            receiverRoute = MeshHistory.route(engine.disk, from, end, sid, n);
                     } catch (Exception e) {
-                        /* Surface a failed read instead of displaying a fresh status. */
+                        failure = e.getClass().getSimpleName();
                     }
                     MeshHistory out = result;
-                    List<JSONObject> measuredRoute=receiverRoute;
+                    String detail = failure;
+                    List<JSONObject> measuredRoute = receiverRoute;
                     runOnUiThread(
                             () -> {
                                 busy = false;
@@ -204,10 +346,13 @@ public final class MeshWorkspace extends Activity {
                                     return;
                                 }
                                 if (out == null) {
-                                    summary.setText("Mesh journal unavailable · retrying");
+                                    summary.setText(
+                                            "Mesh journal unavailable · " + detail + " · retrying");
                                     return;
                                 }
-                                data = out;route=measuredRoute;
+                                data = out;
+                                route = measuredRoute;
+                                historyError = detail;
                                 render(state, end);
                             });
                 });
@@ -236,8 +381,16 @@ public final class MeshWorkspace extends Activity {
                         + " traffic describes the final receiving link.");
         rssi.values(data.points);
         snr.values(data.points);
-        routeStatus.setText(showRoute?route.size()+" plotted receiver GPS fixes · up to 400 time samples":data.geoTotal+" packet(s) with eligible receiver GPS · up to 400 markers");
-        map.set(showRoute?route:data.fixes, end, false, true, MeshHistory.PLOT);
+        routeStatus.setText(
+                showRoute && !historyError.isEmpty()
+                        ? "GPS route unavailable · " + historyError
+                        : showRoute
+                                ? route.size()
+                                        + " plotted receiver GPS fixes · up to 400 time samples"
+                                : data.geoTotal
+                                        + " packet(s) with eligible receiver GPS · up to 400"
+                                        + " markers");
+        map.set(showRoute ? route : data.fixes, end, false, true, MeshHistory.PLOT);
         graph.removeAllViews();
         links.show(data);
         if (data.links.isEmpty()) ui.info(graph, "No qualified direct link in this window.");
@@ -305,35 +458,44 @@ public final class MeshWorkspace extends Activity {
                             node = origin;
                             changed();
                         })
-                .setNeutralButton(
-                        "Evidence fields", (d, w) -> evidenceFields(e))
+                .setNeutralButton("Evidence fields", (d, w) -> evidenceFields(e))
                 .setNegativeButton("Close", null)
                 .show();
     }
 
     private void evidenceFields(JSONObject e) {
         String sid = e.optString("session"), key = e.optString("key");
-        if (!sid.matches("[a-f0-9]{32}") || !key.startsWith(sid + "/")
+        if (!sid.matches("[a-f0-9]{32}")
+                || !key.startsWith(sid + "/")
                 || !key.substring(sid.length() + 1).matches("[0-9]+")) {
             alert("Retained measurement", e.toString());
             return;
         }
-        io.execute(() -> {
-            String original = null;
-            try (Cursor c = engine.disk.getReadableDatabase().rawQuery(
-                    "SELECT row FROM session_event WHERE sid=? AND seq=? AND kind='packet'",
-                    new String[] {sid, key.substring(sid.length() + 1)})) {
-                if (c.moveToFirst()) original = c.getString(0);
-            } catch (android.database.SQLException ignored) {
-                // The projected measurement and its raw reference are still available.
-            }
-            String evidence = original;
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed())
-                    alert(evidence == null ? "Retained measurement" : "Recorded receiver packet",
-                            evidence == null ? e.toString() : evidence);
-            });
-        });
+        io.execute(
+                () -> {
+                    String original = null;
+                    try (Cursor c =
+                            engine.disk
+                                    .getReadableDatabase()
+                                    .rawQuery(
+                                            "SELECT row FROM session_event WHERE sid=? AND seq=?"
+                                                + " AND kind='packet'",
+                                            new String[] {sid, key.substring(sid.length() + 1)})) {
+                        if (c.moveToFirst()) original = c.getString(0);
+                    } catch (android.database.SQLException ignored) {
+                        // The projected measurement and its raw reference are still available.
+                    }
+                    String evidence = original;
+                    runOnUiThread(
+                            () -> {
+                                if (!isFinishing() && !isDestroyed())
+                                    alert(
+                                            evidence == null
+                                                    ? "Retained measurement"
+                                                    : "Recorded receiver packet",
+                                            evidence == null ? e.toString() : evidence);
+                            });
+                });
     }
 
     private void nodes() {
@@ -405,7 +567,7 @@ public final class MeshWorkspace extends Activity {
                 "Receiver and USB transport",
                 session == null
                         ? "No native receiver receipt. Connect and authorize your radio from"
-                              + " Radios."
+                                + " Radios."
                         : session.toString()
                                 + "\n"
                                 + (h == null

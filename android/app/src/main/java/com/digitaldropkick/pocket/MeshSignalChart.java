@@ -13,9 +13,17 @@ final class MeshSignalChart extends View {
     private final String field;
     private List<JSONObject> rows = Collections.emptyList();
 
+    private long windowStart, windowEnd;
+
     MeshSignalChart(Context c, String field) {
         super(c);
         this.field = field;
+    }
+
+    void window(List<JSONObject> rows, long now) {
+        windowStart = now - MeshSweep.GRAPH_MS;
+        windowEnd = now;
+        values(rows);
     }
 
     void values(List<JSONObject> rows) {
@@ -43,6 +51,10 @@ final class MeshSignalChart extends View {
             high = Math.max(high, v);
             begin = Math.min(begin, r.optLong("at"));
             end = Math.max(end, r.optLong("at"));
+        }
+        if (windowEnd > windowStart) {
+            begin = windowStart;
+            end = windowEnd;
         }
         paint.setTextSize(11 * density);
         paint.setColor(0xffaebdca);

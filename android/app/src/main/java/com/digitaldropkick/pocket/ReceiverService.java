@@ -105,6 +105,7 @@ public final class ReceiverService extends Service {
         releaseLink();
         incomingNodes.clear();
         early.clear();
+        MeshPulse.temporaryState(null);
         session = null;
         fix = null;
         temporary = false;
@@ -419,6 +420,7 @@ public final class ReceiverService extends Service {
     private void publish() throws JSONException {
         session.put("heartbeat", now());
         if (!temporary) db.receiver(session);
+        else MeshPulse.temporaryState(new JSONObject(session.toString()));
         if (awareness != null)
             awareness.receiverState(
                     session.optString("state") + " · " + session.optString("detail"));
@@ -546,13 +548,14 @@ public final class ReceiverService extends Service {
             nextHeartbeat = 0;
             for (JSONObject n : incomingNodes.values()) cacheNode(n);
             incomingNodes.clear();
-            for (JSONObject row : early) packet(row);
+            for (JSONObject row : early) packet(row, 0);
             early.clear();
             return;
         }
         if (f.packet != null && f.packet.has("source")) {
             f.packet.put("time", now()).put("arrival_phase", session.optString("state"));
-            if ("listening".equals(session.optString("state"))) packet(f.packet);
+            if ("listening".equals(session.optString("state")))
+                packet(f.packet, SystemClock.elapsedRealtimeNanos());
             else if (early.size() < 512) early.add(f.packet);
             else count("handshake_packet_overflow", 1);
         }
@@ -576,7 +579,7 @@ public final class ReceiverService extends Service {
                         });
     }
 
-    private void packet(JSONObject p) throws Exception {
+    private void packet(JSONObject p, long arrivalNanos) throws Exception {
         p.put("receiver_node", session.optString("node"));
         String sid = session.getString("id");
         MeshWire.classify(
@@ -607,6 +610,7 @@ public final class ReceiverService extends Service {
         last.put("packet", p.getDouble("time"));
         if ("fresh".equals(p.getString("class"))) last.put("fresh_rf", p.getDouble("time"));
         session.put("packets", session.optLong("packets") + 1);
+        MeshPulse.accepted(event, arrivalNanos);
     }
 
     private void readUsb() throws Exception {

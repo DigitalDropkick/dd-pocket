@@ -56,6 +56,15 @@ final class CameraLocator implements CameraRenderer.Display {
     private GLSurfaceView surface;
     private CameraRenderer renderer;
     private boolean resumed, closing;
+    private final boolean mesh;
+    private MeshSignalChart overlayChart;
+    private Button graphField;
+    private MeshSweep sweep;
+    private String field = "rssi", segment = "";
+    private LinearLayout hud;
+    private TextView hudReading;
+    private PhonePreview preview;
+    private boolean usePreview;
     private volatile int attempt;
 
     CameraLocator(
@@ -64,11 +73,26 @@ final class CameraLocator implements CameraRenderer.Display {
             LiveDetails editor,
             boolean vibrate,
             Runnable closed) {
+        this(owner, selected, editor, vibrate, closed, false);
+    }
+
+    static CameraLocator mesh(Activity owner, Runnable closed) {
+        return new CameraLocator(owner, new JSONObject(), null, false, closed, true);
+    }
+
+    private CameraLocator(
+            Activity owner,
+            JSONObject selected,
+            LiveDetails editor,
+            boolean vibrate,
+            Runnable closed,
+            boolean mesh) {
+        this.mesh = mesh;
         this.owner = owner;
         this.selected = selected;
         this.editor = editor;
         this.closed = closed;
-        address = selected.optString("addr");
+        address = mesh ? "receiver-link" : selected.optString("addr");
         dialog = new Dialog(owner, android.R.style.Theme_Material_NoActionBar);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout page = new LinearLayout(owner);
@@ -87,7 +111,8 @@ final class CameraLocator implements CameraRenderer.Display {
         map = new CameraMap(owner, this::marker);
         cameraArea.addView(map);
         TextView heading = new TextView(owner);
-        heading.setText(R.string.camera_title);
+        if (mesh) heading.setText("LoRa · receiver trail");
+        else heading.setText(R.string.camera_title);
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(17);
         heading.setPadding(dp(12), dp(7), dp(12), dp(7));
@@ -101,6 +126,20 @@ final class CameraLocator implements CameraRenderer.Display {
         guidance.setGravity(Gravity.CENTER);
         guidance.setBackgroundColor(0xe5192530);
         cameraArea.addView(guidance, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        if (mesh) {
+            // Keep the measurement on the camera image in portrait and landscape.
+            hud = new LinearLayout(owner);
+            hud.setOrientation(LinearLayout.VERTICAL);
+            hud.setBackgroundColor(0xd2111c26);
+            hud.setPadding(dp(8), dp(2), dp(8), dp(2));
+            hudReading = line(hud, "Waiting for incoming RF", 14);
+            overlayChart = new MeshSignalChart(owner, field);
+            hud.addView(overlayChart, -1, dp(54));
+            line(hud, "5 min ago                                      now", 12);
+            FrameLayout.LayoutParams inset = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+            inset.topMargin = dp(45);
+            cameraArea.addView(hud, inset);
+        }
         ScrollView scroll = new ScrollView(owner);
         LinearLayout panel = new LinearLayout(owner);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -133,8 +172,31 @@ final class CameraLocator implements CameraRenderer.Display {
         value.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         age = line(panel, "Waiting for a fresh advertisement", 16);
         LinearLayout actions = row(panel);
-        button(actions, "Classify device", () -> editor.classify(selected, this::refreshIdentity));
-        button(actions, "Site baseline", () -> editor.locatorSite(selected, this::refreshIdentity));
+        if (mesh) {
+            graphField =
+                    button(
+                            actions,
+                            "Graph SNR",
+                            () -> {
+                                field = "rssi".equals(field) ? "snr" : "rssi";
+                                hud.removeView(overlayChart);
+                                overlayChart = new MeshSignalChart(owner, field);
+                                hud.addView(
+                                        overlayChart, 1, new LinearLayout.LayoutParams(-1, dp(54)));
+                                graphField.setText(
+                                        "rssi".equals(field) ? "Graph SNR" : "Graph RSSI");
+                                meshReading(sweep);
+                            });
+        } else {
+            button(
+                    actions,
+                    "Classify device",
+                    () -> editor.classify(selected, this::refreshIdentity));
+            button(
+                    actions,
+                    "Site baseline",
+                    () -> editor.locatorSite(selected, this::refreshIdentity));
+        }
         LinearLayout nav = row(panel);
         places = button(nav, "Sampled spots", this::chooseSpot);
         places.setEnabled(false);
@@ -144,7 +206,7 @@ final class CameraLocator implements CameraRenderer.Display {
         haptics.setMinHeight(dp(48));
         haptics.setChecked(vibrate);
         haptics.setEnabled(false);
-        panel.addView(haptics);
+        if (!mesh) panel.addView(haptics);
         haptics.setOnCheckedChangeListener(
                 (b, on) -> {
                     if (!on) feedback.update(false, Double.NaN, 0, 0, 0);
@@ -155,8 +217,8 @@ final class CameraLocator implements CameraRenderer.Display {
         notice.setText(
                 android.text.Html.fromHtml(
                         "Local camera tracking uses Google Play Services for AR. <a"
-                            + " href=\"https://policies.google.com/privacy\">Google Privacy"
-                            + " Policy</a>.",
+                                + " href=\"https://policies.google.com/privacy\">Google Privacy"
+                                + " Policy</a>.",
                         android.text.Html.FROM_HTML_MODE_COMPACT));
         notice.setMovementMethod(LinkMovementMethod.getInstance());
         dialog.setContentView(page);
@@ -169,7 +231,8 @@ final class CameraLocator implements CameraRenderer.Display {
         dialog.show();
         Window win = dialog.getWindow();
         if (win != null) win.setLayout(-1, -1);
-        refreshIdentity();
+        if (mesh) meshReading(null);
+        else refreshIdentity();
         start();
     }
 
@@ -201,6 +264,52 @@ final class CameraLocator implements CameraRenderer.Display {
         v.setTextColor(0xffe3eff5);
         parent.addView(v);
         return v;
+    }
+
+    void meshReading(MeshSweep next) {
+        if (!mesh || closing) return;
+        sweep = next;
+        String scope =
+                next == null
+                        ? ""
+                        : next.session.optString("id")
+                                + "/"
+                                + next.session.optString("node")
+                                + "/"
+                                + next.session.optInt("segments");
+        if (!scope.equals(segment)) {
+            segment = scope;
+            if (renderer != null && surface != null) {
+                CameraRenderer target = renderer;
+                surface.queueEvent(target::clearTrail);
+                map.update(Collections.emptyList(), Float.NaN);
+                places.setEnabled(false);
+            }
+        }
+        String meter = next == null ? "Start a LoRa USB survey" : next.lastReading();
+        identity.setText(next == null ? "No active radio sweep" : next.status());
+        value.setText(meter);
+        value.setTextSize(20);
+        age.setText(
+                "Markers show where this phone received USB deliveries. Each dot is a measured"
+                    + " final-link reading.");
+        String units = field.equals("rssi") ? "RSSI (dBm)" : "SNR (dB)";
+        hudReading.setText(units + " · " + meter.split("\n")[0]);
+        overlayChart.window(
+                next == null ? Collections.emptyList() : next.plot, System.currentTimeMillis());
+    }
+
+    void delivery(MeshPulse.Delivery delivery) {
+        if (!mesh
+                || sweep == null
+                || !sweep.session.optString("id").equals(delivery.row.optString("session"))
+                || delivery.elapsedNs <= 0
+                || !MeshSweep.cameraEligible(delivery.row)) return;
+        sample(
+                address,
+                delivery.elapsedNs,
+                SystemClock.elapsedRealtimeNanos(),
+                delivery.row.optInt("rssi"));
     }
 
     private void refreshIdentity() {
@@ -262,6 +371,8 @@ final class CameraLocator implements CameraRenderer.Display {
 
     private void start() {
         if (closing || renderer != null) return;
+        closePreview();
+        usePreview = mesh;
         int check = ++attempt;
         retry.setVisibility(View.GONE);
         guidance.setText(R.string.camera_checking);
@@ -279,16 +390,16 @@ final class CameraLocator implements CameraRenderer.Display {
                                                                         == ArCoreApk.Availability
                                                                                 .SUPPORTED_APK_TOO_OLD
                                                                 ? "Update Google Play Services for"
-                                                                      + " AR, then retry."
+                                                                        + " AR, then retry."
                                                                 : availability
                                                                                 == ArCoreApk
                                                                                         .Availability
                                                                                         .SUPPORTED_NOT_INSTALLED
                                                                         ? "Google Play Services for"
-                                                                              + " AR is missing."
-                                                                              + " Install it to"
-                                                                              + " enable camera"
-                                                                              + " tracking."
+                                                                                + " AR is missing."
+                                                                                + " Install it to"
+                                                                                + " enable camera"
+                                                                                + " tracking."
                                                                         : "AR tracking is"
                                                                               + " unavailable on"
                                                                               + " this device. The"
@@ -329,6 +440,7 @@ final class CameraLocator implements CameraRenderer.Display {
                             verified,
                             () -> owner.getWindowManager().getDefaultDisplay().getRotation(),
                             address,
+                            mesh,
                             this);
             surface = new GLSurfaceView(owner);
             surface.setEGLContextClientVersion(2);
@@ -352,7 +464,17 @@ final class CameraLocator implements CameraRenderer.Display {
     private void unavailable(String reason) {
         map.update(Collections.emptyList(), Float.NaN);
         places.setEnabled(false);
-        guidance.setText(reason);
+        if (mesh
+                && usePreview
+                && preview == null
+                && !closing
+                && owner.checkSelfPermission(Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED) {
+            usePreview = false;
+            preview = new PhonePreview(owner, guidance::setText);
+            cameraArea.addView(preview, 0, new FrameLayout.LayoutParams(-1, -1));
+            guidance.setText("Camera preview · spatial tracking unavailable");
+        } else guidance.setText(reason);
         retry.setVisibility(View.VISIBLE);
     }
 
@@ -378,7 +500,16 @@ final class CameraLocator implements CameraRenderer.Display {
                 });
     }
 
+    private void closePreview() {
+        if (preview != null) {
+            preview.close();
+            cameraArea.removeView(preview);
+            preview = null;
+        }
+    }
+
     private void stop() {
+        closePreview();
         attempt++;
         if (surface != null) {
             surface.onPause();

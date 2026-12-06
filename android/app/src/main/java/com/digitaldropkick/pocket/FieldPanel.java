@@ -22,6 +22,7 @@ final class FieldPanel {
     int page;
     JSONArray inventory = new JSONArray(), jobs = new JSONArray();
     String census = "";
+    final WifiInventory wifiInventory;
     private RecordingPanel recordingPanel;
     private TextView homeCount, homeSite, homeStatus;
 
@@ -58,6 +59,7 @@ final class FieldPanel {
 
     FieldPanel(CommandActivity a) {
         this.a = a;
+        wifiInventory = new WifiInventory(a);
     }
 
     void home() {
@@ -481,6 +483,7 @@ final class FieldPanel {
                                                                 ? -1
                                                                 : selected.getDeviceId()));
                                 a.go("LoRa survey");
+                                if (!gpsOnly) MeshWorkspace.open(a);
                             } catch (RuntimeException e) {
                                 a.notice("Android declined the receiver or USB grant.");
                             }
@@ -576,8 +579,10 @@ final class FieldPanel {
                                     })
                             .show();
                 });
+        if (!a.demo && (source.isEmpty() || RfEvidence.WIFI.equals(source))) wifiInventory.mount();
+        else wifiInventory.stop();
         int metres = a.pref.getInt("perimeter", 12);
-        u.entry(
+        if (source.isEmpty() || RfEvidence.BLE.equals(source)) u.entry(
                 c,
                 "Target perimeter · " + metres + " m",
                 census.isEmpty()
@@ -596,7 +601,7 @@ final class FieldPanel {
                                             a.refresh();
                                         })
                                 .show());
-        u.section("Advertising identities and observations");
+        u.section("Saved observations");
         LinearLayout list = u.card();
         if (inventory.length() == 0)
             u.label(list, "No matching observations in the local journal.", 15, RfPlot.DIM);

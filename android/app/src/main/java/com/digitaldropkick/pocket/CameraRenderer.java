@@ -49,12 +49,17 @@ final class CameraRenderer implements GLSurfaceView.Renderer {
             boolean realtime,
             IntSupplier rotation,
             String address,
+            boolean mesh,
             Display display) {
         this.session = session;
         this.realtime = realtime;
         this.rotation = rotation;
         this.display = display;
-        trail = new CameraTrail(address);
+        trail = new CameraTrail(address, mesh);
+    }
+
+    void clearTrail() {
+        trail.clear();
     }
 
     void sample(String address, long stamp, long arrival, int dbm) {

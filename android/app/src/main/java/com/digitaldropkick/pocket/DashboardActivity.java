@@ -222,7 +222,7 @@ public final class DashboardActivity extends Activity {
         ui.info(content,"Termux shows the selected IDs and coverage before asking you to freeze a new reference.");
     }
     private void inventory(){
-        ui.pair(content,"Wi-Fi inventory",()->source("Wi-Fi"),"Bluetooth inventory",()->source("Bluetooth"));
+        ui.pair(content,"Wi-Fi inventory",this::managedInventory,"Bluetooth inventory",()->source("Bluetooth"));
         if(inventorySource.equals("Bluetooth")){
             if(bluetoothInventory==null){
                 ui.info(content,"Reading latest Bluetooth archive entry…");readBluetoothInventory();
@@ -233,12 +233,13 @@ public final class DashboardActivity extends Activity {
             return;
         }
         JSONObject site=field.records[2];
-        if(site==null){ui.info(ui.panel(content),"No site inventory loaded. Review a site to read its equipment labels and latest survey.");
+        if(site==null){ui.info(ui.panel(content),"Saved site review unavailable. Open Wi-Fi inventory above for nearby access points.");
             ui.button(content,"Review site",true,()->field.form("review"));return;}
         try{ReportModel m=ReportModel.inventory(site);ui.info(ui.panel(content),m.subtitle+"\n"+m.note);
             ui.section(content,"Equipment and observations");inventoryList=new ObservationList(ui,content,m.rows,inventoryState);
         }catch(Exception e){ui.info(content,"Inventory details unavailable.");}
     }
+    private void managedInventory(){startActivity(new Intent(this,CommandActivity.class).putExtra("section","Inventory").putExtra("wifi_inventory",true));}
     private void source(String source){inventoryState=null;inventorySource=source;draw();}
     private void readBluetoothInventory(){
         if(readingInventory)return;readingInventory=true;

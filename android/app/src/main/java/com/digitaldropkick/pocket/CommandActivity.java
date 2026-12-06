@@ -39,6 +39,7 @@ public final class CommandActivity extends Activity {
     private final java.util.function.Consumer<EnvironmentState> homeListener =
             state -> {
                 if (visible && "Home".equals(page)) panel.environment(state);
+                if (visible && "Inventory".equals(page)) panel.wifiInventory.update(state);
             };
     private String snapshotHead = "";
     private List<JSONObject> cachedSnapshots = Collections.emptyList();
@@ -99,8 +100,12 @@ public final class CommandActivity extends Activity {
         if (b == null) {
             String section = getIntent().getStringExtra("section");
             if (LIVE_RETURN_PAGES.contains(section)) page = section;
+            if ("Inventory".equals(section) && getIntent().getBooleanExtra("wifi_inventory", false))
+                panel.source = RfEvidence.WIFI;
         }
         draw(false);
+        if (b == null && getIntent().getBooleanExtra("mesh_controls", false) && !demo)
+            main.post(controls::startLora);
         if (b == null && getIntent().getBooleanExtra("record_controls", false) && !demo)
             main.post(controls::androidSession);
     }
@@ -121,6 +126,7 @@ public final class CommandActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        if ("Inventory".equals(page)) draw(true);
         if (!demo) EnvironmentEngine.get(this).attach(this, homeListener);
         main.post(poll);
     }
@@ -128,6 +134,7 @@ public final class CommandActivity extends Activity {
     @Override
     protected void onPause() {
         visible = false;
+        panel.wifiInventory.stop();
         main.removeCallbacks(poll);
         if (!demo) EnvironmentEngine.get(this).detach(this, homeListener);
         super.onPause();
@@ -289,6 +296,7 @@ public final class CommandActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String next = intent.getStringExtra("section");
+        if ("Inventory".equals(next) && intent.getBooleanExtra("wifi_inventory", false)) { panel.source = RfEvidence.WIFI; panel.page = 0; }
         if (LIVE_RETURN_PAGES.contains(next)) go(next);
     }
 
@@ -297,6 +305,7 @@ public final class CommandActivity extends Activity {
             startActivity(new Intent(this, AwarenessActivity.class));
             return;
         }
+        if (!"Inventory".equals(next)) panel.wifiInventory.stop();
         page = next;
         paused = false;
         message = "";
@@ -846,7 +855,7 @@ public final class CommandActivity extends Activity {
 
     void lora() {
         if (!demo)
-            ui.actions(ui.body, "Mesh workspace", () -> MeshWorkspace.open(this), null, null);
+            ui.actions(ui.body, "Live sweep and camera", () -> MeshWorkspace.open(this), null, null);
         JSONObject s = session(), f = loraFeed();
         String state = state(RfEvidence.LORA), sid = val(s, "id", "");
         LinearLayout c = ui.card();

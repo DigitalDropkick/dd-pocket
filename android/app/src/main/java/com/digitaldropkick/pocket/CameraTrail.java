@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** One selected BLE address, in one camera anchor's local coordinate system. GL thread only. */
+/** One selected signal source, in one camera anchor's local coordinate system. GL thread only. */
 final class CameraTrail {
     static final long MS = 1_000_000L;
     static final long MAX_CALLBACK_AGE = 500 * MS, MAX_FRAME_GAP = 200 * MS;
@@ -78,12 +78,18 @@ final class CameraTrail {
     private final ArrayDeque<Position> poses = new ArrayDeque<>();
     private final TreeMap<Long, Integer> pending = new TreeMap<>();
     private final String address;
+    private final boolean mesh;
     private Spot current;
     private long consumed, latest;
     private int nextSpot;
 
     CameraTrail(String address) {
+        this(address, false);
+    }
+
+    CameraTrail(String address, boolean mesh) {
         this.address = address;
+        this.mesh = mesh;
     }
 
     void clear() {
@@ -114,7 +120,7 @@ final class CameraTrail {
                 || poses.isEmpty()
                 || measured < poses.getFirst().at
                 || measured <= consumed
-                || !RfEvidence.signal(RfEvidence.BLE, dbm)) return;
+                || !RfEvidence.signal(mesh ? RfEvidence.LORA : RfEvidence.BLE, dbm)) return;
         pending.putIfAbsent(measured, dbm);
         if (pending.size() > 128) pending.pollFirstEntry();
         drain();
@@ -194,6 +200,13 @@ final class CameraTrail {
     }
 
     Guidance guidance(long now) {
+        if (mesh) {
+            String text =
+                    spots.isEmpty()
+                            ? "Waiting for a timed USB reception"
+                            : spots.size() + " sampled phone locations · turn to revisit a marker";
+            return new Guidance(text, null);
+        }
         if (latest == 0 || now < latest || now - latest > FRESH)
             return new Guidance("Waiting for a fresh advertisement", null);
         Spot best = null;

@@ -1,7 +1,7 @@
 name: DD Pocket integration
 on:
   push:
-    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, feature/rc3-rf-command-center, feature/rc4-bluetooth-inventory, fix/rc4-live-ble-radar, feature/rc4-guided-enrollment, feature/rc4-network-inventory, fix/rc4-managed-wifi-backend, feature/rc45-unified-live, feature/rc46-signal-meter, feature/rc47-advanced-wifi, feature/rc48-pan-recovery-link, feature/rc49-saved-results, feature/rc410-capture-controls, feature/rc411-camera-locator, feature/rc412-environmental-overview, feature/rc413-operational-state, feature/rc414-unified-field-evidence, feature/rc415-field-usability, dev]
+    branches: [integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui, feature/rc3-rf-command-center, feature/rc4-bluetooth-inventory, fix/rc4-live-ble-radar, feature/rc4-guided-enrollment, feature/rc4-network-inventory, fix/rc4-managed-wifi-backend, feature/rc45-unified-live, feature/rc46-signal-meter, feature/rc47-advanced-wifi, feature/rc48-pan-recovery-link, feature/rc49-saved-results, feature/rc410-capture-controls, feature/rc411-camera-locator, feature/rc412-environmental-overview, feature/rc413-operational-state, feature/rc414-unified-field-evidence, feature/rc415-field-usability, feature/rc416-live-mesh-camera, dev]
     paths: ['scripts/**', 'tests/**', 'android/**', 'install.sh', 'release/**', '.github/workflows/integration.yml']
   pull_request:
     branches: [dev, integration/dashboard-backend, feature/internal-field-candidate, feature/daily-operations-ui]
@@ -70,7 +70,7 @@ jobs:
           backend=$(bash scripts/dd-pocket-backend source-id)
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 19
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 20
           printf '%s\n' "source_commit=$GITHUB_SHA" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
           sha256sum "$apk" > SHA256SUMS

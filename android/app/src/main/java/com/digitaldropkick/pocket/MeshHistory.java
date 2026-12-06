@@ -81,20 +81,20 @@ final class MeshHistory {
             args.add(sid);
         } else if (!node.isEmpty()) {
             filter =
-                    " AND sid IN (SELECT sid FROM observation WHERE src='LoRa' AND radio_addr=? AND t BETWEEN ? AND ?)";
+                    " AND sid IN (SELECT sid FROM observation WHERE src='LoRa' AND radio_addr=? AND"
+                        + " t BETWEEN ? AND ?)";
             Collections.addAll(args, node, "" + from, "" + until);
         }
         // Determine real continuity before thinning points for display.
         String query =
-                "WITH raw AS (SELECT row,seq,t,sid,lag(t) OVER(PARTITION BY sid ORDER BY t,seq) prev"
-                        + " FROM session_event WHERE kind='fix' AND t BETWEEN ? AND ?"
+                "WITH raw AS (SELECT row,seq,t,sid,lag(t) OVER(PARTITION BY sid ORDER BY t,seq)"
+                    + " prev FROM session_event WHERE kind='fix' AND t BETWEEN ? AND ?"
                         + filter
-                        + "),"
-                        + " timed AS (SELECT row,sid,row_number() OVER(ORDER BY t,seq)-1 n,count(*) OVER() total,"
-                        + " sum(CASE WHEN prev IS NULL OR t-prev>20000 THEN 1 ELSE 0 END)"
-                        + " OVER(PARTITION BY sid ORDER BY t,seq ROWS UNBOUNDED PRECEDING) segment FROM raw)"
-                        + " SELECT row,sid,segment FROM timed WHERE n=total-1 OR n % max(1,(total+398)/399)=0"
-                        + " ORDER BY n DESC";
+                        + "), timed AS (SELECT row,sid,row_number() OVER(ORDER BY t,seq)-1"
+                        + " n,count(*) OVER() total, sum(CASE WHEN prev IS NULL OR t-prev>20000"
+                        + " THEN 1 ELSE 0 END) OVER(PARTITION BY sid ORDER BY t,seq ROWS UNBOUNDED"
+                        + " PRECEDING) segment FROM raw) SELECT row,sid,segment FROM timed WHERE"
+                        + " n=total-1 OR n % max(1,(total+398)/399)=0 ORDER BY n DESC";
         try (Cursor c = store.getReadableDatabase().rawQuery(query, args.toArray(new String[0]))) {
             while (c.moveToNext()) {
                 JSONObject f = new JSONObject(c.getString(0));
@@ -139,7 +139,7 @@ final class MeshHistory {
         try (Cursor c =
                 db.rawQuery(
                         "SELECT i.addr,a.name FROM asset_identity i JOIN asset a ON a.id=i.asset_id"
-                            + " WHERE i.protocol='lora' AND i.confidence='verified'",
+                                + " WHERE i.protocol='lora' AND i.confidence='verified'",
                         null)) {
             while (c.moveToNext())
                 m.names.put(
@@ -153,13 +153,25 @@ final class MeshHistory {
         if (!sid.isEmpty()) filters.add(sid);
         if (!node.isEmpty()) filters.add(node);
         String[] args = filters.toArray(new String[0]);
+        List<JSONObject> temporary = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (state != null && sid.isEmpty()) {
+            for (JSONObject r : state.temporaryMesh)
+                if (r.optBoolean("temporary_usb")
+                        && "fresh".equals(r.optString("class"))
+                        && r.optLong("at") >= from
+                        && r.optLong("at") <= until
+                        && (node.isEmpty() || r.optString("addr").equalsIgnoreCase(node))
+                        && seen.add(r.optString("key"))) temporary.add(r);
+        }
+        temporary.sort((a, b) -> Long.compare(b.optLong("at"), a.optLong("at")));
+        int index = 0, nextTemporary = 0;
         // Read one stable SQLite view, including any packet that arrived while another page was
         // open.
         try (Cursor c =
                 db.rawQuery(
                         "SELECT row,count(*) OVER()" + clause + " ORDER BY t DESC,rowid DESC",
                         args)) {
-            int i = 0;
             while (c.moveToNext()) {
                 m.total = c.getInt(1);
                 JSONObject row = new JSONObject(c.getString(0));
@@ -174,7 +186,14 @@ final class MeshHistory {
                 String kind = kind(row);
                 m.nodes.add(origin);
                 m.classes.merge(kind + " · " + path(row), 1, Integer::sum);
-                if (i >= skip && i < skip + PAGE) m.page.add(row);
+                while (nextTemporary < temporary.size()
+                        && temporary.get(nextTemporary).optLong("at") >= row.optLong("at")) {
+                    if (index >= skip && index < skip + PAGE)
+                        m.page.add(temporary.get(nextTemporary));
+                    index++;
+                    nextTemporary++;
+                }
+                if (index >= skip && index < skip + PAGE) m.page.add(row);
                 if ("fresh".equals(kind)) {
                     if ("fresh".equals(row.optString("class"))
                             && RfEvidence.recent(
@@ -191,7 +210,7 @@ final class MeshHistory {
                     if (row.has("rssi") || row.has("snr"))
                         sample(m.points, row, ++m.signalTotal, m.signalSampler);
                 }
-                i++;
+                index++;
             }
         }
         try (Cursor c =
@@ -201,26 +220,22 @@ final class MeshHistory {
         if (state != null) {
             JSONObject h = state.health.optJSONObject(RfEvidence.LORA);
             if (h != null) m.status = h.optString("state") + " · " + h.optString("detail");
-            // A temporary USB listen has no durable rows. Include it only in the live time window,
-            // by exact journal key.
-            if (sid.isEmpty() && skip == 0)
-                for (JSONObject r : state.temporaryMesh) {
-                    if (!"fresh".equals(r.optString("class"))
-                            || r.optLong("at") < from
-                            || r.optLong("at") > until
-                            || !node.isEmpty() && !r.optString("addr").equalsIgnoreCase(node))
-                        continue;
-                    m.page.add(0, r);
-                    if (m.page.size() > PAGE) m.page.remove(PAGE);
-                    m.nodes.add(r.optString("addr").toUpperCase(Locale.ROOT));
-                    if (RfEvidence.recent(
-                            r.optLong("at"), until, RfEvidence.freshFor(RfEvidence.LORA)))
-                        m.fresh++;
-                    if (r.has("rssi") || r.has("snr"))
-                        sample(m.points, r, ++m.signalTotal, m.signalSampler);
-                    JSONObject fix = marker(r);
-                    if (fix != null) sample(m.fixes, fix, ++m.geoTotal, m.fixSampler);
-                }
+        }
+        while (nextTemporary < temporary.size()) {
+            if (index >= skip && index < skip + PAGE) m.page.add(temporary.get(nextTemporary));
+            index++;
+            nextTemporary++;
+        }
+        for (JSONObject r : temporary) {
+            m.total++;
+            m.classes.merge(kind(r) + " · " + path(r), 1, Integer::sum);
+            m.nodes.add(r.optString("addr").toUpperCase(Locale.ROOT));
+            if (RfEvidence.recent(r.optLong("at"), until, RfEvidence.freshFor(RfEvidence.LORA)))
+                m.fresh++;
+            if (r.has("rssi") || r.has("snr"))
+                sample(m.points, r, ++m.signalTotal, m.signalSampler);
+            JSONObject fix = marker(r);
+            if (fix != null) sample(m.fixes, fix, ++m.geoTotal, m.fixSampler);
         }
         m.fixes.sort((a, b) -> Long.compare(RfEvidence.ms(b, "time"), RfEvidence.ms(a, "time")));
         m.points.sort((a, b) -> Long.compare(b.optLong("at"), a.optLong("at")));
