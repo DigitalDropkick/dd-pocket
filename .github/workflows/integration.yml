@@ -127,12 +127,35 @@ jobs:
           ANDROID_SERIAL: emulator-5554
         run: |
           set -euo pipefail
-          echo no | avdmanager create avd -n validation --package 'system-images;android-33;default;x86_64' --device pixel_2
-          "$ANDROID_HOME/emulator/emulator" -avd validation -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/validation-avds"
+          avd="$ANDROID_AVD_HOME/validation.avd"
+          mkdir -p "$avd"
+          test -s "$ANDROID_HOME/system-images/android-33/default/x86_64/system.img"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$avd" > "$ANDROID_AVD_HOME/validation.ini"
+          cat > "$avd/config.ini" <<'AVD'
+          AvdId=validation
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.lcd.width=1080
+          hw.lcd.height=1920
+          hw.lcd.density=420
+          disk.dataPartition.size=2G
+          image.sysdir.1=system-images/android-33/default/x86_64/
+          tag.id=default
+          AVD
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd validation -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
           avd_pid=$!
           trap 'kill "$avd_pid" 2>/dev/null || true' EXIT
-          timeout 300 adb -s "$ANDROID_SERIAL" wait-for-device
-          timeout 300 bash -c 'until [[ $(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          ready=false
+          for attempt in $(seq 150); do
+            kill -0 "$avd_pid" 2>/dev/null || break
+            if [[ $(timeout 3 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then ready=true; break; fi
+            sleep 2
+          done
+          if [[ $ready != true ]]; then tail -100 "$RUNNER_TEMP/avd.log"; exit 1; fi
           adb -s "$ANDROID_SERIAL" shell wm size 1080x1920
           adb -s "$ANDROID_SERIAL" shell wm density 420
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/migration.py "$RUNNER_TEMP/previous/android/app/build/outputs/apk/debug/app-debug.apk" android/app/build/outputs/apk/debug/app-debug.apk

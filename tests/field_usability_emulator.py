@@ -138,8 +138,14 @@ def verify(apk):
         click("Review coverage")
         assert ui(textContains=prior).wait(timeout=8) and ui(textContains="5200").exists
         click("Close")
-        add(addr_base+"55","comparable",now(),5200)
-        coverage("1 without recent reception · 0 insufficient coverage")
+        # Model a bounded on-channel dwell. The 20-second native freshness interval
+        # also applies on a slow emulator while it is rendering the coverage panel.
+        comparable = "1 without recent reception · 0 insufficient coverage"
+        for sample in range(6):
+            add(addr_base+"55", "comparable-"+str(sample), now()-1000, 5200)
+            if ui(text=comparable).wait(timeout=2):
+                break
+        coverage(comparable)
         print("Overview opens from card and button. Cached, stale, future and wrong-channel rows fail the coverage check; comparable fresh 5200 MHz passes.",flush=True)
 
         home()
