@@ -1134,3 +1134,27 @@ features:
     evidence: ["docs/validation/signal-history.md"]
     limitations: "Named indoor stops are operator evidence. A receiver-only track requires explicit co-carry confirmation and a running GPS recording. No passive transmitter positioning."
     status: "partial"
+
+  - id: "live.device-identification"
+    profile: "reg"
+    purpose: "Review live equipment, corroborate exact roles against independent records, compare controlled BLE cycles and investigate conflicts."
+    entry_points: ["Device ID", "Device ID → Compare record", "Device ID → Guided BLE comparison"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/DeviceIdPane.java", "android/app/src/main/java/com/digitaldropkick/pocket/DeviceRecognition.java", "android/app/src/main/java/com/digitaldropkick/pocket/ExactRecord.java", "android/app/src/main/java/com/digitaldropkick/pocket/IdentityReconciliation.java", "android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/DeviceFinderTest.java", "tests/e2e/device_finder.py"]
+    emulator: "pass · API 33 exact-match rejection, fresh role-specific evidence, explicit confirmation, conflicting name and two interfaces grouped after restart"
+    physical: "pending · owner-signed code 32 independent-record and repeat-cycle confirmation"
+    evidence: ["docs/validation/device-finder.md"]
+    limitations: "Shared public formats, enrollment candidates and recurring addresses retain their individual evidence. A friendly name or signal strength cannot verify ownership."
+    status: "partial"
+
+  - id: "live.find-equipment"
+    profile: "env"
+    purpose: "Follow one enrolled interface with a strength gauge, a variability band, short and long trends, named sample stops and journal replay."
+    entry_points: ["Device ID → Find", "Signal locator → Open Find", "Replay a session → Recorded observation → Find replay"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FinderGauge.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderHistory.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderRooms.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderSignal.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderWorkspace.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/DeviceFinderTest.java", "tests/finder_archive.py", "tests/e2e/device_finder.py", "tests/e2e/signal_waterfall.py"]
+    emulator: "pass · API 33 live gauge, sample, named plan, pause and recorded replay through the shared gauge"
+    physical: "partial · offline replay of real archived BLE measurements on Acer; controlled physical search on signed code 32 pending"
+    evidence: ["docs/validation/device-finder.md"]
+    limitations: "Point colors depict measured receiver RSSI at manually placed points. The physical search needs labeled movement, stationary and loss/reacquisition trials."
+    status: "partial"

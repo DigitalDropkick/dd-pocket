@@ -356,7 +356,10 @@ final class LiveDetails {
         if (name.isEmpty() || "BLE advertisement".equals(name)) name = "Name unavailable";
         String title =
                 data.claim != null
-                        ? data.claim.optString("name")
+                        ? ("probable".equals(data.claim.optString("confidence"))
+                                        ? "Possible · "
+                                        : "")
+                                + data.claim.optString("name")
                         : data.mark != null && !data.mark.optString("label").isEmpty()
                                 ? data.mark.optString("label")
                                 : name;
@@ -376,14 +379,18 @@ final class LiveDetails {
                 new Runnable() {
                     public void run() {
                         measurement.setText(
-                                owner.getString(
-                                        R.string.live_signal_reading,
-                                        measured.optInt("rssi"),
-                                        SignalReading.freshness(
+                                !RfEvidence.signal(
                                                 measured.optString("src"),
-                                                time,
-                                                System.currentTimeMillis()),
-                                        timestamp));
+                                                measured.optDouble("rssi"))
+                                        ? "RSSI unavailable · " + timestamp
+                                        : owner.getString(
+                                                R.string.live_signal_reading,
+                                                measured.optInt("rssi"),
+                                                SignalReading.freshness(
+                                                        measured.optString("src"),
+                                                        time,
+                                                        System.currentTimeMillis()),
+                                                timestamp));
                         if (panel != null && panel.isShowing()) clock.postDelayed(this, 1000);
                     }
                 };
@@ -405,6 +412,13 @@ final class LiveDetails {
                             + " related "
                             + (data.family.size() == 1 ? "interface" : "interfaces"));
         }
+        action(
+                body,
+                "Compare with my device",
+                () -> {
+                    dismiss();
+                    compareRecord(row);
+                });
         action(body, "Baseline Manager", () -> BaselineManager.open(owner, row));
         action(
                 body,
@@ -579,6 +593,219 @@ final class LiveDetails {
                         .setNegativeButton("Back to radar", null)
                         .show();
         ageTick.run();
+    }
+
+    void compareRecord(JSONObject row) {
+        read(
+                () -> identity(row),
+                data -> {
+                    String p = AssetRegistry.protocol(row.optString("src")),
+                            addr = row.optString("addr");
+                    if (data.claim != null
+                            && "disputed".equals(data.claim.optString("confidence"))) {
+                        new AlertDialog.Builder(owner)
+                                .setTitle("Disputed assignment")
+                                .setMessage(
+                                        "Open Inventory → Asset coverage to review the conflicting"
+                                            + " evidence for this address.")
+                                .setPositiveButton("Done", null)
+                                .show();
+                        return;
+                    }
+                    LinearLayout body = RegistryForms.form(owner);
+                    RegistryForms.text(body, row.optString("src") + " · " + addr);
+                    RegistryForms.text(
+                            body,
+                            p.equals("wifi")
+                                    ? "Read the BSSID for this band from your access point or an"
+                                          + " associated client. A client MAC and an SSID identify"
+                                          + " different things."
+                                    : "Read the full identifier from your own equipment or an"
+                                          + " existing record for this radio interface.");
+                    Spinner source =
+                            RegistryForms.options(
+                                    body, "Independent record", ExactRecord.sources(p));
+                    EditText independent =
+                            RegistryForms.input(body, "Identifier from your device record", "");
+                    independent.setInputType(
+                            android.text.InputType.TYPE_CLASS_TEXT
+                                    | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    TextView mismatch = RegistryForms.text(body, "");
+                    mismatch.setVisibility(android.view.View.GONE);
+                    mismatch.setAccessibilityLiveRegion(
+                            android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                    AlertDialog compare =
+                            new AlertDialog.Builder(owner)
+                                    .setTitle("Compare with my device")
+                                    .setView(RegistryForms.scroll(owner, body))
+                                    .setPositiveButton("Check match", null)
+                                    .setNegativeButton("Cancel", null)
+                                    .create();
+                    compare.show();
+                    compare.getButton(-1)
+                            .setOnClickListener(
+                                    v -> {
+                                        String entered = independent.getText().toString();
+                                        if (!ExactRecord.matches(p, addr, entered)) {
+                                            mismatch.setText(
+                                                    "No exact match. Check the address and radio"
+                                                        + " role.");
+                                            mismatch.setVisibility(android.view.View.VISIBLE);
+                                            return;
+                                        }
+                                        String origin = source.getSelectedItem().toString();
+                                        compare.dismiss();
+                                        Consumer<JSONObject> choose =
+                                                asset -> {
+                                                    LinearLayout form = RegistryForms.form(owner);
+                                                    RegistryForms.text(
+                                                            form,
+                                                            origin
+                                                                    + "\n"
+                                                                    + addr
+                                                                    + " · exact match");
+                                                    EditText name =
+                                                            RegistryForms.input(
+                                                                    form,
+                                                                    "Friendly equipment name",
+                                                                    asset == null
+                                                                            ? ""
+                                                                            : asset.optString(
+                                                                                    "name"));
+                                                    name.setEnabled(asset == null);
+                                                    CheckBox mine = new CheckBox(owner);
+                                                    mine.setText("This is my device");
+                                                    boolean alreadyMine =
+                                                            data.mark != null
+                                                                    && "My device"
+                                                                            .equals(
+                                                                                    data.mark
+                                                                                            .optString(
+                                                                                                    "relationship"));
+                                                    mine.setChecked(alreadyMine);
+                                                    mine.setEnabled(!alreadyMine);
+                                                    form.addView(mine);
+                                                    if (data.mark != null && !alreadyMine)
+                                                        RegistryForms.text(
+                                                                form,
+                                                                "Current relationship · "
+                                                                        + data.mark.optString(
+                                                                                "relationship"));
+                                                    AlertDialog finish =
+                                                            new AlertDialog.Builder(owner)
+                                                                    .setTitle(
+                                                                            "Verify exact identity")
+                                                                    .setView(
+                                                                            RegistryForms.scroll(
+                                                                                    owner, form))
+                                                                    .setPositiveButton(
+                                                                            "Save verified match",
+                                                                            null)
+                                                                    .setNegativeButton(
+                                                                            "Cancel", null)
+                                                                    .create();
+                                                    finish.show();
+                                                    finish.getButton(-1)
+                                                            .setOnClickListener(
+                                                                    button -> {
+                                                                        String label =
+                                                                                name.getText()
+                                                                                        .toString()
+                                                                                        .trim();
+                                                                        if (label.isEmpty()
+                                                                                || label.length()
+                                                                                        > 80) {
+                                                                            name.setError(
+                                                                                    "Enter a"
+                                                                                        + " friendly"
+                                                                                        + " name up"
+                                                                                        + " to 80"
+                                                                                        + " characters.");
+                                                                            return;
+                                                                        }
+                                                                        boolean personal =
+                                                                                mine.isChecked();
+                                                                        finish.getButton(-1)
+                                                                                .setEnabled(false);
+                                                                        worker.execute(
+                                                                                () -> {
+                                                                                    try {
+                                                                                        ExactRecord
+                                                                                                .confirm(
+                                                                                                        registry
+                                                                                                                .getWritableDatabase(),
+                                                                                                        p,
+                                                                                                        addr,
+                                                                                                        entered,
+                                                                                                        origin,
+                                                                                                        asset,
+                                                                                                        label,
+                                                                                                        data.claim,
+                                                                                                        personal,
+                                                                                                        row,
+                                                                                                        System
+                                                                                                                .currentTimeMillis());
+                                                                                        owner
+                                                                                                .runOnUiThread(
+                                                                                                        () -> {
+                                                                                                            if (!owner
+                                                                                                                    .isDestroyed()) {
+                                                                                                                finish
+                                                                                                                        .dismiss();
+                                                                                                                refresh
+                                                                                                                        .accept(
+                                                                                                                                row);
+                                                                                                                Toast
+                                                                                                                        .makeText(
+                                                                                                                                owner,
+                                                                                                                                "Verified"
+                                                                                                                                    + " · "
+                                                                                                                                        + label,
+                                                                                                                                Toast
+                                                                                                                                        .LENGTH_SHORT)
+                                                                                                                        .show();
+                                                                                                            }
+                                                                                                        });
+                                                                                    } catch (
+                                                                                            Exception
+                                                                                                    failure) {
+                                                                                        owner
+                                                                                                .runOnUiThread(
+                                                                                                        () -> {
+                                                                                                            if (!owner
+                                                                                                                    .isDestroyed()) {
+                                                                                                                finish.getButton(
+                                                                                                                                -1)
+                                                                                                                        .setEnabled(
+                                                                                                                                true);
+                                                                                                                RegistryForms
+                                                                                                                        .error(
+                                                                                                                                owner,
+                                                                                                                                "Could"
+                                                                                                                                    + " not save."
+                                                                                                                                    + " Check"
+                                                                                                                                    + " for an"
+                                                                                                                                    + " existing"
+                                                                                                                                    + " or disputed"
+                                                                                                                                    + " assignment"
+                                                                                                                                    + " and reopen"
+                                                                                                                                    + " the signal.");
+                                                                                                            }
+                                                                                                        });
+                                                                                    }
+                                                                                });
+                                                                    });
+                                                };
+                                        if (data.claim != null) choose.accept(data.claim);
+                                        else
+                                            RegistryForms.chooseAsset(
+                                                    owner,
+                                                    registry,
+                                                    worker,
+                                                    "Choose equipment for this exact match",
+                                                    choose);
+                                    });
+                });
     }
 
     private void assign(JSONObject row, JSONObject asset) {

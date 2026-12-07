@@ -691,7 +691,15 @@ final class RadarPane extends LinearLayout {
         locate(row);
     }
 
+    void find(JSONObject row) {
+        openLocator(row, true);
+    }
+
     void locate(JSONObject row) {
+        openLocator(row, false);
+    }
+
+    private void openLocator(JSONObject row, boolean startFind) {
         if (locator != null) locator.dismiss();
         if (identityTools == null && !ledger.demo) {
             // The bounded BLE report uses the durable ledger for both readings and registry.
@@ -713,7 +721,7 @@ final class RadarPane extends LinearLayout {
                 editor == null
                         ? RfEvidence.provenance(row, site)
                         : "Source · " + row.optString("src");
-        locator = new SignalLocator(activity, ledger, worker, clock, proof, row, editor);
+        locator = new SignalLocator(activity, ledger, worker, clock, proof, row, editor, startFind);
     }
 
     void cameraPermission(boolean granted) {

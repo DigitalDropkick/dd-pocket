@@ -12,6 +12,10 @@ final class CommandUi {
     final android.app.Activity a;
     final LinearLayout root, body, nav;
     final ScrollView scroll;
+    final TextView subtitleView;
+    private static final String[] TABS = {
+        "Home", "Live", "Device ID", "Inventory", "Surveys", "Evidence"
+    };
 
     int dp(float x) {
         return Math.round(x * a.getResources().getDisplayMetrics().density);
@@ -188,13 +192,13 @@ final class CommandUi {
         TextView h = text(page, 29, TEXT, true);
         h.setAccessibilityHeading(true);
         body.addView(h);
-        label(body, subtitle, 14, DIM);
+        subtitleView = label(body, subtitle, 14, DIM);
         rule(root);
         nav = row(root);
         nav.setGravity(Gravity.CENTER);
-        String[] tabs = {"Home", "Live", "Inventory", "Surveys", "Evidence"};
-        for (int i = 0; i < tabs.length; i++) {
-            String tab = tabs[i];
+        int[] glyphs = {0, 1, 5, 2, 3, 4};
+        for (int i = 0; i < TABS.length; i++) {
+            String tab = TABS[i];
             boolean selected =
                     tab.equals(page)
                             || ((page.equals("LoRa survey") || page.equals("Radios"))
@@ -205,7 +209,8 @@ final class CommandUi {
             item.setMinimumHeight(dp(55));
             item.setSelected(selected);
             nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
-            item.addView(new Glyph(a, i, ink), new LinearLayout.LayoutParams(dp(23), dp(23)));
+            item.addView(
+                    new Glyph(a, glyphs[i], ink), new LinearLayout.LayoutParams(dp(23), dp(23)));
             TextView name = text(tab, 12, ink, selected);
             name.setGravity(Gravity.CENTER);
             item.addView(name);
@@ -215,8 +220,27 @@ final class CommandUi {
         }
     }
 
+    void selectTab(String page) {
+        for (int i = 0; i < TABS.length; i++) {
+            LinearLayout item = (LinearLayout) nav.getChildAt(i);
+            boolean selected = TABS[i].equals(page);
+            if (item.isSelected() == selected) continue;
+            item.setSelected(selected);
+            int ink = selected ? GREEN : DIM;
+            Glyph glyph = (Glyph) item.getChildAt(0);
+            glyph.color = ink;
+            glyph.invalidate();
+            TextView label = (TextView) item.getChildAt(1);
+            label.setTextColor(ink);
+            label.setTypeface(
+                    android.graphics.Typeface.create(
+                            "sans-serif", selected ? Typeface.BOLD : Typeface.NORMAL));
+        }
+    }
+
     static final class Glyph extends View {
-        final int type, color;
+        final int type;
+        int color;
         final Paint p = new Paint(1);
 
         Glyph(Context c, int type, int color) {
@@ -267,6 +291,13 @@ final class CommandUi {
                     c.drawCircle(12, 12, 8.5f, p);
                     c.drawLine(12, 7, 12, 12, p);
                     c.drawLine(12, 12, 16, 14, p);
+                    break;
+                case 5:
+                    c.drawRoundRect(2, 4, 22, 20, 2, 2, p);
+                    c.drawCircle(8, 9, 2, p);
+                    c.drawArc(4, 12, 12, 18, 185, 170, false, p);
+                    c.drawLine(14, 12, 16, 14, p);
+                    c.drawLine(16, 14, 20, 9, p);
                     break;
                 default:
                     for (int i = 0; i < 3; i++) {

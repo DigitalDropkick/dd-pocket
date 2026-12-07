@@ -75,6 +75,7 @@ final class SignalReading {
         String rank = point.optString("registry_confidence");
         if ("verified".equals(rank)) return "Verified";
         if ("probable".equals(rank)) return "Probable";
+        if ("disputed".equals(rank)) return "Disputed";
         if ("familiar".equals(rank) || !point.optString("label").isEmpty()) return "Familiar";
         if (point.optBoolean("bonded")) return "Locally bonded";
         JSONObject m = point.optJSONObject("metadata");

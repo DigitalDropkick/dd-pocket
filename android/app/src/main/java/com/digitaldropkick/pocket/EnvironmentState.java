@@ -70,18 +70,34 @@ final class EnvironmentState {
         EnvironmentState s = new EnvironmentState(seq, now, health);
         s.recordings = RecordingPanel.read(registry, health, now);
         Map<String, String[]> names = new HashMap<>(), marks = new HashMap<>();
+        Map<String, JSONObject> fingerprints = new HashMap<>();
         try (Cursor c =
                 registry.rawQuery(
-                        "SELECT i.protocol,i.addr,a.id,a.name,CASE WHEN d.name IS NULL THEN i.confidence ELSE 'disputed' END,i.hostname FROM"
-                            + " asset_identity i JOIN asset a ON a.id=i.asset_id LEFT JOIN receipt d ON d.name='"
-                            + InventoryBatch.DISPUTE + "'||i.protocol||'/'||i.addr||'/'||i.asset_id",
+                        "SELECT i.protocol,i.addr,a.id,a.name,CASE WHEN d.name IS NULL THEN"
+                            + " i.confidence ELSE 'disputed' END,i.hostname,i.evidence FROM"
+                            + " asset_identity i JOIN asset a ON a.id=i.asset_id LEFT JOIN receipt"
+                            + " d ON d.name='"
+                                + InventoryBatch.DISPUTE
+                                + "'||i.protocol||'/'||i.addr||'/'||i.asset_id",
                         null)) {
-            while (c.moveToNext())
+            while (c.moveToNext()) {
+                String key = c.getString(0) + "|" + c.getString(1);
                 names.put(
-                        c.getString(0) + "|" + c.getString(1),
+                        key,
                         new String[] {
                             c.getString(2), c.getString(3), c.getString(4), c.getString(5)
                         });
+                if ("verified".equals(c.getString(4))
+                        && c.getString(6).contains("\"advertised_profile\"")) {
+                    try {
+                        JSONObject saved =
+                                IdentityReconciliation.remembered(new JSONObject(c.getString(6)));
+                        if (saved != null) fingerprints.put(key, saved);
+                    } catch (JSONException invalid) {
+                        /* Legacy evidence can be a plain supporting note. */
+                    }
+                }
+            }
         }
         try (Cursor c =
                 registry.rawQuery(
@@ -183,6 +199,24 @@ final class EnvironmentState {
                     row.put("asset_id", claim[0])
                             .put("asset_name", claim[1])
                             .put("known_hostname", claim[3]);
+                if ((RfEvidence.BLE.equals(v.src) || PhoneBluetooth.CLASSIC.equals(v.src))
+                        && !"verified".equals(rank)) {
+                    JSONArray candidates = new JSONArray();
+                    for (String role :
+                            new String[] {AssetRegistry.PAIRING, AssetRegistry.CONTROLLER}) {
+                        String[] record = names.get(role + "|" + v.addr);
+                        if (record != null && "verified".equals(record[2]))
+                            candidates.put(
+                                    new JSONObject()
+                                            .put("name", record[1])
+                                            .put("role", role)
+                                            .put("basis", "verified host record · exact address"));
+                    }
+                    if (candidates.length() > 0) row.put("host_candidates", candidates);
+                }
+                List<String> changes =
+                        IdentityReconciliation.differences(fingerprints.get(id), row);
+                if (!changes.isEmpty()) row.put("enrollment_change", new JSONArray(changes));
                 if (mark != null) row.put("relationship", mark[0]).put("label", mark[1]);
                 row.put("registry_confidence", rank)
                         .put("site_expected", s.expectations.contains(id))

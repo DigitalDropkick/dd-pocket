@@ -246,8 +246,8 @@ final class EnrollmentGuide {
                                         .setTitle("Start a new comparison?")
                                         .setMessage(
                                                 "The next measured cycle keeps a tally of exact"
-                                                    + " candidates from earlier cycles in this"
-                                                    + " enrollment.")
+                                                        + " candidates from earlier cycles in this"
+                                                        + " enrollment.")
                                         .setPositiveButton(
                                                 "Start new",
                                                 (dd, ww) -> {
@@ -274,6 +274,8 @@ final class EnrollmentGuide {
             JSONObject proof = comparison.evidence(key);
             proof.put("prior_matching_cycles", priorCycles.getOrDefault(key, 0))
                     .put("prior_cycle_ends", new JSONArray(cycles));
+            String support = comparison.support(key, priorCycles.getOrDefault(key, 0));
+            proof.put("control_evidence", support);
             if (!slot.isEmpty()) proof.put("control", "owner Easy-Switch slot").put("slot", slot);
             String[] parts = key.split("\\|", 2);
             StringBuilder msg =
@@ -281,7 +283,9 @@ final class EnrollmentGuide {
                                     slot.isEmpty()
                                             ? proof.getString("pattern")
                                             : "Controlled slot " + slot + " comparison")
-                            .append(" · prior matching cycles ")
+                            .append("\n")
+                            .append(support)
+                            .append(" · prior corroborated cycles ")
                             .append(priorCycles.getOrDefault(key, 0))
                             .append("\n");
             for (int i = 0; i < 3; i++) {

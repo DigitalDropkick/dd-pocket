@@ -173,6 +173,19 @@ def verify(apk):
     screen("recorded-waterfall");highlighted.click(timeout=8)
     assert ui(text="Recorded observation").wait(timeout=8)
     assert ui(textContains="02:00:5E:00:00:01").exists
+    action("Find replay")
+    assert ui(textStartsWith="Find replay · ").wait(timeout=8)
+    assert ui(description="Finder replay position").exists
+    smallRate=ui(textMatches="(?i)^(1|2|4)×$",className="android.widget.Button")
+    assert smallRate.wait(timeout=7); smallRate.click()
+    action("Finder replay position",True)
+    screen("find-replay")
+    shell("input","keyevent","KEYCODE_BACK")
+    action("Jump to most active interval")
+    if not highlighted.exists:
+        ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith="Signal lane · Bench beacon")
+        if not highlighted.exists:signal("Bench beacon").click()
+    highlighted.click(timeout=8)
     action("Explain fields")
     assert ui(textContains="rssi").wait(timeout=5) or ui(scrollable=True).scroll.to(textContains="rssi")
     assert sql("select count(*) from observation where sid='synthetic-replay'")==before

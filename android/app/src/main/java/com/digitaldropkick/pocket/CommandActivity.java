@@ -304,8 +304,18 @@ public final class CommandActivity extends Activity {
     }
 
     void go(String next) {
-        if ("Live".equals(next) && !demo) {
-            startActivity(new Intent(this, AwarenessActivity.class));
+        if ("Device ID".equals(next) && demo) {
+            Toast.makeText(
+                            this,
+                            "Open Device ID from the live instrument to identify equipment.",
+                            Toast.LENGTH_LONG)
+                    .show();
+            return;
+        }
+        if ("Device ID".equals(next) || ("Live".equals(next) && !demo)) {
+            startActivity(
+                    new Intent(this, AwarenessActivity.class)
+                            .putExtra("device_id", "Device ID".equals(next)));
             return;
         }
         if (!"Inventory".equals(next)) panel.wifiInventory.stop();

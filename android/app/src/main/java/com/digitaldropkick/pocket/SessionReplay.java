@@ -18,6 +18,7 @@ final class SessionReplay {
   private final Executor worker;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final String sid;
+  private FinderWorkspace finder;
   private final long first, last;
   private long position, tickAt;
   private int speed = 1, request, seekGeneration;
@@ -109,7 +110,7 @@ final class SessionReplay {
             if (!c.moveToFirst()) throw new IllegalStateException("Missing observation");
             long at = c.getLong(0);
             JSONObject original = new JSONObject(c.getString(1));
-            String label = lane.optString("asset_name");
+            String label = DeviceRecognition.assetLabel(lane);
             if (label.isEmpty()) label = original.optString("name");
             String summary =
                 (label.isEmpty() ? "" : label + "\n")
@@ -131,6 +132,15 @@ final class SessionReplay {
                   new AlertDialog.Builder(owner)
                       .setTitle("Recorded observation")
                       .setMessage(summary)
+                      .setNegativeButton(
+                          "Find replay",
+                          (v, which) -> {
+                            playing = false;
+                            play.setText("Play");
+                            main.removeCallbacks(step);
+                            if (finder != null) finder.dismiss();
+                            finder = new FinderWorkspace(owner, db, worker, lane, sid, first, last, at);
+                          })
                       .setNeutralButton(
                           "Explain fields", (v, which) -> ObservationGuide.show(owner, original))
                       .setPositiveButton("Done", null)
@@ -306,6 +316,7 @@ final class SessionReplay {
     dialog.setOnDismissListener(
         v -> {
           closed = true;
+          if (finder != null) finder.dismiss();
           main.removeCallbacks(step);
         });
     dialog.show();

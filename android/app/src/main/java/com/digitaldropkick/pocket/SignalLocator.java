@@ -44,6 +44,7 @@ final class SignalLocator {
     private android.media.ToneGenerator tone;
     private final Runnable poll = this::read;
     static final int CAMERA_PERMISSION = 419;
+    private FinderWorkspace finder;
     private CameraLocator camera;
     private boolean awaitingCamera;
     private TextView cameraHelp;
@@ -55,7 +56,8 @@ final class SignalLocator {
             LongSupplier clock,
             String proof,
             JSONObject selected,
-            LiveDetails classification) {
+            LiveDetails classification,
+            boolean startFind) {
         this.activity = activity;
         this.db = db;
         this.worker = worker;
@@ -72,6 +74,11 @@ final class SignalLocator {
                 body,
                 name + " · " + selected.optString("src") + "\n" + selected.optString("addr"),
                 16);
+        if (!selected.optBoolean("replay_only")) {
+            LinearLayout finderAction = new LinearLayout(activity);
+            body.addView(finderAction);
+            action(finderAction, "Open Find", this::find);
+        }
         identity = text(body, "", 16);
         identity.setVisibility(
                 classification == null ? android.view.View.GONE : android.view.View.VISIBLE);
@@ -159,6 +166,7 @@ final class SignalLocator {
         dialog.setOnDismissListener(
                 d -> {
                     awaitingCamera = false;
+                    if (finder != null) finder.dismiss();
                     closeCamera();
                     if (tone != null) {
                         tone.release();
@@ -166,9 +174,26 @@ final class SignalLocator {
                     }
                     main.removeCallbacks(poll);
                 });
-        dialog.show();
-        refreshIdentity();
-        read();
+        if (startFind) find();
+        else {
+            dialog.show();
+            refreshIdentity();
+            read();
+        }
+    }
+
+    void find() {
+        if (finder != null) finder.dismiss();
+        closeCamera();
+        main.removeCallbacks(poll);
+        finder = new FinderWorkspace(activity, db, worker, selected, null, 0, 0, 0);
+        finder.onClosed =
+                () -> {
+                    if (visible()) {
+                        main.removeCallbacks(poll);
+                        main.post(poll);
+                    }
+                };
     }
 
     private void requestCamera() {
@@ -231,6 +256,10 @@ final class SignalLocator {
     }
 
     void dismiss() {
+        if (finder != null) {
+            finder.onClosed = null;
+            finder.dismiss();
+        }
         dialog.dismiss();
     }
 
@@ -249,7 +278,10 @@ final class SignalLocator {
     }
 
     private boolean visible() {
-        return dialog.isShowing() && !activity.isFinishing() && !activity.isDestroyed();
+        return dialog.isShowing()
+                && (finder == null || !finder.showing())
+                && !activity.isFinishing()
+                && !activity.isDestroyed();
     }
 
     private void read() {

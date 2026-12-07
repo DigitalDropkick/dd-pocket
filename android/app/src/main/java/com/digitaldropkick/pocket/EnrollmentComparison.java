@@ -109,6 +109,26 @@ final class EnrollmentComparison {
                 && phases[2].rows.containsKey(key);
     }
 
+    boolean repeatable(String key) {
+        if (next != 3 || !candidate(key)) return false;
+        try {
+            JSONObject e = evidence(key);
+            return !e.optBoolean("coverage_limited", true)
+                    && !e.optBoolean("sparse_on_observations", true)
+                    && e.optInt("same_protocol_controls") > 0;
+        } catch (JSONException invalid) {
+            return false;
+        }
+    }
+
+    String support(String key, int earlier) {
+        if (!candidate(key)) return "Control pattern did not repeat across on/off/on";
+        if (!repeatable(key)) return "Weak candidate · sparse samples or inadequate controls";
+        return earlier > 0
+                ? "Repeated controlled match · independent record needed for verification"
+                : "Single controlled match · repeat the cycle";
+    }
+
     String transitions(String key) {
         boolean a = phases[0].rows.containsKey(key),
                 b = phases[1].rows.containsKey(key),

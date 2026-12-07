@@ -69,12 +69,18 @@ final class SignalDisplay {
 
     String label() {
       JSONObject e = reading.lane.row;
-      for (String f : new String[] {"asset_name", "label", "name", "ssid"})
-        if (!e.optString(f).trim().isEmpty()) return e.optString(f);
+            String asset = DeviceRecognition.assetLabel(e);
+            if (!asset.isEmpty()) return asset;
+            for (String f : new String[] {"label", "name", "ssid"})
+                if (!e.optString(f).trim().isEmpty()) return e.optString(f);
       return e.optString("addr");
     }
 
     String caption() {
+            String rank = reading.lane.row.optString("registry_confidence");
+            if (rank.equals("probable") || rank.equals("disputed"))
+                return (reading.fresh ? "" : "Earlier · ")
+                        + (rank.equals("probable") ? "Probable match" : "Disputed match");
       return group == Group.UNKNOWN && known ? "Registered" : group.label;
     }
 

@@ -64,7 +64,7 @@ final class RadarAccessibility extends AccessibilityNodeProvider {
         node.setParent(plot);
         node.setPackageName(plot.getContext().getPackageName());
         node.setClassName("android.widget.Button");
-        String label = row.optString("asset_name");
+        String label = DeviceRecognition.assetLabel(row);
         if (label.isEmpty()) label = row.optString("label");
         if (label.isEmpty())
             label =

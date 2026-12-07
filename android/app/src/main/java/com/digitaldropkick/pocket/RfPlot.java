@@ -315,7 +315,7 @@ final class RfPlot extends View {
                             getResources().getDisplayMetrics()));
             float height = labelPaint.descent() - labelPaint.ascent() + d(4);
             for (int i = 0; i < hits.size() && labelBoxes.size() < 6; i++) {
-                String name = hits.get(i).optString("asset_name");
+                String name = DeviceRecognition.assetLabel(hits.get(i));
                 if (name.isEmpty()) name = hits.get(i).optString("label");
                 if (name.isEmpty()) continue;
                 String shown =

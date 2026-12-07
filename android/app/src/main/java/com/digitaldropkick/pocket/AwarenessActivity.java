@@ -61,6 +61,10 @@ public final class AwarenessActivity extends Activity {
             this::environmentChanged;
     private EnvironmentOverview overview;
     private NearbyPanel nearby;
+    private CommandUi shell;
+    private LinearLayout liveWorkspaces;
+    private DeviceIdPane deviceIds;
+    private boolean identifying;
     private LinearLayout livePage, overviewPage, readingPage;
     private LiveReadings readings;
     private RecordingPanel recordingPanel;
@@ -123,7 +127,8 @@ public final class AwarenessActivity extends Activity {
         super.onCreate(state);
         String id = getIntent().getStringExtra("assetId"),
                 label = getIntent().getStringExtra("assetName");
-        bluetoothEnrollment = id != null && label != null && !label.isEmpty();
+        boolean hasAsset = id != null && label != null && !label.isEmpty();
+        bluetoothEnrollment = hasAsset || getIntent().getBooleanExtra("controlled_ble", false);
         engine = EnvironmentEngine.get(this);
         if (bluetoothEnrollment) {
             known = new RfLedger(this, false);
@@ -148,7 +153,7 @@ public final class AwarenessActivity extends Activity {
         interval = preferences.getInt("wifi_seconds", 60);
         requestWhenReady = wifiOn && periodicWifi;
         JSONObject target = null;
-        if (bluetoothEnrollment) {
+        if (hasAsset) {
             try {
                 target = new JSONObject().put("id", id).put("name", label);
             } catch (org.json.JSONException invalid) {
@@ -157,12 +162,13 @@ public final class AwarenessActivity extends Activity {
             }
             source = RfEvidence.BLE;
         }
+        if (bluetoothEnrollment) source = RfEvidence.BLE;
         if (bluetoothEnrollment || getIntent().getBooleanExtra("enroll", false)) {
             ui = new PocketUi(this, "Bluetooth enrollment", this::finish);
             enrollment =
                     new EnrollmentGuide(this, ui, ui.body, known, worker, this::enrolled, target);
         } else {
-            CommandUi shell =
+            shell =
                     new CommandUi(
                             this,
                             "Live",
@@ -298,7 +304,7 @@ public final class AwarenessActivity extends Activity {
             if(state!=null)radar.restoreGraphics(state.getBundle("graphics"));
             // Surface current radio changes before recording and review tools on a phone-sized display.
             ui.body.removeView(livePage);
-            ui.body.addView(livePage,1);
+            ui.body.addView(livePage, 2);
 
             overview =
                     new EnvironmentOverview(
@@ -321,10 +327,61 @@ public final class AwarenessActivity extends Activity {
                     this::diagnostics);
             ui.button(host, "Persistent recording", false, this::recordControls);
             readings = new LiveReadings(this, ui, readingPage, details);
+            liveWorkspaces = ui.column();
+            while (ui.body.getChildCount() > 2) {
+                android.view.View child = ui.body.getChildAt(2);
+                ui.body.removeViewAt(2);
+                liveWorkspaces.addView(child);
+            }
+            ui.body.addView(liveWorkspaces);
+            deviceIds =
+                    new DeviceIdPane(
+                            this,
+                            ui,
+                            known,
+                            worker,
+                            details::show,
+                            details::compareRecord,
+                            radar::find,
+                            this::findEnrolled,
+                            () ->
+                                    RegistryForms.chooseAsset(
+                                            this,
+                                            known,
+                                            worker,
+                                            "Select owned equipment for the test",
+                                            asset -> {
+                                                Intent flow =
+                                                        new Intent(this, AwarenessActivity.class)
+                                                                .putExtra("enroll", true)
+                                                                .putExtra("controlled_ble", true);
+                                                if (asset != null)
+                                                    flow.putExtra("assetId", asset.optString("id"))
+                                                            .putExtra(
+                                                                    "assetName",
+                                                                    asset.optString("name"));
+                                                startActivity(flow);
+                                            }),
+                            () -> {
+                                selectIdentity(false);
+                                selectOverview(false);
+                                ask();
+                            });
+            ui.body.addView(deviceIds);
+            deviceIds.setVisibility(android.view.View.GONE);
+            if (state != null) deviceIds.restore(state);
             String page = state == null ? "" : state.getString("page", "");
-            if (page.equals("readings") || (page.isEmpty() && getIntent().getBooleanExtra("readings", false)))
+            if (page.equals("readings")
+                    || (page.isEmpty() && getIntent().getBooleanExtra("readings", false)))
                 selectReadings();
-            else selectOverview(page.isEmpty() ? getIntent().getBooleanExtra("overview", false) : page.equals("overview"));
+            else
+                selectOverview(
+                        page.isEmpty()
+                                ? getIntent().getBooleanExtra("overview", false)
+                                : page.equals("overview"));
+            if (page.equals("id")
+                    || (page.isEmpty() && getIntent().getBooleanExtra("device_id", false)))
+                selectIdentity(true);
         }
     }
 
@@ -332,8 +389,111 @@ public final class AwarenessActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         if(radar!=null)out.putBundle("graphics",radar.graphicsControls());
         super.onSaveInstanceState(out);
-        if (readingPage != null) out.putString("page", readingPage.getVisibility() == android.view.View.VISIBLE
-                ? "readings" : overviewShown ? "overview" : "radar");
+        if (deviceIds != null) deviceIds.save(out);
+        if (readingPage != null)
+            out.putString(
+                    "page",
+                    identifying
+                            ? "id"
+                            : readingPage.getVisibility() == android.view.View.VISIBLE
+                                    ? "readings"
+                                    : overviewShown ? "overview" : "radar");
+    }
+
+    private void findEnrolled() {
+        RegistryForms.chooseExisting(
+                this,
+                known,
+                worker,
+                asset ->
+                        worker.execute(
+                                () -> {
+                                    try {
+                                        org.json.JSONArray members =
+                                                AssetRegistry.members(
+                                                        known.getReadableDatabase(),
+                                                        asset.getString("id"));
+                                        List<JSONObject> rows = new ArrayList<>();
+                                        List<String> labels = new ArrayList<>();
+                                        for (int i = 0; i < members.length(); i++) {
+                                            JSONObject m = members.getJSONObject(i);
+                                            String role = m.getString("protocol"),
+                                                    addr = m.getString("address");
+                                            if (!"verified".equals(m.optString("confidence"))
+                                                    || InventoryBatch.read(
+                                                                    known.getReadableDatabase(),
+                                                                    InventoryBatch.DISPUTE
+                                                                            + role
+                                                                            + "/"
+                                                                            + addr
+                                                                            + "/"
+                                                                            + asset.getString("id"))
+                                                            != null) continue;
+                                            for (String src : RfEvidence.SOURCES)
+                                                if (role.equals(AssetRegistry.protocol(src))) {
+                                                    JSONObject row =
+                                                            new JSONObject()
+                                                                    .put("src", src)
+                                                                    .put("addr", addr)
+                                                                    .put(
+                                                                            "asset_name",
+                                                                            asset.getString("name"))
+                                                                    .put(
+                                                                            "asset_id",
+                                                                            asset.getString("id"))
+                                                                    .put(
+                                                                            "registry_confidence",
+                                                                            "verified");
+                                                    rows.add(row);
+                                                    labels.add(src + " · " + addr);
+                                                }
+                                        }
+                                        runOnUiThread(
+                                                () -> {
+                                                    if (isDestroyed() || isFinishing()) return;
+                                                    if (rows.isEmpty()) {
+                                                        RegistryForms.error(
+                                                                this,
+                                                                "This asset has no verified"
+                                                                    + " observable radio interface."
+                                                                    + " Use To review to compare a"
+                                                                    + " device record.");
+                                                        return;
+                                                    }
+                                                    if (rows.size() == 1) {
+                                                        radar.find(rows.get(0));
+                                                        return;
+                                                    }
+                                                    new AlertDialog.Builder(this)
+                                                            .setTitle("Choose radio to find")
+                                                            .setItems(
+                                                                    labels.toArray(new String[0]),
+                                                                    (d, i) ->
+                                                                            radar.find(rows.get(i)))
+                                                            .setNegativeButton("Cancel", null)
+                                                            .show();
+                                                });
+                                    } catch (Exception e) {
+                                        RegistryForms.error(
+                                                this,
+                                                "Could not read the local equipment registry.");
+                                    }
+                                }));
+    }
+
+    private void selectIdentity(boolean show) {
+        if (deviceIds == null) return;
+        identifying = show;
+        shell.selectTab(show ? "Device ID" : "Live");
+        liveWorkspaces.setVisibility(show ? android.view.View.GONE : android.view.View.VISIBLE);
+        deviceIds.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        shell.subtitleView.setText(
+                show
+                        ? "Identify equipment from fresh radio observations"
+                        : "Local receivers · radar, site coverage and measured readings");
+        ui.title.setText(show ? "Device ID" : "Live");
+        ui.scroll.scrollTo(0, 0);
+        if (show) deviceIds.show(engine.latest, scope(), engine.diagnosticError());
     }
 
     private void selectReadings() {
@@ -367,6 +527,7 @@ public final class AwarenessActivity extends Activity {
 
     private void environmentChanged(EnvironmentState state) {
         if (!active || bluetoothEnrollment || overview == null) return;
+        if (identifying) deviceIds.show(state, scope(), engine.diagnosticError());
         if (recordingPanel != null) recordingPanel.update(state);
         if (state == null) {
             nearby.show(null,false);
@@ -412,7 +573,12 @@ public final class AwarenessActivity extends Activity {
         if (!monitor && wifiOn && wifi == null) startWifi();
     }
     private void navigate(String tab) {
+        if ("Device ID".equals(tab)) {
+            selectIdentity(true);
+            return;
+        }
         if ("Live".equals(tab)) {
+            if (identifying) selectIdentity(false);
             if (overview != null) selectOverview(false);
             return;
         }
