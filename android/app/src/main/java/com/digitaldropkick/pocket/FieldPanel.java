@@ -76,6 +76,12 @@ final class FieldPanel {
             homeSite = u.label(environment, "", 14, RfPlot.DIM);
             homeStatus = u.mono(environment, "", 13, RfPlot.CYAN);
 
+            LinearLayout cycleRow=u.row(environment);
+            u.margin(cycleRow,6);
+            TextView cycle=u.button(cycleRow,"Start collection cycle",RfPlot.CYAN,
+                    ()->RoundControls.openFrom(a,new PocketUi(a,u)));
+            RoundControls.labelShortcut(a,cycle);
+            u.button(cycleRow,"Operator context",RfPlot.TEXT,()->OperatorContextActivity.open(a));
             u.actions(
                     environment,
                     "Open overview",

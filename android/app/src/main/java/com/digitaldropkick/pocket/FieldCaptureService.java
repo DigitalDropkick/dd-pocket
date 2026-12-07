@@ -210,18 +210,21 @@ public final class FieldCaptureService extends Service {
             return;
         }
         String id=UUID.randomUUID().toString();
-        boolean receiver=i.getBooleanExtra("radio",false) || i.getBooleanExtra("gps",false);
+        boolean usbUnavailable=i.getBooleanExtra("usbUnavailable",false);
+        boolean useRadio=i.getBooleanExtra("radio",false);
+        boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",now).putLong("end",now+(total==0?cycle:total)*Rounds.MINUTE)
-                .putInt("cycle",cycle).putBoolean("continuous",total==0).putBoolean("root",useRoot)
+                .putInt("cycle",cycle).putInt("roundMinutes",total).putBoolean("continuous",total==0).putBoolean("root",useRoot)
                 .putBoolean("cyclePan",useRoot && i.getBooleanExtra("cyclePan",false)).remove("nativePanIndex")
                 .putString("locationChoice",locationChoice).putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
                 .putLong("nativePreIndex",-1).putLong("nativeStatusIndex",-1).remove("nativeProblem").remove("nativeRetryAt")
-                .putBoolean("roundRadio",i.getBooleanExtra("radio",false)).putBoolean("roundGps",i.getBooleanExtra("gps",false))
+                .putBoolean("wantCycleUsb",useRadio || usbUnavailable).putBoolean("roundRadio",useRadio)
+                .putBoolean("roundGps",i.getBooleanExtra("gps",false))
                 .putInt("roundDevice",i.getIntExtra("device",-1)).putString("roundAntenna",i.getStringExtra("antenna"))
                 .putLong("usbNext",0).putLong("boot",boot()).putInt("phase",-1)
                 .putBoolean("classic",i.getBooleanExtra("classic",false)).putBoolean("receiver",receiver)
-                .putBoolean("gap",false).putBoolean("wifiStarted",false).putString("outcome","")
-                .putString("stage","Starting recorders").putString("usbNote","").apply();
+                .putBoolean("gap",usbUnavailable).putBoolean("wifiStarted",false).putString("outcome","")
+                .putString("stage","Starting recorders").putString("usbNote",usbUnavailable?"USB LoRa unavailable at setup · no supported receiver attached":"").apply();
         if (!RoundNative.busy(this))round.edit().remove("nativeOp").putString("nativeNote",useRoot?"Waiting for scheduled native slot":"Native monitoring off").apply();
         if (receiver) {
             int seconds=(total==0?cycle:total)*60;

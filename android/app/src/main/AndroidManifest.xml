@@ -36,6 +36,7 @@
         <receiver android:name=".TermuxResult" android:exported="false" />
         <receiver android:name=".MonitorBridge" android:exported="false" />
         <activity android:name=".AdvancedWifiActivity" android:exported="false" />
+        <activity android:name=".OperatorContextActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
         <activity android:name=".SavedResultsActivity" android:exported="false" />
         <activity android:name=".AnalysisExportActivity" android:exported="false" />
         <activity android:name=".ReportActivity" android:exported="false" />

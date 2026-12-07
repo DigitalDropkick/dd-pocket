@@ -4,7 +4,6 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.*;
@@ -1055,10 +1054,7 @@ public final class AwarenessActivity extends Activity {
         UsbManager usb = getSystemService(UsbManager.class);
         List<UsbDevice> devices = ReceiverService.radios(usb);
         if (devices.size() != 1 || usb.hasPermission(devices.get(0))) return;
-        PendingIntent receipt =
-                PendingIntent.getBroadcast(
-                        this, 82, new Intent(this, UsbGrant.class), PendingIntent.FLAG_IMMUTABLE);
-        usb.requestPermission(devices.get(0), receipt);
+        UsbGrant.request(this,usb,devices.get(0));
     }
 
 

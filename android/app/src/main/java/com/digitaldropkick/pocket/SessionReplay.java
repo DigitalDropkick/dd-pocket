@@ -213,6 +213,10 @@ final class SessionReplay {
     overview.setTextSize(16);
     overview.setText("Reading whole survey…");
     form.addView(overview);
+    Button context = new Button(a);
+    context.setText("Operator context for this recording");
+    context.setOnClickListener(v -> OperatorContextActivity.open(a, first, last + 1, sid));
+    form.addView(context);
     strip = new SurveyTimeline(a, this::seek);
     form.addView(strip);
     Button peak = new Button(a);

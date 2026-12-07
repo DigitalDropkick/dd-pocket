@@ -22,6 +22,7 @@ assert badging.splitlines()[0].startswith("package: name='"+pkg+"' ")
 assert "Success" in adb("install","-r",str(apk))
 for path,args in [
     ("tests/e2e/analysis_emulator.py",[apk]),
+    ("tests/e2e/operator_context.py",[apk]),
     ("tests/e2e/receiver_outcome.py",[]),
     ("tests/e2e/live_wifi_reentry.py",[]),
     ("tests/mesh_camera_inventory_emulator.py",[apk]),

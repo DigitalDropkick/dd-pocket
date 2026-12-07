@@ -528,6 +528,7 @@ public final class SavedResultsActivity extends Activity {
             return;
         }
         ui.pair(ui.body, "Choose view", this::views, "Refresh results", this::refresh);
+        ui.button(ui.body,"Operator context",false,()->OperatorContextActivity.open(this));
         if (view.equals("history") || view.equals("baseline"))
             ui.button(ui.body, "Site · " + site, false, this::sites);
         if (!warning.isEmpty()) ui.info(ui.body, warning);

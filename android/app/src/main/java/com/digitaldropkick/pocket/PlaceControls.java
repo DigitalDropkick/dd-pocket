@@ -140,7 +140,9 @@ final class PlaceControls {
             long cycle=view.last-index, first=view.start+cycle*view.period,end=Math.min(view.end+1,first+view.period);
             TextView text=ui.text("Counting saved measurements…",15,PocketUi.INK,false);
             LinearLayout box=ui.column();ui.pad(box,16,12,16,12);box.setBackgroundColor(PocketUi.BG);box.addView(text);
-            AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Cycle "+(cycle+1)+" · coverage").setView(RegistryForms.scroll(a,box)).setPositiveButton("Close",null).create();
+            AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Cycle "+(cycle+1)+" · coverage").setView(RegistryForms.scroll(a,box))
+                    .setNeutralButton("Operator context",(button,w)->OperatorContextActivity.open(a,first,end,""))
+                    .setPositiveButton("Close",null).create();
             dialog.show();
             worker.submit(()->{
                 String message;
@@ -149,6 +151,10 @@ final class PlaceControls {
                     for(Map.Entry<String,CycleCoverage.Evidence> entry:CycleCoverage.read(db.getReadableDatabase(),view.run,first,end).entrySet()){
                         CycleCoverage.Evidence e=entry.getValue();
                         s.append(entry.getKey()).append("\n").append("Receiver GPS".equals(entry.getKey())?e.rows+" recorded fixes":e.text()).append("\n\n");
+                        if(RfEvidence.LORA.equals(entry.getKey())){
+                            String note=Rounds.prefs(a).getString("usbNote","");
+                            if(!note.isEmpty())s.append(note).append("\n\n");
+                        }
                         if(RfEvidence.NATIVE.equals(entry.getKey())){
                             String note=RoundNative.report(Rounds.prefs(a),view.run,cycle);
                             if(note.isEmpty())note=Rounds.prefs(a).getBoolean("root",false)

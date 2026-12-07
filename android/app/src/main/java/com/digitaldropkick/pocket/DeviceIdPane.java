@@ -53,6 +53,7 @@ final class DeviceIdPane extends LinearLayout {
     setOrientation(VERTICAL);
     ui.gap(this, 8);
     ui.button(this, "Find enrolled equipment", true, chooseAsset);
+    ui.button(this, "Operator context", false, () -> OperatorContextActivity.open(owner));
     LinearLayout band = ui.row();
     addView(band);
     for (DeviceRecognition.Group g : DeviceRecognition.Group.values()) {
