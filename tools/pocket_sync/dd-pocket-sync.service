@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify DD Pocket survey archives and import receiver observations into MeshDeck
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/pocket-sync
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=10min

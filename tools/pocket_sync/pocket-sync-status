@@ -1,0 +1,8 @@
+#!/data/data/com.termux/files/usr/bin/sh
+file=/sdcard/Download/DD-Pocket-Sync/status.txt
+if [ -r "$file" ]; then
+    cat -- "$file"
+else
+    echo 'No station status has reached Downloads/DD-Pocket-Sync yet. Check again after the next five-minute sync.'
+    exit 1
+fi
