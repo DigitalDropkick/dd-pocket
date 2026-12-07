@@ -91,4 +91,4 @@ The private per-host assessment identifies two Linux candidates with Bluetooth, 
 
 ### Candidate acceptance gate
 
-The independently built code 26 release at product `00cf6cc` is unsigned. Verify its SHA-256 `301ce23bc2552e91ef790f06676b47f2fd8b3b56f472a8863893f94ce0fc48c6` before owner signing. The signed handset runtime and recovery proof in this record apply to code 25. Code 26 still needs the physical operator acceptance described above.
+The independently built code 26 release at product `9a8e3c3` is unsigned. Verify its SHA-256 `2514488b3cbba248a138d411d4a81682f637220115b2b9c187fbda8721b20be2` before owner signing. The signed handset runtime and recovery proof in this record apply to code 25. Code 26 still needs the physical operator acceptance described above.
