@@ -1,5 +1,11 @@
 # Known issues and validation limits
 
+The signed code 30 handset now shows Home and Car. Independent readback and pending field checks are recorded in [the device ledger](../DEVICE.md).
+
+## GPS and historical site grouping
+
+A 15 m receiver footprint can be smaller than indoor location uncertainty. An operator-confirmed Home recording can be assigned explicitly. Automatic whole-survey GPS contribution holds out recordings with an uncovered interval, overlapping boundary, or missing provider evidence. Consolidating two labels attaches their measurement histories. The original reference memberships stay separately reviewable and retain their original authority. An existing Home site with multiple saved references appears once in the site picker and expands to its reference list.
+
 ## Cumulative location evidence
 
 An existing site association can resolve to a valid survey from a different receiver. The inspected Car link refers only to LoRa rows. Its original records stay in the LoRa history. A newly opened Home can show zero contributions while its historical picker contains many items.

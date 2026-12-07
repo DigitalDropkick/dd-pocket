@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.22.3 location consolidation
+
+Code 30 uses schema 13. Reopen **Home → Locations / Baselines → Notes and revisions → Undo last edit** to reverse the latest grouping. The inverse revision restores the old location choices and cumulative membership. Each original reference, raw journal row, membership and GPS footprint remains available. An in-place binary recovery must retain semantics for outstanding grouping revisions. Undo them first or include the group reader in a compatible recovery build with version code at least 31, signed privately by the owner. A SQLite backup taken while recording is a point-in-time copy. Preserve sealed evidence and all later writes before any restore.
+
 ## RC4.22.2 GPS contribution and receiver place selection
 
 The code 29 candidate uses schema 13. To stop future matches at a location, open **Locations / Baselines → Automatic GPS matching → Turn off automatic GPS matching**. Review a previous assignment through the existing revision history or remove the selected association. An in-place binary recovery from code 29 needs a compatible owner-signed build of RC4.22 product `f79e2bd` with a version code of at least 30. Preserve the original measurement journals, backup and all subsequent revisions.

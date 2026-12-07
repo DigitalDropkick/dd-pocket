@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 7 · RC4.22.3 handset acceptance
+
+The signed in-place installation retained the original installation time and all fifteen checked table counts, including 194,953 observations, 35 assets and 54 typed identities. The SQLite online backup passed integrity checking before installation. After site grouping, independent SQL EXCEPT queries against that backup found zero missing or altered original observation, asset, typed identity, reference, expectation or legacy survey-link rows. Schema 13 and a full integrity check passed. Normal Wi-Fi driver mode was 0. The group picker showed just Home and Car. The four original references remain individually accessible. The saved Home footprint retains its 15 m radius. The operator enabled matching for future recordings. Readback found 104 catalog assignments to Home and one legacy Car survey. Two field sessions and a receiver were active at the last independent read. Cold restart and reboot on this installation are pending to preserve that collection.
+
+## December 7 · signed code 27 Home assignments before consolidation
+
+A read-only physical check found four trusted references across three original site labels. Two references were already filed under Home. The operator confirmed the Acceptance reference also belongs to Home. Its four expectation entries had no linked survey or saved visit. Car has a separate reference and one legacy link to 39 LoRa observation rows. The independent location-revision read found 99 distinct catalog items explicitly assigned to Home in four operator edits. These are survey and snapshot items and cannot be interpreted as 99 measuring sessions. One saved Home receiver footprint was present. The owner identified the active instrument and bedroom session as Home. Protected measurement journals continue to grow during collection. This checkpoint precedes code 30 installation.
+
 ## December 7 · RC4.22 installed and Home catalog opened
 
 The physical LE2115 accepted the owner-signed update from code 26 to 27. Package Manager reported `0.6.0-rc4.22`. The original installation time and signing certificate matched. The installed APK and owner-signed file both hashed to `baf5d21cc9542f04612201fb80a915b786a04024eabbed0f3d164a6b5a3cd5af`. Before installation there was no open durable recorder or pending recovery. Wi-Fi reported managed mode. The private SQLite online backup passed a full integrity check. Fifteen table counts matched across installation, including 187,722 observations, 35 assets, 54 typed identities, four site references and 31 expectations. The handset had 26 snapshots and 503 memberships at this checkpoint. Schema version was 13 on both builds.

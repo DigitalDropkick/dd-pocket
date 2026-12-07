@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.22.3 · two location entries and shared Home history
+
+On the OnePlus, owner-signed RC4.22.3, code 30, reported SHA-256 `7b29d330105b70004a928041c5e5865b93ac22103c606224aa027b12ea664eec`. The reviewed build originally identified product `3a3250b0b0ebfd3a49b695162e5a391d979729bb`. Published product `d7de7e2efdcc00680ccca1aab1e5e1bf4a310719` has its identical complete Git tree. A clean archive built with the original DD_POCKET_PRODUCT_COMMIT reproduced unsigned SHA-256 `139f7f425c77033e2feeb4d7929e67f91dcf04554e0b6227c6b4a72b3197ccf1`. The on-device location picker showed Home and Car. A later independent read found 104 explicit Home catalog assignments, one separate legacy Car link, the owner-reviewed Acceptance group under Home and the saved Home GPS opt-in. Catalog assignments include snapshots. A real geographic boundary-crossing test and post-reboot review remain open. [Handset evidence](DEVICE.md)
+
 ## RC4.22 installed · cumulative locations
 
 The OnePlus runs owner-signed code 27, product `f79e2bdb53f9547ca6b8423ee94615f7309a7d36`. Home opened with zero contributing surveys and 99 available catalog items. All 187,722 original observations, 35 assets, 54 typed identities and four site references were checked after the upgrade. Home, vehicle and custom locations can accumulate reviewed historical surveys. The same workspace exposes evidence coverage, source-specific counts, overlapping visits, excluded cached readings, retained native reports and unmatched relationships. Local history revisions can be exported, verified and restored. The signed code 26 equipment registry was exported and independently read after a force-stop. [Operator workflow and evidence](docs/validation/cumulative-locations.md)

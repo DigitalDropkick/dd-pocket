@@ -1094,7 +1094,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LocationBook.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/LocationActivity.java"]
     automated: ["tests/e2e/site_consolidation.py","android/app/src/test/java/com/digitaldropkick/pocket/CumulativeSiteTest.java"]
     emulator: "pass · API 33 group review, location and reference selectors, contribution counts, cold readback and undo"
-    physical: "partial · source references, assignments, the Car link and owner consent checked on code 27. Code 30 acceptance pending."
+    physical: "partial · signed code 30 showed two locations. An independent read verified original references, memberships and 104 explicit Home assignments. Post-reboot remains open."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "Unassigned records require evidence or owner confirmation. Original expectation lists remain individually selectable within a location."
     status: "partial"

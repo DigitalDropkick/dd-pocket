@@ -1,5 +1,11 @@
 # DD Pocket field acceptance
 
+The signed code 30 handset now shows Home and Car. Independent readback and pending field checks are recorded in [the device ledger](DEVICE.md).
+
+## Next handset acceptance · code 30
+
+On the owner-signed update, use the ordinary in-place installer only after existing recorders have saved and managed Wi-Fi is verified. Take a new, checked SQLite online backup containing the reviewed Home revisions. Apply the confirmed Home consolidation, check the two location entries and retain the original Car link and named reference lists. Associate only the current owner-confirmed bedroom cycle's environmental sessions if they still need an assignment. Enable Home GPS matching for future recorded measurements against the owner-selected receiver footprint. Read back the saved grouping and compare counts after relaunch.
+
 ## GPS contribution acceptance
 
 Test an owner-defined footprint on code 29, record a bounded receiver cycle with GPS, confirm the fraction of surveys assigned or left for review, and verify that a boundary crossing and an uncovered interval leave their evidence available. [Operator steps](docs/validation/cumulative-locations.md)

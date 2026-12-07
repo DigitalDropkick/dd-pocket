@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## One entry per physical location
+
+Give the operator one Home history and one Car history in every location picker. Preserve source references, Car assignments, field journals and the evidence behind every grouped reading. Apply indoor GPS rules only within the operator-selected receiver footprint.
+
 ## Cumulative location history
 
 Give Home, vehicles and client locations separate histories built from confirmed surveys and original receiver measurements. Show how much each method covered and which evidence changed since the previous revision. [Home consolidation](docs/validation/cumulative-locations.md)

@@ -1,5 +1,13 @@
 # Locations and cumulative environmental baselines
 
+The signed code 30 handset now shows Home and Car. Independent readback and pending field checks are recorded in [the device ledger](../../DEVICE.md).
+
+## One Home and one Car
+
+Code 30 groups reviewed location labels while preserving the original surveys, immutable revisions, and reference membership. From **Home → Locations / Baselines**, select Home and tap **Consolidate locations into Home**. Check each former site that the operator confirms was Home. Tap **Review**, check the number of additional catalog items, then **Group into Home**. Car and unassigned observations retain their original scope. The source labels and original reference IDs stay in the private journal. Creating a new client location later is an independent action.
+
+**Select location** shows Home and Car after the remaining source locations are grouped. **Trusted references → Select site** shows the same two locations when the saved references cover those locations. Tap Home to inspect its separate references. A reference still owns its exact expectation list. The Home dashboard counts contributing environmental surveys once, even when legacy links name two sites that now resolve to Home. A Car conflict is held for review. GPS-only and LoRa records stay in their own journals. To reverse grouping, open **Notes and revisions → Undo last edit** immediately after the group operation. For later edits, inspect the revision sequence before undoing. The Home dashboard also shows the original groups under **Consolidate locations into Home**.
+
 RC4.22, Android version code 27, adds a local workspace for turning retained surveys into a location history. Select a location to see its evidence, eligible coverage and changes. Existing trusted references remain individually accessible under **Trusted references**. Current-journal aggregation happens in a background worker and shows its progress.
 
 ## Consolidate Home on the OnePlus
@@ -65,12 +73,12 @@ The Acer verified the original private ZIP manifest and compared independent SQL
 
 | Validation boundary | Result |
 | --- | --- |
-| Actual OnePlus, Home | Home opened through the main screen. Baseline integrity showed zero assigned surveys, matching an independent query. The historical catalog offered 99 items. This count includes snapshots and reports. The single existing Car link points to 39 LoRa records, which remain outside the environmental measurement totals. |
+| Actual OnePlus, Home | Home opened through the main screen. Baseline integrity showed zero assigned surveys, matching an independent query. The historical catalog offered 99 items. A later read found all 99 explicitly assigned to Home across four reviewed revisions. This count includes snapshots and reports. The single existing Car link points to 39 LoRa records, which remain outside the environmental measurement totals. |
 | Actual OnePlus, retention | The online backup passed SQLite integrity checking. After opening the workspace, independent readback compared all 187,722 original observations, every original receipt, the registry and site tables. All matched. The first catalog read added 11 legacy report index entries. The handset then held 26 snapshots and 503 memberships. |
-| Android 13 emulator, owner data shape | 186,965 eligible environmental rows yielded 2,043 exact protocol identities across 61 contributing sessions and 41 overlapping windows. This calculation included all eligible sessions in a disposable site. First calculation took about 21 seconds on the Acer emulator. |
+| Android 13 emulator, owner data shape | 186,965 eligible environmental rows yielded 2,043 exact protocol identities across 61 contributing sessions and 42 overlapping windows. This calculation included all eligible sessions in a disposable site. The final run took 22.29 seconds. Independent SQL agreed on the 42 windows and four local calendar days after excluding cache-only timestamps from visit boundaries. |
 | Android 13 emulator, synthetic volume | 200,013 original rows reconciled to 197,263 contributions, 1,644 excluded, 277 duplicates suppressed and 829 with unresolved links. The 13 contributing sessions overlapped into one visit. The initial calculation took about 36 seconds. |
 | Android 13 emulator, persistence | Reviewed assignment, undo, force-stop, local file export/restore, rejection of divergent history and actual emulator reboot were exercised. A signed-debug in-place upgrade across schema 13 preserved the seeded journals and registry. |
-| Physical acceptance still open | Review a time window identifiable as Home, commit it, check the new totals, export the revisions and repeat the readback after a convenient handset reboot. The supervised recurring root cycle and camera remain separate checks. |
+| Physical acceptance still open | Read the updated Home contribution totals, export the revisions and repeat the readback after a convenient handset reboot. Physical Home/Car grouping and enabling GPS matching passed. Verify an independently GPS-matched survey, a crossing, cold-restart readback and held-out readings. The supervised recurring root cycle and camera remain separate checks. |
 
 The measurements above do not establish how many physical devices were present. An environmental identity may rotate, and the home data starts growing when its first reviewed survey is associated.
 

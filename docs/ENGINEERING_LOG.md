@@ -1,5 +1,15 @@
 # Engineering log
 
+## December 7 · physical Home consolidation
+
+On the OnePlus, owner-signed RC4.22.3, code 30, reported SHA-256 `7b29d330105b70004a928041c5e5865b93ac22103c606224aa027b12ea664eec`. The reviewed build originally identified product `3a3250b0b0ebfd3a49b695162e5a391d979729bb`. Published product `d7de7e2efdcc00680ccca1aab1e5e1bf4a310719` has its identical complete Git tree. A clean archive built with the original DD_POCKET_PRODUCT_COMMIT reproduced unsigned SHA-256 `139f7f425c77033e2feeb4d7929e67f91dcf04554e0b6227c6b4a72b3197ccf1`. The on-device location picker showed Home and Car. A later independent read found 104 explicit Home catalog assignments, one separate legacy Car link, the owner-reviewed Acceptance group under Home and the saved Home GPS opt-in. Catalog assignments include snapshots. A real geographic boundary-crossing test and post-reboot review remain open. The local group and GPS Android 13 scenarios passed. Hosted run 47864372363 failed on the mesh camera fixture's stop-control lookup during refresh. The release suite's Android recorder preset and moving-screen tap are explicit regression targets. [Handset readback](../DEVICE.md)
+
+## December 7 · Home grouping, GPS defaults and the coverage-cycle chooser
+
+Physical code 27 reproduced two distinct workflows for selecting a site and selecting a receiver footprint. The owner confirmed the Acceptance site and the active indoor session both belong to Home. Read-only checks found one Home footprint, two Home references, four location revisions, 99 Home catalog items and a separate 39-row Car link. The app had no way to group the sites in a single reversible operation.
+
+`84215c4` adds opt-in whole-survey GPS contribution with continuous valid local receiver fixes. `32fb936` exposes existing baseline sites inside coverage-cycle setup. `3a3250b` adds a single reviewed group revision, source-scoped reference lists and two-level selectors in Baseline Manager, Live and Inventory. The group edit preserves the original assignments for historical readback and undo. The GPS recording choice survives browsing a different location. The API 33 GPS workflow exercised two bounded native Android foreground recordings with explicitly synthetic observations and fixes. The grouping test independently compared journal, site link, expectation and reference counts across editing, relaunch and undo. [Procedure and validation](validation/cumulative-locations.md)
+
 ## December 7 · owner-signed RC4.22 field upgrade
 
 Product `f79e2bdb53f9547ca6b8423ee94615f7309a7d36` passed independent unsigned builds with matching SHA-256. Installed code 27 matched the owner-signed APK. Original journals and equipment records were compared with the pre-install online backup after opening the Home catalog. The first catalog read added 11 derived legacy report receipts. Home integrity and SQL concurred on zero assigned Home surveys, and 99 historical items were selectable. API 33 covered a reviewed multiselection, an inverse edit, cold readback, verified export/restore, reboot, and a 200,013-row fixture. [Release evidence and operator steps](validation/cumulative-locations.md)
