@@ -215,6 +215,10 @@ def verify(apk):
         home()
         click("BLE + Wi-Fi")
         assert ui(text="Android observation session").wait(timeout=8)
+        for name in ("Bluetooth LE advertisements","Managed Android Wi-Fi discovery"):
+            box=ui(text=name,className="android.widget.CheckBox")
+            if not box.info["checked"]:
+                box.click()
         # A throttled CI emulator can take longer than the last operator preset to navigate.
         ui(description="Duration", className="android.widget.Spinner").click(timeout=5)
         ui(text="5 minutes").click(timeout=5)
@@ -222,7 +226,11 @@ def verify(apk):
         wait_for(lambda: sql("SELECT count(*) FROM field_run WHERE ended IS NULL")=="2")
         ids=sql("SELECT id FROM field_run WHERE ended IS NULL").splitlines()
         click("Open overview")
-        wait_for(lambda:ui(textMatches="(?i)stop and save").exists)
+        wait_for(lambda:ui.app_current()["activity"].endswith(".AwarenessActivity"),12)
+        stop={"textMatches":"(?i)^stop and save$"}
+        if not ui(**stop).wait(timeout=1):
+            ui(scrollable=True).scroll.to(**stop)
+        assert ui(**stop).wait(timeout=8),"Active recording did not expose Stop and save"
         click("Live readings")
         ui(scrollable=True).scroll.to(textContains="Latest measurement for each receiver")
         assert ui(textContains="Latest measurement for each receiver").wait(timeout=10)

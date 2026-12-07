@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import secrets
 import time
+import xml.etree.ElementTree as ET
 
 from asset_registry_emulator import wait_for
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql, tap
@@ -29,12 +30,12 @@ def run(apk, pictures):
     launch()
     ui = enable_live_ui()
     def click(label):
-        target = ui(textMatches="(?i)"+label)
         for attempt in range(14):
-            if target.exists:
-                b = target.info["visibleBounds"]
-                if b["bottom"] > b["top"] and b["right"] > b["left"]:
-                    target.click(timeout=2)
+            for n in ET.fromstring(ui.dump_hierarchy()).iter("node"):
+                if n.get("text","").casefold()!=label.casefold(): continue
+                x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
+                if r>x and b>y:
+                    ui.click((x+r)//2,(y+b)//2)
                     return
             ui.swipe_ext("down" if attempt < 3 else "up",scale=.65)
             time.sleep(.2)
