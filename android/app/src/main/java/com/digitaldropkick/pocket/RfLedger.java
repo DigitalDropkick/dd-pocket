@@ -9,6 +9,7 @@ import org.json.*;
 import java.util.*;
 
 final class RfLedger extends SQLiteOpenHelper {
+    final Context application;
     final boolean demo;
     private final boolean memoryOnly;
 
@@ -18,6 +19,7 @@ final class RfLedger extends SQLiteOpenHelper {
 
     RfLedger(Context c, boolean demo, boolean memoryOnly) {
         super(c, memoryOnly ? null : demo ? "rf-training-v1.db" : "rf-field-v1.db", null, 13);
+        this.application = c.getApplicationContext();
         this.demo = demo;
         this.memoryOnly = memoryOnly;
         if (!memoryOnly) setWriteAheadLoggingEnabled(true);

@@ -70,7 +70,11 @@ final class HistoricalSurveys {
 
   static final class Survey {
     final String id;
-    String label = "", status = "no completion receipt", hint = "", limitation = "";
+    String label = "",
+        status = "no completion receipt",
+        hint = "",
+        limitation = "",
+        gpsDecision = "";
     long reportRows;
     final Set<String> nativeFrequencies = new HashSet<>(),
         reportIdentityFrequencies = new HashSet<>();
@@ -260,10 +264,27 @@ final class HistoricalSurveys {
             null)) {
       while (c.moveToNext()) {
         String choice = new JSONObject(c.getString(1)).optString("site");
-        if (!choice.isEmpty() && !"Suggest automatically".equals(choice))
+        if (!choice.isEmpty()
+            && !"Suggest automatically".equals(choice)
+            && !SurveyLocation.GPS.equals(choice))
           get("survey/" + c.getString(0).substring("inventory-collection-location/".length()))
                   .hint =
               choice;
+      }
+    }
+    try (Cursor c =
+        db.rawQuery("SELECT name,row FROM receipt WHERE name LIKE 'location-gps-result/%'", null)) {
+      while (c.moveToNext()) {
+        JSONObject r = new JSONObject(c.getString(1));
+        Survey s = get("survey/" + c.getString(0).substring(GpsSurveyLocation.PREFIX.length()));
+        s.gpsDecision =
+            r.optString("outcome")
+                + (r.optString("site").isEmpty() ? "" : " · " + r.optString("site"))
+                + " · "
+                + r.optLong("rows")
+                + " measured rows · "
+                + r.optLong("fixes")
+                + " receiver fixes";
       }
     }
     // Exact byte-identical exported/archived summaries may be indexed again by another service.

@@ -9,6 +9,7 @@ import org.json.*;
 /** Captures the operator's selection at start. Never infers a trusted assignment from RF clues. */
 final class SurveyLocation {
   static final String PREF = "location-default";
+  static final String GPS = "Match saved GPS places";
   final Activity a;
   final Button location;
   final CheckBox auto;
@@ -20,17 +21,18 @@ final class SurveyLocation {
     site = p.getString("selected", "");
     location = new Button(a);
     location.setAllCaps(false);
-    label();
     f.addView(location);
     auto = new CheckBox(a);
     auto.setText("Automatically contribute completed surveys to this baseline");
     auto.setChecked(p.getBoolean("auto", false));
     f.addView(auto);
+    label();
     location.setOnClickListener(v -> choose());
   }
 
   private void label() {
     location.setText("Location · " + (site.isEmpty() ? "Unassigned" : site));
+    auto.setVisibility(GPS.equals(site) ? android.view.View.GONE : android.view.View.VISIBLE);
   }
 
   private void choose() {
@@ -52,6 +54,7 @@ final class SurveyLocation {
                         if (!names.contains(preset)) names.add(preset);
                       names.add(0, "Unassigned");
                       names.add(1, "Suggest automatically");
+                      names.add(2, GPS);
                       names.add("Create location");
                       new AlertDialog.Builder(a)
                           .setTitle("Collection location")
@@ -95,7 +98,12 @@ final class SurveyLocation {
     try {
       return new JSONObject()
           .put("site", site)
-          .put("auto", auto.isChecked() && !site.isEmpty() && !"Suggest automatically".equals(site))
+          .put(
+              "auto",
+              auto.isChecked()
+                  && !site.isEmpty()
+                  && !"Suggest automatically".equals(site)
+                  && !GPS.equals(site))
           .toString();
     } catch (JSONException invalid) {
       return "";
@@ -107,7 +115,7 @@ final class SurveyLocation {
     JSONObject p = new JSONObject(token);
     db.receipt("inventory-collection-location/" + sid, p);
     String loc = p.optString("site");
-    if (loc.isEmpty() || "Suggest automatically".equals(loc)) return;
+    if (loc.isEmpty() || "Suggest automatically".equals(loc) || GPS.equals(loc)) return;
     android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
     sql.beginTransaction();
     try {
@@ -125,7 +133,6 @@ final class SurveyLocation {
   }
 
   static void complete(RfLedger db, String sid, boolean complete) throws JSONException {
-    if (!complete) return;
     android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
     try (android.database.Cursor c =
         sql.rawQuery(
@@ -133,6 +140,11 @@ final class SurveyLocation {
             new String[] {"inventory-collection-location/" + sid})) {
       if (!c.moveToFirst()) return;
       JSONObject p = new JSONObject(c.getString(0));
+      if (GPS.equals(p.optString("site"))) {
+        GpsSurveyLocation.complete(db, sid, complete);
+        return;
+      }
+      if (!complete) return;
       if (!p.optBoolean("auto")) return;
       String loc = LocationBook.key(p.getString("site"));
       if ("suggest automatically".equals(loc)) return;

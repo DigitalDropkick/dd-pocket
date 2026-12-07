@@ -15,7 +15,7 @@ stage=$(mktemp -d -- "$(dirname -- "$dest")/.dd-pocket-sign-XXXXXXXX")
 cleanup(){ rm -f -- "$stage/input.apk" "$stage/signed.apk"; rmdir -- "$stage"; }
 trap cleanup EXIT
 cp -- "$unsigned" "$stage/input.apk"
-bash "$verify" unsigned "$stage/input.apk" "$expected" 27
+bash "$verify" unsigned "$stage/input.apk" "$expected" 28
 [[ "$cert" =~ ^[[:xdigit:]]{64}$ ]] || { echo 'Expected the public certificate SHA-256 as 64 hex digits.' >&2; exit 1; }
 owner_default_keystore="${HOME}/.local/share/dd-pocket-signing/dd-pocket-release.p12"
 read -r -p "Owner keystore path [$owner_default_keystore]: " owner_keystore
@@ -25,6 +25,6 @@ owner_alias=${owner_alias:-dd-pocket}
 "$bin/apksigner" sign --ks "$owner_keystore" --ks-key-alias "$owner_alias" \
     --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
     --v4-signing-enabled false --out "$stage/signed.apk" "$stage/input.apk"
-bash "$verify" signed "$stage/signed.apk" "$cert" 27 "$stage/input.apk"
+bash "$verify" signed "$stage/signed.apk" "$cert" 28 "$stage/input.apk"
 ln -- "$stage/signed.apk" "$dest"
 echo "Verified signed APK: $dest"

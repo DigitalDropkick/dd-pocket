@@ -8,7 +8,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql, tap
+from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql
 from asset_registry_emulator import wait_for
 
 
@@ -37,11 +37,12 @@ def run():
         shell("am", "force-stop", pkg)
         launch()
         assert ui(description="Home tab").wait(timeout=10)
-        for _ in range(3):
-            tap("Open overview", scroll=True)
-            if ui(text="Search or pin").wait(timeout=4):
-                return
-        raise AssertionError("Home did not open the environmental overview")
+        ui(description="Home tab").click()
+        action("Open overview")
+        wait_for(lambda: ui.app_current()["activity"].endswith(".AwarenessActivity"),12)
+        if not ui(text="Search or pin").wait(timeout=1):
+            ui(scrollable=True).scroll.to(text="Search or pin")
+        assert ui(text="Search or pin").wait(timeout=8), "Overview search is missing"
 
     def select():
         action("Search or pin")

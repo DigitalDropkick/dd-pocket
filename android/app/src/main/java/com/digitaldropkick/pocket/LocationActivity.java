@@ -138,6 +138,11 @@ public final class LocationActivity extends Activity {
                         : state.labels.keySet().stream().findFirst().orElse("");
             HistoricalSurveys b = old;
             if (b == null || rebuild) {
+              long total =
+                  android.database.DatabaseUtils.longForQuery(
+                      db.getReadableDatabase(),
+                      "SELECT count(*) FROM observation WHERE src IN (?,?,?,?)",
+                      HistoricalSurveys.METHODS.toArray(new String[0]));
               int skipped = LegacySiteSurveys.existing(getApplicationContext(), db);
               b = new HistoricalSurveys();
               b.unreadableReports = skipped;
@@ -147,12 +152,20 @@ public final class LocationActivity extends Activity {
                           () -> {
                             if (!isDestroyed() && token == ticket && busy)
                               progress.setText(
-                                  "Reading local surveys · "
+                                  "Reading saved history · "
                                       + java.text.NumberFormat.getIntegerInstance().format(rows)
+                                      + " of "
+                                      + java.text.NumberFormat.getIntegerInstance().format(total)
                                       + " rows checked");
                           });
               b.load(db.getReadableDatabase(), places);
               b.progress = null;
+              runOnUiThread(
+                  () -> {
+                    if (!isDestroyed() && token == ticket && busy)
+                      progress.setText(
+                          "Saved rows read · calculating survey coverage and matches…");
+                  });
             }
             CumulativeSite summary =
                 new CumulativeSite(b, state, site, CumulativeSite.members(b, state, site));
@@ -220,6 +233,7 @@ public final class LocationActivity extends Activity {
     ui.pair(head, "Select location", this::selectPlace, "New location", this::newPlace);
     if (loc.isEmpty()) return;
     ui.button(head, "Add existing surveys to baseline", true, () -> openCatalog(false));
+    ui.button(head, "Automatic GPS matching", false, this::gpsSettings);
     ui.pair(
         head, "Find surveys likely taken here", () -> openCatalog(true), "Compare", this::compare);
     long latest = 0;
@@ -579,6 +593,80 @@ public final class LocationActivity extends Activity {
         + (s.limitation.isEmpty() ? "" : " · " + s.limitation);
   }
 
+  void gpsSettings() {
+    final String target = loc;
+    ReceiverPlace p = ReceiverPlace.forSite(this, target);
+    android.content.SharedPreferences prefs = getSharedPreferences(SurveyLocation.PREF, 0);
+    boolean enabled = prefs.getBoolean(GpsSurveyLocation.OPT_IN + target, false);
+    LinearLayout f = RegistryForms.form(this);
+    ui.info(
+        f,
+        p == null
+            ? "Save this location’s receiver coordinates and radius first."
+            : "Receiver footprint · "
+                + p.name
+                + " · "
+                + (int) p.radius
+                + " m · automatic matching "
+                + (enabled ? "on" : "off"));
+    ui.info(
+        f,
+        "When every measured part of a completed survey has recent GPS inside one enabled place,"
+            + " Pocket adds the survey to its location history. A gap, boundary crossing or"
+            + " overlapping match leaves it for review. Trusted references require separate"
+            + " approval.");
+    ui.info(
+        f,
+        "For future recordings choose Location → Match saved GPS places. In a coverage cycle select"
+            + " Record receiver GPS. Other recorders can use the phone’s concurrently recorded"
+            + " GPS.");
+    AlertDialog d =
+        new AlertDialog.Builder(this)
+            .setTitle("Automatic GPS matching · " + place())
+            .setView(RegistryForms.scroll(this, f))
+            .setNegativeButton("Close", null)
+            .create();
+    if (p != null)
+      ui.button(
+          f,
+          "View GPS-matched readings",
+          false,
+          () -> {
+            d.dismiss();
+            places.period(p);
+          });
+    if (p == null)
+      ui.button(
+          f,
+          "Define this GPS footprint",
+          true,
+          () -> {
+            d.dismiss();
+            places.define(target, this::gpsSettings);
+          });
+    if (p != null || enabled)
+      ui.button(
+          f,
+          enabled ? "Turn off automatic GPS matching" : "Enable for future recordings",
+          true,
+          () -> {
+            SharedPreferences.Editor changes =
+                prefs.edit().putBoolean(GpsSurveyLocation.OPT_IN + target, !enabled);
+            if (!enabled)
+              changes.putString("selected", SurveyLocation.GPS).putBoolean("auto", false);
+            changes.apply();
+            d.dismiss();
+            android.widget.Toast.makeText(
+                    this,
+                    enabled
+                        ? "GPS matching disabled for this location"
+                        : "Future recordings default to matching saved GPS places",
+                    android.widget.Toast.LENGTH_LONG)
+                .show();
+          });
+    d.show();
+  }
+
   void survey(HistoricalSurveys.Survey s) {
     showText(
         s.title(),
@@ -601,6 +689,7 @@ public final class LocationActivity extends Activity {
             + s.excluded
             + " cached or non-measured rows\n"
             + suggestions.get(s.id)
+            + (s.gpsDecision.isEmpty() ? "" : "\nGPS contribution · " + s.gpsDecision)
             + (s.snapshot
                 ? "\nSnapshot membership evidence\n" + String.join("\n", s.snapshotIds)
                 : ""));

@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## GPS contribution acceptance
+
+Test an owner-defined footprint on code 28, record a bounded receiver cycle with GPS, confirm the fraction of surveys assigned or left for review, and verify that a boundary crossing and an uncovered interval leave their evidence available. [Operator steps](docs/validation/cumulative-locations.md)
+
 ## RC4.22 acceptance
 
 The owner-signed in-place update and physical Home catalog check passed. Select a small independently recognized Home time window, review its contributing rows in Baseline integrity, export revisions and compare after restart. A physical reboot requires a convenient owner window. Test recurring root coverage separately with the existing independent backend guard, an authorized receiver footprint and a verified alternate connection. [Handset evidence](DEVICE.md)

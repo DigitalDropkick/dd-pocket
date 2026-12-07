@@ -22,6 +22,15 @@ final class ReceiverPlace {
             throw new IllegalArgumentException("Invalid receiver footprint");
     }
     static SharedPreferences prefs(Context c) {return c.getSharedPreferences("receiver-places",0);}
+    static ReceiverPlace forSite(Context c,String site) {
+        ReceiverPlace found=null;
+        for(String name:names(c)) {
+            if(!name.equalsIgnoreCase(site)) continue;
+            if(found!=null) return null;
+            found=read(c,name);
+        }
+        return found;
+    }
     void save(Context c) throws JSONException {
         prefs(c).edit().putString("place/"+name,new JSONObject().put("lat",lat).put("lon",lon)
                 .put("radius",radius).put("error",centreError).toString()).putString("selected",name).apply();

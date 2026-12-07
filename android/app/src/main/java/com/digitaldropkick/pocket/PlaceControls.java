@@ -32,9 +32,11 @@ final class PlaceControls {
         ui.button(f,"Define a receiver place",false,()->{dialog.dismiss();define();});
         dialog.show();
     }
-    private void define(){
+    private void define(){define("",this::open);}
+    void define(String site,Runnable done){
         LinearLayout f=RegistryForms.form(a);
-        EditText name=RegistryForms.input(f,"Place name","");name.setHint("Home");
+        EditText name=RegistryForms.input(f,"Place name",site);name.setHint("Home");
+        if(!site.isEmpty())name.setEnabled(false);
         EditText lat=RegistryForms.input(f,"Centre latitude",""), lon=RegistryForms.input(f,"Centre longitude","");
         EditText error=RegistryForms.input(f,"Centre uncertainty in metres","");error.setHint("Enter a measured uncertainty");
         Spinner radius=RegistryForms.options(f,"Receiver footprint","15 m","25 m","50 m","100 m","250 m");
@@ -63,11 +65,11 @@ final class PlaceControls {
         d.show();d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 String key=name.getText().toString().trim();
-                if(ReceiverPlace.read(a,key)!=null){name.setError("A place with this name already exists");return;}
+                for(String existing:ReceiverPlace.names(a))if(existing.equalsIgnoreCase(key)){name.setError("A place with this name already exists");return;}
                 int m=new int[]{15,25,50,100,250}[radius.getSelectedItemPosition()];
                 ReceiverPlace p=new ReceiverPlace(key,Double.parseDouble(lat.getText().toString()),Double.parseDouble(lon.getText().toString()),m,Double.parseDouble(error.getText().toString()));
                 if(p.centreError>=m){status.setText("Centre uncertainty covers the footprint. Choose a larger radius or a more accurate fix.");return;}
-                p.save(a);d.dismiss();open();
+                p.save(a);d.dismiss();done.run();
             }catch(Exception invalid){status.setText("Enter a name, valid coordinates and a non-negative uncertainty.");}
         });
     }
@@ -103,7 +105,7 @@ final class PlaceControls {
             period=p.getInt("cycle",10)*Rounds.MINUTE;last=Math.max(0,end-start-(stop==0?0:1))/period;
         }
     }
-    private void period(ReceiverPlace place){
+    void period(ReceiverPlace place){
         new AlertDialog.Builder(a).setTitle(place.name+" · saved receiver readings")
                 .setItems(new String[]{"Last 24 hours","Last seven days","All retained dates"},(d,i)->analyze(place,i))
                 .setNegativeButton("Back",(d,w)->open()).show();

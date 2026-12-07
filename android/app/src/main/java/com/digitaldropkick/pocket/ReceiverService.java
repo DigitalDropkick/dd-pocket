@@ -396,6 +396,8 @@ public final class ReceiverService extends Service {
                                             .put("lat", l.getLatitude())
                                             .put("lon", l.getLongitude())
                                             .put("accuracy_m", l.getAccuracy())
+                                            .put("provider", l.getProvider())
+                                            .put("mock", l.isMock())
                                             .put("time", now() - age / 1e9);
                             if (!RfEvidence.validFix(v)) return;
                             db.journal(session.getString("id"), "fix", RfEvidence.ms(v, "time"), v);

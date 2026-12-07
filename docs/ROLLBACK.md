@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.22.1 GPS contribution
+
+The code 28 candidate uses schema 13. To stop future matches at a location, open **Locations / Baselines → Automatic GPS matching → Turn off automatic GPS matching**. Review a previous assignment through the existing revision history or remove the selected association. An in-place binary recovery from code 28 needs a compatible owner-signed build of RC4.22 product `f79e2bd` with a version code of at least 29. Preserve the original measurement journals, backup and all subsequent revisions.
+
 ## RC4.22 cumulative site history
 
 For this release, a verified private online backup from immediately before the installed code 27 upgrade is in the owner's Termux home under `~/.local/share/dd-pocket-owner-backups/`. All original observation records were compared after launch. Retain this checkpoint alongside the original archives and owner-signed APKs.
