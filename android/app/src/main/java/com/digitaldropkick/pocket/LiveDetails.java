@@ -514,12 +514,7 @@ final class LiveDetails {
         action(
                 body,
                 "Raw observation",
-                () ->
-                        new AlertDialog.Builder(owner)
-                                .setTitle("Local measurement record")
-                                .setMessage(measured.toString())
-                                .setPositiveButton("Done", null)
-                                .show());
+                () -> ObservationGuide.show(owner, measured));
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);

@@ -183,5 +183,6 @@ public final class MonitorBridge extends BroadcastReceiver {
                 .putString("result." + action, result.toString())
                 .putLong("done." + action, SystemClock.elapsedRealtime())
                 .apply();
+        RoundNative.idleReceipt(context,action,result);
     }
 }

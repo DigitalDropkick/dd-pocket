@@ -80,7 +80,7 @@ final class FieldPanel {
                     environment,
                     "Open overview",
                     openOverview,
-                    "Signal radar",
+                    "Around me · radar",
                     () -> a.go("Live"));
             u.actions(environment, "Live readings",
                     () -> a.startActivity(new Intent(a, AwarenessActivity.class).putExtra("readings", true)),
@@ -742,12 +742,7 @@ final class FieldPanel {
                                             "Raw advertisement, timestamps, units and source"
                                                     + " fields",
                                             RfPlot.TEXT,
-                                            () -> {
-                                                try {
-                                                    a.dialog("Observation evidence", e.toString(2));
-                                                } catch (Exception ignored) {
-                                                }
-                                            });
+                                            () -> ObservationGuide.show(a, e));
                                     ScrollView sc = new ScrollView(a);
                                     sc.addView(body);
                                     new AlertDialog.Builder(a)

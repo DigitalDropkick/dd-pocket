@@ -60,6 +60,7 @@ public final class AwarenessActivity extends Activity {
     private final java.util.function.Consumer<EnvironmentState> stateListener =
             this::environmentChanged;
     private EnvironmentOverview overview;
+    private NearbyPanel nearby;
     private LinearLayout livePage, overviewPage, readingPage;
     private LiveReadings readings;
     private RecordingPanel recordingPanel;
@@ -172,6 +173,7 @@ public final class AwarenessActivity extends Activity {
         }
         LinearLayout host = ui.body;
         if (enrollment == null) {
+            nearby = new NearbyPanel(this, ui, e -> details.show(e), () -> engine.invalidate());
             ui.pair(
                     ui.body,
                     "Environmental overview",
@@ -361,6 +363,7 @@ public final class AwarenessActivity extends Activity {
         if (!active || bluetoothEnrollment || overview == null) return;
         if (recordingPanel != null) recordingPanel.update(state);
         if (state == null) {
+            nearby.show(null,false);
             storageStatus = "\n" + engine.diagnosticError();
             reviewButton.setEnabled(false);
             reviewButton.setText("Identity review unavailable");
@@ -370,6 +373,7 @@ public final class AwarenessActivity extends Activity {
         }
         receiverHealth = state.health;
         EnvironmentState shown = held == null ? state : held.state;
+        nearby.show(shown,held!=null);
         int newcomers = shown.reviewNew.size();
         reviewButton.setEnabled(newcomers > 0);
         reviewButton.setText(newcomers == 0 ? "No new identities to review" : "Review new identities · " + newcomers);
@@ -378,16 +382,17 @@ public final class AwarenessActivity extends Activity {
         overview.show(shown);
         if (readingPage.getVisibility() == android.view.View.VISIBLE) readings.show(shown);
         JSONObject h = state.health.optJSONObject("beacon-stream");
-        boolean monitor =
+        boolean monitor = RoundNative.busy(this) ||
                 h != null
                         && Arrays.asList("listening", "restoring").contains(h.optString("state"))
                         && RfEvidence.recent(h.optLong("heartbeat"), state.generated, 10000);
-        if (bleOn && recordingSource(RfEvidence.BLE) && callback != null) {
+        if (bleOn && (recordingSource(RfEvidence.BLE) || Rounds.active(this)) && callback != null) {
             stopBle();
             bleStatus = "Using the persistent recorder";
         }
         if (bleOn
                 && !recordingSource(RfEvidence.BLE)
+                && !Rounds.active(this)
                 && callback == null
                 && bleStatus.equals("Using the persistent recorder")) startBle();
         if (wifiOn && recordingSource(RfEvidence.WIFI) && wifi != null) {
@@ -639,6 +644,7 @@ public final class AwarenessActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
         super.onRequestPermissionsResult(code, names, grants);
+        if(code==ReceiverCamera.PERMISSION && nearby!=null){nearby.camera.permission(granted(Manifest.permission.CAMERA));return;}
         if (code == SignalLocator.CAMERA_PERMISSION && radar != null) {
             radar.cameraPermission(granted(Manifest.permission.CAMERA));
             return;
@@ -708,7 +714,7 @@ public final class AwarenessActivity extends Activity {
     }
 
     private void startBle() {
-        if (recordingSource(RfEvidence.BLE)) {
+        if (!bluetoothEnrollment && (recordingSource(RfEvidence.BLE) || Rounds.active(this))) {
             bleStatus = "Using the persistent recorder";
             return;
         }
@@ -731,7 +737,7 @@ public final class AwarenessActivity extends Activity {
                                     try {
                                         JSONObject e =
                                                 BleEvents.observation(
-                                                        value, "passive", start, false, false);
+                                                        value, "passive", start, !getSystemService(android.os.PowerManager.class).isInteractive(), false);
                                         if (e != null) {
                                             radar.liveAdvertisement(
                                                     e.getString("addr"),
@@ -776,6 +782,7 @@ public final class AwarenessActivity extends Activity {
     }
 
     private void startWifi() {
+        if (RoundNative.busy(this)) { wifiStatus="Paused during native Wi-Fi and recovery";return; }
         if (recordingSource(RfEvidence.WIFI)) {
             wifiStatus = "Using the persistent recorder";
             return;
@@ -975,6 +982,7 @@ public final class AwarenessActivity extends Activity {
         stopBle();
         stopWifi();
         stopRadio();
+        if (nearby != null) nearby.background();
         details.close();
         if (!bluetoothEnrollment) {
             engine.sampleListener(cameraSample, false);
@@ -992,6 +1000,7 @@ public final class AwarenessActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (nearby != null) nearby.close();
         if (bluetoothEnrollment)
             worker.execute(
                     () -> {

@@ -1,0 +1,73 @@
+package com.digitaldropkick.pocket;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.hardware.usb.*;
+import android.widget.*;
+import java.util.*;
+
+final class RoundControls {
+    final Activity a;final PocketUi ui;
+    RoundControls(Activity a,PocketUi ui){this.a=a;this.ui=ui;}
+    CheckBox choice(LinearLayout f,String label,boolean selected){
+        CheckBox box=new CheckBox(a);box.setText(label);box.setChecked(selected);f.addView(box);return box;
+    }
+    void open(){
+        LinearLayout f=RegistryForms.form(a);
+        SharedPreferences p=Rounds.prefs(a);
+        boolean active=Rounds.active(a);
+        ui.info(f,Rounds.status(a));
+        ui.info(f,p.getString("nativeNote","Native beacon slot has no receipt yet"));
+        if(!p.getString("usbNote","").isEmpty())ui.info(f,p.getString("usbNote",""));
+        if(active){
+            new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f))
+                    .setNegativeButton("Close",null).setPositiveButton("Stop and save",(d,w)->
+                        a.startService(new Intent(a,FieldCaptureService.class).setAction(Rounds.STOP))).show();return;
+        }
+        Spinner cycle=RegistryForms.options(f,"Cycle interval","10 minutes","15 minutes");
+        cycle.setSelection(p.getInt("cycle",10)==15?1:0);
+        Spinner length=RegistryForms.options(f,"Recording duration","One cycle","30 minutes","1 hour","Until I stop");
+        ui.info(f,"BLE listens continuously. Managed Wi-Fi requests a scan about once a minute when available. Android can throttle requests. Classic uses the last 30 seconds when Bluetooth is free.");
+        CheckBox classic=choice(f,"Include Bluetooth Classic inquiry",false);
+        CheckBox gps=choice(f,"Record receiver GPS",false);
+        UsbManager manager=a.getSystemService(UsbManager.class);
+        List<UsbDevice> radios=manager==null?Collections.emptyList():ReceiverService.radios(manager);
+        List<String> choices=new ArrayList<>();choices.add("Off");
+        for(UsbDevice usb:radios)choices.add("USB receiver "+usb.getDeviceId()+(manager.hasPermission(usb)?" · authorized":" · needs permission"));
+        Spinner radio=RegistryForms.options(f,"LoRa receiver",choices.toArray(new String[0]));
+        EditText antenna=RegistryForms.input(f,"Antenna label",a.getSharedPreferences("command-center",0).getString("antenna","mobile"));
+        ReceiverPlace place=ReceiverPlace.selected(a);
+        CheckBox root=choice(f,"Include guarded root Wi-Fi beacons each cycle",false);
+        ui.info(f,place==null?"For root slots, first set a receiver place under My places.":"Root slots authorized only inside "+place.name+" · "+(int)place.radius+" m receiver footprint.");
+        root.setOnCheckedChangeListener((b,on)->{if(on)gps.setChecked(true);});
+        ui.info(f,"A root slot briefly disconnects managed Wi-Fi. Each slot requires a fresh GPS fix inside the selected place, an owned alternate peer and a verified recovery path. Missing checks skip that slot. An unverified restoration stops automatic cycles.");
+        AlertDialog d=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f)).setPositiveButton("Start cycle",null).setNegativeButton("Cancel",null).create();d.show();
+        d.getButton(-1).setOnClickListener(v->{
+            List<String> permissions=new ArrayList<>();
+            for(String permission:new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION})
+                if(a.checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)permissions.add(permission);
+            if(permissions.contains(Manifest.permission.ACCESS_FINE_LOCATION))permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            if(!permissions.isEmpty()){a.requestPermissions(permissions.toArray(new String[0]),71);return;}
+            int minutes=cycle.getSelectedItemPosition()==0?10:15;
+            boolean withRoot=root.isChecked(),withGps=gps.isChecked();
+            if(withRoot&&(place==null||!withGps||RoundNative.busy(a))){RegistryForms.error(a,"Select a receiver place, enable GPS and verify any previous recovery first.");return;}
+            String label=antenna.getText().toString().trim();
+            if(!label.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,39}")){antenna.setError("Use a short antenna name with letters, numbers, underscores or dashes.");return;}
+            UsbDevice selected=radio.getSelectedItemPosition()==0?null:radios.get(radio.getSelectedItemPosition()-1);
+            if(selected!=null&&!manager.hasPermission(selected)){
+                RegistryForms.error(a,"Use Live’s USB permission control for this radio, then start the cycle.");return;
+            }
+            Intent i=new Intent(a,FieldCaptureService.class).setAction(Rounds.ACTION)
+                    .putExtra("cycle",minutes).putExtra("minutes",new int[]{minutes,30,60,0}[length.getSelectedItemPosition()])
+                    .putExtra("classic",classic.isChecked()).putExtra("radio",selected!=null).putExtra("device",selected==null?-1:selected.getDeviceId())
+                    .putExtra("antenna",label).putExtra("gps",withGps).putExtra("root",withRoot).putExtra("rootSite",place==null?"":place.name);
+            Runnable go=()->{try{a.startForegroundService(i);d.dismiss();}catch(RuntimeException failure){RegistryForms.error(a,"Android declined the recording service.");}};
+            if(withRoot)new AlertDialog.Builder(a).setTitle("Authorize recurring monitor mode at "+place.name+"?")
+                    .setMessage("Each cycle can briefly interrupt the OnePlus Wi-Fi connection for a two-frequency beacon survey. Keep the verified alternate link available. Stop and save ends the schedule.")
+                    .setPositiveButton("Authorize this run",(dialog,w)->go.run()).setNegativeButton("Cancel",null).show();
+            else go.run();
+        });
+    }
+}

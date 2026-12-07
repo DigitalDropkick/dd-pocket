@@ -206,6 +206,17 @@ public final class ReceiverService extends Service {
 
     private void handle(Intent i) throws Exception {
         String op = i == null ? "restore" : i.getAction();
+        String roundOwner = i == null ? "" : i.getStringExtra("round_owner");
+        if (roundOwner == null) roundOwner = "";
+        if ("start".equals(op) && !roundOwner.isEmpty()
+                && !roundOwner.equals(Rounds.prefs(this).getString("id",""))) {
+            if (session==null && !temporary) stopSelf();
+            return;
+        }
+        if ("stopRound".equals(op) && temporary) {
+            stopSelf();
+            return;
+        }
         if (temporary) {
             if (!"start".equals(op) && !"restore".equals(op)) return;
             endTemporary();
@@ -223,6 +234,10 @@ public final class ReceiverService extends Service {
                 paused = session.optBoolean("paused");
                 if (session.optInt("boot", -2) != boot() || deadline <= mono()) {
                     finish("interrupted", "Previous process ended before its final receipt");
+                    return;
+                }
+                if ("stopRound".equals(op) && !roundOwner.isEmpty() && roundOwner.equals(session.optString("round_owner"))) {
+                    finish("stopped","Coverage cycle ended");
                     return;
                 }
                 if (!paused) state("opening", "Service restarted · gap in observation");
@@ -262,9 +277,20 @@ public final class ReceiverService extends Service {
                             .put("deadline_elapsed", deadline)
                             .put("state", "opening")
                             .put("selected", selected);
+            if (!roundOwner.isEmpty()) {
+                session.put("round_owner",roundOwner);
+                CycleCoverage.link(db,roundOwner,session.getString("id"),"USB / GPS");
+            }
             loadCounters();
             state("opening", "Operator started receiver survey");
             beginInputs();
+        } else if (session != null && "stopRound".equals(op) && !roundOwner.isEmpty()
+                && roundOwner.equals(session.optString("round_owner"))) {
+            finish("stopped","Coverage cycle ended");
+            return;
+        } else if (session != null && "start".equals(op) && !roundOwner.isEmpty()
+                && !roundOwner.equals(session.optString("round_owner"))) {
+            Rounds.prefs(this).edit().putString("usbNote","Existing receiver survey retains USB and its selected GPS settings").apply();
         } else if (session != null
                 && i != null
                 && session.getString("id").equals(i.getStringExtra("sid"))) {

@@ -296,6 +296,7 @@ public final class CommandActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String next = intent.getStringExtra("section");
+        if ("Inventory".equals(next) && intent.getBooleanExtra("ble_inventory", false)) { panel.source=RfEvidence.BLE; panel.page=0; }
         if ("Inventory".equals(next) && intent.getBooleanExtra("wifi_inventory", false)) { panel.source = RfEvidence.WIFI; panel.page = 0; }
         if (LIVE_RETURN_PAGES.contains(next)) go(next);
     }

@@ -489,11 +489,8 @@ public final class MeshWorkspace extends Activity {
                     runOnUiThread(
                             () -> {
                                 if (!isFinishing() && !isDestroyed())
-                                    alert(
-                                            evidence == null
-                                                    ? "Retained measurement"
-                                                    : "Recorded receiver packet",
-                                            evidence == null ? e.toString() : evidence);
+                                    try {ObservationGuide.show(this,evidence==null?e:new JSONObject(evidence));}
+                                    catch(org.json.JSONException invalid){alert("Original receiver evidence",evidence);}
                             });
                 });
     }

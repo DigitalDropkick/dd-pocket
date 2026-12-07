@@ -197,12 +197,7 @@ final class LiveReadings {
                                         : ""))
                 .setNeutralButton(
                         "Evidence fields",
-                        (d, w) ->
-                                new AlertDialog.Builder(owner)
-                                        .setTitle("Reading evidence")
-                                        .setMessage(row.toString())
-                                        .setPositiveButton("Close", null)
-                                        .show())
+                        (d, w) -> ObservationGuide.show(owner, row))
                 .setNegativeButton("Signal details", (d, w) -> details.show(row))
                 .setPositiveButton("Close", null)
                 .show();

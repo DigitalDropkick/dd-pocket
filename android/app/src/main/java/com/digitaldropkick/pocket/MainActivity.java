@@ -354,7 +354,7 @@ public final class MainActivity extends Activity {
     private void publish(ScanResult result) {
         String session = radarSession;
         try {
-            JSONObject e = BleEvents.observation(result, session, radarStart, false, false);
+            JSONObject e = BleEvents.observation(result, session, radarStart, !getSystemService(android.os.PowerManager.class).isInteractive(), false);
             if (e == null) {
                 radarHealth.setText("Radar excluded " + (++timingExcluded) + " callbacks with unavailable or out-of-session measurement time.");
                 return;

@@ -14,6 +14,8 @@ final class EnvironmentState {
             strongest = new LinkedHashMap<>();
     final Map<String, List<JSONObject>> sourcesByIdentity = new LinkedHashMap<>();
     final Map<String, List<double[]>> histories = new HashMap<>();
+    final Map<String, List<double[]>> boundaryHistories = new HashMap<>();
+    NearbySignals nearby;
     final Map<String, Integer> bySource = new LinkedHashMap<>();
     final Map<String, int[]> activity = new LinkedHashMap<>();
     final Map<String, Long> receivedRows = new LinkedHashMap<>();
@@ -22,6 +24,7 @@ final class EnvironmentState {
             expectations = new TreeSet<>();
     final List<String> missing = new ArrayList<>(), insufficient = new ArrayList<>();
     final List<JSONObject> events = new ArrayList<>();
+    final Map<String,ReceiverChart.Bin[]> signalBins = new LinkedHashMap<>();
     final int[] trend = new int[5];
     final JSONObject health;
     int unclassified, expected, newHere;
@@ -149,6 +152,7 @@ final class EnvironmentState {
                     int mhz = frequencyOf(c.getString(5));
                     if (mhz > 0) s.measuredFrequencies.add(mhz);
                 }
+                ReceiverChart.measure(s.signalBins, src, now, c.getLong(2), c.isNull(3) ? Double.NaN : c.getDouble(3));
                 Stats v = stats.computeIfAbsent(key, k -> new Stats(src, addr));
                 v.add(
                         c.getLong(2),
@@ -185,6 +189,8 @@ final class EnvironmentState {
                             .put("plot_rssi", v.smooth);
                 v.latest = row;
                 s.histories.put(v.src + "|" + v.addr, new ArrayList<>(v.history));
+                if (!v.boundaryHistory.isEmpty())
+                    s.boundaryHistories.put(v.src + "|" + v.addr, new ArrayList<>(v.boundaryHistory));
                 s.current.putIfAbsent(id, row);
                 if (!RfEvidence.recent(v.at, now, RfEvidence.freshFor(v.src))) continue;
                 s.sourcesByIdentity.computeIfAbsent(id, k -> new ArrayList<>()).add(row);
@@ -321,6 +327,7 @@ final class EnvironmentState {
         double min, max, total, smooth, last, lastDelta;
         boolean interfaceChanged;
         final ArrayDeque<double[]> history = new ArrayDeque<>();
+        final ArrayDeque<double[]> boundaryHistory = new ArrayDeque<>();
 
         Stats(String src, String addr) {
             this.src = src;
@@ -346,6 +353,13 @@ final class EnvironmentState {
             total += signal;
             if (history.size() == 32) history.removeFirst();
             history.addLast(new double[] {t, signal});
+            if (RfEvidence.BLE.equals(src)) {
+                // One actual sample per second avoids a busy advertiser using the whole time window in a burst.
+                if (!boundaryHistory.isEmpty() && (long)boundaryHistory.peekLast()[0] / 1000 == t / 1000)
+                    boundaryHistory.removeLast();
+                if (boundaryHistory.size() == 31) boundaryHistory.removeFirst();
+                boundaryHistory.addLast(new double[] {t, signal});
+            }
         }
     }
 }

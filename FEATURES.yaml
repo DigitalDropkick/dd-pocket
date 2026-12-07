@@ -1009,3 +1009,36 @@ features:
     evidence: ["docs/validation/asset-discovery.md"]
     limitations: "Already-connected accessories may produce no receivable advertisements. Exact assignments require review."
     status: "partial"
+  - id: live.nearby-evidence
+    profile: env
+    purpose: "Counts fresh and earlier radio identities and compares calibrated BLE signal, with chart, camera and explained fields"
+    entry_points: ["Live → Explore signals, Signal chart, Camera overlay or Raw observation"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/NearbyPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/NearbySignals.java", "android/app/src/main/java/com/digitaldropkick/pocket/ObservationGuide.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverChart.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverCamera.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
+    emulator: "pending · new route acceptance"
+    physical: "pending · owner-signed release"
+    evidence: ["docs/validation/nearby-rounds.md"]
+    limitations: "Unknown transmitter range remains unresolved. A source contributes coverage only when evidence is available."
+    status: "partial"
+  - id: field.coverage-cycle
+    profile: field
+    purpose: "Schedules bounded or operator-stopped rounds and counts measurements from the sessions each cycle owns"
+    entry_points: ["Live → Coverage cycle or Cycle evidence"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/Rounds.java", "android/app/src/main/java/com/digitaldropkick/pocket/CycleCoverage.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
+    emulator: "pending · new route acceptance"
+    physical: "pending · owner-signed release"
+    evidence: ["docs/validation/nearby-rounds.md"]
+    limitations: "Unknown transmitter range remains unresolved. A source contributes coverage only when evidence is available."
+    status: "partial"
+  - id: gps.receiver-place
+    profile: gps
+    purpose: "Groups measured local survey rows by a timestamped GPS fix and owner-defined receiver footprint"
+    entry_points: ["Live → My places"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java", "android/app/src/main/java/com/digitaldropkick/pocket/PlaceControls.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
+    emulator: "pending · new route acceptance"
+    physical: "pending · owner-signed release"
+    evidence: ["docs/validation/nearby-rounds.md"]
+    limitations: "Unknown transmitter range remains unresolved. A source contributes coverage only when evidence is available."
+    status: "partial"

@@ -228,6 +228,9 @@ final class EnvironmentEngine {
                                         health);
 
                         identityReview.project(s, disk.getReadableDatabase(), opened);
+                        int metres = context.getSharedPreferences("command-center", 0).getInt("perimeter", 12);
+                        s.nearby = NearbySignals.project(s, metres,
+                                NearbySignals.references(disk.getReadableDatabase(), metres));
                         arrivals.keySet().retainAll(s.observed);
                         for (String id : s.observed) {
                             JSONObject current = s.current.get(id);
