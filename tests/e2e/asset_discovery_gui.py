@@ -158,7 +158,8 @@ def run(apk):
         )
     time.sleep(2)
     tap("Compare current signals with this place")
-    assert ui(textContains="1 new to saved visits").wait(timeout=6)
+    assert ui(textContains="1 without comparable site history").wait(timeout=6)
+    assert ui(textContains="0 new to saved visits").exists
     tap("Close")
     tap(asset + " · 2 identities")
     assert ui(textContains="1 RSSI values").wait(timeout=6)

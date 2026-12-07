@@ -701,7 +701,15 @@ public final class InventoryCoverage extends Activity {
                             prior == null ? new JSONObject() : prior.getJSONObject("identities");
                     JSONObject imported = metadata.optJSONObject("site_visits");
                     JSONObject surveys = imported == null ? null : imported.optJSONObject(historyLabel(selected, place));
-                    List<String> newest = new ArrayList<>(), repeat = new ArrayList<>();
+                    Set<String> coveredRoles = new HashSet<>();
+                    for (JSONObject reference : new JSONObject[] {history, surveys}) {
+                        if (reference == null) continue;
+                        reference.keys().forEachRemaining(key -> {
+                            int split = key.indexOf('|');
+                            if (split > 0) coveredRoles.add(key.substring(0, split));
+                        });
+                    }
+                    List<String> newest = new ArrayList<>(), repeat = new ArrayList<>(), uncovered = new ArrayList<>();
                     for (Map.Entry<String, JSONObject> entry : snapshot.current.entrySet()) {
                         JSONObject row = entry.getValue();
                         String key = entry.getKey();
@@ -711,8 +719,11 @@ public final class InventoryCoverage extends Activity {
                                         seen, now, RfEvidence.freshFor(row.optString("src"))))
                             continue;
                         boolean earlier = history.has(key) || (surveys != null && surveys.has(key));
+                        boolean comparable = coveredRoles.contains(AssetRegistry.protocol(row.optString("src")));
+                        String label = earlier ? "Previously seen" : comparable ? "New to saved visits"
+                                : "No saved history for this radio";
                         String line =
-                                (earlier ? "Previously seen" : "New to saved visits")
+                                label
                                         + " · "
                                         + key
                                         + "\n"
@@ -720,12 +731,14 @@ public final class InventoryCoverage extends Activity {
                                                 "asset_name", row.optString("name", "Unnamed"))
                                         + " · "
                                         + when(seen);
-                        (earlier ? repeat : newest).add(line);
+                        (earlier ? repeat : comparable ? newest : uncovered).add(line);
                     }
                     Collections.sort(newest);
                     Collections.sort(repeat);
+                    Collections.sort(uncovered);
                     int newCount = newest.size();
                     newest.addAll(repeat);
+                    newest.addAll(uncovered);
                     render(
                             () -> {
                                 if (newest.isEmpty()) {
@@ -741,7 +754,9 @@ public final class InventoryCoverage extends Activity {
                                                         + newCount
                                                         + " new to saved visits, "
                                                         + repeat.size()
-                                                        + " previously seen")
+                                                        + " previously seen"
+                                                        + (uncovered.isEmpty() ? "" : ", " + uncovered.size()
+                                                                + " without comparable site history"))
                                         .setItems(
                                                 newest.toArray(new String[0]),
                                                 (d, i) ->
