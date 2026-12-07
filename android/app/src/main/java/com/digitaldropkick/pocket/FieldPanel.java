@@ -85,6 +85,7 @@ final class FieldPanel {
             u.actions(environment, "Live readings",
                     () -> a.startActivity(new Intent(a, AwarenessActivity.class).putExtra("readings", true)),
                     "Saved results", () -> a.savedResults("all"));
+            u.actions(environment,"Locations / Baselines",()->LocationActivity.open(a),null,null);
             u.actions(environment, "Asset coverage", () -> a.startActivity(new Intent(a, InventoryCoverage.class)),
                     "Export time window", () -> a.startActivity(new Intent(a, AnalysisExportActivity.class)
                     .putExtra("period", true)));
@@ -338,6 +339,7 @@ final class FieldPanel {
                         "Duration",
                         labels,
                         classic ? 0 : a.pref.getInt("duration/" + src, 1));
+        SurveyLocation location=new SurveyLocation(a,form);
         a.ui.label(
                 form,
                 classic
@@ -363,7 +365,7 @@ final class FieldPanel {
                             try {
                                 a.startForegroundService(
                                         new Intent(a, FieldCaptureService.class)
-                                                .setAction("observe")
+                                                .setAction("observe").putExtra("locationChoice",location.token())
                                                 .putExtra("seconds", secs[k])
                                                 .putExtra("ble", src.equals(RfEvidence.BLE))
                                                 .putExtra("wifi", wifi)

@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 7 · cumulative Home and historical evidence
+
+The independent review correctly identified that merely linking a historical survey did not project its observations and that live site evidence required recent state. The new historical path reads original survey observations independently of the live visit guard. Keep operator-reviewable assignments, site expectations, registry identity, ownership and historical familiarity separate. Checkpoint `024a01b` retains the multi-receiver UI and recovery-cycle changes.
+
+Synthetic GUI review exercised mixed receivers, a missing field run, cache and duplicate exclusion, membership-only snapshots, reviewed assignment, undo, duplicate-free restore and cold readback. The Acer reconciled the private 187,722-row observation export. An isolated emulator reproduced the four source totals from a de-identified projection. Separately, the physical code 26 registry export matched its reopened private database. [Detailed evidence and limitations](validation/cumulative-locations.md)
+
 ## December 7 UTC · permanent station pull and field screen
 
 An additional end-to-end first-import test used the real OnePlus and a disposable copy of the original six-row database. The dry run predicted 26 missing rows. The installed CLI imported 26, completed three legacy packet relationships, and independently verified all 32. The repeat transferred zero archives and inserted zero rows. The scheduled production check also remained current throughout.

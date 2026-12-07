@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 7 · signed code 26 registry verified
+
+With the owner's permission, the installed OnePlus exported its private registry using Android's local document picker. With no Pocket recording service running, Pocket was force-stopped and reopened. Independent local SQLite readback matched all 35 asset names and all 54 typed identity records in the exported JSON, including confidence, hostname and supporting evidence. The original export remains in Downloads/DD-Pocket-Inventory. This closes the previously pending RC4.21.1 export and cold-readback check. It does not validate code 27 on the handset.
+
+The original analysis export was read privately and its manifest verified. It contains 187,722 observations and 2,818 session events. No owner site associations were edited. Physical code 27 upgrade, location-revision readback after a handset reboot, camera use and supervised radio-cycle recovery remain pending. [Cumulative validation](docs/validation/cumulative-locations.md)
+
 ## December 7 UTC · OnePlus to station verification
 
 The physical OnePlus still reported RC4.21.1, code 26. Through its existing authorized SSH path, ser3d read a real outbox archive and verified the original bytes and internal SHA-256. The OnePlus itself retrieved the private field page, both sources and historical packet details. Two existing handset recordings were delivering fresh BLE and managed Wi-Fi rows during the test. The ordinary Termux shortcuts are `pocket-field` and `pocket-sync-status`. Browser interaction and screenshots were exercised on the Acer in a mobile viewport. [Hardware and browser checks](docs/validation/pocket-station.md)

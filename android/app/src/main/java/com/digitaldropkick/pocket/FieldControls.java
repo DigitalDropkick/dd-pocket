@@ -61,6 +61,7 @@ final class FieldControls {
             return;
         }
         LinearLayout f = form();
+        SurveyLocation location=new SurveyLocation(a,f);
         int[] secs = {30, 120, 300, 900, 1800};
         Spinner duration =
                 options(
@@ -125,7 +126,7 @@ final class FieldControls {
                             try {
                                 a.startForegroundService(
                                         new Intent(a, FieldCaptureService.class)
-                                                .setAction("observe")
+                                                .setAction("observe").putExtra("locationChoice",location.token())
                                                 .putExtra("seconds", secs[n])
                                                 .putExtra("wifi", wifi.isChecked())
                                                 .putExtra("ble", ble.isChecked()));

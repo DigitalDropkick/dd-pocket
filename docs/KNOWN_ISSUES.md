@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## Cumulative location evidence
+
+Older aggregate BLE archives may predate an explicit recording relationship. Capture timestamps on legacy native reports can have survey-level precision. A FieldKit scan with unknown cache age is reviewable but cannot establish fresh presence. A report location, an SSID or one mobile advertisement does not verify a receiver position. Backend-only captures first need to be opened under Saved results. Initial calculation on large histories runs on a background worker and shows progress. [Historical accounting](validation/cumulative-locations.md)
+
 ## Private station and mobile field view
 
 The live handset panel requires active durable recordings and a reachable phone. The station keeps its last verified state during a phone outage. Completed phone archives arrive on the next successful five-minute check. The local Android export badge changes only through its own trusted acknowledgement mechanism. Direct physical-touch acceptance of the new web screen and a new controlled mesh transfer are outstanding. [Field evidence and workarounds](validation/pocket-station.md)

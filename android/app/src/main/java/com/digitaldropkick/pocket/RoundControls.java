@@ -28,6 +28,7 @@ final class RoundControls {
         }
         Spinner cycle=RegistryForms.options(f,"Cycle interval","10 minutes","15 minutes");
         cycle.setSelection(p.getInt("cycle",10)==15?1:0);
+        SurveyLocation location=new SurveyLocation(a,f);
         Spinner length=RegistryForms.options(f,"Recording duration","One cycle","30 minutes","1 hour","Until I stop");
         ui.info(f,"BLE listens continuously. Managed Wi-Fi requests a scan about once a minute when available. Android can throttle requests. Classic uses the last 30 seconds when Bluetooth is free.");
         CheckBox classic=choice(f,"Include Bluetooth Classic inquiry",false);
@@ -59,7 +60,7 @@ final class RoundControls {
             if(selected!=null&&!manager.hasPermission(selected)){
                 RegistryForms.error(a,"Use Live’s USB permission control for this radio, then start the cycle.");return;
             }
-            Intent i=new Intent(a,FieldCaptureService.class).setAction(Rounds.ACTION)
+            Intent i=new Intent(a,FieldCaptureService.class).setAction(Rounds.ACTION).putExtra("locationChoice",location.token())
                     .putExtra("cycle",minutes).putExtra("minutes",new int[]{minutes,30,60,0}[length.getSelectedItemPosition()])
                     .putExtra("classic",classic.isChecked()).putExtra("radio",selected!=null).putExtra("device",selected==null?-1:selected.getDeviceId())
                     .putExtra("antenna",label).putExtra("gps",withGps).putExtra("root",withRoot).putExtra("rootSite",place==null?"":place.name);

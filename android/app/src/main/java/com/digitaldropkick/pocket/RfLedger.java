@@ -338,6 +338,7 @@ final class RfLedger extends SQLiteOpenHelper {
             }
         }
         endRun(id, outcome, measured, ended);
+        SurveyLocation.complete(this,id,"complete".equals(outcome) && measured>0);
         receipt(
                 source,
                 new JSONObject()

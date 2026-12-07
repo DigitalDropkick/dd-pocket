@@ -253,7 +253,7 @@ final class EnvironmentState {
         return s;
     }
 
-    private static int frequencyOf(String identity) {
+    static int frequencyOf(String identity) {
         try {
             int value = Integer.parseInt(identity.substring(identity.lastIndexOf('|') + 1));
             return value > 0 ? value : 0;

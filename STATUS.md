@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.22 cumulative locations candidate
+
+Home, vehicle and custom locations can accumulate reviewed historical surveys without replacing a trusted reference. The same workspace exposes evidence coverage, source-specific counts, overlapping visits, excluded cached readings, retained native reports and unmatched relationships. Local history revisions can be exported, verified and restored. The signed code 26 equipment registry was exported and independently read after a force-stop. [Operator workflow and evidence](docs/validation/cumulative-locations.md)
+
 ## Station sync and Field Activity deployed
 
 The owner-signed Android installation remains RC4.21.1, code 26. The private station now pulls every five minutes, and the OnePlus can open the live and historical field view through `pocket-field`. Production readback verified all 45 archived surveys, 99,726 raw rows and all 16 GPS-paired RF packets. Fixed-station live data and active handset recording counters use measured timestamps. [Operations and validation](docs/validation/pocket-station.md)

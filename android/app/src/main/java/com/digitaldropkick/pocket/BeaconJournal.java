@@ -91,7 +91,10 @@ final class BeaconJournal {
                         .contains(index.optString("state"))
                 && db.queryJson("SELECT row FROM receipt WHERE name=?", "beacon-complete/" + sid)
                                 .length()
-                        == 0) db.receipt("beacon-complete/" + sid, index);
+                        == 0) {
+            db.receipt("beacon-complete/"+sid,index);
+            SurveyLocation.complete(db,sid,"complete".equals(index.optString("state"))&&seq>0);
+        }
     }
 
     static JSONObject event(JSONObject f, String sid, String survey, long seq) throws Exception {

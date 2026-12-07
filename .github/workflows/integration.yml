@@ -24,6 +24,7 @@ jobs:
           "$RUNNER_TEMP/feature-inventory/bin/pip" install PyYAML==6.0.2
           "$RUNNER_TEMP/feature-inventory/bin/python" tests/e2e/catalog.py
           python3 tests/e2e/backup.py
+          python3 tests/e2e/location_scale.py
           python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
       - name: Locate the offline PCAP decoder
         shell: bash

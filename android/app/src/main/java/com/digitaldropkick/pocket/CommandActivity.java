@@ -100,6 +100,7 @@ public final class CommandActivity extends Activity {
         if (b == null) {
             String section = getIntent().getStringExtra("section");
             if (LIVE_RETURN_PAGES.contains(section)) page = section;
+            if ("Inventory".equals(section) && getIntent().getBooleanExtra("ble_inventory",false))panel.source=RfEvidence.BLE;
             if ("Inventory".equals(section) && getIntent().getBooleanExtra("wifi_inventory", false))
                 panel.source = RfEvidence.WIFI;
         }

@@ -76,6 +76,7 @@ public final class BaselineManager extends Activity {
         }
         ui = new PocketUi(this, "Baseline Manager", this::finish);
         setContentView(ui.root);
+        ui.button(ui.body,"Locations / Baselines",true,()->LocationActivity.open(this));
         siteTitle = ui.info(ui.body, "Loading site…");
         siteTitle.setTextSize(20);
         ui.pair(ui.body, "Select site", this::sites, "Create site", this::create);

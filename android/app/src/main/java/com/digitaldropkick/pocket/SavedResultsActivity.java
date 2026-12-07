@@ -322,6 +322,7 @@ public final class SavedResultsActivity extends Activity {
                         };
                     }
                     ReportModel detail = ReportModel.from(doc);
+                    LegacySiteSurveys.retain(ledger,doc);
                     return () -> {
                         model = detail;
                         detailFile = file;

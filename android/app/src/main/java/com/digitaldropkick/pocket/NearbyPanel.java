@@ -29,6 +29,7 @@ final class NearbyPanel {
         context=ui.info(box,"Recent signals will appear here as the receivers hear them.");
         ui.pair(box,"Explore signals",this::groups,"Signal chart",this::graph);
         ui.pair(box,"Coverage cycle",rounds::open,"My places",places::open);
+        ui.button(box,"Locations / Baselines",false,()->LocationActivity.open(a));
         cycle=ui.info(box,Rounds.status(a));
         ui.pair(box,"Camera overlay",camera::open,"Cycle evidence",places::cycleReport);
     }

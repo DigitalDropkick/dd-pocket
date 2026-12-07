@@ -66,6 +66,7 @@ public final class MainActivity extends Activity {
     private final java.util.concurrent.ExecutorService journalWorker =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private RfLedger ledger;
+    private SurveyLocation collectionPlace;
     private RadarPane radar;
     private TextView radarHealth;
     private String radarSession = "";
@@ -188,6 +189,7 @@ public final class MainActivity extends Activity {
         ledger = new RfLedger(this, false);
         ui=new PocketUi(this,"Bluetooth",()->{finishScan("stopped_for_dashboard");finish();});
         LinearLayout panel=ui.panel(ui.body);panel.addView(ui.text("Observation duration",17,PocketUi.INK,true));
+        collectionPlace=new SurveyLocation(this,panel);
         int selected=Math.min(3,Math.max(0,getPreferences(0).getInt("duration_index",0)));
         duration=ui.options(panel,"BLE observation duration",new String[]{"30 seconds","2 minutes","5 minutes","15 minutes"},selected);
         duration.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
@@ -283,6 +285,8 @@ public final class MainActivity extends Activity {
             catch(Exception e){status.setText("Cannot record session start. Check private storage.");return;}
             rows.clear();
             radarSession = java.util.UUID.randomUUID().toString();
+            final String surveyId=radarSession,locationChoice=collectionPlace.token();
+            journalWorker.execute(()->{try{SurveyLocation.remember(ledger,surveyId,locationChoice);}catch(Exception failure){radarError(surveyId);}});
             radarStart = Instant.parse(nextStart).toEpochMilli();
             timingExcluded = 0;
             lastReceipt = lastMeasurement = 0;
@@ -402,13 +406,16 @@ public final class MainActivity extends Activity {
         String sid = radarSession, state = "completed".equals(reason) ? "complete" :
                 reason.startsWith("stopped") ? "stopped" : "interrupted";
         long last = lastMeasurement;
+        final long startedAt=radarStart,endedAt=System.currentTimeMillis();final boolean wasTruncated=truncated;
         journalWorker.execute(() -> {
-            try { writeRadarHealth(sid, state, last); }
+            try { writeRadarHealth(sid, state, last); ledger.receipt("ble-window/"+sid,new JSONObject().put("state",state).put("start",startedAt).put("end",endedAt).put("truncated",wasTruncated)); SurveyLocation.complete(ledger,sid,"complete".equals(state)&&last>0); }
             catch (Exception failure) { radarError(sid); }
         });
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
             savedReport=archive.save(buildReport());
+            final String reportId="archive-"+savedReport.getFileName().toString().replace(".json","");
+            journalWorker.execute(()->{try{ledger.receipt("ble-original/"+reportId,new JSONObject().put("survey",sid));}catch(Exception e){radarError(sid);}});
             archiveStatus=" | saved locally";
             java.nio.file.Files.deleteIfExists(pending);
         } catch(Exception e){archiveStatus=" | archive write incomplete; use Export to retain this report";}

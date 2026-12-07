@@ -32,6 +32,7 @@ public final class FieldCaptureService extends Service {
     boolean restored, closing, locationForeground;
     private SharedPreferences round;
     private RoundNative nativeSlot;
+    private String locationChoice="";
     private boolean roundOwnsReceivers() { return !round.getString("id", "").isEmpty(); }
     // Android scanner callbacks run on the main looper. A completion enqueues its final batch
     // first.
@@ -160,6 +161,7 @@ public final class FieldCaptureService extends Service {
         }
         String op = i == null ? "" : i.getAction();
         int seconds = i == null ? 0 : i.getIntExtra("seconds", 0);
+        if ("observe".equals(op)||Rounds.ACTION.equals(op))locationChoice=i.getStringExtra("locationChoice");
         if (Rounds.ACTION.equals(op)) startRounds(i);
         if (Rounds.STOP.equals(op) || "stopAndroid".equals(op)) finishRounds("Stopped and saved");
         if ("stopAndroid".equals(op)) {
@@ -211,7 +213,7 @@ public final class FieldCaptureService extends Service {
         boolean receiver=i.getBooleanExtra("radio",false) || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",now).putLong("end",now+(total==0?cycle:total)*Rounds.MINUTE)
                 .putInt("cycle",cycle).putBoolean("continuous",total==0).putBoolean("root",useRoot)
-                .putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
+                .putString("locationChoice",locationChoice).putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
                 .putBoolean("roundRadio",i.getBooleanExtra("radio",false)).putBoolean("roundGps",i.getBooleanExtra("gps",false))
                 .putInt("roundDevice",i.getIntExtra("device",-1)).putString("roundAntenna",i.getStringExtra("antenna"))
                 .putLong("usbNext",0).putLong("boot",boot()).putInt("phase",-1)
@@ -276,7 +278,7 @@ public final class FieldCaptureService extends Service {
             String fail=nativeSlot.tick(now);
             String after=round.getString("nativeId","");
             if(!after.isEmpty() && !after.equals(before))io.post(()->{
-                try{CycleCoverage.link(db,owner,after,RfEvidence.NATIVE);}catch(Exception issue){fault();}
+                try{CycleCoverage.link(db,owner,after,RfEvidence.NATIVE);SurveyLocation.remember(db,after,round.getString("locationChoice",""));}catch(Exception issue){fault();}
             });
             if(!fail.isEmpty()){finishRounds(fail);return;}
         }
@@ -335,12 +337,14 @@ public final class FieldCaptureService extends Service {
 
     void begin(Slot slot, boolean restored) {
         String runOwner=round.getString("id","");
+        String chosen=runOwner.isEmpty()?locationChoice:round.getString("locationChoice","");
         if (restored) prefs.edit().putBoolean("gap/" + slot.id, true).apply();
         io.post(
                 () -> {
                     try {
                         db.startRun(slot.id, slot.start, slot.seconds, slot.source);
                         CycleCoverage.link(db,runOwner,slot.id,slot.source);
+                        if(!restored)SurveyLocation.remember(db,slot.id,chosen);
                     } catch (RuntimeException | JSONException failed) {
                         fault();
                         main.post(

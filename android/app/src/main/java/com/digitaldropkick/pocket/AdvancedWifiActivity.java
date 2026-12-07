@@ -32,6 +32,7 @@ public final class AdvancedWifiActivity extends Activity {
     private boolean openAfterRecovery;
     private Spinner profile;
     private EditText siteLabel;
+    private SurveyLocation collectionLocation;
     private Button reviewRun;
     private SharedPreferences prefs;
     private JSONObject ready = new JSONObject(), session = new JSONObject();
@@ -99,6 +100,7 @@ public final class AdvancedWifiActivity extends Activity {
         siteLabel.setText(prefs.getString("last_site",""));
         siteLabel.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
         ui.body.addView(siteLabel);
+        collectionLocation=new SurveyLocation(this,ui.body);
         start = ui.button(ui.body, "Start beacon survey", true, this::confirmStart);
         bridgeStatus = ui.info(ui.body, "");
         check = ui.button(ui.body, "Check backend and root", false, this::checkBridge);
@@ -445,6 +447,11 @@ public final class AdvancedWifiActivity extends Activity {
                         return;
                     }
                     id = UUID.randomUUID().toString().replace("-", "");
+                    String chosen=collectionLocation.token(), ownerId=id;
+                    java.util.concurrent.CompletableFuture.runAsync(()->{
+                        try(RfLedger db=new RfLedger(this,false)){SurveyLocation.remember(db,ownerId,chosen);}
+                        catch(Exception ex){runOnUiThread(()->notice("Could not save the location choice. Review this survey in Locations / Baselines."));}
+                    });
                     prefs.edit().putString("selected", id).apply();
                     session = new JSONObject();
                     readyAt = 0;
