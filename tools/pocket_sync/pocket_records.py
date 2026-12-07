@@ -61,6 +61,7 @@ class Survey:
     packets: int = 0
     excluded: Counter = field(default_factory=Counter)
     rows: dict = field(default_factory=dict)
+    summary: dict = field(default_factory=dict)
 
     def add(self, row):
         old = self.rows.setdefault(row["ident"], row)
@@ -182,8 +183,16 @@ def read_survey(path, session_id, receiver):
             if source != "android" and s.get("node") not in (None, "", receiver):
                 raise SyncError("Conflicting session receiver identity")
             survey = Survey(source)
+            survey.summary = {"version": 1, "ended": ended, "groups": {"Survey header": {"records": 1}}}
             while (event := next_row()) is not None:
                 survey.records += 1
+                group, signal = archive_group(source, event)
+                stats = survey.summary["groups"].setdefault(group, {"records": 0})
+                stats["records"] += 1
+                if signal is not None:
+                    stats["rssi_count"] = stats.get("rssi_count", 0) + 1
+                    stats["rssi_min"] = min(stats.get("rssi_min", signal), signal)
+                    stats["rssi_max"] = max(stats.get("rssi_max", signal), signal)
                 if source == "android" or event.get("kind") != "packet":
                     continue
                 survey.packets += 1
@@ -199,3 +208,27 @@ def read_survey(path, session_id, receiver):
         if summed.hexdigest().encode() != checksum[1]:
             raise SyncError("Survey journal SHA-256 mismatch")
         return survey
+
+
+def archive_group(source, event):
+    """Aggregate evidence without retaining radio identities, content or coordinates in the visual index."""
+    kind = event.get("kind")
+    record = event if source == "termux" else event.get("record")
+    record = record if isinstance(record, dict) else {}
+    if source == "android" and kind == "observation":
+        groups = {("Bluetooth LE", "advertisement"): "BLE advertisements",
+                  ("Android Wi-Fi", "platform_update"): "Wi-Fi scan updates",
+                  ("Android Wi-Fi", "platform_cache"): "Wi-Fi cached rows",
+                  ("Bluetooth Classic", "classic_response"): "Bluetooth Classic responses",
+                  ("Phone Bluetooth", "local_event"): "Local Bluetooth events"}
+        key = (record.get("src"), record.get("class"))
+        group = groups.get(key, "Other Android observations") if all(isinstance(x, str) for x in key) else "Other Android observations"
+        rssi = record.get("rssi")
+        measured = group in ("BLE advertisements", "Wi-Fi scan updates", "Bluetooth Classic responses")
+        return group, rssi if measured and number(rssi, -160, 0) else None
+    if kind == "packet" and source != "android":
+        classification = record.get("class")
+        if classification in ("fresh", "local", "mqtt", "historical", "cached"):
+            return "LoRa packet · " + classification, None
+        return "LoRa packet · unclassified", None
+    return {"fix":"Receiver GPS fixes", "receipt":"Collector receipts", "write_health":"Writer health"}.get(kind, "Other journal records"), None

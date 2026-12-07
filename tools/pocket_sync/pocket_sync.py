@@ -316,6 +316,8 @@ def run(c, phone, state, dry=False):
                     blob = stage / ".pocket-sync" / "archives" / (sha + ".zip")
                     manual = stage / (sid + ".zip")
                     receipt = state / "receipts" / (sha + ".json")
+                    summary_path = state / "field-summaries" / (sha + ".json")
+                    survey = None
                     if blob.is_file() and not blob.is_symlink():
                         if digest(blob) != sha:
                             raise SyncError("Local preserved ZIP failed SHA-256; repair the copy before continuing")
@@ -382,6 +384,11 @@ def run(c, phone, state, dry=False):
                         info["verified_at"] = now()
                         info["receipt_digest"] = receipt_digest(info)
                         write_atomic(receipt, (encoded(info) + "\n").encode())
+                    if not dry and not summary_path.is_file():
+                        if survey is None:
+                            survey = read_survey(path, sid, receiver)
+                        summary = dict(survey.summary, records=survey.records, sha256=sha)
+                        write_atomic(summary_path, (encoded(summary) + "\n").encode())
                     if not dry and pointer:
                         write_atomic(pointer, (encoded({"sha256": sha}) + "\n").encode())
                     total["archives_verified"] += 1

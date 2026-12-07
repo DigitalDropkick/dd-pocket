@@ -1,0 +1,8 @@
+#!/data/data/com.termux/files/usr/bin/sh
+set -eu
+file="$HOME/.config/dd-pocket-sync/view-url"
+if [ ! -r "$file" ]; then echo "The private station URL has not been provisioned." >&2; exit 1; fi
+IFS= read -r url < "$file"
+case "$url" in http://100.*:*/*) ;; *) echo "Invalid station URL." >&2; exit 1;; esac
+if [ "${1:-}" = "--url" ]; then printf '%s\n' "$url"; exit 0; fi
+exec termux-open-url "$url"

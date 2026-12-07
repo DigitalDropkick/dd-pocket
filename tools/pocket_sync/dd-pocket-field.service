@@ -1,0 +1,14 @@
+[Unit]
+Description=Private Pocket and MeshDeck field activity viewer
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/pocket-field-server
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target
