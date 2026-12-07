@@ -32,3 +32,8 @@ __pycache__/
 # Editor files
 *.bak
 *.swp
+
+# Owner-only distributed inventory and reviewed input files
+/inventory/
+/inventory-private/
+*.inventory-private.*
