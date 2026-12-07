@@ -359,6 +359,38 @@ def collect_run(args, conf, targets, selected, root):
         statuses[key] = stat
     pocket = read(conf["pocket_source"]) if conf.get("pocket_source") else {}
     owner = read(conf["owner_registry"]) if conf.get("owner_registry") else {}
+    if conf.get("current_registry"):
+        # A newer operator export supersedes only the identity snapshot. Original dated
+        # observations and their checksums still come from the journal index.
+        current = read(conf["current_registry"])
+        if current.get("schema") not in {f"dd-pocket-personal-registry-v{v}" for v in (1, 2, 3)}:
+            raise ValueError("Invalid current registry schema")
+        assets, identities, ids, assigned = [], [], set(), set()
+        for a in current["assets"]:
+            asset_id = str(uuid.UUID(a["id"]))
+            if asset_id in ids or not isinstance(a["name"], str) or not a["name"].strip():
+                raise ValueError("Duplicate or invalid current asset")
+            ids.add(asset_id)
+            assets.append({"id": asset_id, "name": a["name"]})
+            for i in a["identities"]:
+                role = i["protocol"]
+                addr = i["address"].upper()
+                if role == "lora":
+                    valid = re.fullmatch(r"![0-9A-F]{8}", addr)
+                elif role in {"wifi", "network_client"}:
+                    valid = mac(addr)
+                elif role in {"ble", "classic", "bt_controller", "bt_pairing"}:
+                    valid = bluetooth_address(addr)
+                else:
+                    valid = False
+                if not valid or (role, addr) in assigned or i["confidence"] not in (
+                    "verified", "probable", "unclassified"
+                ):
+                    raise ValueError("Duplicate or invalid current registry identity")
+                assigned.add((role, addr))
+                identities.append(dict(asset_id=asset_id, protocol=role, addr=addr,
+                                       confidence=i["confidence"], evidence=i["evidence"]))
+        pocket = dict(pocket, assets=assets, identities=identities)
     infra = []
     for inp in conf.get("infrastructure", []):
         if inp.get("format") == "stations":

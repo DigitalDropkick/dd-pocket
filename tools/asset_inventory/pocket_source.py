@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 import sys
 import zipfile
@@ -86,6 +87,16 @@ def extract(path, session_dir=None):
             g["samples"] += int(row.get("samples", 1))
             g["first"] = min(g["first"], obj["t"])
             g["last"] = max(g["last"], obj["t"])
+            signal = row.get("rssi")
+            if type(signal) in (int, float) and math.isfinite(signal):
+                # Each recorded row contributes its reported RSSI once. A dwell average
+                # or imported summary cannot be expanded into individual measurements.
+                bounds = (-127, 126) if role in ("ble", "classic") else (-160, 0)
+                if bounds[0] <= signal <= bounds[1]:
+                    g["rssi_rows"] = g.get("rssi_rows", 0) + 1
+                    g["rssi_sum_dbm"] = g.get("rssi_sum_dbm", 0) + signal
+                    g["rssi_min_dbm"] = min(g.get("rssi_min_dbm", signal), signal)
+                    g["rssi_max_dbm"] = max(g.get("rssi_max_dbm", signal), signal)
             label = row.get("name", "")
             if label and label not in g["names"] and len(g["names"]) < 8:
                 g["names"].append(label)

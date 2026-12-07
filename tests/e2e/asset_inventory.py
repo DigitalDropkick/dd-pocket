@@ -280,6 +280,7 @@ class InventoryTest(unittest.TestCase):
                 "addr": A,
                 "at": 1000,
                 "class": "advertisement",
+                "rssi": -77,
             }
             archive(
                 full,
@@ -291,13 +292,16 @@ class InventoryTest(unittest.TestCase):
                 "survey.jsonl",
                 [
                     {"kind": "observation", "record": row},
-                    {"kind": "observation", "record": dict(row, key="two")},
+                    {"kind": "observation", "record": dict(row, key="two", rssi=-59, samples=18)},
                 ],
             )
             d = extract(full, root)
             self.assertEqual(sum(d["row_counts"].values()), 2)
             self.assertEqual(d["session_receipts"][0]["overlap_rows"], 1)
             self.assertEqual(d["session_receipts"][0]["additional_rows"], 1)
+            group = d["observations"][0]
+            self.assertEqual((group["rssi_rows"], group["rssi_min_dbm"], group["rssi_max_dbm"],
+                              group["rssi_sum_dbm"], group["samples"]), (2, -77, -59, -136, 19))
 
     def test_ap_summaries_do_not_double_count(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -358,6 +362,13 @@ class InventoryTest(unittest.TestCase):
                     inventory.read(after / "hosts.json"),
                 )
                 self.assertEqual((after / "hosts.json").stat().st_mode & 0o777, 0o600)
+                cfg = inventory.read(conf)
+                restored = inventory.read(before / "registry-preview.json")["assets"]
+                registry_file = p / "owner.json"
+                current = {"schema": "dd-pocket-personal-registry-v3", "assets": restored}
+                registry_file.write_text(json.dumps(current))
+                cfg["current_registry"] = str(registry_file)
+                conf.write_text(json.dumps(cfg))
                 inp = p / "host.json"
                 inp.write_text(json.dumps(host()))
                 opt.import_host = ["x=" + str(inp)]
@@ -366,6 +377,13 @@ class InventoryTest(unittest.TestCase):
                     inventory.read(latest() / "source-status.json")["x"]["state"],
                     "owner_import",
                 )
+                self.assertFalse(inventory.read(latest() / "registry-preview.json")["assets"])
+                last_good = latest()
+                current["assets"] = restored + restored
+                registry_file.write_text(json.dumps(current))
+                with self.assertRaises(ValueError):
+                    inventory.run(opt)
+                self.assertEqual(latest(), last_good)
                 for line in (latest() / "SHA256SUMS").read_text().splitlines():
                     digest, name = line.split(None, 1)
                     self.assertEqual(
