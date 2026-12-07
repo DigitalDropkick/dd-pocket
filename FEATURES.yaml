@@ -82,6 +82,14 @@ profiles:
     persistence: "Private settings and receipts; release provenance in repository"
     failure_conditions: "Version/permission mismatch, lost grant or unavailable optional service"
     recovery: "Preserve working installation; use setup, independent CLI and documented higher-code rollback"
+  station-view:
+    permissions: "Existing pinned station-to-phone SSH and scoped read-only access to the phone outbox and durable field journal. Allowlisted Tailscale clients."
+    dependencies: "Authorized station user service, MeshDeck observation database, private Tailscale link. Active phone journal reads require Pocket schema 13."
+    inputs: "Timestamped fixed-station events, accepted Pocket archive revisions, read-only aggregate counts for open handset recordings"
+    outputs: "Activity timeline, RSSI samples, packet and receiver-fix evidence, replay windows and journal counts by source"
+    persistence: "Only verified archive summaries persist on the station. Live handset totals use a short memory cache."
+    failure_conditions: "Phone unavailable, unsupported schema, empty recording, remote service offline or unverified client"
+    recovery: "Inspect last verified archive/time, reconnect Tailscale or SSH and reopen the same private URL. A stopped collector remains stopped."
 features:
   - id: "app.launch"
     profile: "field"
@@ -673,13 +681,24 @@ features:
   - id: "interop"
     profile: "mesh"
     purpose: "Export optional MeshDeck station data and ingest compatible journal identities idempotently"
-    entry_points: ["Evidence → LoRa session → Station export"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RfFeed.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshArchive.java","scripts/dd_rf_store.py"]
-    automated: ["tests/meshdeck_station.py","tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/beacon_journal_emulator.py"]
+    entry_points: ["Evidence → LoRa session → Station export","ser3d → pocket-sync --status","OnePlus Termux → pocket-sync-status"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RfFeed.java","android/app/src/main/java/com/digitaldropkick/pocket/RfEvidence.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshArchive.java","scripts/dd_rf_store.py","tools/pocket_sync/pocket_sync.py","tools/pocket_sync/pocket_records.py","tools/pocket_sync/restore_legacy.py"]
+    automated: ["tests/meshdeck_station.py","tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/beacon_journal_emulator.py","tests/e2e/test_pocket_sync.py"]
     emulator: "pass · 300 retained journal entries reopened as history on RC4.18. An independent host test imported the synthetic station records twice into the reviewed in-memory importer"
-    physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/interfaces.md","docs/ENGINEERING_LOG.md"]
-    limitations: "Delivery from the signed handset to the owner's receiver remains untested."
+    physical: "Signed RC4.21.1 · verified 45 real outbox ZIPs, 16 packet/fix pairs, database readback, repeat, offline retry and timer delivery"
+    evidence: ["docs/rc4/interfaces.md","docs/ENGINEERING_LOG.md","docs/validation/pocket-station.md","DEVICE.md"]
+    limitations: "Physical acceptance used existing completed surveys. An Android signed synchronization acknowledgement requires a separately provisioned trust credential."
+    status: "partial"
+  - id: "station.field-activity"
+    profile: "station-view"
+    purpose: "View active handset recording totals, live MeshDeck receiver events and inspectable historical survey evidence"
+    entry_points: ["OnePlus Termux → pocket-field", "Downloads → DD-Pocket-Sync → Open Field Activity", "Owner-authorized browser → Field Activity"]
+    implementation: ["tools/pocket_sync/screen/server.py","tools/pocket_sync/screen/phone_activity.py","tools/pocket_sync/screen/index.html","tools/pocket_sync/screen/screen.js","tools/pocket_sync/screen/screen.css","tools/pocket_sync/provision_phone_view.py"]
+    automated: ["tests/e2e/test_pocket_field.py","tests/e2e/pocket_field_browser.mjs"]
+    emulator: "mobile browser · a real Chrome mobile viewport and desktop exercised evidence, filters, time navigation and pause"
+    physical: "Signed RC4.21.1 · two active OnePlus recordings returned simultaneous live BLE and Wi-Fi totals. Phone HTTP readback verified station and archive history"
+    evidence: ["docs/validation/pocket-station.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    limitations: "Local physical touch review remains open. Handset samples reflect durable active recordings and the archive breakdown groups by completion time."
     status: "partial"
   - id: "termux.usb"
     profile: "mesh"

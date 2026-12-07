@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## Station sync and Field Activity deployed
+
+The owner-signed Android installation remains RC4.21.1, code 26. The private station now pulls every five minutes, and the OnePlus can open the live and historical field view through `pocket-field`. Production readback verified all 45 archived surveys, 99,726 raw rows and all 16 GPS-paired RF packets. Fixed-station live data and active handset recording counters use measured timestamps. [Operations and validation](docs/validation/pocket-station.md)
+
 ## RC4.21.1 installed on the OnePlus
 
 The OnePlus 9 runs owner-signed RC4.21.1, code 26. The Acer verified the installed APK against the reviewed release after the in-place update from code 25. On code 25, all 37 original inventory proposals were present with matching roles and asset IDs. After a cold start the new registry export matched the previous bytes. Seven authorized hosts refreshed. The corrected host pipeline accepts the full Bluetooth address space and retains category-specific RSSI summaries. A managed Android scan on the handset rendered Wi-Fi and Bluetooth observations in the same live generation. The private evidence package and filenames are recorded in the owner's local handoff.

@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## Private station and mobile field view
+
+The live handset panel requires active durable recordings and a reachable phone. The station keeps its last verified state during a phone outage. Completed phone archives arrive on the next successful five-minute check. The local Android export badge changes only through its own trusted acknowledgement mechanism. Direct physical-touch acceptance of the new web screen and a new controlled mesh transfer are outstanding. [Field evidence and workarounds](validation/pocket-station.md)
+
 ## Identity evidence and physical coverage
 
 RC4.21 and earlier host tools applied Ethernet's group bit to Bluetooth records and undercounted authorized historical site sightings. The corrected host collector and reconciliation have a typed-address regression. Code 25 can read the corrected evidence-only local preview. The old selection dialog shows entries that are already saved and can open with no rows on an evidence-only import. Code 26 reports the counts explicitly and filters exact assignments before review. On the signed code 25 handset a site without matching prior data counted 12 readings as new. Code 26 checks for saved evidence of the same radio role and identifies missing comparison coverage explicitly.

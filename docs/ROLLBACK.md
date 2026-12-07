@@ -1,5 +1,18 @@
 # Owner-controlled backup and rollback
 
+## Station sync and Field Activity
+
+On ser3d, pause future archive pulls with `systemctl --user disable --now dd-pocket-sync.timer`. Allow an active oneshot to finish. Stop the independent private screen with `systemctl --user disable --now dd-pocket-field.service`. The source archives, accepted versions and verified database observations remain in place. Restore the schedule later with `systemctl --user enable --now dd-pocket-sync.timer`.
+
+A pre-timer online backup contains all 32 original station records. To preview the three audited legacy measurement reversions with the timer disabled, use the following on the deployment account.
+
+```sh
+helper=$(dirname -- "$(readlink -f "$HOME/.local/bin/pocket-sync")")/restore_legacy.py
+python3 "$helper"
+```
+
+Only an intentional rollback should use `python3 "$helper" --apply` after preview. It compares each row with the private backup and audited after-image and rolls back the entire transaction on conflict. The following sync would reapply the verified enrichment. The read-only preview reported three, and applying on a disposable copy restored the three original packet rows and returned zero on repeat. The pre-existing radio daemons, Android installation and private outbox have independent lifecycles. [Station deployment](validation/pocket-station.md)
+
 ## RC4.21.1 identity and evidence review
 
 The rollback branch `checkpoint/rc421-before-inventory-validation-cc4d94e` records the pre-change tree. Code 25 is the retained owner-signed recovery reference. Code 26 is installed on the OnePlus. Code 26 retains schema 13 and the backend fingerprint. The new keyed dispute receipts are private derived data; the earlier implementation already ignores unknown inventory receipt types. Retain the owner-signed APK, SQLite online backup, original registry and capture exports. Select the original attributed survey label to reverse a site-history link. Use **Undo last import** only for the specific reviewed change it names. Both inventory artifacts and the original immutable run remain available.

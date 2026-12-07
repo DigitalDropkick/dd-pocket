@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 7 UTC · OnePlus to station verification
+
+The physical OnePlus still reported RC4.21.1, code 26. Through its existing authorized SSH path, ser3d read a real outbox archive and verified the original bytes and internal SHA-256. The OnePlus itself retrieved the private field page, both sources and historical packet details. Two existing handset recordings were delivering fresh BLE and managed Wi-Fi rows during the test. The ordinary Termux shortcuts are `pocket-field` and `pocket-sync-status`. Browser interaction and screenshots were exercised on the Acer in a mobile viewport. [Hardware and browser checks](docs/validation/pocket-station.md)
+
 ## December 6 · RC4.21.1 installed
 
 The Acer transferred the owner-signed APK through authenticated Termux SSH. Before installation, the OnePlus LE2115 had no active DD Pocket service or pending radio recovery. The on-device installer matched the repository copy. Android Package Manager performed an in-place update from code 25 to code 26 and retained the original installation time. Independent readback of the installed base APK matched SHA-256 `73ff750419e1c99fbe676c9dcb97ea27c12ff76ce2f64cc674bcf5518f3a539d`. The backend reported the expected v1 fingerprint. The application still uses schema 13. The new install check covered package identity and integrity. Registry export and cold readback on code 26 remain open.

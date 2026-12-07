@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 7 UTC · permanent station pull and field screen
+
+Checkpoint `67d1410` preserves the previous handoff. `049cb1a` adds the archive pull, official MeshDeck CLI, readback and timer. `f0669ba` adds the operator screen and phone shortcuts. `70e94e4` adds demand-driven, read-only live handset counters. `1d2d0b4` provides the guarded legacy rollback. The timer was enabled after a dry run, live run, duplicate and refused-connection exercise. The original conversion example covered only 13 packet/fix pairs. Three earlier packet rows shared exact stable IDs with sealed raw records but lacked the GPS reference, packet ID and path. We backed up and repaired those fields with readback, then restored them byte-for-byte on a disposable copy. A phone SQL probe found Android system SQLite lacks JSON1. The handset reader now uses existing indexed columns and individually labels cached rows. Original services and Observatory working-tree fingerprints were rechecked. [Reproduction, results and limitations](validation/pocket-station.md)
+
 ## RC4.21.1 owner signature and corrected inventory evidence
 
 The owner signed product `9a8e3c3`. The release verifier checked alignment, package identity, version code 26, the public certificate pin and every file against the reviewed unsigned build. The resulting APK has SHA-256 `73ff750419e1c99fbe676c9dcb97ea27c12ff76ce2f64cc674bcf5518f3a539d`. Wireless ADB reached the physical OnePlus with its original code 25 package and no DD Pocket foreground service. That connection closed during the ADB attempt. Ordinary authenticated Termux SSH verified the staged Downloads APK and the code 25 package before the update.
