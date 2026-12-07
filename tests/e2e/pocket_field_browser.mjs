@@ -47,6 +47,8 @@ try {
   assert(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'));
   assert(await evaluate('document.querySelector("#activity").width>350'));
   await capture("field-live-mobile.png");
+  await wait('document.querySelector("#handsetHealth").textContent.includes("open recording") || document.querySelector("#handsetHealth").textContent.includes("No open recording")');
+  await evaluate('document.querySelector("#handsetPanel").scrollIntoView()');await capture("field-handset-live-mobile.png");
   await click("#earlier");
   await wait('document.querySelector("#connection").textContent==="Historical window"');
   assert(await evaluate('!document.querySelector("#latest").disabled'));

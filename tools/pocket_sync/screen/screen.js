@@ -10,6 +10,7 @@ const fmt = (v, unit) => Number.isFinite(v) ? v + " " + unit : "Unreported";
 const text = (id, value) => {el(id).textContent = value;};
 let snapshot, paused = false, timer, pending, updateNumber = 0, lastEventList = "", lastGroups = "";
 let until = null;
+let handsetChecked=0, handsetRequest;
 const spans = {"15m":900,"1h":3600,"6h":21600,"24h":86400,"7d":604800};
 function age(stamp, now) {
   if (!Number.isFinite(stamp)) return "No verified records";
@@ -129,6 +130,39 @@ function archive(s) {
   });
   el("archiveGroups").replaceChildren(...(rows.length?rows:[node("p","Choose Pocket history to see earlier phone surveys.","empty")]));
 }
+async function handset(s) {
+  const panel=el("handsetPanel");
+  panel.hidden=s.source==="radio"||s.history||s.window==="all"||s.window==="7d";
+  if(panel.hidden || handsetRequest || Date.now()-handsetChecked<9000)return;
+  handsetChecked=Date.now();
+  const request=new AbortController();handsetRequest=request;
+  const timeout=setTimeout(()=>request.abort(),9000);
+  try {
+    const response=await fetch("/api/handset",{cache:"no-store",signal:request.signal});
+    if(!response.ok)throw Error();
+    const h=await response.json();
+    if(h.result!=="available")throw Error();
+    if(paused||panel.hidden||document.hidden)return;
+    const open=h.field_runs+h.receiver_runs;
+    const rows=Object.entries(h.groups).sort((a,b)=>b[1].records-a[1].records);
+    text("handsetHealth",!open?"No open recording · checked "+tick(h.checked):
+      open+" open recording"+(open===1?"":"s")+" · journal rows in the past minute · "+tick(h.checked));
+    const lines=rows.map(([name,g])=>{
+      const line=node("div",undefined,"live-row"), label=node("span"), suffix=Number.isFinite(g.min)?" · "+g.min+" to "+g.max+" dBm":"";
+      label.append(node("strong",name),node("small",age(g.last,h.checked)+suffix));
+      line.append(label,node("output",count(g.records)));return line;
+    });
+    el("handsetGroups").replaceChildren(...lines);
+    if(open&&!rows.length)el("handsetGroups").append(node("p","No recent durable measurements.","empty"));
+  } catch {
+    if(!paused&&!panel.hidden&&!document.hidden){
+      text("handsetHealth","Live handset check unavailable. Saved survey history is available below.");
+      el("handsetGroups").replaceChildren();
+    }
+  } finally {
+    clearTimeout(timeout);handsetRequest=null;
+  }
+}
 function display(s) {
   snapshot=s; const total=Object.values(s.totals).reduce((a,b)=>a+b,0);
   text("stamp",s.history?"History ending "+date(s.end):"Station checked "+date(s.generated));
@@ -153,7 +187,7 @@ function display(s) {
   const success=status.last_success?new Date(status.last_success).toLocaleString():"Awaiting verification";
   text("syncTime",(status.result||"Awaiting sync")+" · Last successful check "+success);
   text("numArchives",count(status.archives_verified));text("numPackets",count(status.packets));text("numFixes",count(status.positions));
-  events(s);archive(s);charts();
+  events(s);archive(s);charts();handset(s);
 }
 async function refresh() {
   clearTimeout(timer);
@@ -176,7 +210,7 @@ async function refresh() {
   }
 }
 function hold(){
-  ++updateNumber;clearTimeout(timer);pending?.abort();
+  ++updateNumber;clearTimeout(timer);pending?.abort();handsetRequest?.abort();handsetChecked=0;
 }
 function change(){
   if(paused){paused=false;text("pause","Pause view");}

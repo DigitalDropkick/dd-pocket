@@ -14,6 +14,8 @@ import subprocess
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
+from phone_activity import sample
+from pocket_sync import Phone, SyncError
 
 HERE = Path(__file__).resolve().parent
 STATUS = Path.home() / ".local/state/dd-pocket-sync/status.json"
@@ -177,6 +179,8 @@ class FieldServer(ThreadingHTTPServer):
         self.cfg=cfg
         self.ids=set(cfg["allowed_ids"].split(","))
         self.cache=OrderedDict(); self.peers={}; self.mutex=threading.Lock()
+        self.phone=Phone(cfg); self.phone_lock=threading.Lock()
+        self.handset_cache=None
         self.slots=threading.BoundedSemaphore(10)
         super().__init__((cfg["bind"],cfg.getint("view_port")),Handler)
 
@@ -202,6 +206,20 @@ class FieldServer(ThreadingHTTPServer):
             self.cache[key]=(time.monotonic() + (3 if window not in ("all","7d") else 12),data)
             self.cache.move_to_end(key)
             if len(self.cache)>24:self.cache.popitem(last=False)
+            return data
+
+
+    def handset(self):
+        with self.phone_lock:
+            t=time.monotonic()
+            if self.handset_cache and t<self.handset_cache[0]:
+                return self.handset_cache[1]
+            try:
+                result=sample(self.phone)
+            except (SyncError,OSError,ValueError,UnicodeError):
+                result={"result":"unavailable","checked":time.time()}
+            data=json.dumps(result,allow_nan=False,separators=(",",":")).encode()
+            self.handset_cache=(time.monotonic()+8,data)
             return data
 
 
@@ -233,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
             url=urlsplit(self.path)
             if url.path in ASSETS and not url.query:
                 f,mime=ASSETS[url.path];return self.answer(200,(HERE/f).read_bytes(),mime)
+            if url.path=="/api/handset" and not url.query:
+                return self.answer(200,self.server.handset(),"application/json")
             if url.path!="/api/activity":return self.answer(404,b"Not found","text/plain")
             args=parse_qs(url.query,keep_blank_values=True,max_num_fields=3)
             if set(args)-{"source","window","until"} or any(len(v)!=1 for v in args.values()):

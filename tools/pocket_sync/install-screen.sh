@@ -7,7 +7,7 @@ units="$HOME/.config/systemd/user"
 bindir="$HOME/.local/bin"
 link="$bindir/pocket-field-server"
 unit=dd-pocket-field.service
-files=(screen/server.py screen/screen.js screen/screen.css screen/index.html)
+files=(screen/server.py screen/screen.js screen/screen.css screen/index.html screen/phone_activity.py pocket_sync.py pocket_records.py)
 version=$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)
 dest="$lib/$version"
 mkdir -p "$dest" "$units" "$bindir"
