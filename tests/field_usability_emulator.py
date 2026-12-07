@@ -224,6 +224,7 @@ def verify(apk):
         click("Open overview")
         wait_for(lambda:ui(textMatches="(?i)stop and save").exists)
         click("Live readings")
+        ui(scrollable=True).scroll.to(textContains="Latest measurement for each receiver")
         assert ui(textContains="Latest measurement for each receiver").wait(timeout=10)
         for _ in range(3):
             click("Stop and save")
