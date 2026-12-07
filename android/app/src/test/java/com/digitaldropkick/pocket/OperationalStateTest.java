@@ -34,6 +34,9 @@ public final class OperationalStateTest {
         assertEquals(1, filtered.eligible);
         assertEquals(RfEvidence.NATIVE, filtered.points.get(0).getString("src"));
         assertEquals(0, state.radar("All", "familiar", -200, 300000, 4096).eligible);
+        assertEquals(0, state.radar("All", IdentityReview.HIDE_VERIFIED, -200, 300000, 4096).eligible);
+        a.put("registry_confidence", "probable");
+        assertEquals(1, state.radar("All", IdentityReview.HIDE_VERIFIED, -200, 300000, 4096).eligible);
         filtered.points.get(0).put("plot_rssi", -120);
         assertFalse(b.has("plot_rssi"));
     }

@@ -68,6 +68,38 @@ final class InventoryBatch {
         }
     }
 
+    static final String DISPUTE = "inventory-dispute/";
+
+    static void indexDisputes(SQLiteDatabase db, JSONArray conflicts) throws JSONException {
+        db.delete("receipt", "name GLOB 'inventory-dispute/*'", null);
+        for (int i = 0; conflicts != null && i < conflicts.length(); i++) {
+            JSONObject conflict = conflicts.optJSONObject(i);
+            if (conflict == null || conflict.optString("asset_id").isEmpty()) continue;
+            String key = DISPUTE + conflict.optString("role") + "/"
+                    + conflict.optString("address").toUpperCase(Locale.ROOT) + "/" + conflict.optString("asset_id");
+            db.execSQL("INSERT OR REPLACE INTO receipt VALUES(?,?)", new Object[]{key, "{}"});
+        }
+        db.execSQL("INSERT OR REPLACE INTO receipt VALUES('inventory-disputes-index','{}')");
+    }
+
+    static void restoreDisputeIndex(SQLiteDatabase db) {
+        if (db.isReadOnly()) return;
+        try (Cursor c = db.rawQuery("SELECT 1 FROM receipt WHERE name=? AND NOT EXISTS "
+                + "(SELECT 1 FROM receipt WHERE name='inventory-disputes-index')", new String[]{SOURCE})) {
+            if (!c.moveToFirst()) return;
+        }
+        db.beginTransaction();
+        try {
+            JSONObject source = read(db, SOURCE);
+            if (source != null) indexDisputes(db, source.optJSONArray("conflicts"));
+            db.setTransactionSuccessful();
+        } catch (JSONException invalid) {
+            android.util.Log.w("DDPocket", "Unreadable prior inventory conflict receipt");
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     static void reviewSource(SQLiteDatabase db, JSONObject source) throws JSONException {
         JSONObject metadata = new JSONObject();
         for (String k :
@@ -83,6 +115,7 @@ final class InventoryBatch {
         db.execSQL(
                 "INSERT OR REPLACE INTO receipt VALUES(?,?)",
                 new Object[] {SOURCE, metadata.toString()});
+        indexDisputes(db, metadata.optJSONArray("conflicts"));
     }
 
     static int apply(SQLiteDatabase db, JSONObject source, JSONArray chosen) throws JSONException {

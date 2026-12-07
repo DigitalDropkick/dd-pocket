@@ -85,10 +85,10 @@ public final class RegistryActivity extends Activity {
                 () -> startActivity(new Intent(this, NetworkReviewActivity.class)));
         ui.section(ui.body, "Personal registry");
         status = ui.info(ui.body, "Opening local registry");
+        ui.pair(ui.body, "Export registry JSON", () -> document(EXPORT),
+                "Import registry JSON", () -> document(IMPORT));
         list = ui.column();
         ui.body.addView(list);
-        ui.button(ui.body, "Export registry JSON", false, () -> document(EXPORT));
-        ui.button(ui.body, "Import registry JSON", false, () -> document(IMPORT));
     }
 
     @Override

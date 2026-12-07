@@ -197,8 +197,8 @@ final class RadarPane extends LinearLayout {
         registry.setOnClickListener(
                 v -> {
                     String[] ranks = shared
-                            ? new String[]{"All", IdentityReview.FILTER, "known", "familiar", "unclassified", "verified", "probable"}
-                            : new String[]{"All", "known", "familiar", "unclassified", "verified", "probable"};
+                            ? new String[]{"All", IdentityReview.HIDE_VERIFIED, IdentityReview.FILTER, "known", "familiar", "unclassified", "verified", "probable"}
+                            : new String[]{"All", IdentityReview.HIDE_VERIFIED, "known", "familiar", "unclassified", "verified", "probable"};
                     new AlertDialog.Builder(activity)
                             .setTitle("Registry confidence")
                             .setItems(

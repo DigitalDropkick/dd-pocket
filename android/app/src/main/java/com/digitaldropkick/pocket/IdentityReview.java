@@ -13,6 +13,7 @@ final class IdentityReview {
   static final String NEW = "New to saved history";
   static final String RETURNING = "Previously observed";
   static final String EXPECTED = "Expected at selected site";
+  static final String HIDE_VERIFIED = "Hide verified equipment";
   static final String FILTER = "New to review";
 
   private final LinkedHashMap<String, Long> sightings = new LinkedHashMap<>(128, .75f, true);
@@ -100,6 +101,8 @@ final class IdentityReview {
     switch (rank) {
       case "verified":
         return "Verified equipment";
+      case "disputed":
+        return "Disputed assignment · review evidence";
       case "probable":
         return "Probable equipment match";
       case "familiar":

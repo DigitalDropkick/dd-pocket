@@ -13,6 +13,7 @@ class RadarWindow(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE observation(identity, t INTEGER, src, category, signal REAL, sid, row);
             CREATE INDEX by_identity ON observation(identity,t);
+            CREATE TABLE receipt(name TEXT PRIMARY KEY,row TEXT);
             CREATE TABLE familiar_identity(protocol,addr,relationship DEFAULT 'Familiar',label DEFAULT '',PRIMARY KEY(protocol,addr));
             CREATE TABLE identity_note(identity PRIMARY KEY,label);
             CREATE TABLE asset(id PRIMARY KEY,name);
@@ -62,6 +63,13 @@ class RadarWindow(unittest.TestCase):
         self.assertEqual((76,1,1),hit[:3])
         self.assertEqual(("verified","Owned bench asset"),hit[6:8])
         self.assertEqual(75,self.frame(rank="unclassified")[0][2])
+        self.assertEqual(75,self.frame(rank="Hide verified equipment")[0][2])
+        self.db.execute("INSERT INTO receipt VALUES ('inventory-dispute/ble/02:00:00:00:00:0A/a','{}')")
+        self.assertEqual(76, self.frame(rank="Hide verified equipment")[0][2])
+        self.assertEqual(0, self.frame(rank="known")[0][2])
+        disputed = next(r for r in self.frame(density=100) if r[6] == "disputed")
+        self.assertEqual("", disputed[7])
+        self.db.execute("DELETE FROM receipt")
         self.db.execute("UPDATE asset_identity SET confidence='unclassified'")
         self.assertEqual(0,self.frame(rank="known")[0][2])
 

@@ -24,6 +24,12 @@ final class RfLedger extends SQLiteOpenHelper {
     }
 
     @Override
+    public void onOpen(SQLiteDatabase db) {
+        super.onOpen(db);
+        if (!memoryOnly) InventoryBatch.restoreDisputeIndex(db);
+    }
+
+    @Override
     public void onCreate(SQLiteDatabase db) {
         // Multiple components may open the same file during launch. SQLiteOpenHelper can read
         // user_version before waiting for a different helper's migration transaction.

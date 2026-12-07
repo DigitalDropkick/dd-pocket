@@ -27,15 +27,16 @@ def run(apk):
 
     def tap(text):
         sel = {"textMatches": "(?i)" + re.escape(text)}
-        if not ui(**sel).wait(timeout=0.4):
-            ui(scrollable=True).scroll.to(**sel)
+        if not ui(**sel).wait(timeout=1.5):
+            if ui(scrollable=True).wait(timeout=4):
+                ui(scrollable=True).scroll.to(**sel)
         ui(**sel).click(timeout=7)
 
     def open_coverage():
         assert ui(description="Home tab").wait(timeout=10)
         ui(description="Home tab").click()
-        tap("Known equipment")
-        tap("Asset coverage and site sightings")
+        tap("Asset coverage")
+        assert ui(text="Review inventory file").wait(timeout=8)
 
     def back():
         shell("input", "keyevent", "KEYCODE_BACK")
@@ -65,7 +66,7 @@ def run(apk):
             )
         ],
         candidates=[],
-        site_visits={},
+        site_visits={"Archived bench": {"ble|" + addr: 2}},
         assets=[
             dict(
                 id=key,
@@ -80,8 +81,15 @@ def run(apk):
     tap("Review inventory file")
     choose_file(fname)
     assert ui(textContains=ctrl).wait(timeout=8)
-    ui(textContains=addr).click()
-    ui(textContains=ctrl).click()
+    search = ui(description="Filter by device, interface or address")
+    search.set_text(addr)
+    assert not ui(className="android.widget.CheckedTextView", textContains=ctrl).exists
+    ui(className="android.widget.CheckedTextView", textContains=addr).click()
+    search.set_text(ctrl)
+    ui(className="android.widget.CheckedTextView", textContains=ctrl).click()
+    search.clear_text()
+    if ui.info.get("currentPackageName") == pkg and "mInputShown=true" in shell("dumpsys", "input_method"):
+        back()
     tap("Review selection")
     assert ui(textContains="2 selected assignments").wait(timeout=5)
     tap("Save reviewed")
@@ -92,6 +100,11 @@ def run(apk):
     tap(asset + " · 2 identities")
     assert ui(textContains="Owned synthetic bench record").wait(timeout=5)
     tap("Done")
+    tap("Review inventory file")
+    choose_file(fname)
+    assert ui(textContains="2 already saved").wait(timeout=7)
+    assert not ui(className="android.widget.CheckedTextView").exists
+    tap("Cancel")
     tap("Evidence and conflicts")
     assert ui(textContains="offline").wait(timeout=5)
     ui(textContains="Synthetic wrong-asset assignment").click(timeout=7)
@@ -104,6 +117,12 @@ def run(apk):
     launch()
     open_coverage()
     assert ui(textContains="1 registered assets").wait(timeout=8)
+    # Older code retained the source receipt without a compact dispute index.
+    sql("DELETE FROM receipt WHERE name GLOB 'inventory-dispute/*' OR name='inventory-disputes-index'")
+    shell("am", "force-stop", pkg)
+    launch()
+    open_coverage()
+    wait_for(lambda: sql("SELECT count(*) FROM receipt WHERE name GLOB 'inventory-dispute/*'") == "1")
     # A real debug database and the shared environment projection, synthetic receipts only.
     sql(
         "INSERT INTO site_reference(site,name,origin) VALUES('Synthetic lab','Bench','local')"
@@ -141,6 +160,17 @@ def run(apk):
     tap("Compare current signals with this place")
     assert ui(textContains="1 new to saved visits").wait(timeout=6)
     tap("Close")
+    tap(asset + " · 2 identities")
+    assert ui(textContains="1 RSSI values").wait(timeout=6)
+    assert ui(textContains="-50.0 to -50.0 dBm").exists
+    tap("Done")
+    tap("Choose imported survey history for this site")
+    tap("Archived bench")
+    tap("Compare current signals with this place")
+    assert ui(textContains="1 previously seen").wait(timeout=6)
+    tap("Close")
+    tap("Choose imported survey history for this site")
+    tap("Use matching site name")
     tap("Save current visit")
     tap("Save visit")
     wait_for(
@@ -160,7 +190,11 @@ def run(apk):
     tap("Site sightings")
     assert ui(textContains=addr).wait(timeout=7)
     tap("Done")
-    back()
+    assert ui(text="Site sightings").wait(timeout=5)
+    ui(textMatches=".*Back").click(timeout=6)
+    assert ui(description="Home tab").wait(timeout=8)
+    tap("Known equipment")
+    assert ui(text="Known equipment").wait(timeout=6)
     tap("Export registry JSON")
     new_file = ui(className="android.widget.EditText").get_text()
     assert re.fullmatch(r"dd-pocket-registry-\d+\.json", new_file)
@@ -193,9 +227,16 @@ def run(apk):
     back()
     tap("Identify an Easy-Switch slot")
     tap("Create a new asset")
-    ui(description="Owned accessory name").set_text("Bench slot test")
-    tap("Choose slot")
-    tap("2")
+    name_field = ui(description="Owned accessory name")
+    assert name_field.wait(timeout=6)
+    name_field.set_text("Bench slot test")
+    assert name_field.get_text() == "Bench slot test"
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        back()
+    assert ui(text="Name your accessory").wait(timeout=6)
+    ui(className="android.widget.Button", textMatches="(?i)choose slot").click(timeout=6)
+    assert ui(text="Which Easy-Switch slot are you testing?").wait(timeout=8)
+    ui(text="2").click(timeout=6)
     assert ui(textContains="Use the existing pairing on slot 2").wait(timeout=8)
     tap("Capture selected slot · 30 s")
     tap("Cancel current window")

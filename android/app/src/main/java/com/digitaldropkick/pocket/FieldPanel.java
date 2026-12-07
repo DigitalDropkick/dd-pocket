@@ -85,8 +85,9 @@ final class FieldPanel {
             u.actions(environment, "Live readings",
                     () -> a.startActivity(new Intent(a, AwarenessActivity.class).putExtra("readings", true)),
                     "Saved results", () -> a.savedResults("all"));
-            u.actions(environment, "Export time window", () -> a.startActivity(new Intent(a, AnalysisExportActivity.class)
-                    .putExtra("period", true)), null, null);
+            u.actions(environment, "Asset coverage", () -> a.startActivity(new Intent(a, InventoryCoverage.class)),
+                    "Export time window", () -> a.startActivity(new Intent(a, AnalysisExportActivity.class)
+                    .putExtra("period", true)));
             recordingPanel = new RecordingPanel(a, u.body, false);
             environment(EnvironmentEngine.get(a).latest);
         }

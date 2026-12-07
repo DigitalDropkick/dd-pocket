@@ -67,8 +67,9 @@ final class EnvironmentState {
         Map<String, String[]> names = new HashMap<>(), marks = new HashMap<>();
         try (Cursor c =
                 registry.rawQuery(
-                        "SELECT i.protocol,i.addr,a.id,a.name,i.confidence,i.hostname FROM"
-                            + " asset_identity i JOIN asset a ON a.id=i.asset_id",
+                        "SELECT i.protocol,i.addr,a.id,a.name,CASE WHEN d.name IS NULL THEN i.confidence ELSE 'disputed' END,i.hostname FROM"
+                            + " asset_identity i JOIN asset a ON a.id=i.asset_id LEFT JOIN receipt d ON d.name='"
+                            + InventoryBatch.DISPUTE + "'||i.protocol||'/'||i.addr||'/'||i.asset_id",
                         null)) {
             while (c.moveToNext())
                 names.put(
@@ -168,7 +169,7 @@ final class EnvironmentState {
                 JSONObject row = new JSONObject(c.getString(0));
                 String[] claim = names.get(id), mark = marks.get(id);
                 String rank = claim != null ? claim[2] : mark != null ? "familiar" : "unclassified";
-                if (claim != null)
+                if (claim != null && !"disputed".equals(rank))
                     row.put("asset_id", claim[0])
                             .put("asset_name", claim[1])
                             .put("known_hostname", claim[3]);
@@ -295,6 +296,7 @@ final class EnvironmentState {
                         || sources.contains("|" + src + "|"))) continue;
                 if (!("All".equals(confidence)
                         || confidence.equals(rank)
+                        || (IdentityReview.HIDE_VERIFIED.equals(confidence) && !"verified".equals(rank))
                         || (IdentityReview.FILTER.equals(confidence) && IdentityReview.isNew(row))
                         || ("known".equals(confidence)
                                 && ("verified".equals(rank) || "probable".equals(rank))))) continue;

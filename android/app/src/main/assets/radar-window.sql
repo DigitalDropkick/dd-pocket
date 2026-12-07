@@ -29,18 +29,20 @@ WITH local_classes(kind) AS (
     FROM picked p
 ), classified AS (
     SELECT p.*,
-           CASE WHEN i.confidence IN ('verified','probable') THEN i.confidence
+           CASE WHEN d.name IS NOT NULL THEN 'disputed'
+                WHEN i.confidence IN ('verified','probable') THEN i.confidence
                 WHEN f.addr IS NOT NULL OR length(n.label)>0 THEN 'familiar'
                 ELSE 'unclassified' END AS rank,
-           coalesce(a.name,'') AS friendly, coalesce(i.hostname,'') AS hostname,
+           CASE WHEN d.name IS NULL THEN coalesce(a.name,'') ELSE '' END AS friendly, coalesce(i.hostname,'') AS hostname,
            coalesce(f.relationship,'') AS relationship, coalesce(f.label,'') AS operator_label
     FROM keyed p
     LEFT JOIN asset_identity i ON i.protocol=p.protocol AND i.addr=p.addr
+    LEFT JOIN receipt d ON d.name='inventory-dispute/' || i.protocol || '/' || i.addr || '/' || i.asset_id
     LEFT JOIN familiar_identity f ON f.protocol=p.protocol AND f.addr=p.addr
     LEFT JOIN identity_note n ON n.identity=p.identity
     LEFT JOIN asset a ON a.id=i.asset_id AND i.confidence IN ('verified','probable')
 ), matched AS (
-    SELECT c.*, (?7='All' OR ?7=rank OR (?7='known' AND rank IN ('verified','probable'))) AS matches FROM classified c
+    SELECT c.*, (?7='All' OR ?7=rank OR (?7='Hide verified equipment' AND rank<>'verified') OR (?7='known' AND rank IN ('verified','probable'))) AS matches FROM classified c
 ), limited AS (
     SELECT identity, CASE WHEN matches THEN visible_at END AS show_time, rid, rank, friendly, hostname, relationship, operator_label,
            sum(received) OVER () AS received_rows,

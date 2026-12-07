@@ -102,6 +102,9 @@ final class LiveDetails {
         String p = AssetRegistry.protocol(row.getString("src")),
                 addr = AssetRegistry.address(p, row.getString("addr"));
         data.claim = LiveRegistry.claim(db, p, addr);
+        if (data.claim != null && InventoryBatch.read(db, InventoryBatch.DISPUTE + p + "/" + addr
+                + "/" + data.claim.optString("id")) != null)
+            data.claim.put("confidence", "disputed").put("name", "Disputed assignment · " + data.claim.optString("name"));
         data.mark = LiveRegistry.classification(db, p, addr);
         long id = prefs.getLong("reference", 0);
         for (JSONObject ref : LiveRegistry.references(db))

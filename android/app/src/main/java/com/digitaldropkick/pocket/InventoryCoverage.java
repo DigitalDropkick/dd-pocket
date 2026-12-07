@@ -6,6 +6,10 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.WindowManager;
 import android.widget.*;
 
 import org.json.*;
@@ -60,6 +64,7 @@ public final class InventoryCoverage extends Activity {
                 "Baseline Manager",
                 () -> BaselineManager.open(this));
         ui.button(ui.body, "Compare current signals with this place", true, this::compareVisit);
+        ui.button(ui.body, "Choose imported survey history for this site", false, this::linkHistory);
         ui.section(ui.body, "Equipment and interfaces");
         assets = ui.column();
         ui.body.addView(assets);
@@ -211,8 +216,7 @@ public final class InventoryCoverage extends Activity {
                                         site.isEmpty()
                                                 ? "Choose or create the site you are physically at."
                                                 : site
-                                                        + " · site visits and approved expectations"
-                                                        + " are separate");
+                                                        + " · imported survey label: " + historyLabel(selected, site));
                                 assets.removeAllViews();
                                 for (JSONObject a : all)
                                     ui.button(
@@ -233,56 +237,54 @@ public final class InventoryCoverage extends Activity {
                     JSONArray ids =
                             AssetRegistry.members(
                                     ledger.getReadableDatabase(), asset.getString("id"));
-                    StringBuilder b = new StringBuilder();
+                    List<String> descriptions = new ArrayList<>();
+                    SQLiteDatabase db = ledger.getReadableDatabase();
                     for (int i = 0; i < ids.length(); i++) {
-                        JSONObject id = ids.getJSONObject(i), p = id.getJSONObject("evidence");
-                        String role = id.getString("protocol");
-                        String[] sources =
-                                role.equals("wifi")
-                                        ? new String[] {RfEvidence.WIFI, RfEvidence.NATIVE}
-                                        : role.equals("ble")
-                                                ? new String[] {RfEvidence.BLE}
-                                                : role.equals("classic")
-                                                        ? new String[] {PhoneBluetooth.CLASSIC}
-                                                        : role.equals("lora")
-                                                                ? new String[] {RfEvidence.LORA}
-                                                                : new String[] {};
-                        long last = 0;
-                        for (String src : sources)
-                            try (Cursor c =
-                                    ledger.getReadableDatabase()
-                                            .rawQuery(
-                                                    "SELECT max(t) FROM observation WHERE src=? AND"
-                                                            + " radio_addr=? AND category IN "
-                                                            + ObservationWindow.MEASURED,
-                                                    new String[] {src, id.getString("address")})) {
-                                if (c.moveToFirst() && !c.isNull(0))
-                                    last = Math.max(last, c.getLong(0));
+                        JSONObject id = ids.getJSONObject(i), proof = id.getJSONObject("evidence");
+                        String role = id.getString("protocol"), address = id.getString("address");
+                        boolean disputed = InventoryBatch.read(db, InventoryBatch.DISPUTE + role + "/" + address
+                                + "/" + asset.getString("id")) != null;
+                        StringBuilder b = new StringBuilder(address).append(" · ").append(role)
+                                .append(" · ").append(disputed ? "Disputed assignment · see Evidence and conflicts"
+                                        : id.optString("confidence"));
+                        for (String k : new String[] {"label", "network", "recorded_ip", "host", "source_registry", "note"}) {
+                            if (!proof.optString(k).isEmpty()) b.append("\n").append(proof.getString(k));
+                        }
+                        b.append("\nRecorded verification ").append(when(proof.optLong("confirmed_at")));
+                        String[] sources;
+                        switch (role) {
+                            case "wifi": sources = new String[] {RfEvidence.WIFI, RfEvidence.NATIVE}; break;
+                            case "ble": sources = new String[] {RfEvidence.BLE}; break;
+                            case "classic": sources = new String[] {PhoneBluetooth.CLASSIC}; break;
+                            case "lora": sources = new String[] {RfEvidence.LORA}; break;
+                            default: sources = new String[0];
+                        }
+                        if (sources.length == 0) b.append("\nHost or network record. A separate radio observation is needed for a radar point.");
+                        boolean matched = false;
+                        for (String src : sources) {
+                            try (Cursor c = db.rawQuery(
+                                    "SELECT category,count(*),min(t),max(t),min(signal),max(signal),count(signal)"
+                                    + " FROM observation WHERE src=? AND radio_addr=? GROUP BY category ORDER BY max(t) DESC",
+                                    new String[]{src, address})) {
+                                while (c.moveToNext()) {
+                                    matched = true;
+                                    b.append("\n\n").append(src).append(" · ").append(c.getString(0))
+                                            .append("\n").append(c.getLong(1)).append(" saved rows")
+                                            .append(" · first ").append(when(c.getLong(2)))
+                                            .append("\nLast recorded ").append(when(c.getLong(3)));
+                                    if (c.getLong(6) > 0) {
+                                        b.append("\n").append(c.getLong(6)).append(" RSSI values · ")
+                                                .append(c.getDouble(4)).append(" to ").append(c.getDouble(5)).append(" dBm");
+                                        if (RfEvidence.LORA.equals(src)) b.append(" on the receiving link");
+                                    }
+                                }
                             }
-                        b.append(id.optString("address"))
-                                .append(" · ")
-                                .append(role)
-                                .append(" · ")
-                                .append(id.optString("confidence"))
-                                .append("\n")
-                                .append(p.optString("label"))
-                                .append(" ")
-                                .append(p.optString("network"))
-                                .append("\n")
-                                .append(p.optString("note"))
-                                .append("\nRecorded verification ")
-                                .append(when(p.optLong("confirmed_at")))
-                                .append("\nLast measured here ")
-                                .append(when(last))
-                                .append("\n\n");
+                        }
+                        if (!matched && sources.length > 0) b.append("\nNo matching saved radio rows on this phone.");
+                        descriptions.add(b.toString());
                     }
-                    render(
-                            () ->
-                                    message(
-                                            asset.optString("name"),
-                                            b.length() == 0
-                                                    ? "No exact radio identity recorded yet."
-                                                    : b.toString().trim()));
+                    render(() -> message(asset.optString("name"), descriptions.isEmpty()
+                            ? "No exact radio identity recorded yet." : String.join("\n\n", descriptions)));
                 });
     }
 
@@ -383,6 +385,9 @@ public final class InventoryCoverage extends Activity {
                 new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json")
+                        .putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
+                                        "primary:Download/DD-Pocket-Inventory"))
                         .putExtra(Intent.EXTRA_LOCAL_ONLY, true),
                 FILE);
     }
@@ -417,12 +422,27 @@ public final class InventoryCoverage extends Activity {
                         JSONObject source =
                                 new JSONObject(out.toString(StandardCharsets.UTF_8.name()));
                         JSONArray choices = InventoryBatch.choices(source);
-                        render(() -> review(source, choices));
+                        JSONArray pending = new JSONArray();
+                        int saved = 0, disputed = 0;
+                        SQLiteDatabase db = ledger.getReadableDatabase();
+                        for (int i = 0; i < choices.length(); i++) {
+                            JSONObject asset = choices.getJSONObject(i);
+                            JSONObject member = asset.getJSONArray("identities").getJSONObject(0);
+                            String role = member.getString("protocol");
+                            String address = AssetRegistry.address(role, member.getString("address"));
+                            JSONObject old = InventoryBatch.existing(db, role, address);
+                            if (old == null) pending.put(asset);
+                            else if (asset.getString("id").equals(old.getString("asset_id"))) saved++;
+                            else disputed++;
+                        }
+                        String counts = choices.length() + " in file · " + saved + " already saved · "
+                                + disputed + " assigned to different equipment";
+                        render(() -> review(source, pending, counts));
                     }
                 });
     }
 
-    private void review(JSONObject source, JSONArray choices) {
+    private void review(JSONObject source, JSONArray choices, String counts) {
         String[] labels = new String[choices.length()];
         boolean[] checked = new boolean[labels.length];
         for (int i = 0; i < labels.length; i++) {
@@ -431,15 +451,27 @@ public final class InventoryCoverage extends Activity {
             labels[i] =
                     a.optString("name")
                             + " · "
-                            + m.optString("protocol")
+                            + m.optString("protocol") + " · " + m.optJSONObject("evidence").optString("label")
                             + "\n"
                             + m.optString("address")
                             + " · "
                             + m.optJSONObject("evidence").optString("note");
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Select exact identities to import")
-                .setMultiChoiceItems(labels, checked, (d, i, b) -> checked[i] = b)
+        LinearLayout form = RegistryForms.form(this);
+        RegistryForms.text(form, counts);
+        if (choices.length() == 0) RegistryForms.text(form,
+                "No new assignments to select. You can review and save the inventory evidence.");
+        EditText search = RegistryForms.input(form, "Filter by device, interface or address", "");
+        search.setVisibility(choices.length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
+        ListView list = new ListView(this);
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        form.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        ArrayAdapter<String> rows = new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice);
+        list.setAdapter(rows);
+        List<Integer> visible = new ArrayList<>();
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle("Review " + labels.length + " new assignments")
+                .setView(form)
                 .setPositiveButton(
                         "Review selection",
                         (d, w) -> {
@@ -477,8 +509,35 @@ public final class InventoryCoverage extends Activity {
                                     .setNegativeButton("Cancel", null)
                                     .show();
                         })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null);
+        Runnable filter = () -> {
+            String needle = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            visible.clear();
+            list.clearChoices();
+            rows.setNotifyOnChange(false);
+            rows.clear();
+            for (int i = 0; i < labels.length; i++) {
+                if (!labels[i].toLowerCase(Locale.ROOT).contains(needle)) continue;
+                visible.add(i);
+                rows.add(labels[i]);
+            }
+            rows.notifyDataSetChanged();
+            for (int i = 0; i < visible.size(); i++) list.setItemChecked(i, checked[visible.get(i)]);
+        };
+        list.setOnItemClickListener((parent, view, index, rowId) ->
+                checked[visible.get(index)] = list.isItemChecked(index));
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { filter.run(); }
+            public void afterTextChanged(Editable s) {}
+        });
+        filter.run();
+        AlertDialog opened = dialog.create();
+        opened.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        opened.show();
+        opened.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+
     }
 
     private void confirmUndo() {
@@ -590,6 +649,37 @@ public final class InventoryCoverage extends Activity {
                 .show();
     }
 
+    private String historyLabel(long selected, String fallback) {
+        return getSharedPreferences("inventory-survey-links", MODE_PRIVATE)
+                .getString("ref/" + selected, fallback);
+    }
+
+    private void linkHistory() {
+        if (ref <= 0) { chooseSite(); return; }
+        JSONObject visits = metadata.optJSONObject("site_visits");
+        if (visits == null || visits.length() == 0) {
+            message("Imported survey history", "Review and save an inventory with site-tagged surveys first.");
+            return;
+        }
+        long selected = ref;
+        String place = site;
+        List<String> names = new ArrayList<>();
+        visits.keys().forEachRemaining(names::add);
+        Collections.sort(names);
+        String[] labels = new String[names.size() + 1];
+        for (int i = 0; i < names.size(); i++) labels[i] = names.get(i);
+        labels[names.size()] = "Use matching site name";
+        new AlertDialog.Builder(this).setTitle("Survey history for " + place)
+                .setItems(labels, (d, i) -> {
+                    android.content.SharedPreferences.Editor edit =
+                            getSharedPreferences("inventory-survey-links", MODE_PRIVATE).edit();
+                    if (i == names.size()) edit.remove("ref/" + selected);
+                    else edit.putString("ref/" + selected, names.get(i));
+                    edit.apply();
+                    refresh();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
     private void compareVisit() {
         if (ref <= 0) {
             chooseSite();
@@ -610,7 +700,7 @@ public final class InventoryCoverage extends Activity {
                     JSONObject history =
                             prior == null ? new JSONObject() : prior.getJSONObject("identities");
                     JSONObject imported = metadata.optJSONObject("site_visits");
-                    JSONObject surveys = imported == null ? null : imported.optJSONObject(place);
+                    JSONObject surveys = imported == null ? null : imported.optJSONObject(historyLabel(selected, place));
                     List<String> newest = new ArrayList<>(), repeat = new ArrayList<>();
                     for (Map.Entry<String, JSONObject> entry : snapshot.current.entrySet()) {
                         JSONObject row = entry.getValue();
@@ -689,7 +779,7 @@ public final class InventoryCoverage extends Activity {
                     }
                     Collections.sort(lines);
                     JSONObject sites = metadata.optJSONObject("site_visits");
-                    JSONObject imported = sites == null ? null : sites.optJSONObject(label);
+                    JSONObject imported = sites == null ? null : sites.optJSONObject(historyLabel(selected, label));
                     if (imported != null) {
                         Iterator<String> keys = imported.keys();
                         while (keys.hasNext()) {
