@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## RC4.25 · configurable all-interface cycles and operator context
+
+Product `9fca746b324c6f5093a9d03c2370c5f94ee5f111`, code 34, is prepared for owner signing. **Home → Start collection cycle → Select all interfaces** requests BLE, managed Wi-Fi, Classic, guarded native Wi-Fi, receiver GPS and one supported USB LoRa radio. **Manage collection cycle** returns to the same run. The saved report shows receiver measurements and setup limitations. Operator context can be recorded during collection or added to a historical interval. Owner-nominated hypotheses remain independently reviewable.
+
+Acer verified the GUI and private context export controls on a disposable Android 13 emulator. The upgrade from code 33 preserved its synthetic records through two cold starts. Two builds reproduced unsigned SHA-256 `0fd42c2c01bd0ffe50721111676df92b4bc00af9f4909a5b072b3e8137851481`. The most recently verified OnePlus installation is code 33. Code 34 handset acceptance is pending. [Operation and validation](docs/validation/operator-context.md)
+
 ## RC4.24.1 · signed saved-link release
 
 Code 33 brings **Connect my saved recovery link** onto **Live → Coverage cycle**. The optional per-run control permits a single bounded Android Bluetooth network request in each eligible root slot, using the existing configured peer. An existing short verified lease can be extended once without releasing the link. The backend checks the peer again before any capture. Commits `f85551f` and `3b7ca8a65705f2ed60ddecdb0d5c1261e76cdaca` produced a byte-reproducible unsigned APK with SHA-256 `236534bbffc3563b0faf59ba738d88073f114d4f11bcd0260b6eadab496ecc9c`. The OnePlus runs the owner-signed code 33. Its installed APK matched the supplied digest and the in-place update preserved all 224,456 prior observations. The saved-link button correctly withheld readiness during a physical Bluetooth hotspot outage. [Cycle operation and acceptance](docs/validation/nearby-rounds.md)

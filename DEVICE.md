@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 7 · RC4.25 preparation
+
+The OnePlus reported RC4.24.1 code 33 at the time of this review. A scoped read of its retained journal corroborated three fresh and one cached managed Wi-Fi record for the two owner-nominated hotspot candidates. The other three candidate addresses had a combined 1,587 BLE advertisements and four separately classified Classic responses. One already had a probable registry association. The operator supplied the date and site, with no exact start or stop time. Counts describe records for the five nominated addresses and cannot establish ownership.
+
+The private handset import document contains five owner statements and five hypotheses. Its SHA-256 matched the Acer copy on readback from the phone's Downloads folder. Addresses, asset references, equipment notes and the original source rows stayed out of Git. These checks did not require a radio-state change. The candidate app has emulator acceptance. Signed code 34 install, import review and physical cycle coverage are separate pending checks. [Procedure](docs/validation/operator-context.md)
+
 ## December 7 · signed RC4.24.1 installation and saved recovery link
 
 Android Package Manager updated the OnePlus in place to `0.6.0-rc4.24.1`, code 33. The installed APK matched the verified owner-signed file, SHA-256 `de607d1c653ac70cd4fd9541145a989c8b6ceb873cc8a0e00f7ab2a7e7f37d0b`. The original installation time and signing certificate matched. Before installation the app saved the supervised cycle, the driver reported managed mode and the independent capture locks were free. A protected SQLite online backup passed integrity checking. After installation all 24 table counts matched, including 224,456 observations, 36 assets, 59 equipment identities and 35 snapshots. Independent set comparisons across 11 tables found every original row. SQLite reopened at schema 13.

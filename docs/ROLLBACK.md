@@ -1,5 +1,13 @@
 # Owner-controlled backup and rollback
 
+## RC4.25 collection cycles and operator context
+
+The code 33 → 34 upgrade and independent schema 13 backup readback passed on a disposable Android 13 emulator through two cold starts. The previous installed product was `3b7ca8a65705f2ed60ddecdb0d5c1261e76cdaca`, RC4.24.1 code 33. The development checkpoint was `147836b4e08abb5a8f1822deebc039ba96851d74`. Both product versions use database schema 13 and backend fingerprint `df3ef70d0e31ec35fc21e6c8dace4735afe7f5bdc7de24e07efddf12216b8874`.
+
+**Manage collection cycle → Stop and save** ends the schedule. If a native slot ran, check its managed recovery receipt. **Context evidence → Remove entry** withdraws one owner statement or candidate after confirmation. Before a binary recovery, verify a protected database backup, preserve private settings and keep a full private analysis ZIP that includes operator context. New notes live in `files/operator-context-v1.json`. They can be restored by importing the ZIP's `context/operator-context.json` through the app.
+
+A binary recovery from installed code 34 requires a compatible rebuild of the code 33 product with code 35 or higher, signed with the same owner certificate and installed in place. The old UI cannot display the new context document. Preserve it alongside all later observations. A higher-code binary rollback has not been exercised on the handset.
+
 ## RC4.24.1 saved-link control
 
 Version code 33 retains schema 13 and the installed backend fingerprint. Turn off the per-run Bluetooth reconnect choice in Coverage cycle to keep manual recovery-link selection. The previous owner-signed build is code 32 at product `e47d6bf4c28433eb4a1da1c11d4f8edbb1601ff7`. Preserve the working APK, backups, newer observations and app preferences. The code 32 → 33 in-place update was physically verified against a protected schema 13 backup and reproduced on disposable Android 13 through two cold starts. An in-place recovery from 33 requires a compatible code 34 or higher rebuild and the same owner certificate.

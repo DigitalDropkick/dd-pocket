@@ -1170,3 +1170,27 @@ features:
     evidence: ["docs/validation/nearby-rounds.md"]
     limitations: "The phone needs a fresh receiver fix wholly inside the authorized footprint and a verified independent recovery link. Listening can yield zero valid beacons."
     status: "partial"
+
+  - id: "evidence.operator-context"
+    profile: "reg"
+    purpose: "Review time-scoped operator circumstances and manually nominated candidate identities with separate provenance and exact equipment references."
+    entry_points: ["Home → Operator context", "Saved results → Operator context", "Device ID → Operator context", "Replay → Operator context for this recording", "Analysis export → Private registry, baseline and operator context"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/OperatorContext.java", "android/app/src/main/java/com/digitaldropkick/pocket/OperatorContextActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java", "android/app/src/main/java/com/digitaldropkick/pocket/SessionReplay.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/OperatorContextTest.java", "tests/e2e/operator_context.py", "tests/e2e/analysis_emulator.py"]
+    emulator: "pass · API 33 event entry, cancellation, duplicate and conflicting imports, cold readback, exact asset reference and independent private ZIP verification"
+    physical: "pending · owner context and candidate evidence reviewed locally, private import document staged on code 33, code 34 GUI readback outstanding"
+    evidence: ["docs/validation/operator-context.md", "DEVICE.md"]
+    limitations: "A date-only report supports a day-level search. Candidates retain their individual radio roles and verification status."
+    status: "partial"
+
+  - id: "cycle.home-shortcut"
+    profile: "field"
+    purpose: "Configure the existing multi-receiver scheduler directly from Home or context, manage an active run and inspect its coverage."
+    entry_points: ["Home → Start collection cycle", "Operator context → Start collection cycle", "Manage collection cycle → Cycle evidence", "Manage collection cycle → Stop and save"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java"]
+    automated: ["tests/e2e/operator_context.py", "tests/e2e/root_cycle_retry.py", "android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
+    emulator: "pass · API 33 accepted a 15-minute configuration, ran the field service, exposed an unavailable USB receiver, reopened the same run and stopped and saved partial coverage"
+    physical: "pending · owner-signed code 34 shortcut and mixed-receiver acceptance"
+    evidence: ["docs/validation/operator-context.md", "docs/validation/nearby-rounds.md"]
+    limitations: "Actual receiver eligibility depends on location, USB hardware, Wi-Fi recovery readiness, Android scanning and the Bluetooth PAN state."
+    status: "simulated-pass"
