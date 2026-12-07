@@ -1,5 +1,13 @@
 # Around me and coverage cycles
 
+## RC4.24.1 saved recovery link
+
+From **Live → Coverage cycle**, tap **Connect my saved recovery link**. Pocket verifies the bridge version and inspects the existing recovery interface and peer. If the saved Bluetooth link needs IPv4, Pocket asks Android for the previously paired network and checks for the peer's reply. Keep the hotspot enabled. The operator can see a missing permission, first-time setup requirement or verified reply in this screen. The check applies to the existing peer. Every actual capture still rechecks location, recovery ownership and readiness.
+
+For recurring use leave **Reconnect my saved Bluetooth recovery link when a root slot needs it** selected and authorize the run. This permits one bounded connection request per eligible slot for the previously configured Bluetooth interface. Other interfaces follow their existing readiness path. The existing paired-device connection must be available to Android. An unpaired device can be set up only through the normal operator-controlled Android settings. A cycle-owned hold is released when its slot expires or when a run is stopped before capture. The backend releases the temporary hold after verified restoration.
+
+The debug AVD showed an actionable missing-Termux result from the button and completed the foreground scheduler regression. Synthetic readiness cases cover a missing binding, USB, a Bluetooth peer already replying, a recovery guard and unavailable restoration. The signed code 32 exercised the underlying manual PAN request with an actual paired iPhone and verified a bound peer reply. Code 33's one-touch flow and automatic reconnection require owner-signed physical acceptance.
+
 ## RC4.24 guarded native Wi-Fi cycles
 
 On the owner-signed OnePlus running code 31, a ten-minute continuous cycle requested root Wi-Fi and receiver GPS. The scheduler consumed its one attempt before its first readiness check succeeded. A fresh indoor fix and the stored centre uncertainty together exceeded the authorized footprint radius. The handset remained in managed mode. No radio reconfiguration was needed to reproduce the skip. Location names, coordinates and access details stay in the private device record.

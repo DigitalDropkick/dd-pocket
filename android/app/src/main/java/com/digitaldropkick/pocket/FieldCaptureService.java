@@ -213,6 +213,7 @@ public final class FieldCaptureService extends Service {
         boolean receiver=i.getBooleanExtra("radio",false) || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",now).putLong("end",now+(total==0?cycle:total)*Rounds.MINUTE)
                 .putInt("cycle",cycle).putBoolean("continuous",total==0).putBoolean("root",useRoot)
+                .putBoolean("cyclePan",useRoot && i.getBooleanExtra("cyclePan",false)).remove("nativePanIndex")
                 .putString("locationChoice",locationChoice).putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
                 .putLong("nativePreIndex",-1).putLong("nativeStatusIndex",-1).remove("nativeProblem").remove("nativeRetryAt")
                 .putBoolean("roundRadio",i.getBooleanExtra("radio",false)).putBoolean("roundGps",i.getBooleanExtra("gps",false))

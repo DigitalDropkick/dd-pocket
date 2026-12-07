@@ -1163,7 +1163,7 @@ features:
     profile: "native"
     purpose: "Retry temporary prerequisites within an explicitly authorized native Wi-Fi slot, preserve recovery time and report measured per-cycle coverage."
     entry_points: ["Live → Coverage cycle", "Coverage cycle → Cycle evidence"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/PlaceControls.java"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/PlaceControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/SavedLinkCheck.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java", "tests/e2e/root_cycle_retry.py", "tests/advanced_wifi.py", "tests/native_stream.py"]
     emulator: "pass · API 33 actual foreground service retried a blocked GPS gate, kept the slot open, showed zero native rows, and remembered selection on cold restart"
     physical: "partial · cause reproduced on the signed code 31 OnePlus. Guarded capture and recovery on signed code 32 await owner acceptance"

@@ -48,6 +48,8 @@ final class RoundControls {
         Spinner radio=RegistryForms.options(f,"LoRa receiver",choices.toArray(new String[0]));
         EditText antenna=RegistryForms.input(f,"Antenna label",a.getSharedPreferences("command-center",0).getString("antenna","mobile"));
         CheckBox root=choice(f,"Include guarded root Wi-Fi beacons each cycle",preferRoot);
+        CheckBox paired=choice(f,"Reconnect my saved Bluetooth recovery link when a root slot needs it",p.getBoolean("cyclePan",true));
+        SavedLinkCheck savedLink=new SavedLinkCheck(a,ui,f);
         TextView placeStatus=ui.info(f,"");
         Runnable refresh=()->{
             ReceiverPlace place=ReceiverPlace.selected(a);
@@ -64,7 +66,8 @@ final class RoundControls {
         });
         root.setOnCheckedChangeListener((b,on)->{if(on)gps.setChecked(true);});
         ui.info(f,"Native Wi-Fi uses the root receiver on 2.4 and 5 GHz and briefly interrupts managed Wi-Fi. Readiness checks start 90 seconds into each cycle and retry every 15 seconds after a failed check. The run reserves time for capture and recovery. Cycle evidence shows the actual measurements and any condition that prevented capture.");
-        AlertDialog d=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f)).setPositiveButton("Start cycle",null).setNegativeButton("Cancel",null).create();d.show();
+        AlertDialog d=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f)).setPositiveButton("Start cycle",null).setNegativeButton("Cancel",null).create();
+        d.setOnDismissListener(ignored->savedLink.close());d.show();
         d.getButton(-1).setOnClickListener(v->{
             List<String> permissions=new ArrayList<>();
             for(String permission:new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION})
@@ -86,10 +89,10 @@ final class RoundControls {
             Intent i=new Intent(a,FieldCaptureService.class).setAction(Rounds.ACTION).putExtra("locationChoice",location.token())
                     .putExtra("cycle",minutes).putExtra("minutes",new int[]{minutes,30,60,0}[length.getSelectedItemPosition()])
                     .putExtra("classic",classic.isChecked()).putExtra("radio",selected!=null).putExtra("device",selected==null?-1:selected.getDeviceId())
-                    .putExtra("antenna",label).putExtra("gps",withGps).putExtra("root",withRoot).putExtra("rootSite",place==null?"":place.name);
+                    .putExtra("antenna",label).putExtra("gps",withGps).putExtra("root",withRoot).putExtra("cyclePan",withRoot && paired.isChecked()).putExtra("rootSite",place==null?"":place.name);
             Runnable go=()->{try{a.startForegroundService(i);d.dismiss();}catch(RuntimeException failure){RegistryForms.error(a,"Android declined the recording service.");}};
             if(withRoot)new AlertDialog.Builder(a).setTitle("Authorize recurring monitor mode at "+place.name+"?")
-                    .setMessage("Each cycle can briefly interrupt the OnePlus Wi-Fi connection for a two-frequency beacon survey. Keep the verified alternate link available. Stop and save ends the schedule.")
+                    .setMessage("Each cycle can briefly interrupt the OnePlus Wi-Fi connection for a two-frequency beacon survey. "+(paired.isChecked()?"Pocket may request the already-paired Bluetooth network for your saved peer. ":"")+"The peer must reply before capture. Stop and save ends the schedule.")
                     .setPositiveButton("Authorize this run",(dialog,w)->go.run()).setNegativeButton("Cancel",null).show();
             else go.run();
         });

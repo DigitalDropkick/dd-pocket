@@ -37,6 +37,9 @@ def run(apk):
 
     ui(description="Live tab").click(timeout=20)
     tap("Coverage cycle")
+    tap("Connect my saved recovery link")
+    limits = ui(textMatches="(?is).*(grant the Termux|could not reach Termux|install or open Termux|Termux command permission).*")
+    assert limits.wait(timeout=12), "Missing actionable result for a clean AVD without a matched Termux bridge"
     tap("Choose receiver place")
     tap("Cycle lab · Set GPS footprint")
     ui(description="Centre latitude").set_text("1")

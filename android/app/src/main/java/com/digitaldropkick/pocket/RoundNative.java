@@ -89,6 +89,13 @@ final class RoundNative {
     return "";
   }
 
+  static boolean needsSavedPan(JSONObject receipt) {
+    JSONArray pair=receipt.optJSONArray("configured");
+    return pair!=null && pair.length()==2 && pair.optString(0).matches("bt-pan|bnep[0-9]+")
+        && receipt.optBoolean("root") && receipt.optBoolean("restore") && receipt.optBoolean("tools")
+        && !receipt.optBoolean("guard_present",true) && !receipt.optBoolean("peer_verified");
+  }
+
   static String report(SharedPreferences prefs, String run, long index) {
     String key = "nativeSlot." + Math.floorMod(index, 8) + ".";
     if (run.isEmpty()
@@ -116,6 +123,7 @@ final class RoundNative {
   }
 
   private void miss(long index) {
+    PanRecoveryService.releaseForCycle(p.getString("id",""));
     String problem = p.getString("nativeProblem", "");
     p.edit().putLong("nativeStatusIndex", index).putLong("nativeIndex", index).apply();
     note(
@@ -140,6 +148,7 @@ final class RoundNative {
   void cancel() {
     String id = p.getString("nativeId", "");
     if (id.isEmpty()) {
+      PanRecoveryService.releaseForCycle(p.getString("id",""));
       if (!p.getString("id", "").isEmpty() && p.getBoolean("root", false)) {
         long index =
             Math.max(0, SystemClock.elapsedRealtime() - p.getLong("start", 0))
@@ -252,6 +261,13 @@ final class RoundNative {
           request("inspect");
           note("Checking alternate link, root and restoration path", false);
         } else if ("inspect".equals(op)) {
+          if (p.getBoolean("cyclePan",false) && needsSavedPan(r)
+              && p.getLong("nativePanIndex",-1)!=index && !PanRecoveryService.held()) {
+            p.edit().putLong("nativePanIndex",index).apply();
+            PanRecoveryService.requestForCycle(context,p.getString("id",""));
+            waitFor(now,"Requesting the paired Bluetooth network for the saved recovery peer");
+            return "";
+          }
           String problem =
               readinessProblem(
                   r,

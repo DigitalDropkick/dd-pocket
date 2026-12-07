@@ -37,6 +37,7 @@ public final class PanRecoveryService extends Service {
     private Network network;
     private long deadline;
     private boolean ipv4;
+    private String cycleOwner = "";
 
     static boolean held() { return current != null && current.callback != null; }
     static boolean hasIpv4() { return held() && current.ipv4; }
@@ -44,6 +45,15 @@ public final class PanRecoveryService extends Service {
 
     static void request(Context context) {
         context.startForegroundService(new Intent(context, PanRecoveryService.class));
+    }
+
+    static void requestForCycle(Context context,String owner) {
+        context.startForegroundService(new Intent(context,PanRecoveryService.class).putExtra("cycleOwner",owner));
+    }
+
+    static void releaseForCycle(String owner) {
+        if(!owner.isEmpty() && current!=null && owner.equals(current.cycleOwner))
+            current.end("Scheduled Bluetooth recovery request released.");
     }
 
     static long remaining() {
@@ -77,7 +87,12 @@ public final class PanRecoveryService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (callback != null) return START_NOT_STICKY;
+        cycleOwner=intent==null || !intent.hasExtra("cycleOwner")?"":intent.getStringExtra("cycleOwner");
+        if(cycleOwner==null)cycleOwner="";
         update("Requesting the paired Bluetooth IP network…");
+        if(!cycleOwner.isEmpty() && (!Rounds.active(this) || !cycleOwner.equals(Rounds.prefs(this).getString("id","")))){
+            end("The requesting coverage cycle ended.");return START_NOT_STICKY;
+        }
         deadline = SystemClock.elapsedRealtime() + MAX_MS;
         callback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network found) {
