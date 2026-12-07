@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 7 · signed saved-link field test and disposable Wi-Fi reentry gate
+
+Code 33 opened Device ID and Find on real hardware, displayed a dated Android Wi-Fi RSSI for an enrolled access point and displayed insufficient evidence for a quiet enrolled BLE interface. The protected in-place update, guarded Bluetooth-link check and data readback are documented in the [device ledger](../DEVICE.md).
+
+Hosted run `47904594153` ended before a fresh framework radar point could be verified. The previous run had tried to close an observation panel that had never opened. The older test passed on Acer at both viewport sizes and after the same export and receiver tests. It reproduced the hosted assertion on disposable Android 13 with system Location disabled. The hosted failure provided no OS prerequisites or AP counts to identify its precise cause. The revised fixture provisions Wi-Fi and Location, waits for Android readiness, opens the expanded radar in the same Activity, and checks the actual detail panel on both visits. It still requires recent readings with distinct timestamps and an unchanged durable journal. Failure output distinguishes framework APs, scan requests and opened detail panels. Acer verified two fresh readings starting with system Wi-Fi and Location disabled on the fixture, then repeated both Home → Live visits at the full handset viewport. These are virtual Android framework measurements. [Regression](../tests/e2e/live_wifi_reentry.py)
+
 ## December 7 · existing paired recovery peer
 
 The signed RC4.24 phone initially had root, recovery, capture tools and all managed Wi-Fi stages verified, but no working IPv4 path over its saved Bluetooth pairing. Android showed Internet access enabled. Reconnecting the existing iPhone IP profile and requesting the paired transport produced IPv4 and a verified reply from the previously saved peer. The Home cycle retried the 15 m location gate eleven times. It recorded zero native beacons while the combined uncertainty exceeded that footprint. On the operator's authorization Home was changed to 25 m. The saved centre and uncertainty matched their previous values exactly. No registry record changed as part of this adjustment.
