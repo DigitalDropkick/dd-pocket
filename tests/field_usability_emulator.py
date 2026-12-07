@@ -112,6 +112,12 @@ def verify(apk):
         assert ui.app_current()["activity"].endswith(".AwarenessActivity")
 
     def coverage(expected):
+        # Smaller screens can end at the section heading. Bring the following
+        # control into view before reading the live text immediately above it.
+        panel = ui(textMatches="(?i)Review coverage")
+        if not panel.exists:
+            ui(scrollable=True).scroll.to(textMatches="(?i)Review coverage")
+        assert panel.wait(timeout=8), "Site coverage card is unreachable"
         try:
             wait_for(lambda: any(n.get("text") == expected for n in nodes()), 30)
         except AssertionError:

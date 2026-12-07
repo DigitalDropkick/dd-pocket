@@ -39,8 +39,17 @@ def run(apk):
         if not obj.wait(timeout=.5):ui(scrollable=True).scroll.to(**sel)
         obj.click(timeout=7)
     def open_form():
-        click("Analysis export")
-        assert ui(text="Complete · retained evidence").wait(timeout=7)
+        choice = ui(resourceId=pkg + ":id/analysis_complete")
+        if not choice.exists:
+            for _ in range(3):
+                assert ui.app_current()["activity"].endswith(".CommandActivity"), ui.app_current()
+                click("Analysis export")
+                if choice.wait(timeout=7):
+                    break
+                if ui.app_current()["activity"].endswith(".AnalysisExportActivity"):
+                    ui(scrollable=True).scroll.toBeginning()
+                    break
+        assert choice.wait(timeout=7) and choice.get_text() == "Complete · retained evidence", ui.app_current()
     def export(choice, cancel=False):
         click(choice)
         click("Create analysis ZIP")
