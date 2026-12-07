@@ -11,6 +11,12 @@ def node_click(node):
     shell("input","tap",(x+r)//2,(y+b)//2)
 
 def input_text(label,value):
+    import live_radar_emulator as radar
+    if radar.live_ui is not None:
+        target=radar.live_ui(description=label)
+        if not target.wait(timeout=2):radar.live_ui(scrollable=True).scroll.to(description=label)
+        target.set_text(value,timeout=8)
+        return
     node=next(n for n in tree() if n.get("content-desc")==label)
     node_click(node);shell("input","text",value.replace(" ","%s"))
     shell("input","keyevent","KEYCODE_BACK")
@@ -64,7 +70,7 @@ def main():
     stamp=f"{time.time_ns() & 0xffffff:06X}"
     mac="02:00:00:"+":".join(stamp[i:i+2] for i in (0,2,4))
     name="Bench"+stamp
-    tap("Known equipment");tap("Add an exact identity");tap("Create a new asset")
+    tap("Known equipment",scroll=True);tap("Add an exact identity",scroll=True);tap("Create a new asset")
     input_text("Friendly equipment name",name);input_text("Exact observed address",mac)
     input_text("Supporting evidence, such as an owned label or inventory record","Synthetic fixture plate")
     tap("Save assignment")
@@ -76,6 +82,7 @@ def main():
     assert re.fullmatch(r"dd-pocket-registry-\d+\.json",filename),filename
     tap("Save");wait_for(lambda:any(n.get("text")=="Known equipment" for n in tree()))
     path=shell("find","/sdcard/Download","/sdcard/Documents","-name",filename).splitlines()[0]
+    wait_for(lambda: int(shell("stat","-c","%s",path))>0)
     doc=json.loads(shell("cat",path))
     assert doc["schema"]=="dd-pocket-personal-registry-v1"
     assert any(a["name"]==name and a["identities"][0]["address"]==mac for a in doc["assets"])
@@ -99,7 +106,7 @@ def main():
     print("GUI conflicting import rolled back its earlier new asset and preserved the original owner claim",flush=True)
     # The owned asset is selected before the three non-recording Bluetooth windows.
     tap("Enroll a Bluetooth device",scroll=True);tap(name,scroll=True)
-    assert any(name+" · Bluetooth LE" in n.get("text","") for n in tree())
+    wait_for(lambda:any(name+" · Bluetooth LE" in n.get("text","") for n in tree()))
     before=sql("SELECT count(*) FROM asset_identity")
     for caption in ("Capture baseline","Capture powered-off window","Capture powered-on window"):
         tap(caption,prefix=True)
@@ -107,6 +114,6 @@ def main():
     tap("Review changes");assert any("Power-cycle comparison"==n.get("text") for n in tree())
     assert sql("SELECT count(*) FROM asset_identity")==before
     print("Three timed GUI windows completed; review created no automatic asset claim",flush=True)
-    tap("Done");tap("Stop monitoring")
+    tap("Done");shell("input","keyevent","KEYCODE_BACK")
 
 if __name__=="__main__":main()
