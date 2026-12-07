@@ -20,25 +20,40 @@ def run():
     launch()
     assert ui(textMatches="(?is).*sequence [1-9][0-9]*.*").wait(timeout=20), "Warm Home projection missing"
     count = sql("SELECT count(*) FROM observation")
+    last_reading = None
     for visit in range(2):
         tap("Live tab")
-        assert ui(text="Signal radar").wait(timeout=10)
+        # The Overview/Radar navigation row may be outside the viewport while the radar is open.
+        radar = ui(textMatches="(?i)^Expand radar$")
+        scroll = ui(scrollable=True, className="android.widget.ScrollView")
+        if not radar.wait(timeout=2):
+            scroll.scroll.to(textMatches="(?i)^Expand radar$")
+        assert radar.wait(timeout=8), "Home did not open the Live radar workspace"
         # Trigger real framework broadcasts exclusively on the explicitly identified AVD.
         shell("cmd", "wifi", "start-scan")
-        meter = ui(textMatches="(?s).*Received [0-9]+.*Eligible [0-9]+.*Rendered [0-9]+.*")
-        if not meter.wait(timeout=1):
-            ui(scrollable=True).scroll.to(textContains="Received ")
-        deadline = time.monotonic() + 22
+        # Check the actual rendered and tappable signal, including its dated source evidence.
+        # The diagnostic counter can be below the radar and outside the accessibility viewport.
+        point = ui(descriptionStartsWith="Radar point · Android Wi-Fi · ")
+        reading = ui(textMatches="(?s).*-?[0-9]+ dBm · Fresh · last seen [0-9]+ s ago.*")
+        deadline = time.monotonic() + 35
+        observed = None
         while time.monotonic() < deadline:
-            if meter.exists:
-                text = meter.get_text()
-                totals = re.search(r"Received (\d+).*?Eligible (\d+).*?Rendered (\d+)", text, re.S)
-                wifi = re.search(r"Android Wi-Fi (\d+)", text)
-                if wifi and int(wifi[1]) and totals and int(totals[3]):
-                    break
-            time.sleep(.3)
-        else:
-            raise AssertionError("A fresh Android AP did not reach the visible radar after warm Home → Live")
+            if not point.wait(timeout=1):
+                scroll.scroll.to(descriptionStartsWith="Radar point · Android Wi-Fi · ")
+                continue
+            point[0].click(timeout=4)
+            if reading.wait(timeout=4):
+                text = reading.get_text()
+                age = re.search(r"last seen ([0-9]+) s ago", text)
+                stamp = text.splitlines()[-1]
+                if age and int(age[1]) <= 15 and stamp != last_reading:
+                    observed = stamp
+            ui(resourceId="android:id/button2", textMatches="(?i)^Back to radar$").click(timeout=6)
+            if observed is not None:
+                break
+            time.sleep(.5)
+        assert observed is not None, "A newly dated framework Wi-Fi reading did not reach a tappable radar point"
+        last_reading = observed
         tap("Home tab")
         assert ui(textMatches="(?is).*sequence [1-9][0-9]*.*").wait(timeout=10)
     assert sql("SELECT count(*) FROM observation") == count, "Temporary monitoring wrote durable records"
