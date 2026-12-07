@@ -4,6 +4,8 @@
 
 The signed RC4.25 handset update passed in-place package verification and post-update comparison against the protected backup of 224,456 observations. The original contents of all 24 checked tables and the private files and preferences matched. The device ledger records the signed digest and physical coverage boundary. [Handset receipt](../DEVICE.md)
 
+On signed product `9fca746b324c6f5093a9d03c2370c5f94ee5f111`, the Home preset and cancellation passed on the OnePlus. A separate picker import accepted ten reviewed entries. The candidate filter showed five and all ten matched the source after a cold launcher restart. Bidirectional SQLite comparisons found zero changes to the five checked equipment and site tables after the import. The next hardware check is a bounded mixed-receiver cycle with measured source counts and a restoration receipt. [Operator guide](validation/operator-context.md)
+
 Hosted run `47922000963` passed the export test, then its UI test lost the Save annotation button immediately after typing a synthetic subject. The same failure reproduced on a disposable 1080 × 1920 Android 13 emulator. Its view tree showed the keyboard open and no dialog action row. Dismissing just the keyboard exposed the normal Android Save button. The test now checks the entered text, dismisses a visible keyboard and uses the labeled dialog button for both live and historical annotation. The corrected workflow passed at 1080 × 1920 and 1080 × 2400 with private store and journal reconciliation. The signed product is unchanged. [Regression](../tests/e2e/operator_context.py)
 
 ## December 7 · all-receiver cycle shortcut and operator-supplied intervals

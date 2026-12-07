@@ -6,11 +6,15 @@ The LE2115 updated in place from 0.6.0-rc4.24.1 code 33 to 0.6.0-rc4.25 code 34.
 
 The OnePlus was charging at 54% with no open recording, Pocket receiver service or busy radio guard. The driver was in managed mode. A protected SQLite online backup and an archive of app-private files and preferences were verified before installation. All 24 table counts matched afterward. Independent row comparisons found every checkpointed original in the main database, including 224,456 observations, 36 assets, 59 assigned identities and 37 snapshots. SQLite integrity and schema 13 passed. The post-installation preferences and saved files matched the private backup hash before opening the new UI.
 
+On the unlocked handset, **Home → Start collection cycle → Select all interfaces** displayed the USB availability result. Cancel returned to Home with zero open Android or USB recordings, managed Wi-Fi and free recovery locks. The test ended at configuration. A timed run with measured coverage from each receiver and a native restoration receipt remains open.
+
+The Android document picker opened the reviewed December 7 file. Pocket previewed ten new entries. After import the candidate filter showed five. A force-stop of idle Pocket followed by a launcher restart showed all ten. Independent readback matched the entire saved context to the reviewed input, including five owner statements, two high-confidence candidates and three tentative candidates. The 224,456 observations remained present. Comparisons in both directions found zero row differences against the pre-update backup for assets, identity assignments, familiarity, site references and site expectations. The screen was returned to Home.
+
 ## December 7 · RC4.25 preparation
 
 The OnePlus reported RC4.24.1 code 33 at the time of this review. A scoped read of its retained journal corroborated three fresh and one cached managed Wi-Fi record for the two owner-nominated hotspot candidates. The other three candidate addresses had a combined 1,587 BLE advertisements and four separately classified Classic responses. One already had a probable registry association. The operator supplied the date and site, with no exact start or stop time. Counts describe records for the five nominated addresses and cannot establish ownership.
 
-The private handset import document contains five owner statements and five hypotheses. Its SHA-256 matched the Acer copy on readback from the phone's Downloads folder. Addresses, asset references, equipment notes and the original source rows stayed out of Git. These checks did not require a radio-state change. The candidate app has emulator acceptance. The subsequent signed installation is recorded above. The staged document has its own operator review and physical cycle coverage requires a separate run. [Procedure](docs/validation/operator-context.md)
+The private handset import document contains five owner statements and five hypotheses. Its SHA-256 matched the Acer copy on readback from the phone's Downloads folder. The signed installation and subsequent on-device review, import and restart are recorded above. The private document and original observations remain outside Git. [Procedure](docs/validation/operator-context.md)
 
 ## December 7 · signed RC4.24.1 installation and saved recovery link
 

@@ -3,7 +3,7 @@
 ## RC4.25 owner acceptance
 
 1. The owner-signed code 34 in-place installation, signer, backups and post-installation data checks passed on the OnePlus. [Physical receipt](DEVICE.md)
-2. Open the reviewed operator-context file in **Home → Operator context → Import context**. Check the count, owner statements, candidate labels and registry references before applying. Reopen a saved entry after restarting the app.
+2. The Home preset, cancellation, private document preview, candidate filter and cold readback of all ten reviewed entries passed on code 34. The next context test is to create a new note during an actual collection and verify its private export. [Signed handset checks](DEVICE.md)
 3. For a supervised hardware run, attach the owned USB radio before opening **Start collection cycle**. Choose the site, interval and duration, select the interfaces, check the saved alternate peer, and authorize the root survey. Record an owner event. Verify the actual measured sources and restoration receipt, then **Stop and save**. [Cycle and acceptance guide](docs/validation/operator-context.md)
 
 ## RC4.24 owner acceptance
