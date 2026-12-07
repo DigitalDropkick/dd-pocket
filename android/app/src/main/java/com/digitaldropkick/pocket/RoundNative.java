@@ -96,6 +96,13 @@ final class RoundNative {
         && !receipt.optBoolean("guard_present",true) && !receipt.optBoolean("peer_verified");
   }
 
+  static boolean needsLeaseRenewal(JSONObject r,boolean held,boolean ipv4,long lease) {
+    JSONArray pair=r.optJSONArray("configured");
+    return held && ipv4 && lease<660000 && r.optBoolean("ready") && r.optBoolean("peer_verified")
+        && !r.optBoolean("guard_present",true) && pair!=null && pair.length()==2
+        && pair.optString(0).matches("bt-pan|bnep[0-9]+");
+  }
+
   static String report(SharedPreferences prefs, String run, long index) {
     String key = "nativeSlot." + Math.floorMod(index, 8) + ".";
     if (run.isEmpty()
@@ -261,6 +268,13 @@ final class RoundNative {
           request("inspect");
           note("Checking alternate link, root and restoration path", false);
         } else if ("inspect".equals(op)) {
+          if (p.getBoolean("cyclePan",false) && p.getLong("nativePanIndex",-1)!=index
+              && needsLeaseRenewal(r,PanRecoveryService.held(),PanRecoveryService.hasIpv4(),PanRecoveryService.remaining())) {
+            p.edit().putLong("nativePanIndex",index).apply();
+            PanRecoveryService.renewHeld();
+            waitFor(now,"Renewed the existing bounded Bluetooth hold · rechecking the saved peer");
+            return "";
+          }
           if (p.getBoolean("cyclePan",false) && needsSavedPan(r)
               && p.getLong("nativePanIndex",-1)!=index && !PanRecoveryService.held()) {
             p.edit().putLong("nativePanIndex",index).apply();

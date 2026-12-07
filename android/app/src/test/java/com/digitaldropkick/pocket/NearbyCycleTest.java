@@ -101,6 +101,17 @@ public class NearbyCycleTest {
         r.put("peer_verified",false).put("guard_present",true);assertFalse(RoundNative.needsSavedPan(r));
         r.put("guard_present",false).put("restore",false);assertFalse(RoundNative.needsSavedPan(r));
     }
+    @Test public void renewOnlyAShortExistingPanLeaseOnAVerifiedRoute() throws Exception {
+        JSONObject r=new JSONObject().put("ready",true).put("peer_verified",true).put("guard_present",false)
+                .put("configured",new JSONArray().put("bt-pan").put("synthetic-peer"));
+        assertTrue(RoundNative.needsLeaseRenewal(r,true,true,659999));
+        assertFalse(RoundNative.needsLeaseRenewal(r,true,true,660000));
+        assertFalse(RoundNative.needsLeaseRenewal(r,true,false,1000));
+        assertFalse(RoundNative.needsLeaseRenewal(r,false,true,1000));
+        r.put("peer_verified",false);assertFalse(RoundNative.needsLeaseRenewal(r,true,true,1000));
+        r.put("peer_verified",true).put("configured",new JSONArray().put("usb0").put("synthetic-peer"));
+        assertFalse(RoundNative.needsLeaseRenewal(r,true,true,1000));
+    }
     @Test public void nestedFalseNullUnknownAndDuplicateFieldNamesRemainDistinct() throws Exception {
         JSONObject row=new JSONObject().put("sid","session").put("screen_off",false).put("metadata",new JSONObject().put("sid",4)
                 .put("record_available",true).put("new_field",JSONObject.NULL));

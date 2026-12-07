@@ -38,6 +38,7 @@ public final class PanRecoveryService extends Service {
     private long deadline;
     private boolean ipv4;
     private String cycleOwner = "";
+    private final Runnable onDeadline = () -> end("Bluetooth recovery request reached its time limit.");
 
     static boolean held() { return current != null && current.callback != null; }
     static boolean hasIpv4() { return held() && current.ipv4; }
@@ -58,6 +59,14 @@ public final class PanRecoveryService extends Service {
 
     static long remaining() {
         return held() ? Math.max(0, current.deadline - SystemClock.elapsedRealtime()) : 0;
+    }
+
+    static boolean renewHeld() {
+        if (!held()) return false;
+        current.deadline=SystemClock.elapsedRealtime()+MAX_MS;
+        current.handler.removeCallbacks(current.onDeadline);
+        current.handler.postDelayed(current.onDeadline,MAX_MS);
+        return true;
     }
 
     static void release(String reason) {
@@ -127,7 +136,7 @@ public final class PanRecoveryService extends Service {
             NetworkRequest r = new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_BLUETOOTH).build();
             connectivity.requestNetwork(r, callback, handler, 45_000);
-            handler.postDelayed(() -> end("Bluetooth recovery request reached its time limit."), MAX_MS);
+            handler.postDelayed(onDeadline, MAX_MS);
         } catch (RuntimeException refused) {
             end("Android rejected the Bluetooth network request. Check tethering and retry.");
         }
