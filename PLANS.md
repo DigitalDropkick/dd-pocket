@@ -2,11 +2,11 @@
 
 ## RC4.20 daily review on the signed handset
 
-Use the local signing kit, install in place after ongoing recordings are saved, then exercise the two new workflows. First verify a redacted 24-hour ZIP against the handset's retained journal and compare its overlapping aliases with a 6-hour ZIP. Then review an exact, independently confirmed owned identity in Live and read back its classification after restart. Keep the working home reference for owner-reviewed additions. [Operator checklist](docs/validation/operator.md)
+RC4.20 is installed and the owner has the screen. Verify a redacted 24-hour ZIP against the handset's retained journal and compare its overlapping aliases with a 6-hour ZIP. Then review an exact, independently confirmed owned identity in Live and read back its classification after restart. Keep the working home reference for owner-reviewed additions. [Operator checklist](docs/validation/operator.md)
 
 ## Engineering validation and immediate field work
 
-The signed OnePlus runs RC4.19. For routine acceptance, visit **Home → Live**, return Home and reopen Live. Check for fresh BLE and managed Android Wi-Fi measurements on both visits. A separate test site can be renamed from **Overview → Frozen revisions and notes**. For controls that need field equipment, group a controlled incoming DDM1 transmission, receiver movement and an independently recoverable native Wi-Fi pass. Verify exports and sustained recording counts separately. [Validation program](docs/validation/README.md) · [Engineering log](docs/ENGINEERING_LOG.md) · [Operator checklist](docs/validation/operator.md)
+The signed OnePlus runs RC4.20. For routine acceptance, visit **Home → Live**, return Home and reopen Live. Check for fresh BLE and managed Android Wi-Fi measurements on both visits. A separate test site can be renamed from **Overview → Frozen revisions and notes**. For controls that need field equipment, group a controlled incoming DDM1 transmission, receiver movement and an independently recoverable native Wi-Fi pass. Verify exports and sustained recording counts separately. [Validation program](docs/validation/README.md) · [Engineering log](docs/ENGINEERING_LOG.md) · [Operator checklist](docs/validation/operator.md)
 
 ## RC4.16 physical acceptance
 

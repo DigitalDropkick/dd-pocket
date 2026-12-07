@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 6, 2026 · RC4.20 handset installation
+
+Owner-signed product `d4ce2a0a1dc121c149f0c5f5f32b4dae39704d6d` passed signer, signed-entry and package checks. Pinned Termux SSH reached the LE2115. A protected SQLite online backup passed integrity checks and agreed with the 26 selected live table counts. The in-place installer returned success, Android resumed the command center from its launcher, and the installed code 24 APK matched the signed SHA-256 `0f478fb301368f56b900d514eeff3f8210525bf3285114bfe29b2aba8986fdd9`. All 26 counts matched after launch. Source schema 13, backend fingerprint and managed driver mode were verified. The operator took the screen for the first physical ZIP and identity review. [Handset measurements](../DEVICE.md) · [Rollback](ROLLBACK.md)
+
+The Acer had completed all eleven emulator workflows. Two GitHub-hosted runs stopped on different screens. One viewport ended at the site coverage heading, above the count under test. The other failed to reach the complete analysis form from Home. Commit `4f3ed803b30dbe508265d930132ea8c09e13a9d5` checks the destination before retrying a Home tap and scrolls the coverage card into view. Both complete affected workflows passed on separate compact 1080 × 1920 API 33 Acer emulators. The hosted rerun remains independent of the verified signed installation. [Coverage run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47718030824) · [Export navigation run](https://github.com/DigitalDropkick/dd-pocket/actions/runs/47718635748)
+
 ## December 6, 2026 · rolling evidence exports and first sightings
 
 The starting worktree was `fee0cf04ffc335a5d3e55a9c809c4f1c11c5287a` and the installed RC4.19 product was `b42ded91c59c001456fa47b35c68b5b35bde3019`. The preceding release exposed complete, incremental and diagnostic exports. Its arrival marker only tracked the current viewing window. The requested daily operation needed a collection-time selector, consistent redacted aliases and comparison against earlier saved evidence.

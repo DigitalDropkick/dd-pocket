@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.19 is the last verified owner-signed installation. RC4.20 is the time-window export and identity review candidate."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.20 is the last verified owner-signed installation. Its daily export and first-sighting workflows await separate physical acceptance."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -908,9 +908,9 @@ features:
     implementation: ["scripts/apkinstall","scripts/apkmenu","release/sign-local.sh","release/verify-apk.sh"]
     automated: ["tests/dashboard_backend.py","tests/live_upgrade_emulator.py"]
     emulator: "pending · suite attached where applicable"
-    physical: "Signed RC4.17 installed in place over USB. Pinned public signer, signed contents and installed base APK matched. RC4.18 handset install pending."
+    physical: "Signed RC4.20 installed in place over pinned Termux SSH. The public signer, signed contents and installed APK digest matched. Android resumed the launcher and 26 table counts matched after installation."
     evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/ENGINEERING_LOG.md"]
-    limitations: "RC4.17 signed bytes were verified on the handset. RC4.18 requires its own owner signature and installation."
+    limitations: "This receipt covers the owner-signed package and launcher. Individual radio, classification and export workflows have their own physical evidence."
     status: "hardware-pass"
   - id: "bridge"
     profile: "ops"

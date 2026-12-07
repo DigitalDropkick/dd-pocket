@@ -6,7 +6,7 @@ The subsequent code 21 upgrade created a protected online backup before migratio
 
 ## RC4.20 checkpoint
 
-Before code 24, the last verified OnePlus product was `b42ded91c59c001456fa47b35c68b5b35bde3019`, code 23. The matching owner-signed APK SHA-256 was `1bc35bad98838ad934bc4e2dc09965fe7d9b3207430984c200adee00f6b06f72`. RC4.20 keeps schema 13 and the existing backend. Its private app preferences hold the installation-specific comparison secret used for stable export aliases. Preserve protected preferences together with the database in an owner-controlled recovery backup. To return to RC4.19 behavior after code 24, build the checkpoint with version code 25 or higher, verify it on a disposable database copy, sign privately and update in place. Previous analysis ZIPs remain independently readable.
+Before code 24, the last verified OnePlus product was `b42ded91c59c001456fa47b35c68b5b35bde3019`, code 23. The matching owner-signed APK SHA-256 was `1bc35bad98838ad934bc4e2dc09965fe7d9b3207430984c200adee00f6b06f72`. The installed owner-signed RC4.20 APK SHA-256 is `0f478fb301368f56b900d514eeff3f8210525bf3285114bfe29b2aba8986fdd9`. An online pre-update backup and all 26 post-launch table counts were verified on the handset. RC4.20 keeps schema 13 and the existing backend. Its private app preferences hold the installation-specific comparison secret used for stable export aliases. Preserve protected preferences together with the database in an owner-controlled recovery backup. To return to RC4.19 behavior after code 24, build the checkpoint with version code 25 or higher, verify it on a disposable database copy, sign privately and update in place. Previous analysis ZIPs remain independently readable.
 
 ## Before installation
 

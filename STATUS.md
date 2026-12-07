@@ -1,8 +1,8 @@
 # DD Pocket release status
 
-## RC4.20 candidate for daily review
+## RC4.20 installed on the OnePlus
 
-Product `d4ce2a0a1dc121c149f0c5f5f32b4dae39704d6d` (code 24) adds **Home → Export time window** and **Live → Review new identities**. Daily exports default to 24 hours. The Acer produced byte-identical unsigned APKs from the working tree and an independent Git archive. SHA-256 is `cd08261a9b0d0a7d10c3a6930fd687f0e9bbc6a90b8c33b7c6898a481d14f1bb`. All 81 JVM tests and the eleven required Android 13 emulator workflows passed. Independent readback of a seven-day synthetic ZIP reconciled all 100,776 eligible records. The emulator also exercised classification and cold-restart readback. The signed OnePlus last verified RC4.19 and awaits the new installation and physical export readback. [Daily workflow](docs/validation/analysis-export.md) · [Operator checklist](docs/validation/operator.md) · [Engineering log](docs/ENGINEERING_LOG.md)
+Product `d4ce2a0a1dc121c149f0c5f5f32b4dae39704d6d` (code 24) adds **Home → Export time window** and **Live → Review new identities**. Daily exports default to 24 hours. The Acer produced byte-identical unsigned APKs from the working tree and an independent Git archive. SHA-256 is `cd08261a9b0d0a7d10c3a6930fd687f0e9bbc6a90b8c33b7c6898a481d14f1bb`. All 81 JVM tests and the eleven required Android 13 emulator workflows passed. Independent readback of a seven-day synthetic ZIP reconciled all 100,776 eligible records. The emulator also exercised classification and cold-restart readback. The owner-signed OnePlus now runs RC4.20. Its installed digest matched the signed APK, its normal launcher opened the command center and all 26 checked table counts matched after launch. Physical export readback and live identity review remain open. [Daily workflow](docs/validation/analysis-export.md) · [Operator checklist](docs/validation/operator.md) · [Engineering log](docs/ENGINEERING_LOG.md)
 
 ## RC4.19 installed on the OnePlus
 

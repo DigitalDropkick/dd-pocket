@@ -1,8 +1,10 @@
 # OnePlus 9 device record
 
-## RC4.20 handset acceptance pending
+## December 6 · owner-signed RC4.20 installed and launched
 
-The last verified physical build is RC4.19, code 23. RC4.20, code 24, uses the same package, database schema 13 and Termux fingerprint. Its rolling exports and new-identity workflow were exercised on a disposable Android 13 emulator. Handset installation, destination readback and a controlled first-sighting check are pending owner signing. [Acceptance steps](docs/validation/operator.md)
+The Acer verified the owner certificate, non-debuggable internal package and signed contents against the reproducible unsigned APK. Over pinned Termux SSH it confirmed the physical LE2115 on Android 13, the previous code 23 APK digest, matching backend and install helper, a clear recovery guard, available radio locks, zero active recorder services or open sessions, and managed Wi-Fi mode 0. Battery was 46% at preflight.
+
+SQLite's online backup remained in the handset's protected application storage and passed a full integrity check. All 26 before-install table counts matched the live database. The Acer staged the signed APK privately, compared its SHA-256 on the phone and ran the existing in-place installer. Android reported code 24, version `0.6.0-rc4.20`, and the command center resumed from its normal launcher. Installed APK SHA-256 `0f478fb301368f56b900d514eeff3f8210525bf3285114bfe29b2aba8986fdd9` matched the owner-signed file. All 26 counts matched again after launch, including 156,307 observations, 2,793 receiver events and 33 registered assets. Schema 13 passed SQLite's quick check and the driver remained in managed mode. The owner has the screen. Physical daily ZIP readback and a controlled exact-identity review remain open. [Acceptance steps](docs/validation/operator.md) · [Rollback](docs/ROLLBACK.md)
 
 ## December 6 · owner-signed RC4.19 installed and launched
 
