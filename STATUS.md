@@ -1,8 +1,8 @@
 # DD Pocket release status
 
-## RC4.23 · signal history candidate
+## RC4.23 · installed and historical replay checked
 
-Code 31 adds a whole-survey activity strip, radar and waterfall replay, cross-linked live signals and an operator-confirmed equipment map. Product `dce0e48579459ee9b50c6b236112ef1b96c562e0` reproduced unsigned SHA-256 `cb8563c383010def26f79ff69dc4b05bbe61a69de25a46de377f80cfb2fd9c55` from a second clean source archive. The OnePlus remains on owner-signed RC4.22.3. [Operator workflow and validation](docs/validation/signal-history.md)
+Code 31 adds a whole-survey activity strip, radar and waterfall replay, cross-linked live signals and an operator-confirmed equipment map. Product `dce0e48579459ee9b50c6b236112ef1b96c562e0` reproduced unsigned SHA-256 `cb8563c383010def26f79ff69dc4b05bbe61a69de25a46de377f80cfb2fd9c55` from a second clean source archive. The owner-signed code 31 is installed on the OnePlus. A real recording matched independent totals of 210 dated rows and 205 measured RF rows. The busiest interval displayed eight signal symbols. Controlled motion and battery checks remain open. [Operator workflow and validation](docs/validation/signal-history.md)
 
 ## RC4.22.3 · two location entries and shared Home history
 

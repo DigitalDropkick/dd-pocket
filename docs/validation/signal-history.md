@@ -32,7 +32,7 @@ The stored survey check runs the production signal model on the Acer with privat
 4. With GPS recording available, confirm two named resting spots for an owned asset, carry the equipment and phone together, and inspect the actual fix count, times and accuracy. Mark missing indoor fixes as missing.
 5. Measure battery change, thermal state, memory and writer backlog over matched graphics-on and screen-off recording intervals. External USB power changes the experiment. A long emulator run cannot establish handset battery impact.
 
-Rollback preserves schema 13. Code 30 readers ignore the additive equipment position receipts. Keep the signed code 30 APK and verified private backup. After an installed code 31 update, use an owner-signed compatible recovery build with a version code above 31. Retain every later recording. The previous release remains directly usable until the owner installs an update.
+Rollback preserves schema 13. Code 30 readers ignore the additive equipment position receipts. Keep the signed code 30 APK and verified private backup. After an installed code 31 update, use an owner-signed compatible recovery build with a version code above 31. Retain every later recording. The verified code 30 backup and retained owner-signed artifacts are the rollback checkpoint.
 
 
 ## December 7 validation
@@ -43,4 +43,4 @@ A mixed-receiver regression feeds 30 minutes of virtual time at ten BLE records 
 
 The API 33 emulator passed tap-to-highlight and tap-again inspection, verified personal filtering, radar trail and waterfall window switches, rotation, background return, whole-survey peak seek, playback, rewind, scrubbing, field explanations and unchanged stored row counts. Equipment-map checks passed for two named stops, a cold readback, a withdrawal and two dated GPS fixture records in an explicitly co-carried interval. These fixtures contain synthetic identifiers and coordinates.
 
-Physical verification covers the installed RC4.22.3 Home/Car data and original collection journals. RC4.23 visual performance, glance readability, actual moving accessories and handset power remain pending. Use the acceptance sequence above with an owner-signed candidate. [Underlying Bluetooth measurement limits](https://www.bluetooth.com/bluetooth-le-primer/)
+On the signed RC4.23 OnePlus, a two-source historical recording displayed 210 dated records and 205 measured RF rows, independently confirmed in SQLite. Peak navigation showed eight RSSI symbols. Returning Home retained the original journal total. Handset glance readability, controlled moving-accessory and co-carriage trials, and sustained power measurements remain open. [Handset receipt](../../DEVICE.md) [Underlying Bluetooth measurement limits](https://www.bluetooth.com/bluetooth-le-primer/)

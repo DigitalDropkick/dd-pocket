@@ -1,8 +1,12 @@
 # OnePlus 9 device record
 
-## RC4.23 field acceptance
+## December 7 · owner-signed RC4.23 and physical replay
 
-The last verified OnePlus installation is RC4.22.3, code 30. The code 31 replay and signal displays have been exercised against historical OnePlus records on the Acer. Physical motion trials and handset battery measurements require the new owner-signed build. [Field checks](docs/validation/signal-history.md)
+The LE2115 now runs `0.6.0-rc4.23`, code 31, signed SHA-256 `265a310e610049246771d24de6ef31a0449face222edc38acf2c0c7c310999f8`. Public signer and APK-entry verification passed before transfer. Package Manager performed an in-place update using the existing verified Termux installer. The installed APK hash and original installation time matched. The version-matched backend reported source ID `df3ef70d0e31ec35fc21e6c8dace4735afe7f5bdc7de24e07efddf12216b8874`.
+
+The BLE and managed Wi-Fi recordings closed through the recorder's save path. The receiver service then released its resources. All radio locks were free, managed mode was 0 and no recovery guard was active. A private on-phone online backup passed SQLite integrity checking before installation. Afterward 24 table counts matched, including 206,655 observations, 35 assets, 54 identities, four original references and 32 snapshots. An independent SQL comparison found every original row present in 11 measurement, registry, survey, site and snapshot tables. The reopened application database passed integrity checking at schema 13.
+
+On the physical handset, **Home → Replay a session** opened an existing two-source recording. Its 210 dated records and 205 measured RF rows agreed with an independent database query. **Jump to most active interval** showed eight RSSI symbols. Replay left the journal at 206,655 rows. The screen returned to Home with both recordings saved and stopped. Controlled motion, carried-equipment mapping and power acceptance on code 31 remain open. [Field checks](docs/validation/signal-history.md)
 
 ## December 7 · RC4.22.3 handset acceptance
 
