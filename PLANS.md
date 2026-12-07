@@ -2,7 +2,7 @@
 
 ## Next identity acceptance on RC4.21.1
 
-1. Keep code 25 usable while the owner reviews the unsigned code 26 update. On the owner-signed update verify the Home shortcut, evidence-only import, historical site choice and the hide-verified filter.
+1. Finish the in-place installation of the already signed code 26 update. Verify the installed APK digest, the owner-confirmed retirement of one access-point assignment, the independent phone client identity and cold registry readback. Exercise the Home shortcut, evidence-only import, historical site choice and hide-verified filter.
 2. Ask the owner to identify the existing numbered Logitech slots on each accessory, confirm conflicted claims one at a time and keep work-managed equipment outside the inventory until authorized. Use the local fallback on the computer that declined existing SSH authentication.
 3. Schedule the safeguarded native Wi-Fi restoration test and a recent LoRa test on the physical receiver. Review the private fixed-station capability assessment before enabling any optional reporting service.
 

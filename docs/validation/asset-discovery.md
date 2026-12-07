@@ -91,4 +91,4 @@ The private per-host assessment identifies two Linux candidates with Bluetooth, 
 
 ### Candidate acceptance gate
 
-The independently built code 26 release at product `9a8e3c3` is unsigned. Verify its SHA-256 `2514488b3cbba248a138d411d4a81682f637220115b2b9c187fbda8721b20be2` before owner signing. The signed handset runtime and recovery proof in this record apply to code 25. Code 26 still needs the physical operator acceptance described above.
+The two independent unsigned code 26 builds at product `9a8e3c3` matched SHA-256 `2514488b3cbba248a138d411d4a81682f637220115b2b9c187fbda8721b20be2`. The owner signed that build. Verification checked the installed certificate pin, all reviewed APK entries, and SHA-256 of the copy in handset Downloads. The latest installed-package readback still matched code 25. Code 26 physical operator acceptance is pending.
