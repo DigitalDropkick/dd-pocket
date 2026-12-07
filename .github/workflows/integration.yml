@@ -2,7 +2,7 @@ name: DD Pocket integration
 on:
   push:
     branches: ['main', 'dev', 'feature/**', 'fix/**', 'integration/**', 'test/**', 'validation/**']
-    paths: ['scripts/**', 'tests/**', 'android/**', 'lora/**', 'config/**', 'install.sh', 'release/**', 'FEATURES.yaml', 'AGENTS.md', 'docs/validation/**', 'docs/ENGINEERING_LOG.md', 'docs/KNOWN_ISSUES.md', 'docs/ROLLBACK.md', '.github/workflows/integration.yml']
+    paths: ['scripts/**', 'tools/asset_inventory/**', 'tests/**', 'android/**', 'lora/**', 'config/**', 'install.sh', 'release/**', 'FEATURES.yaml', 'AGENTS.md', 'docs/validation/**', 'docs/ENGINEERING_LOG.md', 'docs/KNOWN_ISSUES.md', 'docs/ROLLBACK.md', '.github/workflows/integration.yml']
   pull_request:
   workflow_dispatch:
 permissions:
