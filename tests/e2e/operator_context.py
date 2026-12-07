@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -170,6 +171,12 @@ def run(apk):
     marker = next(n for n in read_notes() if n["subject"] == "Lab cycle marker")
     assert marker["precision"] == "interval" and marker["from_ms"] == int(ended["wallStart"])
     assert marker["to_ms"] == int(ended["wallEnd"]) + 1
+    owned = (" JOIN receipt r ON r.name='coverage-owner/" + run_id + "/'||f.id ")
+    query = "SELECT f.sources FROM field_run f" + owned + "WHERE f.ended IS NOT NULL ORDER BY f.sources"
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline and sql(query).splitlines() != ["Android Wi-Fi", "Bluetooth LE"]:
+        time.sleep(.2)
+    assert sql(query).splitlines() == ["Android Wi-Fi", "Bluetooth LE"]
     print("PASS · settings-only Home shortcut, all-interface selection, 15-minute foreground cycle,"
           " same-run stop/save, USB unavailability, owner notes, SAF preview/cancel/duplicate/conflict,"
           " exact asset reference and cold readback on API 33.", flush=True)
