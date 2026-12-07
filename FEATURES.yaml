@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.22 code 27 is installed on the OnePlus. Each row reports the physical boundary reached."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.22.3 code 30 is installed on the OnePlus. The RC4.23 visual candidate is under acceptance. Each row reports the physical boundary reached."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1097,4 +1097,40 @@ features:
     physical: "partial · signed code 30 showed two locations. An independent read verified original references, memberships and 104 explicit Home assignments. Post-reboot remains open."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "Unassigned records require evidence or owner confirmation. Original expectation lists remain individually selectable within a location."
+    status: "partial"
+
+  - id: "live.signal-history"
+    profile: "env"
+    purpose: "Compare exact identity measurements over elapsed time, independent of record rate, with per-source lanes and role-aware filters."
+    entry_points: ["Live → Signal radar"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SignalDisplay.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalHistory.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalSite.java", "android/app/src/main/java/com/digitaldropkick/pocket/RadarPane.java", "android/app/src/main/java/com/digitaldropkick/pocket/RfPlot.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SignalHistoryTest.java", "tests/e2e/signal_waterfall.py"]
+    emulator: "pass · API 33 live waterfall, rotation, background return and exact trace details"
+    physical: "pending · owner-signed handset acceptance and supervised movement"
+    evidence: ["docs/validation/signal-history.md"]
+    limitations: "One receiver measures incoming strength. A rise and fall, intermittent advertisements or earlier sightings do not establish physical movement. Capacity and freshness are bounded."
+    status: "partial"
+
+  - id: "history.survey-timeline"
+    profile: "archive"
+    purpose: "Inspect source activity for a whole stored survey, jump to a time or peak and replay the same signal display."
+    entry_points: ["Home → Replay a session"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SessionReplay.java", "android/app/src/main/java/com/digitaldropkick/pocket/SurveyTimeline.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SignalHistoryTest.java", "tests/e2e/signal_waterfall.py"]
+    emulator: "pass · API 33 whole-survey counts, peak seek, playback, exact journal drill-down and readback"
+    physical: "pending · owner-signed handset acceptance and supervised movement"
+    evidence: ["docs/validation/signal-history.md"]
+    limitations: "RSSI histories require dated signal readings. Historic aggregate rows keep their own lanes. Registry names are current at replay opening."
+    status: "partial"
+
+  - id: "inventory.position-map"
+    profile: "reg"
+    purpose: "Confirm an owned equipment resting place or an explicitly co-carried interval using dated receiver GPS when available."
+    entry_points: ["Home → Equipment map", "Signal locator → Equipment map"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EquipmentMapActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/EquipmentPositions.java", "android/app/src/main/java/com/digitaldropkick/pocket/SpotHistory.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SignalHistoryTest.java", "tests/e2e/signal_waterfall.py"]
+    emulator: "pass · API 33 named spots, withdrawal, cold readback and two synthetic co-carried fixes"
+    physical: "pending · owner-signed handset acceptance and supervised movement"
+    evidence: ["docs/validation/signal-history.md"]
+    limitations: "Named indoor stops are operator evidence. A receiver-only track requires explicit co-carry confirmation and a running GPS recording. No passive transmitter positioning."
     status: "partial"

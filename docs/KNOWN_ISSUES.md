@@ -2,6 +2,10 @@
 
 The signed code 30 handset now shows Home and Car. Independent readback and pending field checks are recorded in [the device ledger](../DEVICE.md).
 
+## Signal-history field acceptance
+
+RC4.23 needs a controlled approach/departure and measured battery comparison on the signed OnePlus. Incomplete time bins, sparse receiver coverage and receiver movement limit inference. The interface identifies these gaps. [Acceptance protocol](validation/signal-history.md)
+
 ## GPS and historical site grouping
 
 A 15 m receiver footprint can be smaller than indoor location uncertainty. An operator-confirmed Home recording can be assigned explicitly. Automatic whole-survey GPS contribution holds out recordings with an uncovered interval, overlapping boundary, or missing provider evidence. Consolidating two labels attaches their measurement histories. The original reference memberships stay separately reviewable and retain their original authority. An existing Home site with multiple saved references appears once in the site picker and expands to its reference list.

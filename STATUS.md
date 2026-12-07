@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.23 · signal history candidate
+
+Code 31 adds a whole-survey activity strip, radar and waterfall replay, cross-linked live signals and an operator-confirmed equipment map. Product `dce0e48579459ee9b50c6b236112ef1b96c562e0` reproduced unsigned SHA-256 `cb8563c383010def26f79ff69dc4b05bbe61a69de25a46de377f80cfb2fd9c55` from a second clean source archive. The OnePlus remains on owner-signed RC4.22.3. [Operator workflow and validation](docs/validation/signal-history.md)
+
 ## RC4.22.3 · two location entries and shared Home history
 
 On the OnePlus, owner-signed RC4.22.3, code 30, reported SHA-256 `7b29d330105b70004a928041c5e5865b93ac22103c606224aa027b12ea664eec`. The reviewed build originally identified product `3a3250b0b0ebfd3a49b695162e5a391d979729bb`. Published product `d7de7e2efdcc00680ccca1aab1e5e1bf4a310719` has its identical complete Git tree. A clean archive built with the original DD_POCKET_PRODUCT_COMMIT reproduced unsigned SHA-256 `139f7f425c77033e2feeb4d7929e67f91dcf04554e0b6227c6b4a72b3197ccf1`. The on-device location picker showed Home and Car. A later independent read found 104 explicit Home catalog assignments, one separate legacy Car link, the owner-reviewed Acceptance group under Home and the saved Home GPS opt-in. Catalog assignments include snapshots. A real geographic boundary-crossing test and post-reboot review remain open. [Handset evidence](DEVICE.md)

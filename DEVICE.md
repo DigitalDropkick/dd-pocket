@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## RC4.23 field acceptance
+
+The last verified OnePlus installation is RC4.22.3, code 30. The code 31 replay and signal displays have been exercised against historical OnePlus records on the Acer. Physical motion trials and handset battery measurements require the new owner-signed build. [Field checks](docs/validation/signal-history.md)
+
 ## December 7 · RC4.22.3 handset acceptance
 
 The signed in-place installation retained the original installation time and all fifteen checked table counts, including 194,953 observations, 35 assets and 54 typed identities. The SQLite online backup passed integrity checking before installation. After site grouping, independent SQL EXCEPT queries against that backup found zero missing or altered original observation, asset, typed identity, reference, expectation or legacy survey-link rows. Schema 13 and a full integrity check passed. Normal Wi-Fi driver mode was 0. The group picker showed just Home and Car. The four original references remain individually accessible. The saved Home footprint retains its 15 m radius. The operator enabled matching for future recordings. Readback found 104 catalog assignments to Home and one legacy Car survey. Two field sessions and a receiver were active at the last independent read. Cold restart and reboot on this installation are pending to preserve that collection.

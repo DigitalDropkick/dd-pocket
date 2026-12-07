@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Read a recording at a glance
+
+Let an operator find a burst, quiet interval or changing identity in a saved survey and open the receiver evidence at that instant. Preserve site context and the distinction between signal changes, confirmed resting places and co-carried receiver tracks. [Replay and field acceptance](docs/validation/signal-history.md)
+
 ## One entry per physical location
 
 Give the operator one Home history and one Car history in every location picker. Preserve source references, Car assignments, field journals and the evidence behind every grouped reading. Apply indoor GPS rules only within the operator-selected receiver footprint.

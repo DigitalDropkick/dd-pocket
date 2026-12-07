@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.23 signal history and equipment positions
+
+Code 31 retains schema 13. Private equipment-position receipts are append-only. Withdraw a mistaken resting position in Equipment map. For binary recovery after installing code 31, rebuild the retained code 30 source with version code 32 or higher and use the same owner signing certificate. Keep the on-device backup and all observations recorded since that backup. [Validation](validation/signal-history.md)
+
 ## RC4.22.3 location consolidation
 
 Code 30 uses schema 13. Reopen **Home → Locations / Baselines → Notes and revisions → Undo last edit** to reverse the latest grouping. The inverse revision restores the old location choices and cumulative membership. Each original reference, raw journal row, membership and GPS footprint remains available. An in-place binary recovery must retain semantics for outstanding grouping revisions. Undo them first or include the group reader in a compatible recovery build with version code at least 31, signed privately by the owner. A SQLite backup taken while recording is a point-in-time copy. Preserve sealed evidence and all later writes before any restore.
