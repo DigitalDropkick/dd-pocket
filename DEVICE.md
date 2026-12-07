@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 6 · RC4.21.1 installed
+
+The Acer transferred the owner-signed APK through authenticated Termux SSH. Before installation, the OnePlus LE2115 had no active DD Pocket service or pending radio recovery. The on-device installer matched the repository copy. Android Package Manager performed an in-place update from code 25 to code 26 and retained the original installation time. Independent readback of the installed base APK matched SHA-256 `73ff750419e1c99fbe676c9dcb97ea27c12ff76ce2f64cc674bcf5518f3a539d`. The backend reported the expected v1 fingerprint. The application still uses schema 13. The new install check covered package identity and integrity. Registry export and cold readback on code 26 remain open.
+
 ## December 6 · code 25 handset identification review
 
 USB ADB and the operator-supplied managed Wi-Fi debugging endpoint reached the OnePlus 9 LE2115. The installed application matched the previously verified owner-signed code 25 artifact. A canonical inventory and a separately named evidence-only preview were independently read back through ADB and opened through Android DocumentsUI. The original had 37 unchecked rows. The refreshed preview reached a confirmation for zero assignments. The signed app exported an identical 35-asset, 54-identity registry before and after cold launch. Only a scoped personal subset was included in the private analysis.

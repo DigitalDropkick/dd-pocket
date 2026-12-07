@@ -2,7 +2,7 @@
 
 ## RC4.21.1 identity and evidence review
 
-The rollback branch `checkpoint/rc421-before-inventory-validation-cc4d94e` records the pre-change tree. Code 25 remains the owner's installed and signed recovery reference. Code 26 retains schema 13 and the backend fingerprint. The new keyed dispute receipts are private derived data; the earlier implementation already ignores unknown inventory receipt types. Retain the owner-signed APK, SQLite online backup, original registry and capture exports. Select the original attributed survey label to reverse a site-history link. Use **Undo last import** only for the specific reviewed change it names. Both inventory artifacts and the original immutable run remain available.
+The rollback branch `checkpoint/rc421-before-inventory-validation-cc4d94e` records the pre-change tree. Code 25 is the retained owner-signed recovery reference. Code 26 is installed on the OnePlus. Code 26 retains schema 13 and the backend fingerprint. The new keyed dispute receipts are private derived data; the earlier implementation already ignores unknown inventory receipt types. Retain the owner-signed APK, SQLite online backup, original registry and capture exports. Select the original attributed survey label to reverse a site-history link. Use **Undo last import** only for the specific reviewed change it names. Both inventory artifacts and the original immutable run remain available.
 
 After installing code 26, a binary fallback requires an independently verified, owner-signed build of the compatible previous code with a higher version code. Do not uninstall or clear the app to roll back. [Identity acceptance](validation/asset-discovery.md)
 

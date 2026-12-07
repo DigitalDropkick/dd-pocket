@@ -1,16 +1,34 @@
 # Internal release and handset acceptance
 
-The operator approved `com.digitaldropkick.pocket.internal`. The verified OnePlus installation is owner-signed RC4.17, code 21. The current RC4.18 unsigned kit is code 22. The independently reproduced digest is recorded in the [engineering log](ENGINEERING_LOG.md). Use the helper from the same candidate checkout as the APK. Debug builds use `.internal.debug`. The historical dashboard and BLE previews have different application IDs. Their app-private storage stays with their original packages. A Termux utility update is a separate operation shared by all dashboards.
+The OnePlus 9 runs the owner-signed `com.digitaldropkick.pocket.internal`, version `0.6.0-rc4.21.1`, code 26. The engineering log records the installed APK digest, verified signature and source revision. Select the handoff kit for the release you intend to install. [Engineering log](ENGINEERING_LOG.md)
 
-## Short path for the owner
+## Check the existing signed APK
 
-On the Acer, the RC4.18 kit contains the reviewed digest and existing public certificate pin. Run the wrapper in a private terminal and enter the existing keystore path, alias `dd-pocket` and password at the prompts.
+On the Acer, this command checks the reviewed unsigned build, the existing signed APK and the public certificate pin. It can be run repeatedly without signing credentials.
 
 ```bash
-bash "$HOME/Desktop/DD-Pocket-RC4.18-Owner-Kit/sign-rc4.18.sh"
+(
+  set -e
+  cd "$HOME/Desktop/DD-Pocket-RC4.21.1-Owner-Kit"
+  export ANDROID_BUILD_TOOLS="$PWD/tools"
+  unsigned=./DD-Pocket-0.6.0-rc4.21.1-unsigned.apk
+  signed=./DD-Pocket-0.6.0-rc4.21.1-signed.apk
+  bash ./verify-apk.sh unsigned "$unsigned" 2514488b3cbba248a138d411d4a81682f637220115b2b9c187fbda8721b20be2 26
+  bash ./verify-apk.sh signed "$signed" "$(cat installed-public-cert.sha256)" 26 "$unsigned"
+)
 ```
 
-At **Owner keystore path**, paste the literal absolute path from the owner's private Acer handoff. At **Owner key alias**, enter `dd-pocket`. Enter passwords only in the local signer. The wrapper supplies both public hashes and writes `DD-Pocket-0.6.0-rc4.18-signed.apk` beside the unsigned APK. If that output already exists, verify it before signing again. RC4.18 uses the same reviewed backend as the installed RC4.17. [Handset and rollback record](ROLLBACK.md)
+`Verified signed internal APK, version code 26` confirms the existing file is ready for installation. The code 26 installer reads `DD-Pocket-0.6.0-rc4.21.1-signed.apk`. Android retains the package and its original installation time during an in-place update. [Handset record](../DEVICE.md)
+
+## First signing for this candidate
+
+When the signed output is absent, the owner runs the release-specific wrapper in a private terminal.
+
+```bash
+bash "$HOME/Desktop/DD-Pocket-RC4.21.1-Owner-Kit/sign-rc4.21.1.sh"
+```
+
+Enter the absolute keystore path at **Owner keystore path**, then `dd-pocket` at **Owner key alias**. Enter the password when Android's signer prompts. If the path is left blank, the signer reports `FileNotFoundException` with an empty filename. The wrapper's `Choose a new output filename` message means it found an existing output path. Use the public verification command above before doing anything else.
 
 With a backed-up owner key, the reviewed unsigned SHA-256 and the independently recorded public certificate SHA-256, run one command in your private terminal from the candidate checkout. The helper asks for the keystore path and alias. Android's signer prompts for passwords locally.
 
@@ -31,7 +49,7 @@ When you authorize the physical install, transfer only the verified signed APK o
 ```bash
 set -e
 umask 077
-version_code=22
+version_code=26
 bash release/verify-apk.sh unsigned "$unsigned" "$reviewed_sha" "$version_code"
 test ! -e "$signed"
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$owner_keystore" --ks-key-alias "$owner_alias" \
@@ -43,6 +61,6 @@ bash release/verify-apk.sh signed "$signed" "$cert_sha" "$version_code" "$unsign
 Keep signed and unsigned hashes, public certificate pin, version, source revision and backend fingerprint as the release receipt. The verifier checks alignment, package, version, debuggability, modern signature, single signer and identical uncompressed entries to the reviewed input. CI receives only unsigned builds. Increment the version code for every subsequent update under this ID.
 
 4. After owner approval, update the Internal package in place or install it alongside the older previews, initially with the existing backend. Exercise view/import/export, return to dashboard and refusal of mismatched direct commands using synthetic reports. Approve and review a backed-up Termux update separately before radio tests. Validate a higher-version same-signer update retaining a synthetic archive row before operational reliance. Record only public build metadata and test outcomes.
-5. For rollback, an existing preview is available from the launcher. Preserve the Internal installation and its private archive. To restore previous behavior in place after RC4.18, retain schema 13, its journals, analysis ordinals and privacy-specific cursors and use a higher version code with the same owner signature. Uninstalling erases the package's private data. A separately replaced backend has its own dated installer backup.
+5. For rollback, an existing preview is available from the launcher. Preserve the Internal installation and its private archive. To restore previous behavior in place after RC4.21.1, retain schema 13, its journals, analysis ordinals and privacy-specific cursors and use a higher version code with the same owner signature. Uninstalling erases the package's private data. A separately replaced backend has its own dated installer backup.
 
 Android's signing tool documents signature schemes and verification. [Android apksigner](https://developer.android.com/tools/apksigner) · [Android app signing](https://developer.android.com/studio/publish/app-signing)

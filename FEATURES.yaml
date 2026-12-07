@@ -908,7 +908,7 @@ features:
     implementation: ["scripts/apkinstall","scripts/apkmenu","release/sign-local.sh","release/verify-apk.sh"]
     automated: ["tests/dashboard_backend.py","tests/live_upgrade_emulator.py"]
     emulator: "pending · suite attached where applicable"
-    physical: "Signed RC4.20 installed in place over pinned Termux SSH. The public signer, signed contents and installed APK digest matched. Android resumed the launcher and 26 table counts matched after installation."
+    physical: "Signed RC4.21.1 installed in place over pinned Termux SSH. The public signer, reviewed entries, installed base APK digest, version code 26 and original install time matched. The RC4.20 acceptance separately verified launcher and table-count readback."
     evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/ENGINEERING_LOG.md"]
     limitations: "This receipt covers the owner-signed package and launcher. Individual radio, classification and export workflows have their own physical evidence."
     status: "hardware-pass"
@@ -960,11 +960,11 @@ features:
   - id: "registry.host-inventory"
     profile: "reg"
     purpose: "Collect role-specific operating-system evidence on explicitly configured hosts and preview exact assignments"
-    entry_points: ["Acer inventory.py", "Home → Known equipment → Asset coverage and site sightings"]
+    entry_points: ["Acer inventory.py", "Home → Asset coverage", "Known equipment → Asset coverage and site sightings"]
     implementation: ["tools/asset_inventory/inventory.py","tools/asset_inventory/linux.py","tools/asset_inventory/windows.ps1","tools/asset_inventory/appliance.sh","tools/asset_inventory/pocket_source.py","tools/asset_inventory/reconcile.py","tools/asset_inventory/analysis_package.py","tools/asset_inventory/stage_preview.py","android/app/src/main/java/com/digitaldropkick/pocket/InventoryCoverage.java","android/app/src/main/java/com/digitaldropkick/pocket/InventoryBatch.java"]
     automated: ["tests/e2e/asset_inventory.py","tests/e2e/asset_discovery_gui.py","tests/e2e/test_inventory_package.py","tests/radar_window.py"]
     emulator: "pass · API 33 local SAF selection, reviewed typed identities, cold restart, export and undo"
-    physical: "Seven authenticated inventories. The signed code 25 SAF picker exposed all 37 unchecked proposals and the evidence-only file. Exact typed assignments and byte-identical registry exports verified after cold launch. Code 26 physical acceptance is pending."
+    physical: "Seven authenticated inventories. The signed code 25 SAF picker exposed all 37 unchecked proposals and the evidence-only file. Exact typed assignments and byte-identical registry exports verified after cold launch. Code 26 installation passed. Registry correction and cold readback on that build remain pending."
     evidence: ["docs/validation/asset-discovery.md","docs/ENGINEERING_LOG.md"]
     limitations: "Host access, permissions, radio role visibility, owner consent and available export coverage vary by source."
     status: "partial"
