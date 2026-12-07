@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## RC4.21.1 identity review candidate
+
+The owner-signed handset remains on RC4.21 code 25. Its original 37 inventory proposals were all present with matching roles and asset IDs. After a cold start the new registry export matched the previous bytes. Seven authorized hosts refreshed. The corrected host pipeline accepts the full Bluetooth address space and retains category-specific RSSI summaries. A managed Android scan on the handset rendered Wi-Fi and Bluetooth observations in the same live generation. The private evidence package and filenames are recorded in the owner's local handoff.
+
+Product `529babae15cc45dc330089e9507947fbe3238383` provides direct asset coverage, searchable review, saved-assignment recognition and a filter to hide verified signals while retaining disputes. Two independent unsigned code 26 builds matched SHA-256 `16c04a38748d4ddfc42f71f3954f99db295557c21f7856ff9eccbe8db012d21c`. The new build has passed emulator workflows. Owner signing and physical acceptance of code 26 remain open. [Identification workflow](docs/validation/asset-discovery.md)
+
 ## RC4.21 inventory and site review
 
 The installed build embeds `a8dd771ba7426315d1665ae7064e14718c136d2f`, with the host collection pipeline at `2faa8d1`. Published product `9d0f1d9` has the same source tree. The engineering log records the reproducible build override and the corresponding published collector commit. A seven-host hardware inventory used authenticated and owner-local reads. Its private Android evidence index verified 99,842 rows in a combined export and 11,314 additional records across 28 separately checked session files. Raw keys reconciled 85,574 overlapping session rows. The site reference includes only operator-attributed surveys. The private review records two role or asset conflicts and withholds disputed assignments.

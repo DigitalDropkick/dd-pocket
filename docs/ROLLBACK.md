@@ -1,5 +1,11 @@
 # Owner-controlled backup and rollback
 
+## RC4.21.1 identity and evidence review
+
+The rollback branch `checkpoint/rc421-before-inventory-validation-cc4d94e` records the pre-change tree. Code 25 remains the owner's installed and signed recovery reference. Code 26 retains schema 13 and the backend fingerprint. The new keyed dispute receipts are private derived data; the earlier implementation already ignores unknown inventory receipt types. Retain the owner-signed APK, SQLite online backup, original registry and capture exports. Select the original attributed survey label to reverse a site-history link. Use **Undo last import** only for the specific reviewed change it names. Both inventory artifacts and the original immutable run remain available.
+
+After installing code 26, a binary fallback requires an independently verified, owner-signed build of the compatible previous code with a higher version code. Do not uninstall or clear the app to roll back. [Identity acceptance](validation/asset-discovery.md)
+
 ## RC4.21 checkpoint and reversible changes
 
 `checkpoint/rc420-before-asset-discovery` resolves to handoff `51d79d68637fc147f3ec3b7fc195f68f207381d6`. Its product is `d4ce2a0a1dc121c149f0c5f5f32b4dae39704d6d`, version code 24, database schema 13, signed APK SHA-256 `0f478fb301368f56b900d514eeff3f8210525bf3285114bfe29b2aba8986fdd9`. The RC4.21 unsigned candidate keeps the same application ID, backend fingerprint, SQL schema and owner-controlled signing procedure.

@@ -961,10 +961,10 @@ features:
     profile: "reg"
     purpose: "Collect role-specific operating-system evidence on explicitly configured hosts and preview exact assignments"
     entry_points: ["Acer inventory.py", "Home → Known equipment → Asset coverage and site sightings"]
-    implementation: ["tools/asset_inventory/inventory.py","tools/asset_inventory/linux.py","tools/asset_inventory/windows.ps1","tools/asset_inventory/appliance.sh","tools/asset_inventory/pocket_source.py","tools/asset_inventory/reconcile.py","android/app/src/main/java/com/digitaldropkick/pocket/InventoryCoverage.java","android/app/src/main/java/com/digitaldropkick/pocket/InventoryBatch.java"]
-    automated: ["tests/e2e/asset_inventory.py","tests/e2e/asset_discovery_gui.py"]
+    implementation: ["tools/asset_inventory/inventory.py","tools/asset_inventory/linux.py","tools/asset_inventory/windows.ps1","tools/asset_inventory/appliance.sh","tools/asset_inventory/pocket_source.py","tools/asset_inventory/reconcile.py","tools/asset_inventory/analysis_package.py","tools/asset_inventory/stage_preview.py","android/app/src/main/java/com/digitaldropkick/pocket/InventoryCoverage.java","android/app/src/main/java/com/digitaldropkick/pocket/InventoryBatch.java"]
+    automated: ["tests/e2e/asset_inventory.py","tests/e2e/asset_discovery_gui.py","tests/e2e/test_inventory_package.py","tests/radar_window.py"]
     emulator: "pass · API 33 local SAF selection, reviewed typed identities, cold restart, export and undo"
-    physical: "Seven authorized host inventories executed, including a scoped Termux capture. Owner-signed Android import is pending."
+    physical: "Seven authenticated inventories. The signed code 25 SAF picker exposed all 37 unchecked proposals and the evidence-only file. Exact typed assignments and byte-identical registry exports verified after cold launch. Code 26 physical acceptance is pending."
     evidence: ["docs/validation/asset-discovery.md","docs/ENGINEERING_LOG.md"]
     limitations: "Host access, permissions, radio role visibility, owner consent and available export coverage vary by source."
     status: "partial"
@@ -986,7 +986,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RegistryActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentGuide.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java"]
     automated: ["tests/asset_registry_emulator.py","tests/e2e/asset_discovery_gui.py"]
     emulator: "pass · API 33 owner-device selection, slot selection and cancellation before any assignment"
-    physical: "pending · operator markers and actual per-slot RF on the signed handset"
+    physical: "partial · signed OnePlus opened the existing accessory and slot confirmation page. Operator-triggered numbered-slot cycles and per-slot RF observations remain pending."
     evidence: ["docs/validation/asset-discovery.md"]
     limitations: "Already-connected accessories may produce no receivable advertisements. Exact assignments require review."
     status: "partial"

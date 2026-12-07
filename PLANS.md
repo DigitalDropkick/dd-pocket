@@ -1,5 +1,11 @@
 # DD Pocket field acceptance
 
+## Next identity acceptance on RC4.21.1
+
+1. Keep code 25 usable while the owner reviews the unsigned code 26 update. On the owner-signed update verify the Home shortcut, evidence-only import, historical site choice and the hide-verified filter.
+2. Ask the owner to identify the existing numbered Logitech slots on each accessory, confirm conflicted claims one at a time and keep work-managed equipment outside the inventory until authorized. Use the local fallback on the computer that declined existing SSH authentication.
+3. Schedule the safeguarded native Wi-Fi restoration test and a recent LoRa test on the physical receiver. Review the private fixed-station capability assessment before enabling any optional reporting service.
+
 ## RC4.21 owner acceptance
 
 1. Review the owner-only inventory and resolve disputed assignments individually. The host collection and source evidence are reusable independently of the handset app.

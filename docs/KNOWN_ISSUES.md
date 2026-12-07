@@ -1,5 +1,11 @@
 # Known issues and validation limits
 
+## Identity evidence and physical coverage
+
+RC4.21 and earlier host tools applied Ethernet's group bit to Bluetooth records and undercounted authorized historical site sightings. The corrected host collector and reconciliation have a typed-address regression. Code 25 can read the corrected evidence-only local preview. The old selection dialog shows entries that are already saved and can open with no rows on an evidence-only import. Code 26 reports the counts explicitly and filters exact assignments before review.
+
+Existing host pairings can be historical. The authenticated desktop with a declined login, two unresolved asset or radio-role conflicts, missing AP station lists, unverified accessory slot numbers and privacy-preserving rotating identifiers limit positive attribution. Passive observation cannot promise a complete inventory of all transmitters in a room. A managed Wi-Fi scan supplies intermittent observations. Native monitor mode remains blocked until the alternate link passes its independent peer check.
+
 ## RC4.21 identity coverage
 
 Some existing Bluetooth pairings disclose an address with no transport. Endpoints remembered by Windows can be historical. A known host address can have zero exact advertising matches in the supplied journal. The app retains source roles, host verification, observed times and operator confirmation separately. Review flagged AP/client or asset-name conflicts before applying changes. DHCP/ARP tables, operating-system caches, private MACs and partial scanner coverage each limit attribution. A signed handset slot experiment, independent owner/employer permissions for conditional devices and an authorized AP station-list snapshot remain open. [Acceptance procedure](validation/asset-discovery.md)

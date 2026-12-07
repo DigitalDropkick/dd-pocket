@@ -61,3 +61,30 @@ Each successful refresh publishes an immutable run directory and replaces the lo
 The signed checkpoint reads existing v1 and v2 registry files. RC4.21 also reads and writes registry v3 when a host-only Bluetooth role is present. Legacy-only exports retain their original format. No database migration is required. Private inventory receipts are excluded from ordinary health snapshots. Analysis exports require the explicit private registry/context selection to include those receipts. See the rollback record for in-place recovery.
 
 Remaining physical tests use the owner-signed handset, one keyboard, one mouse and an independently verifiable slot choice. Verify the exact file via SAF, select two known interfaces, compare two distinctly named sites, cold-reopen, export and undo. Record whether each peripheral actually advertises on each slot. Current receiver evidence does not establish a count of all physical devices at a location.
+
+## RC4.21.1 identification and private handoff
+
+An owner-signed RC4.21 handset review found a filename discrepancy. The previously copied JSON had a descriptive, hash-suffixed name. The canonical file was absent. Both copies were retained after the exact source was verified. A second, evidence-only file preserves the corrected site history. All original proposals were already assigned to the corresponding assets with the same roles. Physical preview, cancellation, dual-source radar, the current local radio bond, manual enrollment forms and registry export after cold restart were exercised. No new physical owner assignment or undo was needed. Accessory slot numbers and supervised native capture recovery remain open.
+
+On code 26, open **Home → Asset coverage → Review inventory file**. Search by asset, interface role or address. The review shows new, previously saved and conflicting assignments. Explicit selections survive search changes. Open an asset for the dated verification and typed historical matches, grouped by receiver and category. The overview shows when a claim needs conflict review. **Live → Signal radar → Registry · all identities → Hide verified equipment** keeps probable, familiar, disputed and unclassified signals visible. **New to review** uses the saved measurement history. Saving the evidence-only inventory updates the last review receipt. Selecting an imported site label is an explicit per-reference choice that can be changed via **Choose imported survey history for this site**. Enrollment and approval of expectations remain independent operator actions.
+
+The local transfer tool checks the physical model, verifies the final bytes and preserves any different file already at its destination. Select the OnePlus explicitly, especially when an emulator is also attached.
+
+```bash
+python3 tools/asset_inventory/stage_preview.py --serial "$phone_serial" "$offered/registry-preview.json"
+python3 tools/asset_inventory/stage_preview.py --serial "$phone_serial" --evidence-only "$current/registry-preview.json"
+```
+
+The private packaging tool reads checksum-verified run files. Its designated current run must already be scoped to the authorized personal assets and peripheral sources. Review the run and the four owner-private report files beforehand. It omits raw neighbor tables, virtual interface inventories, location traces and original captures. Exact site addresses and equipment labels are private. The owner can review the HTML offline. The two source previews in the ZIP keep their distinct run IDs and hashes. The output path must be unused.
+
+```bash
+python3 tools/asset_inventory/analysis_package.py --run "$current" --offered-run "$offered" --reports "$private_reports" --output "$new_private_zip"
+```
+
+Code 26 has the same application ID, signing certificate requirement, database schema 13 and backend as code 25. It adds a compact local dispute index for role-and-asset-specific reported conflicts, including those reviewed before the update. Retiring an assignment or explicitly changing ownership updates the displayed relationship through the original registry controls. The index is private context and is excluded from ordinary diagnostics.
+
+## Fixed receivers under evaluation
+
+A fixed receiver would publish observation batches through a tailnet-only, optional API. Station ID, adapter, boot ID, sequence, acquisition time, clock quality, source category and receiving-link RSSI belong on each record. Store locally until the central journal acknowledges a contiguous committed sequence. Backpressure or a full spool must create a visible gap. Count observations from two stations independently. Keep the portable application's offline and local operation independent of a server. A deployment requires separate authorization.
+
+The private per-host assessment identifies two Linux candidates with Bluetooth, one Windows candidate with WinRT LE support, two computers without an exposed RF adapter and one inaccessible host. The measured facts cover enumeration and clock synchronization status. A pilot still needs to demonstrate truly passive receipt, peripheral and network coexistence, clock error, disconnect recovery and queue replay. Generic Linux discovery can initiate inquiry and name resolution. Windows offers an explicit passive advertisement scanning mode. [BlueZ adapter discovery](https://bluez.readthedocs.io/en/latest/adapter-api/) · [Windows advertisement scanning](https://learn.microsoft.com/en-us/uwp/api/windows.devices.bluetooth.advertisement.bluetoothlescanningmode)

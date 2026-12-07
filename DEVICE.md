@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 6 · code 25 handset identification review
+
+USB ADB and the operator-supplied managed Wi-Fi debugging endpoint reached the OnePlus 9 LE2115. The installed application matched the previously verified owner-signed code 25 artifact. A canonical inventory and a separately named evidence-only preview were independently read back through ADB and opened through Android DocumentsUI. The original had 37 unchecked rows. The refreshed preview reached a confirmation for zero assignments. The signed app exported an identical 35-asset, 54-identity registry before and after cold launch. Only a scoped personal subset was included in the private analysis.
+
+The combined radar rendered 12 managed Wi-Fi and one Bluetooth identity in one generation. Aged Wi-Fi results were later labeled stale. The authorized mobile radio's Bluetooth bond matched its typed registry entry. Termux reported available root and restoration tools, managed driver, enabled Wi-Fi, association and global address. The alternate path lacked a verified recovery peer. Native capture remained gated. December's saved mesh receptions include receiver fixes. A controlled new transmission, USB+GPS session and sustained combined capture still require operator-present testing.
+
 ## RC4.21 evidence boundary
 
 The physical OnePlus contributed a non-root Termux hardware and current association read, plus a selected, checksum-verified projection of its owner exports. The Android application sandbox masked the phone's own Wi-Fi MAC in this session. Existing infrastructure and owner records were kept with their own sources. The owner later signed and authorized installation. The existing pinned Termux route and matched installer performed the in-place update. Android reported RC4.21 code 25 and launched CommandActivity. The protected pre-update backup passed full integrity checking, all 17 selected table counts matched after launch, and the managed driver reported mode 0 with zero active Android or mesh sessions. The new import and site workflows have API 33 emulator evidence and await operator use on this phone.
