@@ -42,7 +42,7 @@ def select(record, fields):
     return {key: record[key] for key in fields.split() if key in record}
 
 
-def evidence(assets, journal, conflicts):
+def evidence(assets, journal, conflicts, dates=None):
     disputed = {(r['asset_id'], r['role'], r['address']) for r in conflicts if 'asset_id' in r}
     index = defaultdict(list)
     totals = defaultdict(Counter)
@@ -72,9 +72,23 @@ def evidence(assets, journal, conflicts):
                                     classification=kind, rows=rows, readings=[
                     select(r, 'source category day rows samples first last rssi_rows rssi_sum_dbm rssi_min_dbm rssi_max_dbm')
                     for r in records]))
-    return {'journal_rows': sum(days.values()), 'by_utc_day': days, 'by_source_category': totals,
+    report = {'journal_rows': sum(days.values()), 'by_utc_day': days, 'by_source_category': totals,
             'exact_rows_by_assignment': groups, 'rows_without_scoped_assignment': sum(days.values()) - sum(groups.values()),
             'matches': matches}
+    # Original export totals also count events with no radio address or a source with no typed role.
+    if dates:
+        if not isinstance(dates, dict) or any(type(n) is not int or n < 0 for n in dates.values()):
+            raise ValueError('Invalid authoritative export date counts')
+        for day, n in report['by_utc_day'].items():
+            if type(dates.get(day)) is not int or dates[day] < n:
+                raise ValueError("Address-index rows exceed authoritative export date counts")
+        total = sum(dates.values())
+        report['rows_without_radio_index'] = total - report['journal_rows']
+        report['rows_without_scoped_assignment'] += report['rows_without_radio_index']
+        report['journal_rows'], report['by_utc_day'] = total, dates
+    else:
+        report['row_count_scope'] = 'Address-index rows only. No full journal date counts supplied.'
+    return report
 
 
 def visual(report, sites):
@@ -144,7 +158,8 @@ def assemble(run, offered_run, reports):
         hosts[name]['tailscale'] = select(h.get('tailscale',{}),'HostName ID TailscaleIPs Online')
         hosts[name]['physical_interfaces'] = [r['name'] for r in interfaces if r['host']==name]
     files['hosts.json'] = encoded(hosts)
-    report = evidence(assets, json.loads(source['journal-index.json']), json.loads(source['conflicts.json']))
+    report = evidence(assets, json.loads(source['journal-index.json']), json.loads(source['conflicts.json']),
+                      json.loads(source['registry-preview.json']).get('dates'))
     files['historical-matches.json'] = encoded(report)
     files['overview.html'] = visual(report, json.loads(source['site-visits.json']))
     files['registry-preview.json'] = offered

@@ -51,6 +51,10 @@ class InventoryHandoff(unittest.TestCase):
         self.assertEqual(report["journal_rows"],6)
         self.assertEqual(report["exact_rows_by_assignment"],{"verified":3,"disputed":1})
         self.assertEqual(report["rows_without_scoped_assignment"],2)
+        full = evidence([a], journal, [conflict], {"D": 7, "E": 2})
+        self.assertEqual((9,3,5), (full["journal_rows"], full["rows_without_radio_index"], full["rows_without_scoped_assignment"]))
+        with self.assertRaises(ValueError):
+            evidence([a], journal, [conflict], {"D": 5})
         with self.assertRaises(ValueError):
             evidence([a,a],journal,[conflict])
 
