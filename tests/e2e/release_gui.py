@@ -34,6 +34,7 @@ for path,args in [
     ("tests/e2e/new_identities.py",[apk]),
     ("tests/e2e/asset_discovery_gui.py",[apk]),
     ("tests/e2e/nearby_locations.py",[apk]),
+    ("tests/e2e/location_restart.py",[]),
     ("tests/e2e/location_volume_emulator.py",[apk]),
 ]:
     print("RUN",path,flush=True)

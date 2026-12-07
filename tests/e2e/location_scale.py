@@ -17,11 +17,12 @@ from verify_analysis import verify
 ENV=("Bluetooth LE","Android Wi-Fi","Native Wi-Fi","Bluetooth Classic")
 MEASURED=("advertisement","platform_update","beacon","classic_response")
 DDL="""
-CREATE TABLE observation(src TEXT,sid TEXT,addr TEXT,t INT,kind TEXT,survey TEXT,rssi REAL,samples INT,k TEXT,PRIMARY KEY(src,k));
+CREATE TABLE observation(src TEXT,sid TEXT,addr TEXT,t INT,kind TEXT,survey TEXT,rssi REAL,samples INT,k TEXT,mhz INT,PRIMARY KEY(src,k));
 CREATE INDEX by_sid ON observation(sid,t);
 CREATE INDEX by_time ON observation(t);
 CREATE TABLE field_run(id TEXT PRIMARY KEY);
 CREATE TABLE originals(survey TEXT PRIMARY KEY,sid TEXT);
+CREATE TABLE beacon_keys(sid TEXT,addr TEXT,mhz INT,PRIMARY KEY(sid,addr,mhz));
 CREATE TABLE assignments(sid TEXT PRIMARY KEY,site TEXT);
 """
 def load_export(db,path):
@@ -35,12 +36,20 @@ def load_export(db,path):
                 sid=r.get("original_session_id","")
                 assert r.get("session_ref","")== (sha256((manifest["installation_id"]+"\n"+sid).encode()).hexdigest() if sid else "")
                 assert raw.get("src")==r["source"] and raw.get("key") and raw.get("addr")
-                yield(raw["src"],sid,raw["addr"],r["journal_time_ms"],raw["class"],raw.get("survey",""),raw.get("rssi"),raw.get("samples",1),raw["key"])
+                yield(raw["src"],sid,raw["addr"],r["journal_time_ms"],raw["class"],raw.get("survey",""),raw.get("rssi"),raw.get("samples",1),raw["key"],raw.get("mhz") or 0)
     with zipfile.ZipFile(path) as z:
         for line in z.open("context/field_run.jsonl"):
             db.execute("INSERT INTO field_run VALUES(?)",(json.loads(line)["id"],))
-    db.executemany("INSERT INTO observation VALUES(?,?,?,?,?,?,?,?,?)",stream())
+    db.executemany("INSERT INTO observation VALUES(?,?,?,?,?,?,?,?,?,?)",stream())
     return manifest["version"],manifest["current_table_counts"]["observation"]
+
+def synthetic_rows():
+    for i in range(200013):
+        src=ENV[i%4];sid="run-"+str(i%13);kind=MEASURED[i%4];cap="bench-"+sid if src==ENV[2] else ""
+        if i%121==12:kind,src="platform_cache",ENV[1]
+        if i%181==2:src,kind,sid=ENV[2],"dwell",""
+        mhz=2412 if src in (ENV[1],ENV[2]) else 0
+        yield(src,sid,"02:00:5E:00:00:%02X"%(i%41),1700000000000+i,kind,cap,-67+(i%7),1,str(i),mhz)
 
 def check(path=None):
     with tempfile.TemporaryDirectory() as d:
@@ -48,27 +57,25 @@ def check(path=None):
         if path: product,total=load_export(db,path)
         else:
             product="synthetic";total=200013
-            def rows():
-                for i in range(total):
-                    src=ENV[i%4];sid="run-"+str(i%13);kind=MEASURED[i%4];cap="bench-"+sid if src==ENV[2] else ""
-                    if i%121==12:kind,src="platform_cache",ENV[1]
-                    if i%181==2:src,kind,sid=ENV[2],"dwell",""
-                    yield(src,sid,"02:00:5E:00:00:%02X"%(i%41),1700000000000+i,kind,cap,-67+(i%7),1,str(i))
-            db.executemany("INSERT INTO observation VALUES(?,?,?,?,?,?,?,?,?)",rows())
+            db.executemany("INSERT INTO observation VALUES(?,?,?,?,?,?,?,?,?,?)",synthetic_rows())
         db.execute("INSERT INTO originals SELECT survey,min(sid) FROM observation WHERE src='Native Wi-Fi' AND kind='beacon' AND survey<>'' AND sid<>'' GROUP BY survey")
+        db.execute("INSERT INTO beacon_keys SELECT DISTINCT sid,upper(addr),mhz FROM observation WHERE src='Native Wi-Fi' AND kind='beacon' AND sid<>''")
         db.execute("""CREATE VIEW measured AS SELECT o.*,
             CASE WHEN o.sid<>'' THEN 'survey/'||o.sid WHEN o.survey<>'' THEN coalesce('survey/'||b.sid,'capture/'||o.survey) ELSE '' END survey_key,
-            CASE WHEN o.kind IN ('dwell','dwell_summary') AND b.sid IS NOT NULL THEN 'suppressed'
+            CASE WHEN o.kind IN ('dwell','dwell_summary') AND k.sid IS NOT NULL THEN 'suppressed'
             WHEN o.sid='' AND o.survey='' THEN 'unresolved'
             WHEN o.kind IN ('advertisement','platform_update','beacon','classic_response','dwell','dwell_summary')
               OR (o.src='Bluetooth LE' AND o.kind='historical_import') THEN 'contributing' ELSE 'excluded' END disposition
-            FROM observation o LEFT JOIN originals b ON o.survey=b.survey AND o.src='Native Wi-Fi'""")
+            FROM observation o LEFT JOIN originals b ON o.survey=b.survey AND o.src='Native Wi-Fi'
+            LEFT JOIN beacon_keys k ON k.sid=b.sid AND k.addr=upper(o.addr) AND k.mhz=o.mhz""")
         totals=Counter(dict(db.execute("SELECT disposition,count(*) FROM measured GROUP BY disposition")))
         sources=dict(db.execute("SELECT src,count(*) FROM observation GROUP BY src"))
-        independent=Counter();native_names={v for v, in db.execute("SELECT DISTINCT survey FROM observation WHERE kind='beacon' AND src=? AND survey<>'' AND sid<>''",(ENV[2],))}
+        independent=Counter()
+        native_keys={(survey,addr.upper(),mhz) for survey,addr,mhz in db.execute(
+            "SELECT DISTINCT survey,addr,mhz FROM observation WHERE kind='beacon' AND src=? AND survey<>'' AND sid<>''",(ENV[2],))}
         with db:
-            for src,sid,kind,survey in db.execute("SELECT src,sid,kind,survey FROM observation"):
-                if kind in ("dwell","dwell_summary") and survey in native_names:which="suppressed"
+            for src,sid,kind,survey,addr,mhz in db.execute("SELECT src,sid,kind,survey,addr,mhz FROM observation"):
+                if src==ENV[2] and kind in ("dwell","dwell_summary") and (survey,addr.upper(),mhz) in native_keys:which="suppressed"
                 elif not sid and not survey:which="unresolved"
                 elif kind in MEASURED or kind in ("dwell","dwell_summary") or kind=="historical_import" and src==ENV[0]:which="contributing"
                 else:which="excluded"

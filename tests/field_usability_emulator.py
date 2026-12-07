@@ -38,17 +38,17 @@ def verify(apk):
         return list(ET.fromstring(ui.dump_hierarchy()).iter("node"))
 
     def click(label):
-        for i in range(13):
-            for n in nodes():
-                if n.get("text","").casefold() != label.casefold():
-                    continue
-                left,top,right,bottom = map(int, re.findall(r"\d+", n.get("bounds","")))
-                if right > left and bottom > top:
-                    ui.click((left+right)//2, (top+bottom)//2)
-                    time.sleep(.18)
-                    return
-            ui.swipe_ext("down" if i < 4 else "up", scale=.65)
-        raise AssertionError("Cannot reach " + label)
+        sel={"textMatches":"(?i)^"+re.escape(label)+"$"}
+        target=ui(**sel)
+        for _ in range(4):
+            if target.wait(timeout=1):
+                target.click(timeout=5)
+                time.sleep(.2)
+                return
+            scroll=ui(scrollable=True)
+            if scroll.wait(timeout=1):
+                scroll.scroll.to(**sel)
+        raise AssertionError("Cannot reach "+label+" in "+ui.app_current()["activity"])
 
     def back():
         shell("input", "keyevent", "KEYCODE_BACK")
@@ -103,13 +103,14 @@ def verify(apk):
 
     def arrive(label):
         home()
-        for _ in range(3):
-            click(label)
-            if ui(text="Browse observations").wait(timeout=3):
-                break
-            assert ui(text="Portable environmental monitoring").exists, "Unexpected destination"
-        assert ui(text="Browse observations").exists
-        assert ui.app_current()["activity"].endswith(".AwarenessActivity")
+        click(label)
+        wait_for(lambda: ui.app_current()["activity"].endswith(".AwarenessActivity"), 12)
+        # At large text sizes the common controls fill the first viewport.
+        # Check the destination through its own workspace action after scrolling.
+        browse=ui(textMatches="(?i)^Browse observations$")
+        if not browse.wait(timeout=1):
+            ui(scrollable=True).scroll.to(textMatches="(?i)^Browse observations$")
+        assert browse.wait(timeout=8), "Environmental overview opened without its observation browser"
 
     def coverage(expected):
         # Smaller screens can end at the section heading. Bring the following
@@ -162,9 +163,13 @@ def verify(apk):
 
         home()
         click("Live readings")
+        ui(scrollable=True).scroll.to(textContains="Latest measurement for each receiver")
         wait_for(lambda: ui(textContains="Latest measurement for each receiver").exists)
         def reading(text):
-            return ui(textMatches="(?s).*"+re.escape(text)+".*Native Wi-Fi.*dBm.*")
+            label="(?s).*"+re.escape(text)+".*Native Wi-Fi.*dBm.*"
+            target=ui(textMatches=label)
+            if not target.exists:ui(scrollable=True).scroll.to(textMatches=label)
+            return target
         click("All sources")
         click("Native Wi-Fi")
         assert reading(marker+" first").wait(timeout=10)
@@ -174,12 +179,15 @@ def verify(apk):
         actual = ui(resourceId="android:id/message").get_text()
         assert "2412 MHz" in actual, actual
         click("Evidence fields")
+        wait_for(lambda: ui(text="Reading field guide").exists, 7)
+        click("Original JSON")
         wait_for(lambda: ui(textContains=token).exists, 7)
-        click("Close")
+        click("Done")
         click("Hold reading")
         wait_for(lambda: ui(textMatches="(?i)save held reading").exists)
         stamp=now()
         time.sleep(1.1)
+        ui(scrollable=True).scroll.to(textContains="Latest measurement for each receiver")
         held_sequence=int(re.search(r"Sequence (\d+)",ui(textContains="Latest measurement for each receiver").get_text())[1])
         old_id=sql("SELECT coalesce(max(rowid),0) FROM snapshot")
         add(late, "late-backdated", stamp-4000, 5200)
@@ -232,7 +240,9 @@ def verify(apk):
         print("Mixed recording survived navigation; both original session IDs sealed and the newest opened directly.",flush=True)
     finally:
         if oldname:
-            home(); click("Baseline Manager"); select_site(oldname); back()
+            home(); click("Baseline Manager")
+            wait_for(lambda:ui.app_current()["activity"].endswith(".BaselineManager"),12)
+            select_site(oldname); back()
     font=shell("settings","get","system","font_scale")
     rotation=shell("settings","get","system","user_rotation")
     auto=shell("settings","get","system","accelerometer_rotation")

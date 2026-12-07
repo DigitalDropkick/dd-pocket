@@ -36,8 +36,13 @@ def run(apk):
         sql("INSERT OR IGNORE INTO observation(src,k,identity,t,row,sid) VALUES("+",".join("'"+str(v).replace("'","''")+"'" for v in vals)+")")
     def click(name):
         sel=dict(textMatches="(?i)"+re.escape(name)); obj=ui(**sel)
-        if not obj.wait(timeout=.5):ui(scrollable=True).scroll.to(**sel)
-        obj.click(timeout=7)
+        for _ in range(5):
+            if obj.wait(timeout=1):
+                obj.click(timeout=7)
+                return
+            panel=ui(scrollable=True)
+            if panel.wait(timeout=1):panel.scroll.to(**sel)
+        raise AssertionError("Missing "+name+" in "+ui.app_current()["activity"])
     def open_form():
         choice = ui(resourceId=pkg + ":id/analysis_complete")
         if not choice.exists:

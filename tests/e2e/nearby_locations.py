@@ -125,6 +125,16 @@ def run(apk):
     shell("am","force-stop",pkg);launch();location();click("Baseline integrity")
     assert contains("4 measured journal rows") and contains("1 additional retained-report aggregates") and contains("2 native summaries suppressed")
     assert sql("SELECT count(*) FROM observation")=="7";click("Done")
-    print("PASS API 33 · mixed-source selection, receiptless native linkage, cache and duplicate exclusion, snapshot references, reviewed apply, undo, independent SQL backup, SAF export and verified restore, saved native report cross-check, invalid-history atomic rejection, cold readback, chart, camera meters and searchable evidence.",flush=True)
+    click("Compare");click("Selected survey versus location")
+    held=ui(textMatches=".*Android Wi-Fi$")
+    assert held.wait(timeout=8)
+    # The native evidence overlaps the BLE run. The later managed Wi-Fi scan is independent.
+    ui(textContains="bench-native").click(timeout=8)
+    assert contains("Reference 1 measured rows · comparison 2 rows");back()
+    for mode in ("Today versus previous history","Daytime versus nighttime","Last 24 hours versus previous seven days","Last seven days versus previous 30 days"):
+        click("Compare");click(mode);assert contains("measured rows · comparison");back()
+    click("Compare");click("Compare cumulative revisions");ui(textStartsWith="Revision 1 ·").click(timeout=8);ui(textStartsWith="Revision 2 ·").click(timeout=8)
+    assert contains("Reference 4 measured rows · comparison 0 rows");back()
+    print("PASS API 33 · mixed-source selection, receiptless native linkage, cache and duplicate exclusion, snapshot references, reviewed apply, undo, independent SQL backup, SAF export and verified restore, saved native report cross-check, held-out and timed comparisons, revision watermark, invalid-history atomic rejection, cold readback, chart, camera meters and searchable evidence.",flush=True)
 
 if __name__=="__main__":run(str(Path(sys.argv[1]).resolve()))

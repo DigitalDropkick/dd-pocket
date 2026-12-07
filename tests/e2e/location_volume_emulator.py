@@ -20,7 +20,7 @@ import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from live_radar_emulator import adb, shell, sql, launch, pkg, enable_live_ui, serial
-from location_scale import ENV, MEASURED, DDL, load_export
+from location_scale import ENV, DDL, load_export, synthetic_rows
 
 def run(apk,private):
     assert pkg.endswith(".debug") and shell("getprop","ro.kernel.qemu")=="1" and shell("getprop","ro.build.version.sdk")=="33"
@@ -34,13 +34,7 @@ def run(apk,private):
         src=sqlite3.connect(":memory:");src.executescript(DDL)
         if private:load_export(src,private)
         else:
-            def generated():
-                for i in range(200013):
-                    srcid=i%4;sid="r"+str(i%13);kind=MEASURED[srcid];survey="s"+sid if srcid==2 else ""
-                    if i%121==12:srcid,kind=1,"platform_cache"
-                    if i%181==2:srcid,kind,sid=2,"dwell",""
-                    yield ENV[srcid],sid,str(i%41),1700000000000+i,kind,survey,-67+i%7,1,str(i)
-            src.executemany("INSERT INTO observation VALUES(?,?,?,?,?,?,?,?,?)",generated())
+            src.executemany("INSERT INTO observation VALUES(?,?,?,?,?,?,?,?,?,?)",synthetic_rows())
         day=86400000
         low=src.execute("SELECT min(t) FROM observation").fetchone()[0]
         shift=(low//day-19000)*day
@@ -48,23 +42,27 @@ def run(apk,private):
         guest.execute("CREATE TABLE obs(src,k,identity,t,row,sid,category,signal,radio_addr,cap)")
         addrids={};sids={};caps={}
         def anon(rows):
-            for num,(src,sid,addr,t,kind,cap,rssi,samples,_) in enumerate(rows):
+            for num,(src,sid,addr,t,kind,cap,rssi,samples,_,mhz) in enumerate(rows):
                 a=addrids.setdefault(addr,len(addrids)+1);mac="02:00:5E:%02X:%02X:%02X"%(a>>16,(a>>8)&255,a&255)
                 sid="v"+str(sids.setdefault(sid,len(sids))) if sid else ""
                 cap="capture-"+str(caps.setdefault(cap,len(caps))) if cap else ""
                 row=dict(samples=samples)
                 if cap:row["survey"]=cap
-                yield src,"row"+str(num),src+"|"+mac+"|"+("2412" if src in ENV[1:3] else ""),t-shift,json.dumps(row),sid,kind,rssi,mac,cap
+                if mhz:row["mhz"]=mhz
+                yield src,"row"+str(num),src+"|"+mac+"||"+str(mhz),t-shift,json.dumps(row),sid,kind,rssi,mac,cap
         guest.executemany("INSERT INTO obs VALUES(?,?,?,?,?,?,?,?,?,?)",anon(src.execute("SELECT * FROM observation ORDER BY t,k")))
         guest.executescript("""
         CREATE TABLE orig AS SELECT cap,min(sid) AS sid FROM obs WHERE src='Native Wi-Fi' AND category='beacon' AND cap<>'' AND sid<>'' GROUP BY cap;
         CREATE INDEX by_cap ON orig(cap);
+        CREATE TABLE beacon_keys AS SELECT DISTINCT sid,identity FROM obs WHERE src='Native Wi-Fi' AND category='beacon' AND sid<>'';
+        CREATE UNIQUE INDEX by_key ON beacon_keys(sid,identity);
         CREATE VIEW agg AS SELECT o.*,CASE WHEN o.sid<>'' THEN 'survey/'||o.sid WHEN o.cap<>'' THEN coalesce('survey/'||b.sid,'capture/'||o.cap) ELSE '' END ref,
-          CASE WHEN o.category IN ('dwell','dwell_summary') AND b.sid IS NOT NULL THEN 'duplicate'
+          CASE WHEN o.category IN ('dwell','dwell_summary') AND k.sid IS NOT NULL THEN 'duplicate'
           WHEN o.sid='' AND o.cap='' THEN 'unresolved'
           WHEN o.category IN ('advertisement','platform_update','beacon','classic_response','dwell','dwell_summary') OR (o.src='Bluetooth LE' AND o.category='historical_import') THEN 'ok' ELSE 'excluded' END disposition,
           (CASE WHEN o.src IN ('Native Wi-Fi','Android Wi-Fi') THEN 'wifi' WHEN o.src='Bluetooth LE' THEN 'ble' ELSE 'classic' END)||'|'||o.radio_addr AS rid
-        FROM obs o LEFT JOIN orig b ON b.cap=o.cap AND o.src='Native Wi-Fi';
+        FROM obs o LEFT JOIN orig b ON b.cap=o.cap AND o.src='Native Wi-Fi'
+        LEFT JOIN beacon_keys k ON k.sid=b.sid AND k.identity=o.identity;
         CREATE TABLE projected AS SELECT * FROM agg;
         CREATE INDEX p1 ON projected(disposition,ref,t);
         """)
@@ -86,7 +84,7 @@ def run(apk,private):
         zone=ZoneInfo(shell("getprop","persist.sys.timezone") or "UTC")
         localdays=len({datetime.fromtimestamp(t/1000,zone).date() for t, in guest.execute("SELECT DISTINCT t FROM projected WHERE disposition='ok'")})
         # Only the regenerated minimum subset of fields crosses adb.
-        guest.execute("DROP VIEW agg");guest.execute("DROP TABLE projected");guest.execute("DROP TABLE orig");guest.commit();guest.execute("VACUUM");guest.close()
+        guest.execute("DROP VIEW agg");guest.execute("DROP TABLE projected");guest.execute("DROP TABLE orig");guest.execute("DROP TABLE beacon_keys");guest.commit();guest.execute("VACUUM");guest.close()
         staged="/data/local/tmp/dd-pocket-synthetic-location-shape.sqlite"
         adb("push",seed,staged)
         shell("run-as",pkg,"cp",staged,"cache/location-shape.db")
