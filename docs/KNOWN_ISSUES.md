@@ -2,6 +2,8 @@
 
 ## Cumulative location evidence
 
+An existing site association can resolve to a valid survey from a different receiver. The inspected Car link refers only to LoRa rows. Its original records stay in the LoRa history. A newly opened Home can show zero contributions while its historical picker contains many items.
+
 Older aggregate BLE archives may predate an explicit recording relationship. Capture timestamps on legacy native reports can have survey-level precision. A FieldKit scan with unknown cache age is reviewable but cannot establish fresh presence. A report location, an SSID or one mobile advertisement does not verify a receiver position. Backend-only captures first need to be opened under Saved results. Initial calculation on large histories runs on a background worker and shows progress. [Historical accounting](validation/cumulative-locations.md)
 
 ## Private station and mobile field view

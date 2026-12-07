@@ -2,7 +2,7 @@
 
 ## RC4.22 acceptance
 
-After the owner signs code 27, verify the in-place update, select a small independently recognized Home time window, review its contributing rows in Baseline integrity, export revisions and compare after restart. A physical reboot requires a convenient owner window. Test recurring root coverage separately with the existing independent backend guard, an authorized receiver footprint and a verified alternate connection. [Handset evidence](DEVICE.md)
+The owner-signed in-place update and physical Home catalog check passed. Select a small independently recognized Home time window, review its contributing rows in Baseline integrity, export revisions and compare after restart. A physical reboot requires a convenient owner window. Test recurring root coverage separately with the existing independent backend guard, an authorized receiver footprint and a verified alternate connection. [Handset evidence](DEVICE.md)
 
 ## Next identity acceptance on RC4.21.1
 

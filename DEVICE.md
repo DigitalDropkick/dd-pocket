@@ -1,10 +1,16 @@
 # OnePlus 9 device record
 
+## December 7 · RC4.22 installed and Home catalog opened
+
+The physical LE2115 accepted the owner-signed update from code 26 to 27. Package Manager reported `0.6.0-rc4.22`. The original installation time and signing certificate matched. The installed APK and owner-signed file both hashed to `baf5d21cc9542f04612201fb80a915b786a04024eabbed0f3d164a6b5a3cd5af`. Before installation there was no open durable recorder or pending recovery. Wi-Fi reported managed mode. The private SQLite online backup passed a full integrity check. Fifteen table counts matched across installation, including 187,722 observations, 35 assets, 54 typed identities, four site references and 31 expectations. The handset had 26 snapshots and 503 memberships at this checkpoint. Schema version was 13 on both builds.
+
+From the normal launcher, **Home → Locations / Baselines** opened the existing Home location. **Baseline integrity** reported zero assigned and zero contributing surveys, consistent with SQLite. **Add existing surveys to baseline** showed 99 available historical items and zero selected. Returning to the location dashboard restored the review button. Opening the workspace indexed 11 retained reports. A second database comparison found every original observation and receipt intact and identical, as well as every saved asset, typed identity, legacy survey association, site reference and expectation. SQLite quick_check returned ok. No production site assignment was made. The first reviewed Home assignment and its readback after handset reboot remain open. [Instructions and coverage](docs/validation/cumulative-locations.md)
+
 ## December 7 · signed code 26 registry verified
 
 With the owner's permission, the installed OnePlus exported its private registry using Android's local document picker. With no Pocket recording service running, Pocket was force-stopped and reopened. Independent local SQLite readback matched all 35 asset names and all 54 typed identity records in the exported JSON, including confidence, hostname and supporting evidence. The original export remains in Downloads/DD-Pocket-Inventory. This closes the previously pending RC4.21.1 export and cold-readback check. It does not validate code 27 on the handset.
 
-The original analysis export was read privately and its manifest verified. It contains 187,722 observations and 2,818 session events. No owner site associations were edited. Physical code 27 upgrade, location-revision readback after a handset reboot, camera use and supervised radio-cycle recovery remain pending. [Cumulative validation](docs/validation/cumulative-locations.md)
+The original analysis export was read privately and its manifest verified. It contains 187,722 observations and 2,818 session events. No owner site associations were edited. Camera use and supervised radio-cycle recovery on code 27 remain pending. [Cumulative validation](docs/validation/cumulative-locations.md)
 
 ## December 7 UTC · OnePlus to station verification
 

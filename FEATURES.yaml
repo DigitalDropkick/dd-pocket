@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.21 is the last verified owner-signed installation. Its reviewed host import and site-visit workflows await separate physical acceptance."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.22 code 27 is installed on the OnePlus. Each row reports the physical boundary reached."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1016,7 +1016,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/NearbyPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/NearbySignals.java", "android/app/src/main/java/com/digitaldropkick/pocket/ObservationGuide.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverChart.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverCamera.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
     emulator: "partial · chart, camera display and evidence guide routes exercised on API 33. Receiver performance requires hardware."
-    physical: "pending · owner-signed release"
+    physical: "pending · supervised, signed code 27 workflow"
     evidence: ["docs/validation/nearby-rounds.md"]
     limitations: "Unknown transmitter range remains unresolved. A source contributes coverage only when evidence is available."
     status: "partial"
@@ -1027,7 +1027,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/Rounds.java", "android/app/src/main/java/com/digitaldropkick/pocket/CycleCoverage.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
     emulator: "partial · chart, camera display and evidence guide routes exercised on API 33. Receiver performance requires hardware."
-    physical: "pending · owner-signed release"
+    physical: "pending · supervised, signed code 27 workflow"
     evidence: ["docs/validation/nearby-rounds.md"]
     limitations: "Unknown transmitter range remains unresolved. A source contributes coverage only when evidence is available."
     status: "partial"
@@ -1038,7 +1038,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java", "android/app/src/main/java/com/digitaldropkick/pocket/PlaceControls.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
     emulator: "partial · chart, camera display and evidence guide routes exercised on API 33. Receiver performance requires hardware."
-    physical: "pending · owner-signed release"
+    physical: "pending · supervised, signed code 27 workflow"
     evidence: ["docs/validation/nearby-rounds.md"]
     limitations: "Unknown transmitter range remains unresolved. A source contributes coverage only when evidence is available."
     status: "partial"
@@ -1049,7 +1049,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HistoricalSurveys.java", "android/app/src/main/java/com/digitaldropkick/pocket/LegacySiteSurveys.java", "android/app/src/main/java/com/digitaldropkick/pocket/LocationActivity.java"]
     automated: ["tests/e2e/nearby_locations.py", "tests/e2e/location_scale.py"]
     emulator: "pass · API 33 reviewed assignments, independent counts or revision readback as recorded in validation"
-    physical: "pending · code 27 acceptance. Original code 26 evidence was reconciled privately on the Acer."
+    physical: "partial · signed code 27 displayed 99 available historical items on the OnePlus."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "FieldKit cache timestamps, a missing original report or a missing source relationship can limit contribution."
     status: "partial"
@@ -1060,7 +1060,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CumulativeSite.java", "android/app/src/main/java/com/digitaldropkick/pocket/LocationBook.java"]
     automated: ["tests/e2e/location_volume_emulator.py", "android/app/src/test/java/com/digitaldropkick/pocket/CumulativeSiteTest.java"]
     emulator: "pass · API 33 reviewed assignments, independent counts or revision readback as recorded in validation"
-    physical: "pending · code 27 acceptance. Original code 26 evidence was reconciled privately on the Acer."
+    physical: "partial · signed code 27 displayed zero Home assignments and contributions. Independent SQL agreed. A first reviewed assignment is pending."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "Site discovery is advisory. Unplaced sessions, mobile identifiers and missing receiver coverage do not establish a site or ownership."
     status: "partial"
@@ -1071,7 +1071,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LocationArchive.java", "android/app/src/main/java/com/digitaldropkick/pocket/SurveyLocation.java"]
     automated: ["tests/e2e/nearby_locations.py"]
     emulator: "pass · API 33 reviewed assignments, independent counts or revision readback as recorded in validation"
-    physical: "pending · code 27 acceptance. Original code 26 evidence was reconciled privately on the Acer."
+    physical: "pending · owner Home edit, export and handset reboot readback."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "Location-history files complement the private database backup. A changed legacy context or divergent history blocks restoration."
     status: "partial"

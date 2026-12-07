@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 7 · owner-signed RC4.22 field upgrade
+
+Product `f79e2bdb53f9547ca6b8423ee94615f7309a7d36` passed independent unsigned builds with matching SHA-256. Installed code 27 matched the owner-signed APK. Original journals and equipment records were compared with the pre-install online backup after opening the Home catalog. The first catalog read added 11 derived legacy report receipts. Home integrity and SQL concurred on zero assigned Home surveys, and 99 historical items were selectable. API 33 covered a reviewed multiselection, an inverse edit, cold readback, verified export/restore, reboot, and a 200,013-row fixture. [Release evidence and operator steps](validation/cumulative-locations.md)
+
 ## December 7 · cumulative Home and historical evidence
 
 The independent review correctly identified that merely linking a historical survey did not project its observations and that live site evidence required recent state. The new historical path reads original survey observations independently of the live visit guard. Keep operator-reviewable assignments, site expectations, registry identity, ownership and historical familiarity separate. Checkpoint `024a01b` retains the multi-receiver UI and recovery-cycle changes.

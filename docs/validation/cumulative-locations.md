@@ -37,6 +37,8 @@ The existing site-survey table supplies links to separately retained references.
 
 ## Evidence and acceptance
 
+Product `f79e2bdb53f9547ca6b8423ee94615f7309a7d36` is installed as `com.digitaldropkick.pocket.internal`, version `0.6.0-rc4.22`, code 27. The build from the working checkout and an independent build from the Git tree produced unsigned SHA-256 `25d227635c3281f1d2e7660076d8bd2d340c6e75d6c9d06f2d1b8a532e57d971`. The signed APK and installed base APK both produced `baf5d21cc9542f04612201fb80a915b786a04024eabbed0f3d164a6b5a3cd5af`. The schema remains 13 and the Termux backend fingerprint is unchanged from the previous release.
+
 The owner export contained 187,722 observation rows. Independent reconciliation across the whole export, before any new site assignments, produced these totals.
 
 | Source | Retained rows | Eligible measured rows or supported aggregates | Exact identities within source |
@@ -50,9 +52,21 @@ The four environmental sources account for 187,387 rows. Of these, 422 managed W
 
 The Acer verified the original private ZIP manifest and compared independent SQLite and Python calculations. The Android 13 emulator received a regenerated copy retaining source, time, identity and session relationships, with substituted addresses, shifted dates and generated session IDs. It received no original labels, GPS coordinates or payloads. The independent projection agreed with the Android integrity dialog and counters.
 
+| Validation boundary | Result |
+| --- | --- |
+| Actual OnePlus, Home | Home opened through the main screen. Baseline integrity showed zero assigned surveys, matching an independent query. The historical catalog offered 99 items. This count includes snapshots and reports. The single existing Car link points to 39 LoRa records, which remain outside the environmental measurement totals. |
+| Actual OnePlus, retention | The online backup passed SQLite integrity checking. After opening the workspace, independent readback compared all 187,722 original observations, every original receipt, the registry and site tables. All matched. The first catalog read added 11 legacy report index entries. The handset then held 26 snapshots and 503 memberships. |
+| Android 13 emulator, owner data shape | 186,965 eligible environmental rows yielded 2,043 exact protocol identities across 61 contributing sessions and 41 overlapping windows. This calculation included all eligible sessions in a disposable site. First calculation took about 21 seconds on the Acer emulator. |
+| Android 13 emulator, synthetic volume | 200,013 original rows reconciled to 197,263 contributions, 1,644 excluded, 277 duplicates suppressed and 829 with unresolved links. The 13 contributing sessions overlapped into one visit. The initial calculation took about 36 seconds. |
+| Android 13 emulator, persistence | Reviewed assignment, undo, force-stop, local file export/restore, rejection of divergent history and actual emulator reboot were exercised. A signed-debug in-place upgrade across schema 13 preserved the seeded journals and registry. |
+| Physical acceptance still open | Review a time window identifiable as Home, commit it, check the new totals, export the revisions and repeat the readback after a convenient handset reboot. The supervised recurring root cycle and camera remain separate checks. |
+
+The measurements above do not establish how many physical devices were present. An environmental identity may rotate, and the home data starts growing when its first reviewed survey is associated.
+
 ```sh
 python3 tests/e2e/location_scale.py
 python3 tests/e2e/nearby_locations.py android/app/build/outputs/apk/debug/app-debug.apk
+python3 tests/e2e/location_restart.py
 python3 tests/e2e/location_volume_emulator.py android/app/build/outputs/apk/debug/app-debug.apk
 ```
 

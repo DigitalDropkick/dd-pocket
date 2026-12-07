@@ -2,6 +2,8 @@
 
 ## RC4.22 cumulative site history
 
+For this release, a verified private online backup from immediately before the installed code 27 upgrade is in the owner's Termux home under `~/.local/share/dd-pocket-owner-backups/`. All original observation records were compared after launch. Retain this checkpoint alongside the original archives and owner-signed APKs.
+
 Code 26 and code 27 both use SQLite schema 13. This update adds typed metadata to the existing receipt table. An already linked legacy reference and a new evolving location can be inspected independently. Before an owner install, finish the active survey, retain the original APK and make a private online SQLite backup as described below. Verify the copy with integrity_check and compare observation, event, asset and site counts on the copy. Include BLE files, native captures, application-private archives and settings in the owner-controlled backup.
 
 For an operator assignment mistake, open **Home → Locations / Baselines → Notes and revisions → Undo last edit**. **Export location history** verifies local file readback. Restore accepts a matching history prefix on the original database installation. A history JSON does not contain the RF journals themselves. For a binary rollback after Android accepts code 27, build the previous compatible code from checkpoint `6194b91` with code 28 or higher, update its verification pin and sign it with the same owner identity. Install as an in-place update. An older binary can ignore the new receipts. Preserve them and the independent backup for forward recovery. [Upgrade and data tests](validation/cumulative-locations.md)

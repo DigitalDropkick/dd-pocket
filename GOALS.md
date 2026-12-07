@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Cumulative location history
+
+Give Home, vehicles and client locations separate histories built from confirmed surveys and original receiver measurements. Show how much each method covered and which evidence changed since the previous revision. [Home consolidation](docs/validation/cumulative-locations.md)
+
 ## RC4.21 equipment identification and site memory
 
 Build an auditable private registry of owned physical equipment, its role-specific interfaces and independent evidence. Measure recurrence separately for each explicitly selected site. More receptions improve coverage and site history. Verified equipment assignments require an independent host, device or operator record. The signed RC4.20 collectors remain the field reference during this work.
