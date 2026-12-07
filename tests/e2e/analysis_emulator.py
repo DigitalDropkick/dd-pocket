@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -60,13 +61,23 @@ def run(apk):
         click("Create analysis ZIP")
         assert ui(packageName="com.android.documentsui").wait(timeout=45)
         if cancel:
-            shell("input","keyevent","KEYCODE_BACK")
-            assert ui(textContains="Verified cursor preserved").wait(timeout=12)
+            # DocumentsUI may first close the keyboard or step up from a remembered subdirectory.
+            # Only send Back while the picker is still the foreground activity.
+            for _ in range(6):
+                if ui.app_current()["package"]!="com.android.documentsui":break
+                shell("input","keyevent","KEYCODE_BACK")
+                if ui(packageName=pkg).wait(timeout=.7):break
+            message=dict(textContains="Verified cursor preserved")
+            if not ui(**message).wait(timeout=2):
+                ui(scrollable=True,className="android.widget.ScrollView").scroll.to(**message)
+            assert ui(**message).wait(timeout=8), ui.app_current()
             return
         file_name="ddp-analysis-test-"+uuid.uuid4().hex+".zip"
         ui(className="android.widget.EditText").set_text(file_name)
         ui(textMatches="(?i)save").click(timeout=8)
         receipt=ui(textMatches="(?i).*export verified.*")
+        if not receipt.wait(timeout=2):
+            ui(scrollable=True,className="android.widget.ScrollView").scroll.to(textMatches="(?i).*export verified.*")
         assert receipt.wait(timeout=45), "Missing verified document readback"
         loc=shell("find","/sdcard/Download","-name",file_name)
         assert loc.startswith("/sdcard/Download/"), "Choose local Downloads on the disposable emulator"
@@ -74,10 +85,15 @@ def run(apk):
         stream=io.BytesIO(data);return verify(stream),zipfile.ZipFile(stream)
     inject("same-a",1000);inject("same-b",1000);inject("same-a",1000)
     sql("INSERT INTO session_event(sid,kind,t,row) VALUES('"+sid+"','fix',1001,'{\"lat\":0.0123,\"lon\":0.0234,\"accuracy_m\":4,\"time\":1}')")
+    # Place synthetic saved context on this disposable package before probing each export profile.
+    context=json.loads((Path(__file__).resolve().parents[1]/"fixtures/operator-context.json").read_text())
+    shell("run-as",pkg,"sh","-c","printf %s "+shlex.quote(json.dumps(context))+" > files/operator-context-v1.json")
+    context_path="context/operator-context.json"
     open_form()
     complete,z=export("Complete · retained evidence")
     assert complete["records_exported"]==3
     with z:
+        assert context_path not in z.namelist() and "operator_context_entries" not in complete
         content=z.read("records.jsonl")
         for secret in [label,addr,sid,"0.0123","0.0234"]:
             assert secret.encode() not in content
@@ -95,15 +111,23 @@ def run(apk):
     repeat,z=export("Incremental · since verified export");z.close()
     assert repeat["records_exported"]==0
     cursor=inc["through_cursor"];inject("after-diagnostic",3)
-    diag,z=export("Diagnostic · counts and writer health");z.close()
+    diag,z=export("Diagnostic · counts and writer health")
+    with z: assert context_path not in z.namelist()
     assert diag["records_exported"]==0 and sql("SELECT seq FROM analysis_watermark WHERE profile=0")==str(cursor)
     click("Complete · retained evidence")
     for key in ["Precise receiver GPS","Radio addresses and node IDs","Names, SSIDs and antenna labels","Original phone records and archived reports"]:click(key)
     private,z=export("Incremental · since verified export")
     with z:
+        assert context_path not in z.namelist()
         private_rows=z.read("records.jsonl")
         assert private["after_cursor"]==0 and private["records_exported"]==5
         assert label.encode() in private_rows and addr.encode() in private_rows and b"receiver_fix" in private_rows
+    click("Private registry, baseline and operator context")
+    included,z=export("Complete · retained evidence")
+    with z:
+        assert included["operator_context_entries"]==2 and json.loads(z.read(context_path))==context
+        assert included["records_exported"]==5
+    click("Private registry, baseline and operator context")
     assert sql("SELECT count(*) FROM observation")=="4"
     sql("DELETE FROM session_event WHERE sid='"+sid+"'")
     sql("INSERT INTO session_event(sid,kind,t,row) VALUES('"+sid+"','receipt',5,'{}')")
@@ -114,7 +138,7 @@ def run(apk):
         assert [x["kind"] for x in changes]==["observation","removed","receiver_event"]
         assert changes[1]["removed_record_id"].endswith("/3")
         assert len({x["record_id"] for x in changes})==3
-    print("GUI complete/incremental/diagnostic ZIPs verified independently. Duplicate, late and equal-time rows, cancelled picker, process restart, isolated privacy cursors and originals reconciled.")
+    print("GUI complete/incremental/diagnostic ZIPs verified independently. Duplicate, late and equal-time rows, cancelled picker, process restart, isolated privacy cursors and originals reconciled. Only explicitly private context exported, with exact manifest-verified readback.")
 
 
 if __name__=="__main__":

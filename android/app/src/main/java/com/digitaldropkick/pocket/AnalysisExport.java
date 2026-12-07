@@ -611,8 +611,15 @@ final class AnalysisExport {
           continue;
         out.context(db, install, t, opts, period);
       }
-      if ((opts & CONTEXT) != 0)
+      if ((opts & CONTEXT) != 0) {
         for (String t : CONTEXT_TABLES) out.context(db, install, t, opts, null);
+        List<JSONObject> notes=OperatorContext.list(c,period==null?0:period.start,period==null?Long.MAX_VALUE:period.end,"");
+        JSONObject document=OperatorContext.packet(notes);
+        out.open("context/operator-context.json");
+        out.line(document);
+        out.end();
+        manifest.put("operator_context_entries",notes.size());
+      }
       PeriodAttachments attachments = new PeriodAttachments();
       LocalReports reports = new LocalReports(c.getFilesDir().toPath());
       if (period != null) {

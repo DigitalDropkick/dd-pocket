@@ -16,13 +16,19 @@ class VerifyAnalysis(unittest.TestCase):
                     "after_cursor": 0, "through_cursor": 1, "indexed_in_range": 1, "records_exported": 1,
                     "installation_id": "bench", "entries": {"records.jsonl": 1, "context/write_health.jsonl": 1}}
         verify = Path(__file__).with_name("verify_analysis.py")
-        for fault in ("none", "checksum", "source total", "invalid context line"):
+        for fault in ("none", "checksum", "source total", "invalid context line", "wrong context count", "duplicate context ID", "unselected private context"):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 manifest["records_by_source"] = {"Bluetooth LE": 2 if fault == "source total" else 1}
                 health = b'{"received":1}\n'
                 if fault == "invalid context line":
                     health += b'false\n'
-                members = {"manifest.json": json.dumps(manifest).encode(), "records.jsonl": json.dumps(row).encode(),
+                notes = json.loads((Path(__file__).resolve().parents[1] / "fixtures/operator-context.json").read_text())
+                if fault == "duplicate context ID":
+                    notes["entries"][1]["id"] = notes["entries"][0]["id"]
+                manifest["entries"]["context/operator-context.json"] = 1
+                manifest["privacy_mask"] = 0 if fault == "unselected private context" else 15
+                manifest["operator_context_entries"] = 1 if fault == "wrong context count" else 2
+                members = {"context/operator-context.json": json.dumps(notes).encode(), "manifest.json": json.dumps(manifest).encode(), "records.jsonl": json.dumps(row).encode(),
                            "context/write_health.jsonl": health}
                 path = Path(tmp) / "synthetic.zip"
                 with zipfile.ZipFile(path, "w") as archive:

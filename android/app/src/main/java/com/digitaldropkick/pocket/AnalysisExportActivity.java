@@ -33,7 +33,7 @@ public final class AnalysisExportActivity extends Activity {
     "Precise receiver GPS",
     "Radio addresses and node IDs",
     "Names, SSIDs and antenna labels",
-    "Private registry and baseline context",
+    "Private registry, baseline and operator context",
     "Original phone records and archived reports",
     "Linked Termux surveys and diagnostics",
     "Original PCAP files (may contain private traffic)"

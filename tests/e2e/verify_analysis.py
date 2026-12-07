@@ -43,6 +43,21 @@ def verify(source):
                         require(isinstance(json.loads(line), dict), "Member contains a non-record line")
                         rows += 1
                     require(rows == count, "Member row count mismatch")
+        context_path = "context/operator-context.json"
+        if context_path in names or "operator_context_entries" in manifest:
+            mask = manifest.get("privacy_mask")
+            require(type(mask) is int and mask & 15 == 15, "Export contains unselected private context")
+            require(context_path in names and "operator_context_entries" in manifest,
+                    "Missing context evidence or manifest count")
+            context = json.loads(archive.read(context_path))
+            require(isinstance(context, dict) and context.get("schema") == "dd-pocket-operator-context-v1" and
+                    isinstance(context.get("entries"), list), "Invalid operator context document")
+            entries = context["entries"]
+            require(nonnegative(manifest["operator_context_entries"]) and
+                    len(entries) == manifest["operator_context_entries"], "Context count mismatch")
+            require(all(isinstance(row, dict) and isinstance(row.get("id"), str) for row in entries)
+                    and len({row["id"] for row in entries}) == len(entries), "Invalid context entry IDs")
+            require(manifest["mode"] != "diagnostic", "Diagnostics expose private context")
         lower, upper = manifest["after_cursor"], manifest["through_cursor"]
         require(nonnegative(lower) and nonnegative(upper) and lower <= upper, "Invalid cursor range")
         total, indexed = manifest["records_exported"], manifest["indexed_in_range"]

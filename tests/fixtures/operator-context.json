@@ -1,0 +1,43 @@
+{
+  "schema": "dd-pocket-operator-context-v1",
+  "entries": [
+    {
+      "subject": "Lab transmitter",
+      "asset_id": "bd6c9448-5ab1-46b1-b881-735ae7f7d5f8",
+      "site": "Fixture",
+      "session": "",
+      "precision": "date",
+      "zone": "UTC",
+      "from_ms": 1796601600000,
+      "to_ms": 1796688000000,
+      "recorded_ms": 1796635320000,
+      "id": "e96ba630-d9b5-449b-8ad2-32c48944aa1d",
+      "kind": "context",
+      "state": "powered_off",
+      "provenance": "owner-reported",
+      "note": "Synthetic statement for a disposable emulator.",
+      "role": "",
+      "address": "",
+      "confidence": ""
+    },
+    {
+      "subject": "Lab transmitter",
+      "asset_id": "bd6c9448-5ab1-46b1-b881-735ae7f7d5f8",
+      "site": "Fixture",
+      "session": "",
+      "precision": "date",
+      "zone": "UTC",
+      "from_ms": 1796601600000,
+      "to_ms": 1796688000000,
+      "recorded_ms": 1796635320000,
+      "id": "dcdf4890-e172-4967-b45e-45eec14113a4",
+      "kind": "candidate",
+      "state": "candidate",
+      "provenance": "owner-nominated",
+      "note": "Synthetic candidate for a review exercise.",
+      "role": "wifi_bssid",
+      "address": "02:00:5E:00:53:96",
+      "confidence": "high"
+    }
+  ]
+}
