@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. Owner-signed RC4.24 code 32 is installed on the OnePlus. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. Owner-signed RC4.24 code 32 is installed on the OnePlus. RC4.24.1 code 33 is a separate saved-link candidate. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1166,7 +1166,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/PlaceControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/SavedLinkCheck.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java", "tests/e2e/root_cycle_retry.py", "tests/advanced_wifi.py", "tests/native_stream.py"]
     emulator: "pass · API 33 actual foreground service retried a blocked GPS gate, kept the slot open, showed zero native rows, and remembered selection on cold restart"
-    physical: "partial · cause reproduced on the signed code 31 OnePlus. Guarded capture and recovery on signed code 32 await owner acceptance"
+    physical: "partial · signed code 32 verified the paired iPhone route and retried a real indoor location hold. Code 33 one-touch acceptance is outstanding"
     evidence: ["docs/validation/nearby-rounds.md"]
     limitations: "The phone needs a fresh receiver fix wholly inside the authorized footprint and a verified independent recovery link. Listening can yield zero valid beacons."
     status: "partial"

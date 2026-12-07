@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.24.1 · saved-link candidate
+
+Code 33 brings **Connect my saved recovery link** onto **Live → Coverage cycle**. The optional per-run control permits a single bounded Android Bluetooth network request in each eligible root slot, using the existing configured peer. An existing short verified lease can be extended once without releasing the link. The backend checks the peer again before any capture. Commits `f85551f` and `3b7ca8a65705f2ed60ddecdb0d5c1261e76cdaca` produced a byte-reproducible unsigned APK with SHA-256 `236534bbffc3563b0faf59ba738d88073f114d4f11bcd0260b6eadab496ecc9c`. The owner-signed code 32 remains the current physical reference. [Cycle operation and acceptance](docs/validation/nearby-rounds.md)
+
 ## RC4.24 · owner-signed update installed
 
 Product `e47d6bf4c28433eb4a1da1c11d4f8edbb1601ff7` (code 32) reproduces unsigned SHA-256 `9757fef569259fb5ff12739afede10dd798adb968bed1ed6235139ef6f7c68ed` from a clean source archive. The owner-signed APK was installed in place on the OnePlus. Its installed SHA-256 is `d4e5793549410341bc866665b500a418508f5cb9d72cbd47872e0eb2090e757a`. The schema remains 13. A dedicated Device ID tab supports exact equipment verification, repeat-cycle BLE evidence and conflict review. Find adds a full-screen signal gauge, room measurements and archived playback. On the owner’s archived radio trace the smoothed signal had one 6 dB jump among 3,205 reliable subsecond-or-one-second pairs. Controlled search performance on the OnePlus remains open. [Finder operation and evidence](docs/validation/device-finder.md)

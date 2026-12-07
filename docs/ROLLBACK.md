@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.24.1 saved-link control
+
+Version code 33 retains schema 13 and the installed backend fingerprint. Turn off the per-run Bluetooth reconnect choice in Coverage cycle to keep manual recovery-link selection. The previous owner-signed build is code 32 at product `e47d6bf4c28433eb4a1da1c11d4f8edbb1601ff7`. Preserve the working APK, backups, newer observations and app preferences. An in-place recovery from 33 requires a compatible code 34 or higher rebuild and the same owner certificate.
+
 ## RC4.24 Device ID, Find and guarded cycles
 
 Code 32 retains database schema 13 and the existing backend fingerprint. Stop and save active recorders, wait for verified managed restoration, and preserve the on-device backup, later observations and protected application preferences. The Finder room plans and stops are in the private preference file named `finder-room-measurements-v1`. The ordinary SQLite export covers the observation journal and registry. The existing identity detail panel allows the operator to review and undo an assignment. The named recording site and the authorized GPS footprint have separate meanings.

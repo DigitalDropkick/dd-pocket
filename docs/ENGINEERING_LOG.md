@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 7 · existing paired recovery peer
+
+The signed RC4.24 phone initially had root, recovery, capture tools and all managed Wi-Fi stages verified, but no working IPv4 path over its saved Bluetooth pairing. Android showed Internet access enabled. Reconnecting the existing iPhone IP profile and requesting the paired transport produced IPv4 and a verified reply from the previously saved peer. The Home cycle retried the 15 m location gate eleven times. It recorded zero native beacons while the combined uncertainty exceeded that footprint. On the operator's authorization Home was changed to 25 m. The saved centre and uncertainty matched their previous values exactly. No registry record changed as part of this adjustment.
+
+RC4.24.1 moves the saved-link check to the cycle form, preserves the user's explicit per-run consent, and reuses the bounded Android PAN service. The tests exercise missing bridge permission, a verified or unavailable peer, non-Bluetooth alternatives, short leases, recovery guard ownership and the current receiver location. Pressing the setup button does not request a capture. The previously connected bounded Bluetooth request stays in place when extended. All 121 JVM tests and release lint passed. The focused API 33 foreground-cycle workflow passed on the disposable emulator. Two builds reproduced unsigned SHA-256 `236534bbffc3563b0faf59ba738d88073f114d4f11bcd0260b6eadab496ecc9c`. Signed physical testing of the code 33 controls remains outstanding. [Cycle guide](validation/nearby-rounds.md)
+
 ## December 7 · RC4.24 identification, Find and guarded cycles
 
 The rollback checkpoint is `bd01ea1cca86fcfc8b830b24ac976a7c9328c50b` and the previous installed product is `dce0e48579459ee9b50c6b236112ef1b96c562e0`. Commit `5d30659` added the Device ID tab, independent record checks, repeat-cycle controls, Finder smoothing, room samples, local floor plans and shared live/replay analysis. The public-advertisement cohort preserves each original identity. A real observation archive supported filter tuning. All examples, tests and screenshots in the kit use synthetic identifiers. The physical archive, station addresses and GPS coordinates stayed private.
