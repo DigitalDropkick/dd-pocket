@@ -42,6 +42,7 @@
         <activity android:name=".BleArchiveActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
         <activity android:name=".CommandActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
+        <activity android:name=".EquipmentMapActivity" android:exported="false" />
         <activity android:name=".LocationActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
         <activity android:name=".BaselineManager" android:exported="false" />
         <activity android:name=".MeshWorkspace" android:exported="false" />

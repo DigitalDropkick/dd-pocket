@@ -76,6 +76,11 @@ final class SignalLocator {
         identity.setVisibility(
                 classification == null ? android.view.View.GONE : android.view.View.VISIBLE);
         if (classification != null) {
+            if ("verified".equals(selected.optString("registry_confidence")) && !selected.optString("asset_id").isEmpty()) {
+                LinearLayout positions = new LinearLayout(activity);
+                body.addView(positions);
+                action(positions, "Equipment map", () -> EquipmentMapActivity.open(activity, selected.optString("asset_id")));
+            }
             LinearLayout actions = new LinearLayout(activity);
             body.addView(actions);
             action(

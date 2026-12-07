@@ -107,6 +107,7 @@ public final class CommandActivity extends Activity {
         draw(false);
         if (b == null && getIntent().getBooleanExtra("mesh_controls", false) && !demo)
             main.post(controls::startLora);
+        if (b == null && getIntent().getBooleanExtra("gps_controls",false) && !demo) panel.receiver(true);
         if (b == null && getIntent().getBooleanExtra("record_controls", false) && !demo)
             main.post(controls::androidSession);
     }
@@ -1071,6 +1072,7 @@ public final class CommandActivity extends Activity {
         geo.sort((a, b) -> Long.compare(RfEvidence.ms(b, "time"), RfEvidence.ms(a, "time")));
         LinearLayout c = ui.card();
         ui.mono(c, "RECEIVER TRACK   /   GPS", 13, GREEN);
+        ui.button(ui.row(c), "Equipment map", CYAN, () -> EquipmentMapActivity.open(this,""));
         ui.label(c, gpsStatus(geo.isEmpty() ? null : geo.get(0), s), 13, DIM);
         plot(
                 c,

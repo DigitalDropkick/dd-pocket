@@ -85,7 +85,7 @@ final class FieldPanel {
             u.actions(environment, "Live readings",
                     () -> a.startActivity(new Intent(a, AwarenessActivity.class).putExtra("readings", true)),
                     "Saved results", () -> a.savedResults("all"));
-            u.actions(environment,"Locations / Baselines",()->LocationActivity.open(a),null,null);
+            u.actions(environment,"Locations / Baselines",()->LocationActivity.open(a),"Equipment map",()->EquipmentMapActivity.open(a,""));
             u.actions(environment, "Asset coverage", () -> a.startActivity(new Intent(a, InventoryCoverage.class)),
                     "Export time window", () -> a.startActivity(new Intent(a, AnalysisExportActivity.class)
                     .putExtra("period", true)));
