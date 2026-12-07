@@ -21,6 +21,12 @@ final class EnrollmentGuide {
     private final TextView status;
     private EnrollmentComparison comparison = new EnrollmentComparison();
     private long deadline;
+    private final String slot;
+    private final Map<String, Integer> priorCycles = new HashMap<>();
+    private final List<Long> cycles = new ArrayList<>();
+    private final java.util.ArrayDeque<Integer> signalTrace = new java.util.ArrayDeque<>();
+    private final TextView trace;
+    private String traceIdentity = "";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable finish = this::finishPhase;
 
@@ -46,6 +52,8 @@ final class EnrollmentGuide {
             Runnable saved,
             JSONObject target) {
         this.owner = owner;
+        String input = owner.getIntent().getStringExtra("easySlot");
+        this.slot = input != null && input.matches("[123]") ? input : "";
         this.known = known;
         this.worker = worker;
         this.saved = saved;
@@ -56,12 +64,46 @@ final class EnrollmentGuide {
                         ? "Owned equipment enrollment"
                         : target.optString("name") + " · Bluetooth LE");
         status = ui.info(parent, "");
+        trace = ui.info(parent, "Select one observed signal for its live dBm history.");
+        ui.button(
+                parent,
+                "Select signal to graph",
+                false,
+                () -> {
+                    List<String> keys = new ArrayList<>(comparison.keys());
+                    if (keys.isEmpty()) {
+                        RegistryForms.error(owner, "Start a window and wait for an advertisement.");
+                        return;
+                    }
+                    new AlertDialog.Builder(owner)
+                            .setTitle("Signal to graph")
+                            .setItems(
+                                    keys.toArray(new String[0]),
+                                    (d, i) -> {
+                                        traceIdentity = keys.get(i);
+                                        signalTrace.clear();
+                                        trace.setText(traceIdentity + " · waiting for next sample");
+                                    })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                });
         action = ui.button(parent, "Start baseline", true, this::next);
         render();
     }
 
     void sample(JSONObject e) throws JSONException {
         if (target == null || RfEvidence.BLE.equals(e.optString("src"))) comparison.sample(e);
+        String src = e.optString("src");
+        if (comparison.running
+                && !traceIdentity.isEmpty()
+                && traceIdentity.equals(
+                        AssetRegistry.protocol(src)
+                                + "|"
+                                + e.optString("addr").toUpperCase(Locale.ROOT))
+                && RfEvidence.signal(src, e.optDouble("rssi"))) {
+            if (signalTrace.size() == 32) signalTrace.removeFirst();
+            signalTrace.addLast(e.optInt("rssi"));
+        }
     }
 
     void interrupt() {
@@ -75,7 +117,26 @@ final class EnrollmentGuide {
     }
 
     void tick() {
-        if (comparison.running) render();
+        if (comparison.running) {
+            render();
+            if (!signalTrace.isEmpty()) {
+                String levels = "▁▂▃▄▅▆▇█";
+                StringBuilder bars = new StringBuilder();
+                for (int value : signalTrace)
+                    bars.append(levels.charAt(Math.max(0, Math.min(7, (value + 100) / 8))));
+                trace.setText(
+                        traceIdentity
+                                + " · "
+                                + signalTrace.peekLast()
+                                + " dBm\n"
+                                + bars
+                                + "\nRecent range "
+                                + Collections.min(signalTrace)
+                                + " to "
+                                + Collections.max(signalTrace)
+                                + " dBm");
+            }
+        }
     }
 
     private void render() {
@@ -111,6 +172,24 @@ final class EnrollmentGuide {
                                 "Capture powered-on window · 30 s"
                             }
                             [n]);
+            if (!slot.isEmpty()) {
+                instructions =
+                        new String[] {
+                            "Use the existing pairing on slot "
+                                    + slot
+                                    + ". Wake the accessory once.",
+                            "Switch the accessory to a different existing slot. Keep the receiver"
+                                + " still.",
+                            "Return to slot " + slot + " and wake the accessory once."
+                        };
+                action.setText(
+                        new String[] {
+                                    "Capture selected slot · 30 s",
+                                    "Capture alternate slot · 30 s",
+                                    "Confirm selected slot · 30 s"
+                                }
+                                [n]);
+            }
             status.setText("Step " + (n + 1) + " of 3 · " + instructions[n]);
         }
     }
@@ -133,11 +212,24 @@ final class EnrollmentGuide {
     private void review() {
         List<String> keys = new ArrayList<>(comparison.keys());
         keys.sort(
-                Comparator.comparing((String k) -> !comparison.candidate(k)).thenComparing(k -> k));
+                Comparator.<String>comparingInt(
+                                k ->
+                                        comparison.candidate(k)
+                                                ? 1 + priorCycles.getOrDefault(k, 0)
+                                                : 0)
+                        .reversed()
+                        .thenComparing(k -> k));
         String[] lines = new String[keys.size()];
         for (int i = 0; i < keys.size(); i++) {
             String key = keys.get(i);
-            lines[i] = key + "\n" + comparison.transitions(key);
+            lines[i] =
+                    key
+                            + "\n"
+                            + (!slot.isEmpty() && comparison.candidate(key)
+                                    ? "Matched controlled slot change"
+                                    : comparison.transitions(key))
+                            + " · prior matching cycles "
+                            + priorCycles.getOrDefault(key, 0);
         }
         AlertDialog.Builder menu =
                 new AlertDialog.Builder(owner).setTitle("Power-cycle comparison");
@@ -148,16 +240,21 @@ final class EnrollmentGuide {
         else menu.setItems(lines, (d, i) -> show(keys.get(i)));
         menu.setPositiveButton("Done", null)
                 .setNeutralButton(
-                        "New comparison",
+                        "Repeat cycle",
                         (d, w) ->
                                 new AlertDialog.Builder(owner)
                                         .setTitle("Start a new comparison?")
                                         .setMessage(
-                                                "This clears the three temporary windows. Saved"
-                                                        + " assignments remain in the registry.")
+                                                "The next measured cycle keeps a tally of exact"
+                                                    + " candidates from earlier cycles in this"
+                                                    + " enrollment.")
                                         .setPositiveButton(
                                                 "Start new",
                                                 (dd, ww) -> {
+                                                    for (String k : comparison.keys())
+                                                        if (comparison.candidate(k))
+                                                            priorCycles.merge(k, 1, Integer::sum);
+                                                    cycles.add(comparison.phases[2].end);
                                                     comparison = new EnrollmentComparison();
                                                     render();
                                                 })
@@ -175,8 +272,18 @@ final class EnrollmentGuide {
     private void show(String key) {
         try {
             JSONObject proof = comparison.evidence(key);
+            proof.put("prior_matching_cycles", priorCycles.getOrDefault(key, 0))
+                    .put("prior_cycle_ends", new JSONArray(cycles));
+            if (!slot.isEmpty()) proof.put("control", "owner Easy-Switch slot").put("slot", slot);
             String[] parts = key.split("\\|", 2);
-            StringBuilder msg = new StringBuilder(proof.getString("pattern")).append("\n");
+            StringBuilder msg =
+                    new StringBuilder(
+                                    slot.isEmpty()
+                                            ? proof.getString("pattern")
+                                            : "Controlled slot " + slot + " comparison")
+                            .append(" · prior matching cycles ")
+                            .append(priorCycles.getOrDefault(key, 0))
+                            .append("\n");
             for (int i = 0; i < 3; i++) {
                 EnrollmentComparison.Phase p = comparison.phases[i];
                 JSONObject row = p.rows.get(key);
@@ -203,8 +310,8 @@ final class EnrollmentGuide {
                     .append(
                             proof.optBoolean("sparse_on_observations")
                                     ? "\n"
-                                          + "Sparse on-window observations: repeated measurements"
-                                          + " across 3 seconds were missing."
+                                            + "Sparse on-window observations: repeated measurements"
+                                            + " across 3 seconds were missing."
                                     : "")
                     .append(
                             "\n"

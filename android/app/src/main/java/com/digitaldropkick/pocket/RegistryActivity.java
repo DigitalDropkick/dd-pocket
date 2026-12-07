@@ -27,6 +27,8 @@ public final class RegistryActivity extends Activity {
         super.onCreate(b);
         db = new RfLedger(this, false);
         ui = new PocketUi(this, "Known equipment", this::finish);
+        ui.button(ui.body, "Asset coverage and site sightings", true,
+                () -> startActivity(new Intent(this, InventoryCoverage.class)));
         ui.button(
                 ui.body,
                 "Enroll a Bluetooth device",
@@ -41,6 +43,17 @@ public final class RegistryActivity extends Activity {
                                     if (asset != null) startBluetoothEnrollment(asset);
                                     else nameEnrollmentTarget();
                                 }));
+        ui.button(ui.body, "Identify an Easy-Switch slot", false, () ->
+                RegistryForms.chooseAsset(this, db, worker, "Select your keyboard or mouse", a -> {
+                    if (a == null) {
+                        LinearLayout f = RegistryForms.form(this);
+                        EditText n = RegistryForms.input(f, "Owned accessory name", "");
+                        new AlertDialog.Builder(this).setTitle("Name your accessory").setView(f)
+                            .setPositiveButton("Choose slot",(d,k)->{try {
+                                chooseSlot(new JSONObject().put("id",UUID.randomUUID().toString()).put("name",AssetRegistry.text(n.getText().toString(),80,true)));
+                            } catch(JSONException e){RegistryForms.error(this,"Enter a friendly name.");}}).setNegativeButton("Cancel",null).show();
+                    } else chooseSlot(a);
+                }));
         ui.button(
                 ui.body,
                 "Compare all radios",
@@ -140,11 +153,21 @@ public final class RegistryActivity extends Activity {
     }
 
     private void startBluetoothEnrollment(JSONObject asset) {
+        runEnrollment(asset, "");
+    }
+
+    private void runEnrollment(JSONObject asset, String slot) {
         startActivity(
                 new Intent(this, AwarenessActivity.class)
                         .putExtra("enroll", true)
+                        .putExtra("easySlot", slot)
                         .putExtra("assetId", asset.optString("id"))
                         .putExtra("assetName", asset.optString("name")));
+    }
+
+    private void chooseSlot(JSONObject asset) {
+        String[] slots={"1","2","3"};
+        new AlertDialog.Builder(this).setTitle("Which Easy-Switch slot are you testing?").setItems(slots,(d,k)->runEnrollment(asset,slots[k])).setNegativeButton("Cancel",null).show();
     }
 
     private void nameEnrollmentTarget() {

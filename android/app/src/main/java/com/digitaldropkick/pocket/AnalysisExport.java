@@ -326,7 +326,7 @@ final class AnalysisExport {
       SQLiteDatabase db, String install, String table, int opts, ExportPeriod period)
       throws Exception {
     open("context/" + table + ".jsonl");
-    String filter = "";
+    String filter = table.equals("receipt") && (opts & CONTEXT) == 0 ? "name NOT LIKE 'inventory-%'" : "";
     String[] args = null;
     if (period != null) {
       String overlaps = "started<? AND (ended IS NULL OR ended>=?)";

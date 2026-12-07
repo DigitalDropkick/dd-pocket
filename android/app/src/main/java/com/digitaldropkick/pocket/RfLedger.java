@@ -695,7 +695,7 @@ final class RfLedger extends SQLiteOpenHelper {
                         .rawQuery(
                                 "SELECT name,row FROM receipt WHERE name NOT LIKE 'beacon-offset/%'"
                                     + " AND name NOT LIKE 'beacon-complete/%' AND name NOT LIKE"
-                                    + " 'mesh-archive/%' AND name NOT LIKE 'archive-index/%'",
+                                    + " 'mesh-archive/%' AND name NOT LIKE 'archive-index/%' AND name NOT LIKE 'inventory-%'",
                                 null)) {
             while (c.moveToNext()) all.put(c.getString(0), new JSONObject(c.getString(1)));
         }

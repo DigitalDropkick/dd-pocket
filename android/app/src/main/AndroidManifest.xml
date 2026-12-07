@@ -46,6 +46,7 @@
         <activity android:name=".MeshWorkspace" android:exported="false" />
         <activity android:name=".AwarenessActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
         <activity android:name=".NetworkReviewActivity" android:exported="false" />
+        <activity android:name=".InventoryCoverage" android:exported="false" />
         <activity android:name=".RegistryActivity" android:exported="false" />
         <activity android:name=".DashboardActivity" android:exported="true">
             <intent-filter>

@@ -957,3 +957,36 @@ features:
     evidence: ["docs/rc4/collection-engine.md","docs/ENGINEERING_LOG.md"]
     limitations: "The scope is the debug fixture and its separate training journal. Physical RF acceptance uses measured input only."
     status: "simulated-pass"
+  - id: "registry.host-inventory"
+    profile: "reg"
+    purpose: "Collect role-specific operating-system evidence on explicitly configured hosts and preview exact assignments"
+    entry_points: ["Acer inventory.py", "Home → Known equipment → Asset coverage and site sightings"]
+    implementation: ["tools/asset_inventory/inventory.py","tools/asset_inventory/linux.py","tools/asset_inventory/windows.ps1","tools/asset_inventory/appliance.sh","tools/asset_inventory/pocket_source.py","tools/asset_inventory/reconcile.py","android/app/src/main/java/com/digitaldropkick/pocket/InventoryCoverage.java","android/app/src/main/java/com/digitaldropkick/pocket/InventoryBatch.java"]
+    automated: ["tests/e2e/asset_inventory.py","tests/e2e/asset_discovery_gui.py"]
+    emulator: "pass · API 33 local SAF selection, reviewed typed identities, cold restart, export and undo"
+    physical: "Seven authorized host inventories executed, including a scoped Termux capture. Owner-signed Android import is pending."
+    evidence: ["docs/validation/asset-discovery.md","docs/ENGINEERING_LOG.md"]
+    limitations: "Host access, permissions, radio role visibility, owner consent and available export coverage vary by source."
+    status: "partial"
+  - id: "site.visit-memory"
+    profile: "env"
+    purpose: "Remember fresh identities at a chosen place and review first sightings separately from equipment assignments and expectations"
+    entry_points: ["Home → Known equipment → Asset coverage and site sightings → Choose site"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SiteVisits.java","android/app/src/main/java/com/digitaldropkick/pocket/InventoryCoverage.java"]
+    automated: ["tests/e2e/asset_inventory.py","tests/e2e/asset_discovery_gui.py"]
+    emulator: "pass · real debug database, synthetic observations, selected site, cached exclusion, new and previous views, retained visit after registry undo"
+    physical: "pending · owner-signed RC4.21 site comparison on the OnePlus"
+    evidence: ["docs/validation/asset-discovery.md"]
+    limitations: "Receiver coverage and address rotation can produce new identities. Only explicitly attributed visits contribute."
+    status: "simulated-pass"
+  - id: "registry.slot-enrollment"
+    profile: "ble"
+    purpose: "Record repeated controlled slot comparisons on one owned accessory with an optional per-address signal graph"
+    entry_points: ["Home → Known equipment → Identify an Easy-Switch slot"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RegistryActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentGuide.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java"]
+    automated: ["tests/asset_registry_emulator.py","tests/e2e/asset_discovery_gui.py"]
+    emulator: "API 33 slot-selection and cancellation regression; controlled RF per slot remains pending"
+    physical: "pending · operator markers and actual per-slot RF on the signed handset"
+    evidence: ["docs/validation/asset-discovery.md"]
+    limitations: "Already-connected accessories may produce no receivable advertisements. Exact assignments require review."
+    status: "partial"

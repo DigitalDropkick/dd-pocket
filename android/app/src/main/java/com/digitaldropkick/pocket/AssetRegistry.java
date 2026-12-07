@@ -11,7 +11,10 @@ import java.util.*;
 final class AssetRegistry {
     static final String SCHEMA = "dd-pocket-personal-registry-v1";
     static final String NETWORK_SCHEMA = "dd-pocket-personal-registry-v2";
+    static final String HOST_SCHEMA = "dd-pocket-personal-registry-v3";
     static final String CLIENT = "network_client";
+    static final String CONTROLLER = "bt_controller";
+    static final String PAIRING = "bt_pairing";
     static final String DEVICE_LIST_NETWORK = "dd-pocket-device-list-v2";
     static final String DEVICE_LIST = "dd-pocket-device-list-v1";
 
@@ -20,7 +23,7 @@ final class AssetRegistry {
      */
     static JSONObject importDocument(JSONObject document) throws JSONException {
         if (SCHEMA.equals(document.optString("schema"))
-                || NETWORK_SCHEMA.equals(document.optString("schema"))) {
+                || NETWORK_SCHEMA.equals(document.optString("schema")) || HOST_SCHEMA.equals(document.optString("schema"))) {
             validate(document);
             return document;
         }
@@ -119,6 +122,8 @@ final class AssetRegistry {
         if (("ble".equals(protocol)
                         || "classic".equals(protocol)
                         || "wifi".equals(protocol)
+                        || CONTROLLER.equals(protocol)
+                        || PAIRING.equals(protocol)
                         || CLIENT.equals(protocol))
                 && canon.matches("([0-9A-F]{2}:){5}[0-9A-F]{2}")) return canon;
         if ("lora".equals(protocol) && canon.matches("![0-9A-F]{8}")) return canon;
@@ -126,6 +131,8 @@ final class AssetRegistry {
     }
 
     static String scope(String protocol, String addr) {
+        if (PAIRING.equals(protocol)) return "Existing host Bluetooth pairing. The radio transport was unavailable.";
+        if (CONTROLLER.equals(protocol)) return "Host-reported local Bluetooth controller address.";
         if (CLIENT.equals(protocol))
             return "Owner-recorded LAN interface. A current connection requires a dated"
                        + " infrastructure record.";
@@ -194,19 +201,23 @@ final class AssetRegistry {
         } finally {
             db.endTransaction();
         }
-        boolean network = false;
+        boolean network = false, localBluetooth = false;
         for (int i = 0; i < assets.length(); i++) {
             JSONArray identities = assets.getJSONObject(i).getJSONArray("identities");
-            for (int j = 0; j < identities.length(); j++)
-                network |= CLIENT.equals(identities.getJSONObject(j).getString("protocol"));
+            for (int j = 0; j < identities.length(); j++) {
+                String role=identities.getJSONObject(j).getString("protocol");
+                network |= CLIENT.equals(role);
+                localBluetooth |= CONTROLLER.equals(role) || PAIRING.equals(role);
+            }
         }
         return new JSONObject()
-                .put("schema", network ? NETWORK_SCHEMA : SCHEMA)
+                .put("schema", localBluetooth ? HOST_SCHEMA : (network ? NETWORK_SCHEMA : SCHEMA))
                 .put("assets", assets);
     }
 
     static void validate(JSONObject bundle) throws JSONException {
-        boolean network = NETWORK_SCHEMA.equals(bundle.optString("schema"));
+        boolean localBluetooth=HOST_SCHEMA.equals(bundle.optString("schema"));
+        boolean network = localBluetooth || NETWORK_SCHEMA.equals(bundle.optString("schema"));
         if (!network && !SCHEMA.equals(bundle.optString("schema")))
             throw new JSONException("Unsupported registry format");
         JSONArray assets = bundle.getJSONArray("assets");
@@ -237,6 +248,7 @@ final class AssetRegistry {
                 JSONObject e = m.getJSONObject("evidence");
                 if (e.toString().length() > 16384 || e.optLong("confirmed_at") <= 0)
                     throw new JSONException("Invalid evidence");
+                if ((CONTROLLER.equals(p) || PAIRING.equals(p)) && !localBluetooth) throw new JSONException("Host Bluetooth records require registry v3");
                 if (CLIENT.equals(p)) {
                     if (!network) throw new JSONException("Client interfaces require registry v2");
                     fieldText(e, "label", 100, true);
@@ -356,7 +368,7 @@ final class AssetRegistry {
         }
     }
 
-    private static String canonical(Object value) throws JSONException {
+    static String canonical(Object value) throws JSONException {
         if (value instanceof JSONObject) {
             JSONObject obj = (JSONObject) value;
             List<String> keys = new ArrayList<>();
@@ -397,6 +409,6 @@ final class AssetRegistry {
                         .put("id", id)
                         .put("name", name)
                         .put("identities", new JSONArray().put(member));
-        return new JSONObject().put("schema", CLIENT.equals(p) ? NETWORK_SCHEMA : SCHEMA).put("assets", new JSONArray().put(asset));
+        return new JSONObject().put("schema", (CONTROLLER.equals(p) || PAIRING.equals(p)) ? HOST_SCHEMA : (CLIENT.equals(p) ? NETWORK_SCHEMA : SCHEMA)).put("assets", new JSONArray().put(asset));
     }
 }
