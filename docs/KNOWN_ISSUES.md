@@ -2,7 +2,7 @@
 
 ## Identity evidence and physical coverage
 
-RC4.21 and earlier host tools applied Ethernet's group bit to Bluetooth records and undercounted authorized historical site sightings. The corrected host collector and reconciliation have a typed-address regression. Code 25 can read the corrected evidence-only local preview. The old selection dialog shows entries that are already saved and can open with no rows on an evidence-only import. Code 26 reports the counts explicitly and filters exact assignments before review.
+RC4.21 and earlier host tools applied Ethernet's group bit to Bluetooth records and undercounted authorized historical site sightings. The corrected host collector and reconciliation have a typed-address regression. Code 25 can read the corrected evidence-only local preview. The old selection dialog shows entries that are already saved and can open with no rows on an evidence-only import. Code 26 reports the counts explicitly and filters exact assignments before review. On the signed code 25 handset a site without matching prior data counted 12 readings as new. Code 26 checks for saved evidence of the same radio role and identifies missing comparison coverage explicitly.
 
 Existing host pairings can be historical. The authenticated desktop with a declined login, two unresolved asset or radio-role conflicts, missing AP station lists, unverified accessory slot numbers and privacy-preserving rotating identifiers limit positive attribution. Passive observation cannot promise a complete inventory of all transmitters in a room. A managed Wi-Fi scan supplies intermittent observations. Native monitor mode remains blocked until the alternate link passes its independent peer check.
 

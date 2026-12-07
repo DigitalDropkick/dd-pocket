@@ -974,8 +974,8 @@ features:
     entry_points: ["Home → Known equipment → Asset coverage and site sightings → Choose site"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SiteVisits.java","android/app/src/main/java/com/digitaldropkick/pocket/InventoryCoverage.java"]
     automated: ["tests/e2e/asset_inventory.py","tests/e2e/asset_discovery_gui.py"]
-    emulator: "pass · real debug database, synthetic observations, selected site, cached exclusion, new and previous views, retained visit after registry undo"
-    physical: "pending · owner-signed RC4.21 site comparison on the OnePlus"
+    emulator: "pass · debug database, receiver-specific historical source selection, missing-history classification, cached exclusion, new and previous views, retained visit after registry undo"
+    physical: "partial · signed RC4.21 selected site compared 12 recent BLE identities during a bounded recording. The case-different imported site and final code 26 missing-history classification still require physical acceptance."
     evidence: ["docs/validation/asset-discovery.md"]
     limitations: "Receiver coverage and address rotation can produce new identities. Only explicitly attributed visits contribute."
     status: "simulated-pass"
