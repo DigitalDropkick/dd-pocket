@@ -18,13 +18,20 @@ final class RoundControls {
         LinearLayout f=RegistryForms.form(a);
         SharedPreferences p=Rounds.prefs(a);
         boolean active=Rounds.active(a);
-        ui.info(f,Rounds.status(a));
-        ui.info(f,p.getString("nativeNote","Native beacon slot has no receipt yet"));
+        TextView schedule=ui.info(f,Rounds.status(a));
+        TextView nativeStatus=ui.info(f,p.getString("nativeNote","Native beacon slot has no receipt yet"));
         if(!p.getString("usbNote","").isEmpty())ui.info(f,p.getString("usbNote",""));
         if(active){
-            new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f))
+            ui.button(f,"Cycle evidence",false,places::cycleReport);
+            AlertDialog monitor=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f))
                     .setNegativeButton("Close",null).setPositiveButton("Stop and save",(d,w)->
-                        a.startService(new Intent(a,FieldCaptureService.class).setAction(Rounds.STOP))).show();return;
+                        a.startService(new Intent(a,FieldCaptureService.class).setAction(Rounds.STOP))).create();
+            Runnable update=new Runnable(){public void run(){
+                if(!monitor.isShowing())return;
+                schedule.setText(Rounds.status(a));nativeStatus.setText(p.getString("nativeNote","Awaiting receiver"));
+                schedule.postDelayed(this,1000);
+            }};
+            monitor.setOnDismissListener(ignored->schedule.removeCallbacks(update));monitor.show();update.run();return;
         }
         Spinner cycle=RegistryForms.options(f,"Cycle interval","10 minutes","15 minutes");
         cycle.setSelection(p.getInt("cycle",10)==15?1:0);
@@ -32,24 +39,31 @@ final class RoundControls {
         Spinner length=RegistryForms.options(f,"Recording duration","One cycle","30 minutes","1 hour","Until I stop");
         ui.info(f,"BLE listens continuously. Managed Wi-Fi requests a scan about once a minute when available. Android can throttle requests. Classic uses the last 30 seconds when Bluetooth is free.");
         CheckBox classic=choice(f,"Include Bluetooth Classic inquiry",false);
-        CheckBox gps=choice(f,"Record receiver GPS",false);
+        boolean preferRoot=p.getBoolean("root",ReceiverPlace.selected(a)!=null);
+        CheckBox gps=choice(f,"Record receiver GPS",preferRoot || p.getBoolean("roundGps",false));
         UsbManager manager=a.getSystemService(UsbManager.class);
         List<UsbDevice> radios=manager==null?Collections.emptyList():ReceiverService.radios(manager);
         List<String> choices=new ArrayList<>();choices.add("Off");
         for(UsbDevice usb:radios)choices.add("USB receiver "+usb.getDeviceId()+(manager.hasPermission(usb)?" · authorized":" · needs permission"));
         Spinner radio=RegistryForms.options(f,"LoRa receiver",choices.toArray(new String[0]));
         EditText antenna=RegistryForms.input(f,"Antenna label",a.getSharedPreferences("command-center",0).getString("antenna","mobile"));
-        CheckBox root=choice(f,"Include guarded root Wi-Fi beacons each cycle",false);
+        CheckBox root=choice(f,"Include guarded root Wi-Fi beacons each cycle",preferRoot);
         TextView placeStatus=ui.info(f,"");
         Runnable refresh=()->{
             ReceiverPlace place=ReceiverPlace.selected(a);
-            placeStatus.setText(place==null?"Choose a saved location for guarded root Wi-Fi. Other receivers can run without a footprint."
-                    :"Root Wi-Fi footprint · "+place.name+" · "+(int)place.radius+" m");
+            if(place==null){placeStatus.setText("Choose a saved location for guarded root Wi-Fi. Other receivers can run without a footprint.");return;}
+            String problem=place.gateProblem(a);
+            placeStatus.setText("Root Wi-Fi footprint · "+place.name+" · "+(int)place.radius+" m\n"
+                    +(problem.isEmpty()?"Receiver GPS inside the footprint":problem));
         };
         refresh.run();
         ui.button(f,"Choose receiver place",false,()->places.open(refresh));
+        ui.button(f,"Review footprint radius",false,()->{
+            ReceiverPlace place=ReceiverPlace.selected(a);
+            if(place==null)places.open(refresh);else places.radius(place,refresh);
+        });
         root.setOnCheckedChangeListener((b,on)->{if(on)gps.setChecked(true);});
-        ui.info(f,"A root slot briefly disconnects managed Wi-Fi. Each slot requires a fresh GPS fix inside the selected place, an owned alternate peer and a verified recovery path. Missing checks skip that slot. An unverified restoration stops automatic cycles.");
+        ui.info(f,"Native Wi-Fi uses the root receiver on 2.4 and 5 GHz and briefly interrupts managed Wi-Fi. Readiness checks start 90 seconds into each cycle and retry every 15 seconds after a failed check. The run reserves time for capture and recovery. Cycle evidence shows the actual measurements and any condition that prevented capture.");
         AlertDialog d=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f)).setPositiveButton("Start cycle",null).setNegativeButton("Cancel",null).create();d.show();
         d.getButton(-1).setOnClickListener(v->{
             List<String> permissions=new ArrayList<>();

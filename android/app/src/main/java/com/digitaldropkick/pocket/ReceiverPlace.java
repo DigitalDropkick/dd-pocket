@@ -57,17 +57,29 @@ final class ReceiverPlace {
             return age>=0 && age<=MAX_FIX_AGE ? l:null;
         } catch(SecurityException | IllegalArgumentException e){return null;}
     }
-    Match locate(double latitude,double longitude,double error) {
-        if (!Double.isFinite(latitude)||Math.abs(latitude)>90||!Double.isFinite(longitude)||Math.abs(longitude)>180||!Double.isFinite(error)||error<0) return Match.NO_FIX;
+    private double distance(double latitude,double longitude) {
         double a=Math.pow(Math.sin(Math.toRadians(latitude-lat)/2),2)
                 + Math.cos(Math.toRadians(lat))*Math.cos(Math.toRadians(latitude))*Math.pow(Math.sin(Math.toRadians(longitude-lon)/2),2);
-        double d=6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,a))));
+        return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,a))));
+    }
+    Match locate(double latitude,double longitude,double error) {
+        if (!Double.isFinite(latitude)||Math.abs(latitude)>90||!Double.isFinite(longitude)||Math.abs(longitude)>180||!Double.isFinite(error)||error<0) return Match.NO_FIX;
+        double d=distance(latitude,longitude);
         if(d+error+centreError<=radius)return Match.INSIDE;
         return d-error-centreError>radius ? Match.OUTSIDE:Match.EDGE;
     }
-    boolean insideNow(Context c) {
+    String gateProblem(double latitude,double longitude,double accuracy) {
+        Match match=locate(latitude,longitude,accuracy);
+        if(match==Match.INSIDE)return "";
+        if(match==Match.NO_FIX)return "Waiting for a receiver GPS fix with reported accuracy from the last 15 s";
+        String reason=match==Match.EDGE?"GPS uncertainty crosses the footprint":"Receiver is outside the footprint";
+        return String.format(Locale.ROOT,"%s · %.1f m from centre · GPS ±%.1f m · centre ±%.1f m · radius %.0f m",
+                reason,distance(latitude,longitude),accuracy,centreError,radius);
+    }
+    String gateProblem(Context c) {
         Location l=lastGPS(c);
-        return l!=null && locate(l.getLatitude(),l.getLongitude(),l.getAccuracy())==Match.INSIDE;
+        return l==null?gateProblem(Double.NaN,Double.NaN,Double.NaN)
+                :gateProblem(l.getLatitude(),l.getLongitude(),l.getAccuracy());
     }
     static final class Count {
         long rows, matched, samples, first, last;

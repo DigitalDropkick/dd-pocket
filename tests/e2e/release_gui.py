@@ -40,6 +40,7 @@ for path,args in [
     ("tests/e2e/site_consolidation.py",[apk]),
     ("tests/e2e/signal_waterfall.py",[apk]),
     ("tests/e2e/device_finder.py",[apk]),
+    ("tests/e2e/root_cycle_retry.py",[apk]),
 ]:
     print("RUN",path,flush=True)
     subprocess.run([sys.executable,str(ROOT/path),*map(str,args)],cwd=ROOT,check=True,timeout=720 if path.endswith("field_usability_emulator.py") else 430)

@@ -1,0 +1,94 @@
+"""Exercise the real foreground cycle with an unsatisfied GPS gate on an isolated Android 13 AVD."""
+from pathlib import Path
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
+
+
+def preferences():
+    root = ET.fromstring(shell("run-as", pkg, "cat", "shared_prefs/nearby-rounds.xml"))
+    return {item.get("name"): item.get("value", item.text or "") for item in root}
+
+
+def run(apk):
+    assert pkg.endswith(".debug") and shell("getprop", "ro.kernel.qemu") == "1"
+    assert shell("getprop", "ro.build.version.sdk") == "33"
+    assert "Success" in adb("install", "-r", str(Path(apk).resolve()))
+    assert shell("pm", "clear", pkg) == "Success"
+    for permission in ("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "BLUETOOTH_SCAN",
+                       "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS"):
+        shell("pm", "grant", pkg, "android.permission." + permission)
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+    launch()
+    ui = enable_live_ui()
+    ui(description="Home tab").wait(timeout=10)
+    sql("INSERT OR IGNORE INTO site_reference(site,name,origin) VALUES('Cycle lab','Synthetic root gate','local')")
+
+    def tap(label):
+        selector = {"textMatches": "(?i)^" + re.escape(label) + "$"}
+        if not ui(**selector).wait(timeout=1):
+            ui(scrollable=True, className="android.widget.ScrollView").scroll.to(**selector)
+        ui(**selector).click(timeout=8)
+
+    ui(description="Live tab").click(timeout=20)
+    tap("Coverage cycle")
+    tap("Choose receiver place")
+    tap("Cycle lab · Set GPS footprint")
+    ui(description="Centre latitude").set_text("1")
+    ui(description="Centre longitude").set_text("1")
+    ui(description="Centre uncertainty in metres").set_text("7")
+    tap("Save place")
+    box = ui(text="Include guarded root Wi-Fi beacons each cycle")
+    ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
+    if not box.info["checked"]:
+        box.click()
+    tap("Start cycle")
+    assert ui(textContains="Authorize recurring monitor mode").wait(timeout=5)
+    tap("Authorize this run")
+    tap("Coverage cycle")
+    first_retry = 0
+    deadline = time.monotonic() + 150
+    while time.monotonic() < deadline:
+        state = preferences()
+        assert state.get("nativeId", "") == "" and state.get("nativeIndex") == "-1"
+        retry = int(state.get("nativeRetryAt", "0"))
+        if retry and not first_retry:
+            first_retry = retry
+        if first_retry and retry > first_retry:
+            break
+        time.sleep(2)
+    else:
+        raise AssertionError("The same cycle did not retry its blocked GPS gate")
+    assert state["root"] == state["roundGps"] == "true"
+    assert "Native Wi-Fi waiting" in state["nativeNote"]
+    assert any(term in state["nativeNote"] for term in ("GPS", "outside"))
+    assert ui(textStartsWith="Native Wi-Fi waiting").wait(timeout=6)
+    tap("Cycle evidence")
+    tap("Current or last cycle")
+    assert ui(textContains="Native Wi-Fi waiting").wait(timeout=8)
+    assert "Native Wi-Fi\nNo saved measurements" in ui(textContains="Native Wi-Fi waiting").get_text()
+    tap("Close")
+    tap("Stop and save")
+    deadline = time.monotonic() + 12
+    while preferences().get("id") and time.monotonic() < deadline:
+        time.sleep(.25)
+    ended = preferences()
+    assert not ended.get("id") and "did not start" in ended["nativeNote"]
+    assert sql("SELECT count(*) FROM observation WHERE src='Native Wi-Fi'") == "0"
+    shell("am", "force-stop", pkg)
+    launch()
+    ui(description="Live tab").click(timeout=15)
+    tap("Coverage cycle")
+    ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
+    assert box.info["checked"]
+    tap("Cancel")
+    print("PASS actual AVD foreground cycle · separate run approval, two GPS checks, visible per-cycle evidence, zero fabricated native rows, stop and preference readback.", flush=True)
+
+
+if __name__ == "__main__":
+    run(sys.argv[1])

@@ -52,9 +52,10 @@ def run(apk):
     ui(description="Centre uncertainty in metres").set_text("1")
     click("Save place")
     assert ui(text="Coverage cycle").wait(timeout=8)
-    if not ui(text="Root Wi-Fi footprint · home · 15 m").exists:
-        ui(scrollable=True).scroll.to(text="Root Wi-Fi footprint · home · 15 m")
-    assert ui(text="Root Wi-Fi footprint · home · 15 m").wait(timeout=8)
+    footprint={"textStartsWith":"Root Wi-Fi footprint · home · 15 m"}
+    if not ui(**footprint).exists:
+        ui(scrollable=True).scroll.to(**footprint)
+    assert ui(**footprint).wait(timeout=8)
     click("Choose receiver place");click("Home · 15 m")
     assert ui(text="Coverage cycle").wait(timeout=8)
     click("Cancel")

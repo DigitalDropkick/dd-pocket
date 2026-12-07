@@ -52,6 +52,43 @@ public class NearbyCycleTest {
         assertFalse(RoundNative.manualAfter(new JSONObject(),now));assertFalse(RoundNative.manualAfter(receipt.put("restored",true),Long.MAX_VALUE));
         recovery.put("outcome","unverified");assertFalse(RoundNative.recovered(receipt,"first"));
     }
+    @Test public void marginalIndoorGpsExplainsWhichPartOfTheFootprintCrossesTheBoundary(){
+        ReceiverPlace home=new ReceiverPlace("Bench",0,0,15,6.84);
+        assertEquals(ReceiverPlace.Match.EDGE,home.locate(0,0,9.9));
+        String why=home.gateProblem(0,0,9.9);
+        for(String part:new String[]{"crosses","GPS ±9.9 m","centre ±6.8 m","radius 15 m"})assertTrue(why.contains(part));
+        assertEquals("",home.gateProblem(0,0,6));
+        assertTrue(home.gateProblem(0,0.01,6).contains("outside"));
+        assertTrue(home.gateProblem(0,0,Double.NaN).contains("last 15 s"));
+    }
+    @Test public void transientFailureCanRecoverWithoutASecondStartOrBorrowingTheNextCycle(){
+        for(int minutes:new int[]{10,15}){
+            long period=minutes*Rounds.MINUTE, latest=period-RoundNative.RESERVED_MS;
+            assertFalse(RoundNative.mayPreflight(89_999,period,0,-1,period-89_999));
+            for(long at=90_000;at<=latest;at+=RoundNative.RETRY_MS)
+                assertTrue(RoundNative.mayPreflight(at,period,0,-1,period-at));
+            assertTrue(RoundNative.mayPreflight(latest,period,0,-1,period-latest));
+            assertFalse(RoundNative.mayPreflight(latest+1,period,0,-1,period));
+            assertFalse(RoundNative.mayPreflight(119_000,period,0,0,period));
+            assertFalse(RoundNative.mayPreflight(period+120_000,period,0,-1,period));
+            assertTrue(RoundNative.mayPreflight(period+120_000,period,1,0,period));
+            assertFalse(RoundNative.mayPreflight(120_000,period,0,-1,RoundNative.RESERVED_MS-1));
+        }
+    }
+    @Test public void nativePreflightReportsRootPeerManagedAndLeaseIndependently() throws Exception {
+        JSONObject receipt=new JSONObject().put("ready",false).put("root",false);
+        assertTrue(RoundNative.readinessProblem(receipt,false,false,0).contains("root"));
+        receipt.put("root",true).put("restore",true).put("tools",true).put("guard_present",false)
+                .put("peer_note","Synthetic alternate peer unavailable");
+        assertTrue(RoundNative.readinessProblem(receipt,false,false,0).contains("alternate peer"));
+        JSONObject managed=new JSONObject().put("driver","verified").put("android_wifi","verified").put("association","unverified");
+        receipt.put("managed",managed).put("peer_verified",true);
+        assertTrue(RoundNative.readinessProblem(receipt,false,false,0).contains("association"));
+        managed.put("association","verified").put("global_ip","verified");
+        receipt.put("ready",true).put("configured",new JSONArray().put("bt-pan").put("synthetic-peer"));
+        assertTrue(RoundNative.readinessProblem(receipt,true,true,659999).contains("lease"));
+        assertEquals("",RoundNative.readinessProblem(receipt,true,true,660000));
+    }
     @Test public void nestedFalseNullUnknownAndDuplicateFieldNamesRemainDistinct() throws Exception {
         JSONObject row=new JSONObject().put("sid","session").put("screen_off",false).put("metadata",new JSONObject().put("sid",4)
                 .put("record_available",true).put("new_field",JSONObject.NULL));

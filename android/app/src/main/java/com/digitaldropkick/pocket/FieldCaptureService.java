@@ -214,6 +214,7 @@ public final class FieldCaptureService extends Service {
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",now).putLong("end",now+(total==0?cycle:total)*Rounds.MINUTE)
                 .putInt("cycle",cycle).putBoolean("continuous",total==0).putBoolean("root",useRoot)
                 .putString("locationChoice",locationChoice).putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
+                .putLong("nativePreIndex",-1).putLong("nativeStatusIndex",-1).remove("nativeProblem").remove("nativeRetryAt")
                 .putBoolean("roundRadio",i.getBooleanExtra("radio",false)).putBoolean("roundGps",i.getBooleanExtra("gps",false))
                 .putInt("roundDevice",i.getIntExtra("device",-1)).putString("roundAntenna",i.getStringExtra("antenna"))
                 .putLong("usbNext",0).putLong("boot",boot()).putInt("phase",-1)
@@ -277,9 +278,10 @@ public final class FieldCaptureService extends Service {
             String owner=round.getString("id","");
             String fail=nativeSlot.tick(now);
             String after=round.getString("nativeId","");
-            if(!after.isEmpty() && !after.equals(before))io.post(()->{
-                try{CycleCoverage.link(db,owner,after,RfEvidence.NATIVE);SurveyLocation.remember(db,after,round.getString("locationChoice",""));}catch(Exception issue){fault();}
-            });
+            if(!after.isEmpty() && !after.equals(before)){
+                final String siteChoice=round.getString("locationChoice","");
+                io.post(()->{try{CycleCoverage.link(db,owner,after,RfEvidence.NATIVE);SurveyLocation.remember(db,after,siteChoice);}catch(Exception issue){fault();}});
+            }
             if(!fail.isEmpty()){finishRounds(fail);return;}
         }
         boolean classic=round.getBoolean("classic",false);

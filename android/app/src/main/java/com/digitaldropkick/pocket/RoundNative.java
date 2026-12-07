@@ -11,6 +11,9 @@ import org.json.*;
  */
 final class RoundNative {
   static final long SLOT_OFFSET = 90_000L;
+  static final long RETRY_MS = 15_000L;
+  // The backend bounds the quick survey at 300 s. Keep the final Classic window free.
+  static final long RESERVED_MS = 300_000L + Rounds.CLASSIC_WINDOW;
   final Context context;
   final SharedPreferences p, bridge;
 
@@ -50,15 +53,75 @@ final class RoundNative {
     return "Partial · " + s + " · managed Wi-Fi recovery verified";
   }
 
-  private boolean atSite() {
+  private String placeProblem() {
     ReceiverPlace site = ReceiverPlace.read(context, p.getString("rootSite", ""));
-    return site != null && site.insideNow(context);
+    return site == null ? "Choose an authorized receiver place" : site.gateProblem(context);
+  }
+
+  static boolean mayPreflight(
+      long elapsed, long period, long target, long consumed, long remaining) {
+    return elapsed >= 0
+        && period > RESERVED_MS
+        && target == elapsed / period
+        && target > consumed
+        && elapsed % period >= SLOT_OFFSET
+        && elapsed % period <= period - RESERVED_MS
+        && remaining >= RESERVED_MS;
+  }
+
+  static String readinessProblem(JSONObject r, boolean held, boolean ipv4, long lease) {
+    if (!r.has("ready")) return r.optString("note", "No usable backend readiness receipt");
+    if (!r.optBoolean("root")) return "Termux root readiness unverified";
+    if (!r.optBoolean("restore")) return "Independent managed Wi-Fi restoration unavailable";
+    if (!r.optBoolean("tools")) return "Required capture or recovery utility unavailable";
+    if (r.optBoolean("guard_present", true)) return "Another recovery guard is active";
+    if (!r.optBoolean("peer_verified"))
+      return r.optString("peer_note", "Alternate recovery peer unverified");
+    JSONObject managed = r.optJSONObject("managed");
+    for (String stage : new String[] {"driver", "android_wifi", "association", "global_ip"})
+      if (managed == null || !"verified".equals(managed.optString(stage)))
+        return "Managed Wi-Fi preflight needs " + stage.replace('_', ' ');
+    JSONArray pair = r.optJSONArray("configured");
+    if (pair == null || pair.length() < 2)
+      return "Select an alternate interface and an owned IPv4 recovery peer";
+    if (!ready(r, held, ipv4, lease))
+      return "Alternate path or remaining Bluetooth PAN lease unverified";
+    return "";
+  }
+
+  static String report(SharedPreferences prefs, String run, long index) {
+    String key = "nativeSlot." + Math.floorMod(index, 8) + ".";
+    if (run.isEmpty()
+        || !run.equals(prefs.getString(key + "run", ""))
+        || index != prefs.getLong(key + "index", -1)) return "";
+    return prefs.getString(key + "note", "");
   }
 
   private void note(String message, boolean gap) {
     SharedPreferences.Editor e = p.edit().putString("nativeNote", message);
+    long index = p.getLong("nativeStatusIndex", -1);
+    if (index >= 0) {
+      String key = "nativeSlot." + Math.floorMod(index, 8) + ".";
+      e.putString(key + "run", p.getString("lastRun", ""))
+          .putLong(key + "index", index)
+          .putString(key + "note", message);
+    }
     if (gap) e.putBoolean("gap", true);
     e.apply();
+  }
+
+  private void waitFor(long now, String reason) {
+    p.edit().putLong("nativeRetryAt", now + RETRY_MS).putString("nativeProblem", reason).apply();
+    note("Native Wi-Fi waiting · " + reason + " · checks again in 15 s", false);
+  }
+
+  private void miss(long index) {
+    String problem = p.getString("nativeProblem", "");
+    p.edit().putLong("nativeStatusIndex", index).putLong("nativeIndex", index).apply();
+    note(
+        "Native Wi-Fi window ended · "
+            + (problem.isEmpty() ? "no completed preflight before the recovery reserve" : problem),
+        true);
   }
 
   private void request(String op, String... args) {
@@ -77,6 +140,25 @@ final class RoundNative {
   void cancel() {
     String id = p.getString("nativeId", "");
     if (id.isEmpty()) {
+      if (!p.getString("id", "").isEmpty() && p.getBoolean("root", false)) {
+        long index =
+            Math.max(0, SystemClock.elapsedRealtime() - p.getLong("start", 0))
+                / (p.getInt("cycle", 10) * Rounds.MINUTE);
+        // A bounded run ending on the exact interval boundary has no next cycle.
+        if (!p.getBoolean("continuous", false)) {
+          long duration = p.getLong("end", 0) - p.getLong("start", 0);
+          index =
+              Math.min(index, Math.max(0, duration - 1) / (p.getInt("cycle", 10) * Rounds.MINUTE));
+        }
+        if (index > p.getLong("nativeIndex", -1)) {
+          p.edit().putLong("nativeStatusIndex", index).apply();
+          String why = p.getString("nativeProblem", "");
+          note(
+              "Native Wi-Fi did not start before recording ended"
+                  + (why.isEmpty() ? "" : " · " + why),
+              true);
+        }
+      }
       idle();
       return;
     }
@@ -93,17 +175,29 @@ final class RoundNative {
 
   String tick(long now) {
     String id = p.getString("nativeId", ""), op = p.getString("nativeOp", "");
+    long elapsed = now - p.getLong("start", now), period = p.getInt("cycle", 10) * Rounds.MINUTE;
+    long index = elapsed / period, remaining = p.getLong("end", now) - now;
+    long consumed = p.getLong("nativeIndex", -1), preflight = p.getLong("nativePreIndex", -1);
     if (!op.isEmpty()) {
+      if (("bridge".equals(op) || "inspect".equals(op))
+          && !mayPreflight(elapsed, period, preflight, consumed, remaining)) {
+        idle();
+        if (preflight > consumed) miss(preflight);
+        return "";
+      }
       String token = p.getString("nativeRequest", "");
       if (!token.equals(bridge.getString("completed_id." + op, ""))) {
         if (now >= p.getLong("nativeAt", 0)
             && now - p.getLong("nativeAt", 0) < MonitorBridge.timeout(op)) {
-          if ("start".equals(op) && !atSite() && !p.getBoolean("stopSent", false)) cancel();
+          if ("start".equals(op) && !placeProblem().isEmpty() && !p.getBoolean("stopSent", false))
+            cancel();
           return "";
         }
         idle();
         if (id.isEmpty()) {
-          note("Native slot skipped · " + op + " preflight timed out", true);
+          if ("verify-link".equals(op))
+            note(p.getString("nativeNote", "") + " · path check timed out", true);
+          else waitFor(now, op + " preflight timed out");
           return "";
         }
         return recoverOrStop(id, "Native response timed out");
@@ -126,7 +220,10 @@ final class RoundNative {
         }
         if ("verify-link".equals(op)) {
           if (!p.getString("linkId", "").equals(r.optString("session"))) {
-            note("Recovery verified · path receipt unavailable", true);
+            note(
+                p.getString("nativeNote", "Managed Wi-Fi recovery verified")
+                    + " · path receipt unavailable",
+                true);
             return "";
           }
           String gateway = r.optString("gateway", "unconfirmed");
@@ -142,42 +239,43 @@ final class RoundNative {
           return "";
         }
         if (!p.getBoolean("root", false) || p.getString("id", "").isEmpty()) return "";
-        if (!atSite()) {
-          note("Native slot skipped · receiver GPS cannot confirm the authorized place", true);
+        String gate = placeProblem();
+        if (!gate.isEmpty()) {
+          waitFor(now, gate);
           return "";
         }
         if ("bridge".equals(op)) {
           if (!r.optBoolean("matched")) {
-            note("Native slot skipped · " + r.optString("note", "backend unavailable"), true);
+            waitFor(now, r.optString("note", "backend unavailable"));
             return "";
           }
           request("inspect");
           note("Checking alternate link, root and restoration path", false);
         } else if ("inspect".equals(op)) {
-          if (!ready(
-              r,
-              PanRecoveryService.held(),
-              PanRecoveryService.hasIpv4(),
-              PanRecoveryService.remaining())) {
-            note(
-                "Native slot skipped · "
-                    + r.optString("peer_note", "root, managed Wi-Fi or recovery check incomplete"),
-                true);
+          String problem =
+              readinessProblem(
+                  r,
+                  PanRecoveryService.held(),
+                  PanRecoveryService.hasIpv4(),
+                  PanRecoveryService.remaining());
+          if (!problem.isEmpty()) {
+            waitFor(now, problem);
             return "";
           }
           if (MonitorBridge.pending(bridge, "start")
               || MonitorBridge.pending(bridge, "configure")) {
-            note("Native slot skipped · another operator action is active", true);
+            waitFor(now, "Another operator action is active");
             return "";
           }
           String next = UUID.randomUUID().toString().replace("-", "");
           // Save ownership before delivery. An interrupted dispatch must not authorize a repeat.
           if (!p.edit()
               .putString("nativeId", next)
+              .putLong("nativeIndex", index)
               .putLong("nativeBegan", System.currentTimeMillis())
               .putBoolean("stopSent", false)
               .commit()) {
-            note("Native slot skipped · could not persist recovery ownership", true);
+            note("Native start blocked · could not persist recovery ownership", true);
             return "";
           }
           bridge.edit().putString("selected", next).apply();
@@ -188,7 +286,7 @@ final class RoundNative {
         if (busy(context))
           return recoverOrStop(
               p.getString("nativeId", ""), "Monitor request could not be verified");
-        note("Native slot skipped · " + failure.getMessage(), true);
+        waitFor(now, String.valueOf(failure.getMessage()));
       }
       return "";
     }
@@ -209,29 +307,40 @@ final class RoundNative {
       return "Native capture suspended · verify restoration in Advanced Wi-Fi";
     }
     if (!p.getBoolean("root", false) || !Rounds.active(context)) return "";
-    long elapsed = now - p.getLong("start", now), period = p.getInt("cycle", 10) * Rounds.MINUTE;
-    long index = elapsed / period, offset = elapsed % period;
-    if (index == p.getLong("nativeIndex", -1) || offset < SLOT_OFFSET) return "";
-    p.edit().putLong("nativeIndex", index).apply();
-    if (offset > SLOT_OFFSET + 30_000) {
-      note("Native slot missed · service resumed after its start window", true);
+    if (preflight >= 0 && preflight < index && preflight > consumed) {
+      miss(preflight);
       return "";
     }
-    if (!atSite()) {
-      note(
-          "Native slot skipped · no recent accurate receiver GPS inside the authorized place",
-          true);
+    if (elapsed < 0 || index <= consumed) return "";
+    if (preflight != index) {
+      p.edit()
+          .putLong("nativePreIndex", index)
+          .putLong("nativeStatusIndex", index)
+          .remove("nativeProblem")
+          .remove("nativeRetryAt")
+          .apply();
+      note("Native Wi-Fi scheduled · first check 90 s into this cycle", false);
+    }
+    if (elapsed % period < SLOT_OFFSET) return "";
+    if (!mayPreflight(elapsed, period, index, consumed, remaining)) {
+      miss(index);
+      return "";
+    }
+    if (now < p.getLong("nativeRetryAt", 0)) return "";
+    String gate = placeProblem();
+    if (!gate.isEmpty()) {
+      waitFor(now, gate);
       return "";
     }
     if (FieldDashboard.linkedTree(context) == null) {
-      note("Native slot skipped · link DD-Pocket-Reports in Advanced Wi-Fi", true);
+      waitFor(now, "Link DD-Pocket-Reports in Advanced Wi-Fi");
       return "";
     }
     try {
       request("bridge");
       note("Checking the version-matched Termux backend", false);
     } catch (RuntimeException unavailable) {
-      note("Native slot skipped · " + unavailable.getMessage(), true);
+      waitFor(now, String.valueOf(unavailable.getMessage()));
     }
     return "";
   }
@@ -255,13 +364,10 @@ final class RoundNative {
     boolean own = ("start".equals(action) || "session".equals(action)) && recovered(receipt, id);
     boolean manual =
         "restore".equals(action) && manualAfter(receipt, p.getLong("nativeBegan", Long.MAX_VALUE));
-    if (own || manual)
-      p.edit()
-          .remove("nativeId")
-          .remove("nativeOp")
-          .remove("stopSent")
-          .putString("nativeNote", "Managed Wi-Fi recovery verified · cycle stopped")
-          .apply();
+    if (own || manual) {
+      p.edit().remove("nativeId").remove("nativeOp").remove("stopSent").apply();
+      new RoundNative(c).note("Managed Wi-Fi recovery verified · cycle stopped", false);
+    }
   }
 
   private String recoverOrStop(String id, String reason) {

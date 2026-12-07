@@ -149,6 +149,12 @@ final class PlaceControls {
                     for(Map.Entry<String,CycleCoverage.Evidence> entry:CycleCoverage.read(db.getReadableDatabase(),view.run,first,end).entrySet()){
                         CycleCoverage.Evidence e=entry.getValue();
                         s.append(entry.getKey()).append("\n").append("Receiver GPS".equals(entry.getKey())?e.rows+" recorded fixes":e.text()).append("\n\n");
+                        if(RfEvidence.NATIVE.equals(entry.getKey())){
+                            String note=RoundNative.report(Rounds.prefs(a),view.run,cycle);
+                            if(note.isEmpty())note=Rounds.prefs(a).getBoolean("root",false)
+                                    ?"No native slot status recorded for this interval":"Native Wi-Fi was off for this run";
+                            s.append(note).append("\n\n");
+                        }
                     }
                     message=s.toString().trim();
                 }catch(Exception ex){message="Coverage evidence unavailable";}
