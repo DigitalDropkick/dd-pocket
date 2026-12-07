@@ -13,6 +13,10 @@ Open **Device ID** in the bottom bar. The three counters count verified physical
 
 **Radar** shows what the receivers currently hear. **Waterfall** shows how those readings change over time. **Find** follows one selected interface on one receiver. Choose **Device ID → Find enrolled equipment** to start while the device is quiet, or tap **Find** on a verified card. **Open Find** also appears in Signal Locator.
 
+## Signed OnePlus field check
+
+The stationary OnePlus on owner-signed code 33 displayed 28 current radio identities on Device ID. **Find enrolled equipment** opened two existing verified assets. A quiet BLE interface showed **Insufficient evidence** and zero samples. A currently visible access point in the verified group showed one measured Android Wi-Fi RSSI sample. The operator can open either asset without changing its registry entry. These checks exercised the live and no-measurement states. A single scan provides insufficient evidence of a signal trend. The controlled walk and power trials remain pending.
+
 ## Reading Find
 
 The number in the gauge is smoothed received power in dBm. The screen labels the latest raw value, baseline and strongest sustained measurement. The pale arc shows a variability band that widens as observations become sparse or age. The figures describe the handset or receiving radio. The displayed quality describes measurement consistency. A verified equipment record supplies identity confidence separately.

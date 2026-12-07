@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. Owner-signed RC4.24 code 32 is installed on the OnePlus. RC4.24.1 code 33 is a separate saved-link candidate. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. The OnePlus runs owner-signed RC4.24.1 code 33. The in-place update and signed saved-link unavailable path have physical receipts. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1142,7 +1142,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/DeviceIdPane.java", "android/app/src/main/java/com/digitaldropkick/pocket/DeviceRecognition.java", "android/app/src/main/java/com/digitaldropkick/pocket/ExactRecord.java", "android/app/src/main/java/com/digitaldropkick/pocket/IdentityReconciliation.java", "android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/DeviceFinderTest.java", "tests/e2e/device_finder.py"]
     emulator: "pass · API 33 exact-match rejection, fresh role-specific evidence, explicit confirmation, conflicting name and two interfaces grouped after restart"
-    physical: "partial · signed code 32 Device ID opened from Home with changing live counts. A new exact-record and controlled repeat-cycle confirmation remain pending"
+    physical: "partial · signed code 32 Device ID opened from Home with changing live counts. Signed code 33 displayed 28 current radio identities and opened Find for existing verified devices. A new exact-record and controlled repeat-cycle confirmation remain pending"
     evidence: ["docs/validation/device-finder.md"]
     limitations: "Shared public formats, enrollment candidates and recurring addresses retain their individual evidence. A friendly name or signal strength cannot verify ownership."
     status: "partial"
@@ -1154,7 +1154,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FinderGauge.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderHistory.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderRooms.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderSignal.java", "android/app/src/main/java/com/digitaldropkick/pocket/FinderWorkspace.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/DeviceFinderTest.java", "tests/finder_archive.py", "tests/e2e/device_finder.py", "tests/e2e/signal_waterfall.py"]
     emulator: "pass · API 33 live gauge, sample, named plan, pause and recorded replay through the shared gauge"
-    physical: "partial · offline replay of real archived BLE measurements on Acer; controlled physical search on signed code 32 pending"
+    physical: "partial · real archived BLE replay on Acer. Signed code 33 displayed a measured Android Wi-Fi RSSI on an enrolled asset and Insufficient evidence on a quiet enrolled BLE identity. Controlled walk pending"
     evidence: ["docs/validation/device-finder.md"]
     limitations: "Point colors depict measured receiver RSSI at manually placed points. The physical search needs labeled movement, stationary and loss/reacquisition trials."
     status: "partial"
@@ -1166,7 +1166,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/PlaceControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/SavedLinkCheck.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java", "tests/e2e/root_cycle_retry.py", "tests/advanced_wifi.py", "tests/native_stream.py"]
     emulator: "pass · API 33 actual foreground service retried a blocked GPS gate, kept the slot open, showed zero native rows, and remembered selection on cold restart"
-    physical: "partial · signed code 32 verified the paired iPhone route and retried a real indoor location hold. Code 33 one-touch acceptance is outstanding"
+    physical: "partial · signed code 32 verified the paired iPhone route and retried a real indoor location hold. Signed code 33 withheld readiness with no Bluetooth IPv4 or verified peer. A complete capture and restoration using this release remain outstanding"
     evidence: ["docs/validation/nearby-rounds.md"]
     limitations: "The phone needs a fresh receiver fix wholly inside the authorized footprint and a verified independent recovery link. Listening can yield zero valid beacons."
     status: "partial"

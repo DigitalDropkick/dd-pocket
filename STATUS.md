@@ -1,8 +1,8 @@
 # DD Pocket release status
 
-## RC4.24.1 · saved-link candidate
+## RC4.24.1 · signed saved-link release
 
-Code 33 brings **Connect my saved recovery link** onto **Live → Coverage cycle**. The optional per-run control permits a single bounded Android Bluetooth network request in each eligible root slot, using the existing configured peer. An existing short verified lease can be extended once without releasing the link. The backend checks the peer again before any capture. Commits `f85551f` and `3b7ca8a65705f2ed60ddecdb0d5c1261e76cdaca` produced a byte-reproducible unsigned APK with SHA-256 `236534bbffc3563b0faf59ba738d88073f114d4f11bcd0260b6eadab496ecc9c`. The owner-signed code 32 remains the current physical reference. [Cycle operation and acceptance](docs/validation/nearby-rounds.md)
+Code 33 brings **Connect my saved recovery link** onto **Live → Coverage cycle**. The optional per-run control permits a single bounded Android Bluetooth network request in each eligible root slot, using the existing configured peer. An existing short verified lease can be extended once without releasing the link. The backend checks the peer again before any capture. Commits `f85551f` and `3b7ca8a65705f2ed60ddecdb0d5c1261e76cdaca` produced a byte-reproducible unsigned APK with SHA-256 `236534bbffc3563b0faf59ba738d88073f114d4f11bcd0260b6eadab496ecc9c`. The OnePlus runs the owner-signed code 33. Its installed APK matched the supplied digest and the in-place update preserved all 224,456 prior observations. The saved-link button correctly withheld readiness during a physical Bluetooth hotspot outage. [Cycle operation and acceptance](docs/validation/nearby-rounds.md)
 
 ## RC4.24 · owner-signed update installed
 

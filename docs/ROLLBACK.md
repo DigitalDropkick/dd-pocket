@@ -2,7 +2,7 @@
 
 ## RC4.24.1 saved-link control
 
-Version code 33 retains schema 13 and the installed backend fingerprint. Turn off the per-run Bluetooth reconnect choice in Coverage cycle to keep manual recovery-link selection. The previous owner-signed build is code 32 at product `e47d6bf4c28433eb4a1da1c11d4f8edbb1601ff7`. Preserve the working APK, backups, newer observations and app preferences. An in-place recovery from 33 requires a compatible code 34 or higher rebuild and the same owner certificate.
+Version code 33 retains schema 13 and the installed backend fingerprint. Turn off the per-run Bluetooth reconnect choice in Coverage cycle to keep manual recovery-link selection. The previous owner-signed build is code 32 at product `e47d6bf4c28433eb4a1da1c11d4f8edbb1601ff7`. Preserve the working APK, backups, newer observations and app preferences. The code 32 → 33 in-place update was physically verified against a protected schema 13 backup and reproduced on disposable Android 13 through two cold starts. An in-place recovery from 33 requires a compatible code 34 or higher rebuild and the same owner certificate.
 
 ## RC4.24 Device ID, Find and guarded cycles
 
