@@ -23,7 +23,10 @@ def run():
     expected = "wifi|" + addr
 
     def pref():
-        raw = shell("run-as", pkg, "cat", "shared_prefs/live-awareness.xml")
+        raw = shell("run-as", pkg, "sh", "-c",
+                    "if test -f shared_prefs/live-awareness.xml; then cat shared_prefs/live-awareness.xml; fi")
+        if not raw:
+            return ""
         return next((p.text or "" for p in ET.fromstring(raw) if p.get("name") == "pin"), "")
 
     def action(label):
@@ -53,11 +56,16 @@ def run():
 
     def select():
         action("Search or pin")
-        ui(className="android.widget.EditText").set_text(addr)
-        action("Search")
-        ui(textContains=name).click(timeout=8)
+        query = ui(className="android.widget.EditText")
+        assert query.wait(timeout=5)
+        query.set_text(addr)
+        # The keyboard can resize the dialog between two accessibility snapshots.
+        ui(resourceId="android:id/button1").click(timeout=6)
+        assert ui(text="Observed identities").wait(timeout=6)
+        target = ui(resourceId="android:id/text1", textContains=name)
+        assert target.wait(timeout=8), "Retained Wi-Fi reading absent from exact address search"
+        target.click(timeout=6)
 
-    overview()
     at = int(shell("date", "+%s")) * 1000 - 1000
     raw = {"src":"Android Wi-Fi", "addr":addr, "name":name, "key":token, "at":at,
            "mhz":2412, "rssi":-59, "samples":1, "class":"platform_update"}
@@ -65,14 +73,15 @@ def run():
               "synthetic-pin", "platform_update", -59, addr]
     sql("INSERT INTO observation(src,k,identity,t,row,sid,category,signal,radio_addr) VALUES(" +
         ",".join("'" + str(v).replace("'", "''") + "'" for v in fields) + ")")
-    time.sleep(1.1)
+    # Load this retained record through a real cold projection, alongside the current receivers.
+    overview()
     select()
-    action("Pin")
+    ui(resourceId="android:id/button3",textMatches="(?i)^pin$").click(timeout=6)
     wait_for(lambda: pref() == expected, 5)
     action("Signal radar")
     radar = {"descriptionStartsWith": "Radar point · Android Wi-Fi · " + addr}
     if not ui(**radar).wait(timeout=2):
-        ui(scrollable=True).scroll.to(textContains="Received ")
+        ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith=radar["descriptionStartsWith"])
     assert ui(**radar).wait(timeout=8), "Selected Wi-Fi measurement missing on radar"
     overview()
     assert pref() == expected
@@ -81,7 +90,7 @@ def run():
     assert ui(textContains=addr).exists, "Pinned detail did not identify the selected address"
     action("Back to radar")
     select()
-    action("Unpin")
+    ui(resourceId="android:id/button3",textMatches="(?i)^unpin$").click(timeout=6)
     wait_for(lambda: pref() == "", 5)
     assert sql("SELECT count(*) FROM observation WHERE k='" + token + "'") == "1"
     print("Searched, pinned, inspected on the radar and reopened pinned evidence after restart; reversible pin retained the original row.")

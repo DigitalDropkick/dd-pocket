@@ -123,6 +123,47 @@ public class SignalHistoryTest {
   }
 
   @Test
+  public void thirtyMinutesOfMixedReceiversKeepExactlyTheRollingHistory() throws Exception {
+    SignalHistory history = new SignalHistory();
+    long end = START + 30 * 60_000L;
+    for (long at = START; at <= end; at += 100L) {
+      history.accept(row(at, -70), at);
+      if ((at - START) % 30_000L == 0) {
+        history.accept(
+            row(at, -61)
+                .put("src", RfEvidence.WIFI)
+                .put("class", "platform_update")
+                .put("receiver_id", "Test station"),
+            at);
+      }
+      if ((at - START) % 120_000L == 0) {
+        history.accept(
+            row(at, -99)
+                .put("src", RfEvidence.LORA)
+                .put("addr", "!00000001")
+                .put("class", "fresh")
+                .put("receiver_node", "!00000002"),
+            at);
+      }
+      if ((at - START) % 30_000L == 0) {
+        SignalHistory.Frame current = history.snapshot(at, null);
+        assertEquals(0, current.evicted);
+        assertEquals(3, current.lanes.size());
+        for (SignalHistory.Lane lane : current.lanes) assertTrue(lane.points.length <= 301);
+      }
+    }
+    SignalDisplay state = display(history.snapshot(end, null));
+    Map<String, Long> counts = new HashMap<>();
+    for (SignalDisplay.Entry entry : state.lanes)
+      counts.put(entry.reading.lane.src, entry.reading.count);
+    // The oldest partially eligible three-second BLE bin is excluded. Sparse lanes retain exact
+    // dates.
+    assertEquals(Long.valueOf(8971), counts.get(RfEvidence.BLE));
+    assertEquals(Long.valueOf(30), counts.get(RfEvidence.WIFI));
+    assertEquals(Long.valueOf(8), counts.get(RfEvidence.LORA));
+  }
+
+  @Test
   public void boundaryBinsNeverOvercountAndAggregatesStaySeparate() throws Exception {
     SignalHistory h = new SignalHistory();
     long now = START + 900000 + 1500;
