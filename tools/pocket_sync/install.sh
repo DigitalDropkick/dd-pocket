@@ -7,7 +7,7 @@ lib="$HOME/.local/lib/dd-pocket-sync"
 units="$HOME/.config/systemd/user"
 mkdir -p "$lib" "$HOME/.local/bin" "$units"
 cd "$here"
-version=$(sha256sum pocket_sync.py pocket_records.py | sha256sum | cut -d' ' -f1)
+version=$(sha256sum pocket_sync.py pocket_records.py restore_legacy.py | sha256sum | cut -d' ' -f1)
 dest="$lib/$version"
 link="$HOME/.local/bin/pocket-sync"
 if [[ -e "$link" || -L "$link" ]]; then
@@ -20,7 +20,7 @@ for unit in dd-pocket-sync.service dd-pocket-sync.timer; do
     fi
 done
 mkdir -p "$dest"
-for module in pocket_sync.py pocket_records.py; do
+for module in pocket_sync.py pocket_records.py restore_legacy.py; do
     if [[ -e "$dest/$module" ]]; then cmp -- "$module" "$dest/$module"
     else install -m 0700 -- "$module" "$dest/$module"; fi
 done

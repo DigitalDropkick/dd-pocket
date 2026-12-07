@@ -15,6 +15,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/pocket_sync"))
 import pocket_records as rec
 import pocket_sync as sync
+from restore_legacy import restore
 
 SID = "a" * 32
 RX = "!00000001"
@@ -126,6 +127,11 @@ class TestSync(unittest.TestCase):
             with self.assertRaises(rec.SyncError):sync.station_verify(cx,changed)
         body=json.loads(next((self.root/"audit").glob("*.json")).read_bytes())
         self.assertEqual(json.loads(body["before"]),legacy["measurements"])
+        self.assertEqual(restore(db,baseline,self.root/"audit"),1)
+        self.assertEqual(restore(db,baseline,self.root/"audit",True),1)
+        self.assertEqual(restore(db,baseline,self.root/"audit",True),0)
+        with closing(sqlite3.connect(db)) as cx:
+            self.assertEqual(sync.existing(cx,legacy["ident"]),legacy)
 
     def test_offline_repeat_retained_versions_and_restore_readback(self):
         p = self.root; db=p/"history.sqlite3";tables(db)
