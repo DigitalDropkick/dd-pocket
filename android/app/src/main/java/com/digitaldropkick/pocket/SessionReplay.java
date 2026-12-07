@@ -85,7 +85,7 @@ final class SessionReplay {
           failed
               ? "Stored measurements unavailable."
               : "REPLAY · "
-                  + java.time.Instant.ofEpochMilli(shownAt)
+                  + java.text.DateFormat.getDateTimeInstance().format(new Date(shownAt))
                   + "\n"
                   + shown.lanes.size()
                   + " receiver/source lanes in retained window · "
@@ -95,6 +95,55 @@ final class SessionReplay {
     } catch (JSONException invalid) {
       label.setText("Stored signal history unavailable.");
     }
+  }
+
+  private void inspect(JSONObject lane) {
+    final String source = lane.optString("src"), key = lane.optString("key");
+    worker.execute(
+        () -> {
+          try (Cursor c =
+              db.getReadableDatabase()
+                  .rawQuery(
+                      "SELECT t,row FROM observation WHERE sid=? AND src=? AND k=?",
+                      new String[] {sid, source, key})) {
+            if (!c.moveToFirst()) throw new IllegalStateException("Missing observation");
+            long at = c.getLong(0);
+            JSONObject original = new JSONObject(c.getString(1));
+            String label = lane.optString("asset_name");
+            if (label.isEmpty()) label = original.optString("name");
+            String summary =
+                (label.isEmpty() ? "" : label + "\n")
+                    + source
+                    + " · "
+                    + original.optString("addr")
+                    + "\n"
+                    + java.text.DateFormat.getDateTimeInstance().format(new Date(at))
+                    + "\n"
+                    + original.optDouble("rssi")
+                    + " dBm · "
+                    + original.optString("class")
+                    + (RfEvidence.LORA.equals(source)
+                        ? "\nRSSI measured at the receiving radio."
+                        : "");
+            main.post(
+                () -> {
+                  if (closed || owner.isDestroyed()) return;
+                  new AlertDialog.Builder(owner)
+                      .setTitle("Recorded observation")
+                      .setMessage(summary)
+                      .setNeutralButton(
+                          "Explain fields", (v, which) -> ObservationGuide.show(owner, original))
+                      .setPositiveButton("Done", null)
+                      .show();
+                });
+          } catch (Exception unavailable) {
+            main.post(
+                () -> {
+                  if (!closed && !owner.isDestroyed())
+                    RegistryForms.error(owner, "Original recorded measurement unavailable.");
+                });
+          }
+        });
   }
 
   static void choose(Activity a, RfLedger db, Executor worker) {
@@ -186,31 +235,12 @@ final class SessionReplay {
         });
     label = new TextView(a);
     form.addView(label);
-    plot =
-        new RfPlot(
-            a,
-            "scope",
-            row ->
-                new AlertDialog.Builder(a)
-                    .setTitle("Recorded observation")
-                    .setMessage(row.toString())
-                    .setPositiveButton("Done", null)
-                    .show());
+    plot = new RfPlot(a, "scope", this::inspect);
     form.addView(
         plot,
         new LinearLayout.LayoutParams(
             -1, Math.round(285 * a.getResources().getDisplayMetrics().density)));
-    lanes =
-        new SignalPanel(
-            a,
-            true,
-            this::render,
-            row ->
-                new AlertDialog.Builder(a)
-                    .setTitle("Recorded observation")
-                    .setMessage(row.toString())
-                    .setPositiveButton("Done", null)
-                    .show());
+    lanes = new SignalPanel(a, true, this::render, this::inspect);
     time = new SeekBar(a);
     time.setMax(1000);
     time.setContentDescription("Historical session timeline");

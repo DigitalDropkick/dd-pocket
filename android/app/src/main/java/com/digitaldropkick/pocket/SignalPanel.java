@@ -366,6 +366,10 @@ final class SignalPanel extends LinearLayout {
       addView(trace, new LayoutParams(-1, dp(29)));
       setOnClickListener(
           v -> {
+            if (entry.reading.lane.key.equals(selected)) {
+              inspect.accept(entry.reading.lane.row);
+              return;
+            }
             selected = entry.reading.lane.key;
             changed.run();
             if (!entry.reading.fresh
@@ -402,6 +406,7 @@ final class SignalPanel extends LinearLayout {
               + " dBm · "
               + r.count
               + " readings"
+              + (focus ? " · Tap again for details" : "")
               + (rx
                   ? (link ? " · last-hop RSSI, sender path uncertain" : " · receiving link")
                   : ""));
@@ -414,7 +419,8 @@ final class SignalPanel extends LinearLayout {
               + " · "
               + r.pattern
               + " · "
-              + r.lane.src);
+              + r.lane.src
+              + (focus ? " · Highlighted" : ""));
       trace.invalidate();
     }
 
