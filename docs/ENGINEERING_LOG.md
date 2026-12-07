@@ -2,6 +2,8 @@
 
 ## December 7 UTC · permanent station pull and field screen
 
+An additional end-to-end first-import test used the real OnePlus and a disposable copy of the original six-row database. The dry run predicted 26 missing rows. The installed CLI imported 26, completed three legacy packet relationships, and independently verified all 32. The repeat transferred zero archives and inserted zero rows. The scheduled production check also remained current throughout.
+
 Checkpoint `67d1410` preserves the previous handoff. `049cb1a` adds the archive pull, official MeshDeck CLI, readback and timer. `f0669ba` adds the operator screen and phone shortcuts. `70e94e4` adds demand-driven, read-only live handset counters. `1d2d0b4` provides the guarded legacy rollback. The timer was enabled after a dry run, live run, duplicate and refused-connection exercise. The original conversion example covered only 13 packet/fix pairs. Three earlier packet rows shared exact stable IDs with sealed raw records but lacked the GPS reference, packet ID and path. We backed up and repaired those fields with readback, then restored them byte-for-byte on a disposable copy. A phone SQL probe found Android system SQLite lacks JSON1. The handset reader now uses existing indexed columns and individually labels cached rows. Original services and Observatory working-tree fingerprints were rechecked. [Reproduction, results and limitations](validation/pocket-station.md)
 
 ## RC4.21.1 owner signature and corrected inventory evidence
