@@ -79,6 +79,7 @@ final class LocationArchive {
         if (changes.length() == 0) throw new JSONException("Empty location revision");
         for (int j = 0; j < changes.length(); j++) {
           JSONObject e = changes.getJSONObject(j);
+          LocationBook.checkGroup(s, e);
           String kind = e.getString("kind"), k = e.getString("key"), v = e.getString("after");
           if (k.isEmpty() || k.length() > 2048 || !seen.add(kind + "\u0000" + k))
             throw new JSONException("Invalid or duplicate change");

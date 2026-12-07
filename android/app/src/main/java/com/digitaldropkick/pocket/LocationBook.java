@@ -22,6 +22,7 @@ final class LocationBook {
 
   static final class State {
     final Map<String, String> labels = new TreeMap<>(),
+        groups = new TreeMap<>(),
         assign = new HashMap<>(),
         notes = new HashMap<>(),
         classification = new HashMap<>();
@@ -32,11 +33,25 @@ final class LocationBook {
     long revision, updated, watermark = Long.MAX_VALUE;
 
     String location(String id) {
-      if (assign.containsKey(id)) return assign.get(id);
       Set<String> legacy = inherited.get(id);
-      return legacy == null || legacy.isEmpty()
+      if (assign.containsKey(id)) {
+        String site = assign.get(id);
+        if (groups.containsKey(site) && legacy != null && legacy.contains("car"))
+          return "(conflicting legacy assignments)";
+        return groups.getOrDefault(site, site);
+      }
+      if (legacy == null || legacy.isEmpty()) return "";
+      Set<String> active = new HashSet<>();
+      for (String site : legacy) active.add(groups.getOrDefault(site, site));
+      return active.size() == 1 ? active.iterator().next() : "(conflicting legacy assignments)";
+    }
+
+    String originalLocation(String id) {
+      if (assign.containsKey(id)) return assign.get(id);
+      Set<String> saved = inherited.get(id);
+      return saved == null || saved.isEmpty()
           ? ""
-          : legacy.size() == 1 ? legacy.iterator().next() : "(conflicting legacy assignments)";
+          : saved.size() == 1 ? saved.iterator().next() : "(conflicting legacy assignments)";
     }
 
     String classify(String site, String id) {
@@ -91,6 +106,7 @@ final class LocationBook {
       JSONObject snapshot = out.revisions.get(out.revisions.size() - 1).optJSONObject("legacy");
       if (snapshot != null) {
         out.labels.clear();
+        out.groups.clear();
         out.inherited.clear();
         out.expected.clear();
         unpackLabels(snapshot.getJSONArray("locations"), out.labels);
@@ -159,6 +175,13 @@ final class LocationBook {
           state.notes.put(k, v);
           break;
         case "location":
+          String target = e.optString("after_group");
+          if (target.isEmpty()) state.groups.remove(k);
+          else {
+            if (!target.equals("home") || k.equals("home") || k.equals("car") || !v.isEmpty())
+              throw new JSONException("Invalid location consolidation");
+            state.groups.put(k, target);
+          }
           if (v.isEmpty()) state.labels.remove(k);
           else state.labels.put(k, v);
           break;
@@ -181,7 +204,7 @@ final class LocationBook {
   static String before(State s, String type, String k) {
     switch (type) {
       case "assignment":
-        return s.location(k);
+        return s.originalLocation(k);
       case "note":
         return s.notes.getOrDefault(k, "");
       case "location":
@@ -206,6 +229,34 @@ final class LocationBook {
           new JSONObject().put("kind", type).put("key", k).put("before", previous).put("after", v));
   }
 
+  static JSONArray consolidateHome(State state, Collection<String> sources) throws JSONException {
+    if (!state.labels.containsKey("home")) throw new JSONException("Create Home first.");
+    JSONArray edits = new JSONArray();
+    for (String site : new TreeSet<>(sources)) {
+      if (site.equals("home") || site.equals("car"))
+        throw new JSONException("Home and Car are protected destinations.");
+      if ("home".equals(state.groups.get(site))) continue;
+      if (!state.labels.containsKey(site))
+        throw new JSONException("Location changed. Refresh and review again.");
+      change(edits, state, "location", site, "");
+      edits.getJSONObject(edits.length() - 1).put("before_group", "").put("after_group", "home");
+    }
+    return edits;
+  }
+
+  static void checkGroup(State state, JSONObject e) throws JSONException {
+    if (!e.has("before_group") && !e.has("after_group")) return;
+    String k = e.getString("key"), target = e.getString("after_group");
+    if (!"location".equals(e.getString("kind"))
+        || !e.getString("before_group").equals(state.groups.getOrDefault(k, ""))
+        || k.equals("home")
+        || k.equals("car")
+        || !state.labels.containsKey("home")
+        || !(target.isEmpty() && !e.getString("after").isEmpty()
+            || target.equals("home") && e.getString("after").isEmpty()))
+      throw new JSONException("Invalid or changed location grouping.");
+  }
+
   static long commit(SQLiteDatabase db, long expected, JSONArray changes, String why)
       throws JSONException {
     if (changes.length() == 0) return expected;
@@ -217,6 +268,7 @@ final class LocationBook {
         throw new JSONException("Locations changed. Refresh and review again.");
       for (int n = 0; n < changes.length(); n++) {
         JSONObject e = changes.getJSONObject(n);
+        checkGroup(fresh, e);
         if (!distinct.add(e.getString("kind") + "\u0000" + e.getString("key"))
             || !before(fresh, e.getString("kind"), e.getString("key"))
                 .equals(e.getString("before")))
@@ -253,6 +305,10 @@ final class LocationBook {
     for (int i = previous.length() - 1; i >= 0; i--) {
       JSONObject e = previous.getJSONObject(i);
       change(a, state, e.getString("kind"), e.getString("key"), e.getString("before"));
+      if (e.has("after_group"))
+        a.getJSONObject(a.length() - 1)
+            .put("before_group", e.getString("after_group"))
+            .put("after_group", e.getString("before_group"));
     }
     return a;
   }

@@ -7,6 +7,49 @@ import org.json.*;
 import org.junit.Test;
 
 public class CumulativeSiteTest {
+  @Test
+  public void groupingHomeContributesOriginalSurveysAndProtectsCar() throws Exception {
+    LocationBook.State s = new LocationBook.State();
+    for (String place : Arrays.asList("home", "car", "acceptance", "room"))
+      s.labels.put(place, place);
+    s.inherited.put("survey/car", Collections.singleton("car"));
+    s.inherited.put("survey/acceptance", Collections.singleton("acceptance"));
+    s.inherited.put("survey/both", new HashSet<>(Arrays.asList("home", "acceptance")));
+    s.inherited.put("survey/disputed", new HashSet<>(Arrays.asList("car", "acceptance")));
+    s.inherited.put("survey/disputed-override", Collections.singleton("car"));
+    s.assign.put("survey/disputed-override", "acceptance");
+    s.assign.put("snapshot/one", "room");
+    s.expected.put("acceptance", Collections.singleton("ble|fixture"));
+    HistoricalSurveys catalog = new HistoricalSurveys();
+    for (String sid : Arrays.asList("acceptance", "car", "both", "disputed", "unassigned"))
+      survey(catalog, sid, BLE, 1000, ID, -52);
+    JSONArray edits = LocationBook.consolidateHome(s, Arrays.asList("acceptance", "room", "room"));
+    assertEquals(2, edits.length());
+    for (int i = 0; i < edits.length(); i++) LocationBook.checkGroup(s, edits.getJSONObject(i));
+    JSONObject revision = new JSONObject().put("changes", edits);
+    LocationBook.apply(s, revision);
+    s.revisions.add(revision);
+    assertEquals(new TreeSet<>(Arrays.asList("home", "car")), s.labels.keySet());
+    assertEquals(
+        2, new CumulativeSite(catalog, s, "home", CumulativeSite.members(catalog, s, "home")).rows);
+    assertEquals(1, CumulativeSite.members(catalog, s, "car").size());
+    assertEquals("(conflicting legacy assignments)", s.location("survey/disputed-override"));
+    assertEquals("(conflicting legacy assignments)", s.location("survey/disputed"));
+    assertEquals("", s.location("survey/unassigned"));
+    assertEquals("home", s.location("snapshot/one"));
+    assertEquals("room", s.originalLocation("snapshot/one"));
+    assertTrue(CumulativeSite.expected(s, "home").isEmpty());
+    assertEquals(0, LocationBook.consolidateHome(s, Collections.singleton("room")).length());
+    assertThrows(
+        JSONException.class, () -> LocationBook.consolidateHome(s, Collections.singleton("car")));
+    JSONArray undo = LocationBook.inverse(s);
+    LocationBook.apply(s, new JSONObject().put("changes", undo));
+    assertEquals("acceptance", s.location("survey/acceptance"));
+    assertEquals("room", s.location("snapshot/one"));
+    assertEquals(4, s.labels.size());
+    assertTrue(s.groups.isEmpty());
+  }
+
   private static final String BLE = RfEvidence.BLE,
       WIFI = RfEvidence.WIFI,
       ROOT = RfEvidence.NATIVE;

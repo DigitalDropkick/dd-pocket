@@ -195,17 +195,9 @@ public final class BaselineManager extends Activity {
     }
 
     private void sites() {
-        String[] names = new String[references.size()];
-        for (int i = 0; i < names.length; i++) names[i] = LiveRegistry.title(references.get(i));
-        if (names.length == 0) {
-            create();
-            return;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Select site baseline")
-                .setItems(names, (d, i) -> site(references.get(i).optLong("id")))
-                .setNegativeButton("Cancel", null)
-                .show();
+        if (references.isEmpty()) { create(); return; }
+        LiveRegistry.chooseLocation(this, "Select site baseline", references,
+                row -> site(row.optLong("id")), null, null);
     }
 
     private void site(long id) {

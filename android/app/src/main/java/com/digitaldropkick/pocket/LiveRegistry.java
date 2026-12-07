@@ -52,14 +52,48 @@ final class LiveRegistry {
         }
     }
 
+    private static final WeakHashMap<SQLiteDatabase,Map.Entry<Long,Map<String,String>>> groupCache = new WeakHashMap<>();
+
+    static synchronized Map<String,String> locationGroups(SQLiteDatabase db) throws JSONException {
+        // Location revisions are immutable and append-only, including undo and restore.
+        long last = DatabaseUtils.longForQuery(db, "SELECT coalesce((SELECT rowid FROM receipt"
+                + " WHERE name>=? AND name<? ORDER BY name DESC LIMIT 1),0)",
+                new String[]{LocationBook.PREFIX,LocationBook.PREFIX+"~"});
+        Map.Entry<Long,Map<String,String>> cached=groupCache.get(db);
+        if (cached!=null && cached.getKey()==last) return cached.getValue();
+        Map<String, String> groups = new HashMap<>();
+        try (Cursor edits = db.rawQuery("SELECT row FROM receipt WHERE name>=? AND name<?"
+                + " AND instr(row,?)>0 ORDER BY name",
+                new String[]{LocationBook.PREFIX, LocationBook.PREFIX+"~", "\"after_group\""})) {
+            while (edits.moveToNext()) {
+                JSONArray changes = new JSONObject(edits.getString(0)).getJSONArray("changes");
+                for (int i=0;i<changes.length();i++) {
+                    JSONObject entry=changes.getJSONObject(i);
+                    if (!entry.has("after_group")) continue;
+                    String site=entry.getString("key"), target=entry.getString("after_group");
+                    if (target.isEmpty()) groups.remove(site); else groups.put(site,target);
+                }
+            }
+        }
+        Map<String,String> result=Collections.unmodifiableMap(groups);
+        groupCache.put(db,new AbstractMap.SimpleImmutableEntry<>(last,result));
+        return result;
+    }
+
     static List<JSONObject> references(SQLiteDatabase db) throws JSONException {
         List<JSONObject> out = new ArrayList<>();
+        Map<String, String> groups = locationGroups(db);
         try (Cursor c =
                 db.rawQuery(
                         "SELECT id,site,name,origin FROM site_reference ORDER BY site COLLATE"
                             + " NOCASE,name COLLATE NOCASE,origin",
                         null)) {
-            while (c.moveToNext()) out.add(RfLedger.columns(c));
+            while (c.moveToNext()) {
+                JSONObject r=RfLedger.columns(c);
+                String grouped=groups.get(r.getString("site").trim().toLowerCase(Locale.ROOT));
+                if (grouped!=null) r.put("grouped_site",grouped);
+                out.add(r);
+            }
         }
         return out;
     }
@@ -183,10 +217,35 @@ final class LiveRegistry {
         }
     }
 
+    static void chooseLocation(android.app.Activity owner, String title, List<JSONObject> refs,
+            java.util.function.Consumer<JSONObject> choose, String extraLabel, Runnable extra) {
+        Map<String, List<JSONObject>> byLocation = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (JSONObject ref : refs) {
+            String site = ref.optString("grouped_site", ref.optString("site")).trim();
+            byLocation.computeIfAbsent(site, key -> new ArrayList<>()).add(ref);
+        }
+        List<List<JSONObject>> groups = new ArrayList<>(byLocation.values());
+        List<String> labels = new ArrayList<>();
+        byLocation.forEach((name,group) -> labels.add(group.size()==1 ? title(group.get(0))
+                : name + " · " + group.size() + " saved references"));
+        if (extra != null) labels.add(extraLabel);
+        new android.app.AlertDialog.Builder(owner).setTitle(title)
+                .setItems(labels.toArray(new String[0]), (d,i) -> {
+                    if (i==groups.size()) { extra.run(); return; }
+                    List<JSONObject> candidates=groups.get(i);
+                    if (candidates.size()==1) { choose.accept(candidates.get(0)); return; }
+                    String[] references = candidates.stream().map(LiveRegistry::title).toArray(String[]::new);
+                    new android.app.AlertDialog.Builder(owner).setTitle("Choose a saved reference")
+                            .setItems(references,(dialog,j)->choose.accept(candidates.get(j)))
+                            .setNegativeButton("Back",(dialog,w)->chooseLocation(owner,title,refs,choose,extraLabel,extra)).show();
+                }).setNegativeButton("Cancel",null).show();
+    }
+
     static String title(JSONObject ref) {
-        return ref.optString("site")
+        return ref.optString("grouped_site",ref.optString("site"))
                 + " / "
                 + ref.optString("name")
+                + (ref.has("grouped_site") ? " · original site "+ref.optString("site") : "")
                 + ("native".equals(ref.optString("origin"))
                         ? " · frozen reference addendum"
                         : " · local");

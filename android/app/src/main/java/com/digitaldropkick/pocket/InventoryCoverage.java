@@ -205,7 +205,7 @@ public final class InventoryCoverage extends Activity {
                                                     + m.optString("collected_at"));
                     String title = "";
                     for (JSONObject r : LiveRegistry.references(db))
-                        if (selected == r.optLong("id")) title = r.optString("site");
+                        if (selected == r.optLong("id")) title = r.optString("grouped_site", r.optString("site"));
                     String current = title;
                     render(
                             () -> {
@@ -588,33 +588,13 @@ public final class InventoryCoverage extends Activity {
         work(
                 () -> {
                     List<JSONObject> rows = LiveRegistry.references(ledger.getReadableDatabase());
-                    String[] labels = new String[rows.size()];
-                    for (int i = 0; i < labels.length; i++)
-                        labels[i] =
-                                rows.get(i).optString("site")
-                                        + " · "
-                                        + rows.get(i).optString("name");
-                    render(
-                            () ->
-                                    new AlertDialog.Builder(this)
-                                            .setTitle("Where is the receiver?")
-                                            .setItems(
-                                                    labels,
-                                                    (d, i) -> {
-                                                        getSharedPreferences("live-awareness", 0)
-                                                                .edit()
-                                                                .putLong(
-                                                                        "reference",
-                                                                        rows.get(i).optLong("id"))
-                                                                .apply();
-                                                        engine.invalidate();
-                                                        refresh();
-                                                    })
-                                            .setPositiveButton(
-                                                    "Manage sites",
-                                                    (d, w) -> BaselineManager.open(this))
-                                            .setNegativeButton("Cancel", null)
-                                            .show());
+                    render(() -> LiveRegistry.chooseLocation(this, "Where is the receiver?", rows,
+                            row -> {
+                                getSharedPreferences("live-awareness", 0).edit()
+                                        .putLong("reference",row.optLong("id")).apply();
+                                engine.invalidate();
+                                refresh();
+                            }, "Manage sites", () -> BaselineManager.open(this)));
                 });
     }
 

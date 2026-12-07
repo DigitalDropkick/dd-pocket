@@ -93,7 +93,11 @@ final class EnvironmentState {
                 registry.rawQuery(
                         "SELECT site,name FROM site_reference WHERE id=?",
                         new String[] {"" + ref})) {
-            if (c.moveToFirst()) s.site = c.getString(0) + " / " + c.getString(1);
+            if (c.moveToFirst()) {
+                String original = c.getString(0);
+                s.site = LiveRegistry.locationGroups(registry).getOrDefault(
+                        original.trim().toLowerCase(Locale.ROOT), original) + " / " + c.getString(1);
+            }
         }
         try (Cursor c =
                 registry.rawQuery(

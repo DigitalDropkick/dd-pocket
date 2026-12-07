@@ -735,22 +735,8 @@ final class LiveDetails {
     private void chooseSite(Consumer<JSONObject> chosen) {
         read(
                 () -> LiveRegistry.references(registry.getReadableDatabase()),
-                refs -> {
-                    String[] labels = new String[refs.size() + 1];
-                    for (int i = 0; i < refs.size(); i++)
-                        labels[i] = LiveRegistry.title(refs.get(i));
-                    labels[refs.size()] = "Create local site baseline…";
-                    new AlertDialog.Builder(owner)
-                            .setTitle("Choose site baseline")
-                            .setItems(
-                                    labels,
-                                    (dialog, i) -> {
-                                        if (i < refs.size()) selected(refs.get(i), chosen);
-                                        else createSite(chosen);
-                                    })
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                });
+                refs -> LiveRegistry.chooseLocation(owner, "Choose site baseline", refs,
+                        ref -> selected(ref,chosen), "Create local site baseline…", () -> createSite(chosen)));
     }
 
     private void selected(JSONObject ref, Consumer<JSONObject> chosen) {

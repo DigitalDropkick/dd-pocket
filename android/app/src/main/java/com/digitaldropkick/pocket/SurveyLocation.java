@@ -121,7 +121,7 @@ final class SurveyLocation {
     try {
       LocationBook.State s = LocationBook.read(sql, Long.MAX_VALUE);
       String k = LocationBook.key(loc);
-      if (!s.labels.containsKey(k)) {
+      if (!s.labels.containsKey(k) && !s.groups.containsKey(k)) {
         JSONArray edit = new JSONArray();
         LocationBook.change(edit, s, "location", k, loc);
         LocationBook.commit(sql, s.revision, edit, "Create collection location");
@@ -151,6 +151,7 @@ final class SurveyLocation {
       sql.beginTransaction();
       try {
         LocationBook.State s = LocationBook.read(sql, Long.MAX_VALUE);
+        loc = s.groups.getOrDefault(loc, loc);
         String k = "survey/" + sid;
         // An explicit operator removal is an existing decision, including when its value is empty.
         if (!s.assign.containsKey(k) && s.location(k).isEmpty() && s.labels.containsKey(loc)) {

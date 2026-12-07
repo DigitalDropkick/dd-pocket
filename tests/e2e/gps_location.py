@@ -66,8 +66,13 @@ def run(apk):
     # The phone's receiver journal never receives these fixtures. Only the isolated debug database does.
     def record(leave):
         home()
-        click("BLE + Wi-Fi")
-        assert ui(text="Android observation session").wait(timeout=8),ui.app_current()
+        for attempt in range(3):
+            click("BLE + Wi-Fi")
+            if ui(text="Android observation session").wait(timeout=2):
+                break
+            # Home's asynchronous recorder summary can move the row just as it becomes visible.
+            assert ui(description="Home tab").exists, ui.app_current()
+        assert ui(text="Android observation session").exists,ui.app_current()
         if not ui(text="Location · Match saved GPS places").exists:
             ui(scrollable=True).scroll.toBeginning()
         assert ui(text="Location · Match saved GPS places").wait(timeout=8),ui.dump_hierarchy()[:3000]
@@ -85,7 +90,9 @@ def run(apk):
         assert sid,"BLE recording did not start"
         started=int(sql("SELECT started FROM field_run WHERE id="+quoted(sid)))
         gps="bench-gps-"+sid
-        sql("INSERT INTO receiver_run(id,started,ended,body) VALUES("+quoted(gps)+","+str(started)+",NULL,'{}')")
+        body={"id":gps,"started":started/1000,"ended":(started+31000)/1000,"seconds":31,
+              "native":True,"radio":False,"gps":1,"state":"complete","packets":0,"antenna":"bench"}
+        sql("INSERT INTO receiver_run(id,started,ended,body) VALUES("+quoted(gps)+","+str(started)+","+str(started+31000)+","+quoted(json.dumps(body))+")")
         for dt in range(-3000, 32000, 3000):
             at=started+dt
             fix={"lat":1.02 if leave and dt==9000 else 1.0,"lon":1.0,"accuracy_m":3,"time":at/1000,"provider":"gps","mock":False}
@@ -96,7 +103,6 @@ def run(apk):
             row={"src":"Bluetooth LE","addr":address,"key":key,"at":stamp,"class":"advertisement","rssi":-61}
             sql("INSERT INTO observation(src,k,identity,t,row,sid,category,signal,radio_addr) VALUES("
                 +",".join(map(quoted,("Bluetooth LE",key,"Bluetooth LE|"+address+"||0",stamp,json.dumps(row),sid,"advertisement",-61,address)))+")")
-        sql("UPDATE receiver_run SET ended="+str(started+31000)+" WHERE id="+quoted(gps))
         until=time.monotonic()+42;result=""
         while time.monotonic()<until:
             result=sql("SELECT row FROM receipt WHERE name="+quoted("location-gps-result/"+sid))

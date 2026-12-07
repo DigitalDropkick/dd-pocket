@@ -1060,7 +1060,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CumulativeSite.java", "android/app/src/main/java/com/digitaldropkick/pocket/LocationBook.java"]
     automated: ["tests/e2e/location_volume_emulator.py", "android/app/src/test/java/com/digitaldropkick/pocket/CumulativeSiteTest.java"]
     emulator: "pass · API 33 reviewed assignments, independent counts or revision readback as recorded in validation"
-    physical: "partial · signed code 27 displayed zero Home assignments and contributions. Independent SQL agreed. A first reviewed assignment is pending."
+    physical: "partial · the signed OnePlus retained 99 reviewed Home assignments in four revisions."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "Site discovery is advisory. Unplaced sessions, mobile identifiers and missing receiver coverage do not establish a site or ownership."
     status: "partial"
@@ -1071,7 +1071,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LocationArchive.java", "android/app/src/main/java/com/digitaldropkick/pocket/SurveyLocation.java"]
     automated: ["tests/e2e/nearby_locations.py"]
     emulator: "pass · API 33 reviewed assignments, independent counts or revision readback as recorded in validation"
-    physical: "pending · owner Home edit, export and handset reboot readback."
+    physical: "partial · four owner-reviewed Home revisions read from the signed handset. Physical revision export and reboot remain open."
     evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
     limitations: "Location-history files complement the private database backup. A changed legacy context or divergent history blocks restoration."
     status: "partial"
@@ -1081,8 +1081,20 @@ features:
     entry_points: ["Locations / Baselines → Automatic GPS matching", "Live → Coverage cycle → Record receiver GPS"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/GpsSurveyLocation.java", "android/app/src/main/java/com/digitaldropkick/pocket/SurveyLocation.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/GpsSurveyLocationTest.java","tests/e2e/gps_location.py"]
-    emulator: "pending · GPS matching recording workflow"
-    physical: "pending · code 29 owner signature and measured receiver fixes"
+    emulator: "pass · API 33 applied a completed at-place recording, held out a crossing, reopened and reversed the assignment."
+    physical: "pending · owner-signed acceptance of automatic assignment on measured receiver fixes"
     evidence: ["docs/validation/cumulative-locations.md"]
     limitations: "Overlapping enabled footprints, position uncertainty, interrupted or uncovered surveys require review. Previously collected surveys remain available for explicit assignment."
+    status: "partial"
+
+  - id: "location.consolidation"
+    profile: "archive"
+    purpose: "Group operator-selected historical locations under Home, protect Car and show one entry per location in the reference picker."
+    entry_points: ["Home → Locations / Baselines → Consolidate locations into Home", "Baseline Manager → Select site"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LocationBook.java","android/app/src/main/java/com/digitaldropkick/pocket/LiveRegistry.java","android/app/src/main/java/com/digitaldropkick/pocket/LocationActivity.java"]
+    automated: ["tests/e2e/site_consolidation.py","android/app/src/test/java/com/digitaldropkick/pocket/CumulativeSiteTest.java"]
+    emulator: "pass · API 33 group review, location and reference selectors, contribution counts, cold readback and undo"
+    physical: "partial · source references, assignments, the Car link and owner consent checked on code 27. Code 30 acceptance pending."
+    evidence: ["docs/validation/cumulative-locations.md","DEVICE.md"]
+    limitations: "Unassigned records require evidence or owner confirmation. Original expectation lists remain individually selectable within a location."
     status: "partial"

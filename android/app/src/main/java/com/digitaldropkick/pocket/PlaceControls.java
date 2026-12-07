@@ -35,9 +35,12 @@ final class PlaceControls {
         dialog.show();
         worker.execute(()->{
             Map<String,String> sites=new TreeMap<>();
+            Set<String> grouped=new HashSet<>();
             boolean read=true;
             try(RfLedger db=new RfLedger(a,false)){
-                sites.putAll(LocationBook.read(db.getReadableDatabase(),Long.MAX_VALUE).labels);
+                LocationBook.State state=LocationBook.read(db.getReadableDatabase(),Long.MAX_VALUE);
+                sites.putAll(state.labels);
+                grouped.addAll(state.groups.keySet());
             }catch(Exception failure){read=false;}
             final boolean available=read;
             a.runOnUiThread(()->{
@@ -53,7 +56,7 @@ final class PlaceControls {
                         if(p==null)define(key,done);else select(p,done);
                     });
                 }
-                for(String key:ReceiverPlace.names(a))if(!shown.contains(key)){
+                for(String key:ReceiverPlace.names(a))if(!shown.contains(key) && !grouped.contains(key.toLowerCase(Locale.ROOT))){
                     ReceiverPlace p=ReceiverPlace.read(a,key);
                     if(p!=null)ui.button(choices,key+" · "+(int)p.radius+" m",false,()->{dialog.dismiss();select(p,done);});
                 }

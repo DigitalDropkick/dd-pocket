@@ -234,6 +234,8 @@ public final class LocationActivity extends Activity {
     if (loc.isEmpty()) return;
     ui.button(head, "Add existing surveys to baseline", true, () -> openCatalog(false));
     ui.button(head, "Automatic GPS matching", false, this::gpsSettings);
+    if ("home".equals(loc))
+      ui.button(head, "Consolidate locations into Home", false, this::consolidate);
     ui.pair(
         head, "Find surveys likely taken here", () -> openCatalog(true), "Compare", this::compare);
     long latest = 0;
@@ -300,11 +302,11 @@ public final class LocationActivity extends Activity {
         k -> LocationBook.display(state, k),
         k -> {
           loc = k;
-          getSharedPreferences("location-default", 0)
-              .edit()
-              .putString("selected", k)
-              .putString("lastWorkspace", k)
-              .apply();
+          getSharedPreferences("location-default", 0).edit().putString("lastWorkspace", k).apply();
+          // Viewing a location must not silently replace the recording's GPS matching mode.
+          android.content.SharedPreferences prefs = getSharedPreferences(SurveyLocation.PREF, 0);
+          if (!SurveyLocation.GPS.equals(prefs.getString("selected", "")))
+            prefs.edit().putString("selected", k).apply();
           selected.clear();
           load(false);
         });
@@ -323,7 +325,7 @@ public final class LocationActivity extends Activity {
             (d, w) -> {
               try {
                 String name = entry.getText().toString().trim(), k = LocationBook.key(name);
-                if (state.labels.containsKey(k)) {
+                if (state.labels.containsKey(k) || state.groups.containsKey(k)) {
                   RegistryForms.error(this, "That location already exists. Use Select location.");
                   return;
                 }
@@ -354,6 +356,97 @@ public final class LocationActivity extends Activity {
             : "All suggestions";
     assigned = "Unassigned";
     render();
+  }
+
+  void consolidate() {
+    List<String> names = new ArrayList<>(state.labels.keySet());
+    names.remove("home");
+    names.remove("car");
+    if (names.isEmpty()) {
+      StringBuilder details = new StringBuilder();
+      for (String source : state.groups.keySet()) {
+        details
+            .append(source)
+            .append(" → Home · ")
+            .append(state.expected.getOrDefault(source, Collections.emptySet()).size())
+            .append(" identities in original expectations\n");
+        String note = state.notes.getOrDefault(source, "");
+        if (!note.isEmpty()) details.append("Saved note · ").append(note).append("\n");
+      }
+      showText(
+          "Home location groups",
+          details.length() == 0
+              ? "There are no other saved locations to group."
+              : details
+                  + "\n"
+                  + "Open Trusted references to inspect an original membership. Notes and revisions"
+                  + " shows the grouping edit.");
+      return;
+    }
+    boolean[] checked = new boolean[names.size()];
+    String[] labels = new String[names.size()];
+    for (int i = 0; i < labels.length; i++) labels[i] = LocationBook.display(state, names.get(i));
+    new AlertDialog.Builder(this)
+        .setTitle("Choose locations to group into Home")
+        .setMultiChoiceItems(labels, checked, (d, i, on) -> checked[i] = on)
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton(
+            "Review",
+            (d, w) -> {
+              Set<String> sources = new TreeSet<>();
+              for (int i = 0; i < checked.length; i++) if (checked[i]) sources.add(names.get(i));
+              if (sources.isEmpty()) {
+                RegistryForms.error(this, "Select a location first.");
+                return;
+              }
+              try {
+                JSONArray edits = LocationBook.consolidateHome(state, sources);
+                LocationBook.State preview = new LocationBook.State();
+                preview.assign.putAll(state.assign);
+                preview.inherited.putAll(state.inherited);
+                preview.groups.putAll(state.groups);
+                LocationBook.apply(preview, new JSONObject().put("changes", edits));
+                int incoming = 0, conflicts = 0, missing = 0;
+                long measured = 0;
+                Set<String> keys = new HashSet<>(state.assign.keySet());
+                keys.addAll(state.inherited.keySet());
+                for (String key : keys) {
+                  String before = state.location(key), after = preview.location(key);
+                  if (before.equals(after)) continue;
+                  if (after.equals("home")) {
+                    HistoricalSurveys.Survey item = data.surveys.get(key);
+                    if (item == null) missing++;
+                    else {
+                      incoming++;
+                      measured += item.rows;
+                    }
+                  } else if (after.startsWith("(")) conflicts++;
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("Review Home consolidation")
+                    .setMessage(
+                        String.join(", ", sources)
+                            + " → Home\n"
+                            + incoming
+                            + " additional catalog items · "
+                            + measured
+                            + " eligible measurement rows\n"
+                            + missing
+                            + " unresolved links · "
+                            + conflicts
+                            + " conflicting links held for review\n\n"
+                            + "Car and unassigned surveys keep their location. Each original"
+                            + " trusted reference keeps its own expectations. Undo this edit in"
+                            + " Notes and revisions.")
+                    .setNegativeButton("Back", (b, n) -> consolidate())
+                    .setPositiveButton(
+                        "Group into Home", (b, n) -> save(edits, "Consolidate locations into Home"))
+                    .show();
+              } catch (Exception failure) {
+                error(failure);
+              }
+            })
+        .show();
   }
 
   void catalog() {
