@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. The owner-signed RC4.23 code 31 is installed on the OnePlus. Archived replay has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. Owner-signed RC4.24 code 32 is installed on the OnePlus. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1142,7 +1142,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/DeviceIdPane.java", "android/app/src/main/java/com/digitaldropkick/pocket/DeviceRecognition.java", "android/app/src/main/java/com/digitaldropkick/pocket/ExactRecord.java", "android/app/src/main/java/com/digitaldropkick/pocket/IdentityReconciliation.java", "android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/DeviceFinderTest.java", "tests/e2e/device_finder.py"]
     emulator: "pass · API 33 exact-match rejection, fresh role-specific evidence, explicit confirmation, conflicting name and two interfaces grouped after restart"
-    physical: "pending · owner-signed code 32 independent-record and repeat-cycle confirmation"
+    physical: "partial · signed code 32 Device ID opened from Home with changing live counts. A new exact-record and controlled repeat-cycle confirmation remain pending"
     evidence: ["docs/validation/device-finder.md"]
     limitations: "Shared public formats, enrollment candidates and recurring addresses retain their individual evidence. A friendly name or signal strength cannot verify ownership."
     status: "partial"

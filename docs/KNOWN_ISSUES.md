@@ -1,5 +1,11 @@
 # Known issues and validation limits
 
+## RC4.24 acceptance and coverage
+
+A fresh indoor GPS fix can still overlap a boundary. The native scheduler now retries within its permitted start window and reports the limiting condition. If all checks fail, the native coverage count can legitimately be zero. A supervised owner-signed capture and its recovery receipt remain outstanding. The retained cycle status covers eight intervals. Original measurements and backend receipts follow their existing retention.
+
+The new Find gauge has synthetic GUI and offline field-data coverage. Its detection delay, wrong-way indication rate, loss recovery and power use during a controlled physical walk remain unmeasured. Private room plans and saved points use application preferences outside the SQLite analysis export. An existing registry assignment may have no advertised comparison profile until an operator reviews it. A public BLE advertisement format can be shared by many unrelated devices. [Operator guide](validation/device-finder.md)
+
 The signed code 30 handset now shows Home and Car. Independent readback and pending field checks are recorded in [the device ledger](../DEVICE.md).
 
 ## Signal-history field acceptance

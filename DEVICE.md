@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 7 · native cycle skip on the OnePlus
+
+The installed owner-signed RC4.23, code 31, had an active continuous ten-minute run with both guarded root Wi-Fi and receiver GPS selected. The persisted slot was already marked consumed, the recorded reason was an unconfirmed receiver position, and the Qualcomm driver was in managed mode 0. The newest nonmock GPS fix was less than a second old. Its reported uncertainty plus the stored centre uncertainty exceeded the selected radius even at the centre. The operator independently confirmed the phone was stationary at Home. The device was inspected read-only during its active recording. See the signed update receipt below. [Cycle regression and acceptance](docs/validation/nearby-rounds.md)
+
+## December 7 · owner-signed RC4.24 update
+
+The existing recording stopped through its app-owned save action and sealed two Android radio sessions and one receiver session. The driver reported managed mode and both independent locks were free. A protected on-phone SQLite online backup passed integrity and 24 table-count checks before installation. Android Package Manager updated the existing package to code 32 in place, with its original installation time and its owner certificate. The installed APK matched the desktop signed digest `d4e5793549410341bc866665b500a418508f5cb9d72cbd47872e0eb2090e757a`. All 24 table counts matched, including 222,092 observations, 36 assets, 59 registry identities and 35 snapshots. An independent set comparison verified every pre-update row in 11 measurement, recording, registry and reference tables. The reopened database passed integrity at schema 13. A supervised Home → Device ID visit displayed changing counts of 28 and 39 current radio identities on the OnePlus. These counts are distinct observable identities, without a claim about the number of physical devices nearby.
+
 ## December 7 · owner-signed RC4.23 and physical replay
 
 The LE2115 now runs `0.6.0-rc4.23`, code 31, signed SHA-256 `265a310e610049246771d24de6ef31a0449face222edc38acf2c0c7c310999f8`. Public signer and APK-entry verification passed before transfer. Package Manager performed an in-place update using the existing verified Termux installer. The installed APK hash and original installation time matched. The version-matched backend reported source ID `df3ef70d0e31ec35fc21e6c8dace4735afe7f5bdc7de24e07efddf12216b8874`.

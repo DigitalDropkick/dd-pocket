@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## RC4.24 · owner-signed update installed
+
+Product `e47d6bf4c28433eb4a1da1c11d4f8edbb1601ff7` (code 32) reproduces unsigned SHA-256 `9757fef569259fb5ff12739afede10dd798adb968bed1ed6235139ef6f7c68ed` from a clean source archive. The owner-signed APK was installed in place on the OnePlus. Its installed SHA-256 is `d4e5793549410341bc866665b500a418508f5cb9d72cbd47872e0eb2090e757a`. The schema remains 13. A dedicated Device ID tab supports exact equipment verification, repeat-cycle BLE evidence and conflict review. Find adds a full-screen signal gauge, room measurements and archived playback. On the owner’s archived radio trace the smoothed signal had one 6 dB jump among 3,205 reliable subsecond-or-one-second pairs. Controlled search performance on the OnePlus remains open. [Finder operation and evidence](docs/validation/device-finder.md)
+
+Native coverage cycles now retry a temporary location or readiness failure while there is time for the existing bounded survey and recovery. Each run requires explicit authorization. The first release had consumed a slot on one transient check. Independent Android 13 tests exercised the blocked path, two attempts within one slot, the report and a cold restart. Actual two-frequency reception and restoration using this candidate still require physical acceptance. [Cycle guide](docs/validation/nearby-rounds.md)
+
 ## RC4.23 · installed and historical replay checked
 
 Code 31 adds a whole-survey activity strip, radar and waterfall replay, cross-linked live signals and an operator-confirmed equipment map. Product `dce0e48579459ee9b50c6b236112ef1b96c562e0` reproduced unsigned SHA-256 `cb8563c383010def26f79ff69dc4b05bbe61a69de25a46de377f80cfb2fd9c55` from a second clean source archive. The owner-signed code 31 is installed on the OnePlus. A real recording matched independent totals of 210 dated rows and 205 measured RF rows. The busiest interval displayed eight signal symbols. Controlled motion and battery checks remain open. [Operator workflow and validation](docs/validation/signal-history.md)

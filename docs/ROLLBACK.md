@@ -1,5 +1,11 @@
 # Owner-controlled backup and rollback
 
+## RC4.24 Device ID, Find and guarded cycles
+
+Code 32 retains database schema 13 and the existing backend fingerprint. Stop and save active recorders, wait for verified managed restoration, and preserve the on-device backup, later observations and protected application preferences. The Finder room plans and stops are in the private preference file named `finder-room-measurements-v1`. The ordinary SQLite export covers the observation journal and registry. The existing identity detail panel allows the operator to review and undo an assignment. The named recording site and the authorized GPS footprint have separate meanings.
+
+The previous product is `dce0e48579459ee9b50c6b236112ef1b96c562e0` (RC4.23, code 31). A binary rollback after installing code 32 requires a compatible higher-code recovery build, at least 33, signed by the same owner certificate and installed in place. Retain the code 31 signed APK as a reference. The prior UI cannot display new Finder preferences. Keep those files when using the recovery build. The code 31 → 32 upgrade was rehearsed on disposable Android 13 with a verified SQLite backup, preserved journal and registry rows, and two cold starts. The higher-code rollback is documented, not physically exercised.
+
 ## RC4.23 signal history and equipment positions
 
 Code 31 retains schema 13. Private equipment-position receipts are append-only. Withdraw a mistaken resting position in Equipment map. For binary recovery after installing code 31, rebuild the retained code 30 source with version code 32 or higher and use the same owner signing certificate. Keep the on-device backup and all observations recorded since that backup. [Validation](validation/signal-history.md)

@@ -1,5 +1,11 @@
 # DD Pocket field acceptance
 
+## RC4.24 owner acceptance
+
+1. The owner-signed code 32 in-place installation and protected backup readback passed. Retain the backup, prior APK and current operator settings while completing field trials.
+2. Start an authorized Home cycle with a verified alternate recovery path. Confirm a real native observation, its source and the corresponding cycle evidence, then verify the managed connection and its post-restoration checks. Review an indoor positioning hold before adjusting any footprint.
+3. Use one owned device with an independent identifier for a controlled Find trial. Time the search and record stationary, approach, departure and signal-loss intervals. Review the two room samples and replay a stored session. [Finder acceptance](docs/validation/device-finder.md)
+
 The signed code 31 installation preserved the grouped Home and Car history. Independent readback and pending field checks are recorded in [the device ledger](DEVICE.md).
 
 ## Signal-history handset acceptance
