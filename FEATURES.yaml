@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. The OnePlus runs owner-signed RC4.24.1 code 33. The in-place update and signed saved-link unavailable path have physical receipts. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. The OnePlus runs owner-signed RC4.25 code 34. The in-place update and signed saved-link unavailable path have physical receipts. Archived replay on code 31 has a physical receipt. Controlled motion and power acceptance remain open. Each row reports the physical boundary reached."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1178,7 +1178,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/OperatorContext.java", "android/app/src/main/java/com/digitaldropkick/pocket/OperatorContextActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java", "android/app/src/main/java/com/digitaldropkick/pocket/SessionReplay.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/OperatorContextTest.java", "tests/e2e/operator_context.py", "tests/e2e/analysis_emulator.py"]
     emulator: "pass · API 33 event entry, cancellation, duplicate and conflicting imports, cold readback, exact asset reference and independent private ZIP verification"
-    physical: "pending · owner context and candidate evidence reviewed locally, private import document staged on code 33, code 34 GUI readback outstanding"
+    physical: "pending · owner context and candidate evidence reviewed locally, private document verified on the handset and owner-signed code 34 installed, GUI readback outstanding"
     evidence: ["docs/validation/operator-context.md", "DEVICE.md"]
     limitations: "A date-only report supports a day-level search. Candidates retain their individual radio roles and verification status."
     status: "partial"
@@ -1190,7 +1190,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/FieldPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundControls.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java"]
     automated: ["tests/e2e/operator_context.py", "tests/e2e/root_cycle_retry.py", "android/app/src/test/java/com/digitaldropkick/pocket/NearbyCycleTest.java"]
     emulator: "pass · API 33 accepted a 15-minute configuration, ran the field service, exposed an unavailable USB receiver, reopened the same run and stopped and saved partial coverage"
-    physical: "pending · owner-signed code 34 shortcut and mixed-receiver acceptance"
+    physical: "pending · signed code 34 installed, shortcut and mixed-receiver operation require handset acceptance"
     evidence: ["docs/validation/operator-context.md", "docs/validation/nearby-rounds.md"]
     limitations: "Actual receiver eligibility depends on location, USB hardware, Wi-Fi recovery readiness, Android scanning and the Bluetooth PAN state."
     status: "simulated-pass"

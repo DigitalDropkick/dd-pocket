@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 7 · signed installation and annotation dialog on shorter screens
+
+The signed RC4.25 handset update passed in-place package verification and post-update comparison against the protected backup of 224,456 observations. The original contents of all 24 checked tables and the private files and preferences matched. The device ledger records the signed digest and physical coverage boundary. [Handset receipt](../DEVICE.md)
+
+Hosted run `47922000963` passed the export test, then its UI test lost the Save annotation button immediately after typing a synthetic subject. The same failure reproduced on a disposable 1080 × 1920 Android 13 emulator. Its view tree showed the keyboard open and no dialog action row. Dismissing just the keyboard exposed the normal Android Save button. The test now checks the entered text, dismisses a visible keyboard and uses the labeled dialog button for both live and historical annotation. The corrected workflow passed at 1080 × 1920 and 1080 × 2400 with private store and journal reconciliation. The signed product is unchanged. [Regression](../tests/e2e/operator_context.py)
+
 ## December 7 · all-receiver cycle shortcut and operator-supplied intervals
 
 On the previous release the cycle was under Live and selected optional receivers individually. Survey records and asset enrollment had no dedicated intervals for recording firsthand equipment context or keeping owner-nominated hypotheses distinct from verified equipment. Product `d1111dc9279b73a68a75eadede295de5f543d023` introduced private atomic storage, typed provenance, a checksum-protected optional analysis-export member and conflict-safe import logic. Product `9fca746b324c6f5093a9d03c2370c5f94ee5f111` added the GUI, shared Home and context cycle settings, optional receiver selection, permission handling and coverage readback. Opening the Home setup shortcut starts no receiver. The existing service still owns scheduling, the USB receiver and blocker receipts, the root acquisition path and its restoration safeguards.

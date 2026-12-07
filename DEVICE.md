@@ -1,10 +1,16 @@
 # OnePlus 9 device record
 
+## December 7 · owner-signed RC4.25 installed
+
+The LE2115 updated in place from 0.6.0-rc4.24.1 code 33 to 0.6.0-rc4.25 code 34. The signed payload matched the reviewed unsigned APK and the old and new packages verified against the same installed certificate. The handset SHA-256 matched the signed Acer APK, `ad3af2327f7b7a5ee480c43dd96eef92103d04916ebcf19449bcb752d021a0f1`. The original Android installation timestamp was preserved.
+
+The OnePlus was charging at 54% with no open recording, Pocket receiver service or busy radio guard. The driver was in managed mode. A protected SQLite online backup and an archive of app-private files and preferences were verified before installation. All 24 table counts matched afterward. Independent row comparisons found every checkpointed original in the main database, including 224,456 observations, 36 assets, 59 assigned identities and 37 snapshots. SQLite integrity and schema 13 passed. The post-installation preferences and saved files matched the private backup hash before opening the new UI.
+
 ## December 7 · RC4.25 preparation
 
 The OnePlus reported RC4.24.1 code 33 at the time of this review. A scoped read of its retained journal corroborated three fresh and one cached managed Wi-Fi record for the two owner-nominated hotspot candidates. The other three candidate addresses had a combined 1,587 BLE advertisements and four separately classified Classic responses. One already had a probable registry association. The operator supplied the date and site, with no exact start or stop time. Counts describe records for the five nominated addresses and cannot establish ownership.
 
-The private handset import document contains five owner statements and five hypotheses. Its SHA-256 matched the Acer copy on readback from the phone's Downloads folder. Addresses, asset references, equipment notes and the original source rows stayed out of Git. These checks did not require a radio-state change. The candidate app has emulator acceptance. Signed code 34 install, import review and physical cycle coverage are separate pending checks. [Procedure](docs/validation/operator-context.md)
+The private handset import document contains five owner statements and five hypotheses. Its SHA-256 matched the Acer copy on readback from the phone's Downloads folder. Addresses, asset references, equipment notes and the original source rows stayed out of Git. These checks did not require a radio-state change. The candidate app has emulator acceptance. The subsequent signed installation is recorded above. The staged document has its own operator review and physical cycle coverage requires a separate run. [Procedure](docs/validation/operator-context.md)
 
 ## December 7 · signed RC4.24.1 installation and saved recovery link
 

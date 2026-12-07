@@ -2,9 +2,9 @@
 
 ## RC4.25 · configurable all-interface cycles and operator context
 
-Product `9fca746b324c6f5093a9d03c2370c5f94ee5f111`, code 34, is prepared for owner signing. **Home → Start collection cycle → Select all interfaces** requests BLE, managed Wi-Fi, Classic, guarded native Wi-Fi, receiver GPS and one supported USB LoRa radio. **Manage collection cycle** returns to the same run. The saved report shows receiver measurements and setup limitations. Operator context can be recorded during collection or added to a historical interval. Owner-nominated hypotheses remain independently reviewable.
+The OnePlus runs owner-signed product `9fca746b324c6f5093a9d03c2370c5f94ee5f111`, code 34. **Home → Start collection cycle → Select all interfaces** requests BLE, managed Wi-Fi, Classic, guarded native Wi-Fi, receiver GPS and one supported USB LoRa radio. **Manage collection cycle** returns to the same run. The saved report shows receiver measurements and setup limitations. Operator context can be recorded during collection or added to a historical interval. Owner-nominated hypotheses remain independently reviewable.
 
-Acer verified the GUI and private context export controls on a disposable Android 13 emulator. The upgrade from code 33 preserved its synthetic records through two cold starts. Two builds reproduced unsigned SHA-256 `0fd42c2c01bd0ffe50721111676df92b4bc00af9f4909a5b072b3e8137851481`. The most recently verified OnePlus installation is code 33. Code 34 handset acceptance is pending. [Operation and validation](docs/validation/operator-context.md)
+Acer verified the GUI and private context export controls on a disposable Android 13 emulator. The upgrade from code 33 preserved its synthetic records through two cold starts. Two builds reproduced unsigned SHA-256 `0fd42c2c01bd0ffe50721111676df92b4bc00af9f4909a5b072b3e8137851481`. Package Manager confirmed code 34 in place. All original rows in the 24 checked tables, preferences and saved files matched the pre-update backup. Physical cycle controls, candidate import and a complete authorized mixed-receiver run have separate acceptance checks. [Operation and validation](docs/validation/operator-context.md)
 
 ## RC4.24.1 · signed saved-link release
 
