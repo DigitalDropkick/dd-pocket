@@ -66,7 +66,11 @@ def run(apk):
             )
         ],
         candidates=[],
-        site_visits={"Archived bench": {"ble|" + addr: 2}},
+        site_visits={
+            "Archived bench": {"ble|" + addr: 2},
+            "Other Bluetooth survey": {"ble|02:11:22:33:44:74": 1},
+            "Wi-Fi only survey": {"wifi|" + addr: 1},
+        },
         assets=[
             dict(
                 id=key,
@@ -165,6 +169,15 @@ def run(apk):
     assert ui(textContains="1 RSSI values").wait(timeout=6)
     assert ui(textContains="-50.0 to -50.0 dBm").exists
     tap("Done")
+    for history, expected in [
+        ("Other Bluetooth survey", "1 new to saved visits"),
+        ("Wi-Fi only survey", "1 without comparable site history"),
+    ]:
+        tap("Choose imported survey history for this site")
+        tap(history)
+        tap("Compare current signals with this place")
+        assert ui(textContains=expected).wait(timeout=6)
+        tap("Close")
     tap("Choose imported survey history for this site")
     tap("Archived bench")
     tap("Compare current signals with this place")
