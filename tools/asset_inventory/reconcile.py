@@ -10,15 +10,20 @@ MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 SCHEMA = "dd-pocket-asset-inventory-v1"
 
 
-def mac(value):
+def bluetooth_address(value):
     value = str(value or "").strip().replace("-", ":").upper()
     if (
         not MAC.fullmatch(value)
-        or value in ("00:00:00:00:00:00", "02:00:00:00:00:00")
-        or int(value[:2], 16) & 1
+        or value in ("00:00:00:00:00:00", "02:00:00:00:00:00", "FF:FF:FF:FF:FF:FF")
     ):
         return ""
     return value
+
+
+def mac(value):
+    """A unicast LAN address. The Ethernet group bit does not apply to Bluetooth."""
+    value = bluetooth_address(value)
+    return value if value and not int(value[:2], 16) & 1 else ""
 
 
 def timestamp(iso):
@@ -266,7 +271,7 @@ def reconcile(hosts, statuses, pocket, owner_registry, config, infra):
         for c in d["controllers"]:
             c = dict(c, host=key, asset_id=a["id"], collected_at=d["collected_at"])
             controllers.append(c)
-            address = mac(c.get("Address"))
+            address = bluetooth_address(c.get("Address"))
             if address:
                 propose(
                     a,
@@ -286,7 +291,7 @@ def reconcile(hosts, statuses, pocket, owner_registry, config, infra):
                     ),
                 )
         for record in d["peripherals"]:
-            addr = mac(record.get("Address"))
+            addr = bluetooth_address(record.get("Address"))
             if not addr:
                 continue
             role = record.get("transport", "bluetooth_unspecified")
@@ -350,7 +355,7 @@ def reconcile(hosts, statuses, pocket, owner_registry, config, infra):
             )
     # Only an explicit owner mapping of a named, exact host pairing can promote a peripheral.
     for rule in config.get("confirmed_peripherals", []):
-        addr = mac(rule["address"])
+        addr = bluetooth_address(rule["address"])
         host = rule["host"]
         role = rule["role"]
         if (

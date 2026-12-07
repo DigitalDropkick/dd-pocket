@@ -79,6 +79,24 @@ def evidence():
 
 
 class InventoryTest(unittest.TestCase):
+    def test_bluetooth_does_not_use_the_ethernet_group_bit(self):
+        address = "C1:11:22:33:44:50"
+        self.assertFalse(mac(address))
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            report.write_text(json.dumps({"schema":"dd-pocket-ble-v2",
+                "observations":[{"address":address,"samples":3}]}))
+            sites = inventory.site_visits({"site_surveys":[{"site":"bench","path":str(report)}]})
+            self.assertEqual(sites["bench"]["ble|" + address]["visits"], 1)
+        record = host()
+        record["controllers"][0]["Address"] = address
+        record["peripherals"][0]["Address"] = address
+        result = reconcile({"bench": record}, {"bench": {"state":"collected"}}, {}, {},
+                           {"hosts":{"bench":{}}}, [])
+        self.assertEqual(result["candidates"][0]["address"], address)
+        self.assertTrue(any(i["protocol"] == "bt_controller" and i["address"] == address
+                        for a in result["preview"]["assets"] for i in a["identities"]))
+
     def test_roles_and_rotations(self):
         d = host()
         r = reconcile(

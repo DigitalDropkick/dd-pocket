@@ -14,7 +14,7 @@ import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from reconcile import appliance, infrastructure, mac, reconcile
+from reconcile import appliance, bluetooth_address, infrastructure, mac, reconcile
 
 HERE = Path(__file__).resolve().parent
 SSH = [
@@ -196,7 +196,7 @@ def site_visits(config):
         if report.get("schema") not in ("dd-pocket-ble-v1", "dd-pocket-ble-v2"):
             raise ValueError("Site input is not a supported BLE survey")
         for o in report["observations"]:
-            addr = mac(o.get("address"))
+            addr = bluetooth_address(o.get("address"))
             if addr:
                 sites[item["site"]]["ble|" + addr].append(
                     dict(
