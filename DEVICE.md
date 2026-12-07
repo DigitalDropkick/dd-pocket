@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## RC4.21 evidence boundary
+
+The physical OnePlus contributed a non-root Termux hardware and current association read, plus a selected, checksum-verified projection of its owner exports. The Android application sandbox masked the phone's own Wi-Fi MAC in this session. Existing infrastructure and owner records were kept with their own sources. The owner later signed and authorized installation. The existing pinned Termux route and matched installer performed the in-place update. Android reported RC4.21 code 25 and launched CommandActivity. The protected pre-update backup passed full integrity checking, all 17 selected table counts matched after launch, and the managed driver reported mode 0 with zero active Android or mesh sessions. The new import and site workflows have API 33 emulator evidence and await operator use on this phone.
+
 ## December 6 · owner-signed RC4.20 installed and launched
 
 The Acer verified the owner certificate, non-debuggable internal package and signed contents against the reproducible unsigned APK. Over pinned Termux SSH it confirmed the physical LE2115 on Android 13, the previous code 23 APK digest, matching backend and install helper, a clear recovery guard, available radio locks, zero active recorder services or open sessions, and managed Wi-Fi mode 0. Battery was 46% at preflight.

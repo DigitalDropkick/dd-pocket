@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## RC4.21 equipment identification and site memory
+
+Build an auditable private registry of owned physical equipment, its role-specific interfaces and independent evidence. Measure recurrence separately for each explicitly selected site. More receptions improve coverage and site history. Verified equipment assignments require an independent host, device or operator record. The signed RC4.20 collectors remain the field reference during this work.
+
 ## Daily review of owned equipment
 
 Give the operator a two-tap daily ZIP with verifiable source counts and an obvious review list for previously unseen exact radio identities. Keep equipment ownership, familiarity, site expectations and observation history independently attributable. [Daily export and review](docs/validation/analysis-export.md)

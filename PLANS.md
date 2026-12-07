@@ -1,5 +1,13 @@
 # DD Pocket field acceptance
 
+## RC4.21 owner acceptance
+
+1. Review the owner-only inventory and resolve disputed assignments individually. The host collection and source evidence are reusable independently of the handset app.
+2. The signed code 25 update and protected backup have been verified. Run the local inventory import with an explicitly selected asset and verify cold readback, export and undo on the OnePlus.
+3. Physically check owner-controlled accessory slots. Save measured visits in two different site profiles and compare again after returning. Leave unobservable or rotating identities unresolved. A separately authorized access-point station list can extend LAN coverage.
+
+[Inventory and acceptance procedure](docs/validation/asset-discovery.md)
+
 ## RC4.20 daily review on the signed handset
 
 RC4.20 is installed and the owner has the screen. Verify a redacted 24-hour ZIP against the handset's retained journal and compare its overlapping aliases with a 6-hour ZIP. Then review an exact, independently confirmed owned identity in Live and read back its classification after restart. Keep the working home reference for owner-reviewed additions. [Operator checklist](docs/validation/operator.md)

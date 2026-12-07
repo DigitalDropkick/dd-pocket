@@ -1,6 +1,6 @@
 # Owner equipment and place history
 
-RC4.21 joins authenticated host interface records to DD Pocket's existing equipment registry. The signed RC4.20 installation remains the physical checkpoint. The Android candidate uses package `com.digitaldropkick.pocket.internal`, code 25 and the existing database schema 13.
+RC4.21 joins authenticated host interface records to DD Pocket's existing equipment registry. The owner-signed RC4.21 update was verified on the OnePlus. RC4.20 remains its rollback checkpoint. The Android candidate uses package `com.digitaldropkick.pocket.internal`, code 25 and the existing database schema 13.
 
 ## Daily workflow
 

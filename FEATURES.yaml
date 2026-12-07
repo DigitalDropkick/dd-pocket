@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.20 is the last verified owner-signed installation. Its daily export and first-sighting workflows await separate physical acceptance."
+evidence_scope: "Rows describe operator workflows. Each inherits dependencies and safety limits from its profile. Physical receipts identify the signed build tested. RC4.21 is the last verified owner-signed installation. Its reviewed host import and site-visit workflows await separate physical acceptance."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -985,7 +985,7 @@ features:
     entry_points: ["Home → Known equipment → Identify an Easy-Switch slot"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RegistryActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentGuide.java","android/app/src/main/java/com/digitaldropkick/pocket/EnrollmentComparison.java"]
     automated: ["tests/asset_registry_emulator.py","tests/e2e/asset_discovery_gui.py"]
-    emulator: "API 33 slot-selection and cancellation regression; controlled RF per slot remains pending"
+    emulator: "pass · API 33 owner-device selection, slot selection and cancellation before any assignment"
     physical: "pending · operator markers and actual per-slot RF on the signed handset"
     evidence: ["docs/validation/asset-discovery.md"]
     limitations: "Already-connected accessories may produce no receivable advertisements. Exact assignments require review."

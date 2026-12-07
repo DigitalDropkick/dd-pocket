@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## RC4.21 identity coverage
+
+Some existing Bluetooth pairings disclose an address with no transport. Endpoints remembered by Windows can be historical. A known host address can have zero exact advertising matches in the supplied journal. The app retains source roles, host verification, observed times and operator confirmation separately. Review flagged AP/client or asset-name conflicts before applying changes. DHCP/ARP tables, operating-system caches, private MACs and partial scanner coverage each limit attribution. A signed handset slot experiment, independent owner/employer permissions for conditional devices and an authorized AP station-list snapshot remain open. [Acceptance procedure](validation/asset-discovery.md)
+
 | ID | Reproduction and consequence | Status and next verification |
 | --- | --- | --- |
 | VAL-001 | RC4.16 labeled a sealed receiver session “closed” even when low battery produced a partial receipt. In Saved results the operator lost the reason the sweep ended. | Corrected in `980e8a2`. The emulator opened the partial entry and original critical-battery reason twice, including after process restart. RC4.17 contains this fix. |
