@@ -2,7 +2,7 @@
 
 ## GPS contribution acceptance
 
-Test an owner-defined footprint on code 28, record a bounded receiver cycle with GPS, confirm the fraction of surveys assigned or left for review, and verify that a boundary crossing and an uncovered interval leave their evidence available. [Operator steps](docs/validation/cumulative-locations.md)
+Test an owner-defined footprint on code 29, record a bounded receiver cycle with GPS, confirm the fraction of surveys assigned or left for review, and verify that a boundary crossing and an uncovered interval leave their evidence available. [Operator steps](docs/validation/cumulative-locations.md)
 
 ## RC4.22 acceptance
 

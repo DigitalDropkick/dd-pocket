@@ -33,28 +33,44 @@ def run(apk):
             if scroll.wait(timeout=1):scroll.scroll.to(**sel)
         raise AssertionError("Missing "+label)
     def home():
+        assert sql("SELECT count(*) FROM field_run WHERE ended IS NULL")=="0"
+        shell("am","force-stop",pkg)
         launch()
-        for _ in range(4):
-            if ui(description="Home tab").wait(timeout=1):break
-            shell("input","keyevent","KEYCODE_BACK")
         ui(description="Home tab").click(timeout=15)
     def workspace():
         home()
         click("Locations / Baselines")
         click("Automatic GPS matching")
     sql("INSERT OR IGNORE INTO site_reference(site,name,origin) VALUES('Home','Controlled reference','local')")
-    workspace()
-    click("Define this GPS footprint")
+    # The existing Home baseline has no coordinates. Select it inside the cycle that needs it.
+    home(); ui(description="Live tab").click(timeout=10)
+    click("Coverage cycle")
+    click("Choose receiver place")
+    click("Home · Set GPS footprint")
     ui(description="Centre latitude").set_text("1.0")
     ui(description="Centre longitude").set_text("1.0")
     ui(description="Centre uncertainty in metres").set_text("1")
     click("Save place")
+    assert ui(text="Coverage cycle").wait(timeout=8)
+    if not ui(text="Root Wi-Fi footprint · home · 15 m").exists:
+        ui(scrollable=True).scroll.to(text="Root Wi-Fi footprint · home · 15 m")
+    assert ui(text="Root Wi-Fi footprint · home · 15 m").wait(timeout=8)
+    click("Choose receiver place");click("Home · 15 m")
+    assert ui(text="Coverage cycle").wait(timeout=8)
+    click("Cancel")
+    workspace()
+    click("Change footprint radius")
+    ui(description="Receiver footprint").click(timeout=5);click("25 m");click("Save radius")
+    assert ui(textContains="home · 25 m").wait(timeout=8)
     click("Enable for future recordings")
     # The phone's receiver journal never receives these fixtures. Only the isolated debug database does.
     def record(leave):
         home()
         click("BLE + Wi-Fi")
-        assert ui(text="Location · Match saved GPS places").wait(timeout=8)
+        assert ui(text="Android observation session").wait(timeout=8),ui.app_current()
+        if not ui(text="Location · Match saved GPS places").exists:
+            ui(scrollable=True).scroll.toBeginning()
+        assert ui(text="Location · Match saved GPS places").wait(timeout=8),ui.dump_hierarchy()[:3000]
         ui(description="Duration", className="android.widget.Spinner").click(timeout=6)
         click("30 seconds")
         wifi=ui(text="Managed Android Wi-Fi discovery")

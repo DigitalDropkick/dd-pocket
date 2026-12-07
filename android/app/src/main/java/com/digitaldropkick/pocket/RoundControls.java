@@ -9,8 +9,8 @@ import android.widget.*;
 import java.util.*;
 
 final class RoundControls {
-    final Activity a;final PocketUi ui;
-    RoundControls(Activity a,PocketUi ui){this.a=a;this.ui=ui;}
+    final Activity a;final PocketUi ui;final PlaceControls places;
+    RoundControls(Activity a,PocketUi ui,PlaceControls places){this.a=a;this.ui=ui;this.places=places;}
     CheckBox choice(LinearLayout f,String label,boolean selected){
         CheckBox box=new CheckBox(a);box.setText(label);box.setChecked(selected);f.addView(box);return box;
     }
@@ -39,9 +39,15 @@ final class RoundControls {
         for(UsbDevice usb:radios)choices.add("USB receiver "+usb.getDeviceId()+(manager.hasPermission(usb)?" · authorized":" · needs permission"));
         Spinner radio=RegistryForms.options(f,"LoRa receiver",choices.toArray(new String[0]));
         EditText antenna=RegistryForms.input(f,"Antenna label",a.getSharedPreferences("command-center",0).getString("antenna","mobile"));
-        ReceiverPlace place=ReceiverPlace.selected(a);
         CheckBox root=choice(f,"Include guarded root Wi-Fi beacons each cycle",false);
-        ui.info(f,place==null?"For root slots, first set a receiver place under My places.":"Root slots authorized only inside "+place.name+" · "+(int)place.radius+" m receiver footprint.");
+        TextView placeStatus=ui.info(f,"");
+        Runnable refresh=()->{
+            ReceiverPlace place=ReceiverPlace.selected(a);
+            placeStatus.setText(place==null?"Choose a saved location for guarded root Wi-Fi. Other receivers can run without a footprint."
+                    :"Root Wi-Fi footprint · "+place.name+" · "+(int)place.radius+" m");
+        };
+        refresh.run();
+        ui.button(f,"Choose receiver place",false,()->places.open(refresh));
         root.setOnCheckedChangeListener((b,on)->{if(on)gps.setChecked(true);});
         ui.info(f,"A root slot briefly disconnects managed Wi-Fi. Each slot requires a fresh GPS fix inside the selected place, an owned alternate peer and a verified recovery path. Missing checks skip that slot. An unverified restoration stops automatic cycles.");
         AlertDialog d=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f)).setPositiveButton("Start cycle",null).setNegativeButton("Cancel",null).create();d.show();
@@ -53,7 +59,10 @@ final class RoundControls {
             if(!permissions.isEmpty()){a.requestPermissions(permissions.toArray(new String[0]),71);return;}
             int minutes=cycle.getSelectedItemPosition()==0?10:15;
             boolean withRoot=root.isChecked(),withGps=gps.isChecked();
-            if(withRoot&&(place==null||!withGps||RoundNative.busy(a))){RegistryForms.error(a,"Select a receiver place, enable GPS and verify any previous recovery first.");return;}
+            ReceiverPlace place=ReceiverPlace.selected(a);
+            if(withRoot && place==null){places.open(refresh);return;}
+            if(withRoot && !withGps){RegistryForms.error(a,"Enable Record receiver GPS for guarded root Wi-Fi.");return;}
+            if(withRoot && RoundNative.busy(a)){RegistryForms.error(a,"Previous native Wi-Fi work or a recovery guard is active. Open Advanced Wi-Fi to verify recovery first.");return;}
             String label=antenna.getText().toString().trim();
             if(!label.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,39}")){antenna.setError("Use a short antenna name with letters, numbers, underscores or dashes.");return;}
             UsbDevice selected=radio.getSelectedItemPosition()==0?null:radios.get(radio.getSelectedItemPosition()-1);

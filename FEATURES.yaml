@@ -1082,7 +1082,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/GpsSurveyLocation.java", "android/app/src/main/java/com/digitaldropkick/pocket/SurveyLocation.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverPlace.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/GpsSurveyLocationTest.java","tests/e2e/gps_location.py"]
     emulator: "pending · GPS matching recording workflow"
-    physical: "pending · code 28 owner signature and measured receiver fixes"
+    physical: "pending · code 29 owner signature and measured receiver fixes"
     evidence: ["docs/validation/cumulative-locations.md"]
     limitations: "Overlapping enabled footprints, position uncertainty, interrupted or uncovered surveys require review. Previously collected surveys remain available for explicit assignment."
     status: "partial"

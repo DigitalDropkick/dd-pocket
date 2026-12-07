@@ -1,8 +1,8 @@
 # Owner-controlled backup and rollback
 
-## RC4.22.1 GPS contribution
+## RC4.22.2 GPS contribution and receiver place selection
 
-The code 28 candidate uses schema 13. To stop future matches at a location, open **Locations / Baselines → Automatic GPS matching → Turn off automatic GPS matching**. Review a previous assignment through the existing revision history or remove the selected association. An in-place binary recovery from code 28 needs a compatible owner-signed build of RC4.22 product `f79e2bd` with a version code of at least 29. Preserve the original measurement journals, backup and all subsequent revisions.
+The code 29 candidate uses schema 13. To stop future matches at a location, open **Locations / Baselines → Automatic GPS matching → Turn off automatic GPS matching**. Review a previous assignment through the existing revision history or remove the selected association. An in-place binary recovery from code 29 needs a compatible owner-signed build of RC4.22 product `f79e2bd` with a version code of at least 30. Preserve the original measurement journals, backup and all subsequent revisions.
 
 ## RC4.22 cumulative site history
 

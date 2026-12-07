@@ -22,7 +22,7 @@ final class NearbyPanel {
 
     NearbyPanel(Activity a,PocketUi ui,Consumer<JSONObject> details,Runnable refresh){
         this.a=a;this.ui=ui;this.details=details;this.refresh=refresh;
-        camera=new ReceiverCamera(a,ui,details);places=new PlaceControls(a,ui);rounds=new RoundControls(a,ui);
+        camera=new ReceiverCamera(a,ui,details);places=new PlaceControls(a,ui);rounds=new RoundControls(a,ui,places);
         LinearLayout box=ui.panel(ui.body);
         ui.section(box,"Around me");
         headline=ui.text("Waiting for receiver readings",24,PocketUi.INK,true);box.addView(headline);

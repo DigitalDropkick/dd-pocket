@@ -644,6 +644,15 @@ public final class LocationActivity extends Activity {
             d.dismiss();
             places.define(target, this::gpsSettings);
           });
+    if (p != null)
+      ui.button(
+          f,
+          "Change footprint radius",
+          false,
+          () -> {
+            d.dismiss();
+            places.radius(p, this::gpsSettings);
+          });
     if (p != null || enabled)
       ui.button(
           f,

@@ -17,22 +17,78 @@ final class PlaceControls {
     private CancellationSignal gpsRequest;
     PlaceControls(Activity a,PocketUi ui){this.a=a;this.ui=ui;}
     void close(){if(gpsRequest!=null)gpsRequest.cancel();if(running!=null)running.cancel(true);worker.shutdownNow();}
-    void open(){
+    void open(){open(null);}
+    void open(Runnable onSelected){
         LinearLayout f=RegistryForms.form(a);
         ReceiverPlace selected=ReceiverPlace.selected(a);
         ui.info(f,selected==null?"Choose a named place for your receiver.":"Selected place · "+selected.name+" · "+(int)selected.radius+" m receiver footprint");
         ui.info(f,"A reading belongs here when a recent receiver GPS fix and its accuracy fit inside the footprint. Equipment ownership and frozen baselines are managed separately.");
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle("My places").setView(RegistryForms.scroll(a,f)).setNegativeButton("Close",null).create();
-        if(selected!=null){
+        if(selected!=null && onSelected==null){
             ui.button(f,"View readings collected here",true,()->{dialog.dismiss();period(selected);});
+            ui.button(f,"Change footprint radius",false,()->{dialog.dismiss();radius(selected,this::open);});
         }
-        for(String name:ReceiverPlace.names(a))ui.button(f,name,false,()->{
-            ReceiverPlace.prefs(a).edit().putString("selected",name).apply();dialog.dismiss();open();
-        });
-        ui.button(f,"Define a receiver place",false,()->{dialog.dismiss();define();});
+        Runnable done=onSelected==null?this::open:onSelected;
+        TextView loading=ui.info(f,"Loading saved locations…");
+        LinearLayout choices=RegistryForms.form(a); f.addView(choices);
+        ui.button(f,"Define a receiver place",false,()->{dialog.dismiss();define("",done);});
         dialog.show();
+        worker.execute(()->{
+            Map<String,String> sites=new TreeMap<>();
+            boolean read=true;
+            try(RfLedger db=new RfLedger(a,false)){
+                sites.putAll(LocationBook.read(db.getReadableDatabase(),Long.MAX_VALUE).labels);
+            }catch(Exception failure){read=false;}
+            final boolean available=read;
+            a.runOnUiThread(()->{
+                if(a.isDestroyed() || !dialog.isShowing())return;
+                loading.setText(available?"Saved locations and receiver footprints":"Saved location history unavailable. Existing receiver footprints are listed.");
+                Set<String> shown=new HashSet<>();
+                for(Map.Entry<String,String> e:sites.entrySet()){
+                    String key=e.getKey();ReceiverPlace p=ReceiverPlace.forSite(a,key);
+                    if(p!=null)shown.add(p.name);
+                    String label=e.getValue()+(p==null?" · Set GPS footprint":" · "+(int)p.radius+" m");
+                    ui.button(choices,label,false,()->{
+                        dialog.dismiss();
+                        if(p==null)define(key,done);else select(p,done);
+                    });
+                }
+                for(String key:ReceiverPlace.names(a))if(!shown.contains(key)){
+                    ReceiverPlace p=ReceiverPlace.read(a,key);
+                    if(p!=null)ui.button(choices,key+" · "+(int)p.radius+" m",false,()->{dialog.dismiss();select(p,done);});
+                }
+            });
+        });
     }
-    private void define(){define("",this::open);}
+    private void select(ReceiverPlace p,Runnable done){
+        ReceiverPlace.prefs(a).edit().putString("selected",p.name).apply();
+        done.run();
+    }
+    private boolean activeRootPlace(ReceiverPlace place){
+        return Rounds.active(a) && Rounds.prefs(a).getBoolean("root",false)
+                && place.name.equals(Rounds.prefs(a).getString("rootSite",""));
+    }
+    void radius(ReceiverPlace place,Runnable done){
+        if(activeRootPlace(place)){
+            RegistryForms.error(a,"Stop and save the active root Wi-Fi cycle before changing its authorized area.");return;
+        }
+        int[] metres={15,25,50,100,250};String[] labels=new String[metres.length];
+        for(int n=0;n<metres.length;n++)labels[n]=metres[n]+" m";
+        LinearLayout f=RegistryForms.form(a);
+        ui.info(f,place.name+" · GPS centre uncertainty "+String.format(Locale.ROOT,"%.1f m",place.centreError)+". Changing the radius keeps the saved centre and original observations. It affects future GPS matching and guarded Wi-Fi cycles at this place.");
+        Spinner options=RegistryForms.options(f,"Receiver footprint",labels);
+        for(int n=0;n<metres.length;n++)if(place.radius==metres[n])options.setSelection(n);
+        AlertDialog d=new AlertDialog.Builder(a).setTitle("Change footprint radius").setView(RegistryForms.scroll(a,f)).setPositiveButton("Save radius",null).setNegativeButton("Cancel",null).create();
+        d.show();d.getButton(-1).setOnClickListener(v->{
+            if(activeRootPlace(place)){
+                RegistryForms.error(a,"Stop the active root cycle before changing its area.");return;
+            }
+            int radius=metres[options.getSelectedItemPosition()];
+            if(place.centreError>=radius){RegistryForms.error(a,"The centre uncertainty already covers this radius.");return;}
+            try{new ReceiverPlace(place.name,place.lat,place.lon,radius,place.centreError).save(a);d.dismiss();done.run();}
+            catch(Exception failure){RegistryForms.error(a,"The receiver footprint could not be saved.");}
+        });
+    }
     void define(String site,Runnable done){
         LinearLayout f=RegistryForms.form(a);
         EditText name=RegistryForms.input(f,"Place name",site);name.setHint("Home");

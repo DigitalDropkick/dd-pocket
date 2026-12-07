@@ -28,10 +28,17 @@ def run():
 
     def action(label):
         selector = {"textMatches": "(?i)" + re.escape(label)}
-        item = ui(**selector)
-        if not item.wait(timeout=1):
-            ui(scrollable=True).scroll.to(**selector)
-        item.click(timeout=6)
+        for _ in range(5):
+            # Home refreshes its recorder cards. Read and tap the same accessibility snapshot.
+            for n in ET.fromstring(ui.dump_hierarchy()).iter("node"):
+                if n.get("text","").casefold()!=label.casefold():continue
+                x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
+                if r>x and b>y:
+                    ui.click((x+r)//2,(y+b)//2)
+                    return
+            scroller=ui(scrollable=True)
+            if scroller.wait(timeout=1):scroller.scroll.to(**selector)
+        raise AssertionError("Missing "+label+" in "+ui.app_current()["activity"])
 
     def overview():
         shell("am", "force-stop", pkg)
