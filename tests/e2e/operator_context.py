@@ -40,6 +40,18 @@ def run(apk):
     def tap(label):
         control(textMatches="(?i)^" + re.escape(label) + "$").click(timeout=8)
 
+    def save_annotation(name):
+        field = control(description="Equipment or experiment name")
+        field.set_text(name)
+        assert field.get_text() == name
+        # On shorter screens the keyboard covers the dialog's action row.
+        if "mInputShown=true" in shell("dumpsys", "input_method"):
+            ui.press("back")
+        save = ui(resourceId="android:id/button1", textMatches="(?i)^Save annotation$")
+        assert save.wait(timeout=8), "Missing Save in the annotation dialog after text entry"
+        save.click(timeout=8)
+        wait_text("Annotation saved")
+
     def wait_text(prefix):
         assert ui(textStartsWith=prefix).wait(timeout=12), (prefix, ui.app_current())
 
@@ -73,9 +85,7 @@ def run(apk):
     sql("INSERT INTO asset(id,name) VALUES('" + candidate["asset_id"] + "','Test lab radio')")
     tap("Operator context")
     tap("Add annotation")
-    control(description="Equipment or experiment name").set_text("Lab beacon")
-    tap("Save annotation")
-    wait_text("Annotation saved")
+    save_annotation("Lab beacon")
     original = read_notes()
     assert len(original) == 1 and original[0]["precision"] == "event"
     assert original[0]["state"] == "present" and original[0]["provenance"] == "owner-reported"
@@ -165,9 +175,7 @@ def run(apk):
     tap("Operator context")
     wait_text("Context overlapping this collection interval")
     tap("Add annotation")
-    control(description="Equipment or experiment name").set_text("Lab cycle marker")
-    tap("Save annotation")
-    wait_text("Annotation saved")
+    save_annotation("Lab cycle marker")
     marker = next(n for n in read_notes() if n["subject"] == "Lab cycle marker")
     assert marker["precision"] == "interval" and marker["from_ms"] == int(ended["wallStart"])
     assert marker["to_ms"] == int(ended["wallEnd"]) + 1
