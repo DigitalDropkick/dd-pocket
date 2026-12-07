@@ -134,6 +134,33 @@ final class RfPlot extends View {
         else chart(c);
     }
 
+    private final Map<String,float[]> positions=new HashMap<>();
+    private long animationOrigin=SystemClock.elapsedRealtime();
+    private float animatedRadius(JSONObject row,String key,boolean allowed){
+        float target=signalRadius(row.optDouble("plot_rssi",row.optDouble("rssi")));
+        if(!row.has("signal_lane"))return target;
+        float time=(SystemClock.elapsedRealtime()-animationOrigin)/1000f;
+        float[] pos=positions.get(key);
+        if(pos==null){positions.put(key,new float[]{target,target,time,target});return target;}
+        if(!allowed){pos[0]=pos[1]=pos[3]=target;pos[2]=time;return target;}
+        if(target!=pos[1]){pos[0]=pos[3];pos[1]=target;pos[2]=time;}
+        float fraction=Math.max(0,Math.min(1,(time-pos[2])/.42f));
+        pos[3]=pos[0]+(pos[1]-pos[0])*fraction*fraction*(3-2*fraction);
+        if(fraction<1 && pos[0]!=pos[1])postInvalidateDelayed(65);
+        return pos[3];
+    }
+    private void drawTrail(Canvas c,JSONArray path,long now,long duration,float cx,float cy,float radius,double a,int color){
+        if(duration<=0)return;
+        float lastX=0,lastY=0;
+        for(int i=0;i<path.length();i++){
+            JSONArray point=path.optJSONArray(i);if(point==null)continue;
+            float r=radius*signalRadius(point.optDouble(1));float x=cx+(float)Math.cos(a)*r,y=cy+(float)Math.sin(a)*r;
+            int alpha=(int)(28+122*Math.max(0,Math.min(1,1-(double)(now-point.optLong(0))/duration)));
+            int ink=(color&0xffffff)|(alpha<<24);
+            if(i>0&&!point.optBoolean(2))line(c,lastX,lastY,x,y,ink,d(3));
+            circle(c,x,y,d(2),ink,true,1);lastX=x;lastY=y;
+        }
+    }
     private void grid(Canvas c) {
         float w = getWidth(), h = getHeight();
         for (float x = d(15); x < w; x += d(22))
@@ -190,25 +217,15 @@ final class RfPlot extends View {
             if (!(RfEvidence.localRf(e) || frozen && e.optBoolean("replay_only"))
                     || !RfEvidence.signal(e.optString("src"), e.optDouble("rssi"))
                     || !RfEvidence.recent(e.optLong("at"), now, RfEvidence.WINDOW)) continue;
-            String k = RfEvidence.addressKey(e);
+            String k = e.optString("signal_lane",RfEvidence.addressKey(e));
             if (!seen.add(k)) continue;
-            float rad = signalRadius(e.optDouble("plot_rssi", e.optDouble("rssi")));
-            double a =
-                    (Integer.toUnsignedLong(
-                                            (e.optString("src")
-                                                                    + "|"
-                                                                    + e.optString("addr")
-                                                                            .toUpperCase(
-                                                                                    java.util.Locale
-                                                                                            .ROOT))
-                                                            .hashCode()
-                                                    * 0x9e3779b9)
-                                    % 36000)
-                            * Math.PI
-                            / 18000;
+            float rad = animatedRadius(e,k,animate||(!frozen && ValueAnimator.areAnimatorsEnabled() && isShown()));
+            double a = SignalDisplay.radiusAngle(e.has("signal_lane")?ObservationWindow.identity(e):k);
             float x = cx + (float) Math.cos(a) * r * rad, y = cy + (float) Math.sin(a) * r * rad;
             if (expanded && (x < 0 || x > getWidth() || y < 0 || y > getHeight())) continue;
-            int col = color(e.optString("src"));
+            int col = e.optInt("signal_ink",color(e.optString("src")));
+            JSONArray trail=e.optJSONArray("signal_trail");
+            if(trail!=null)drawTrail(c,trail,now,e.optLong("trail_ms"),cx,cy,r,a,col);
             long age = now - e.optLong("at");
             int alpha = (int) (255 - 130f * age / RfEvidence.WINDOW);
             int ink = (col & 0xffffff) | (alpha << 24);
@@ -254,11 +271,13 @@ final class RfPlot extends View {
                 path.lineTo(x - mark, y + mark * .8f);
                 path.close();
                 c.drawPath(path, p);
-            } else c.drawRect(x - mark, y - mark, x + mark, y + mark, p);
+            } else if(src.equals(PhoneBluetooth.CLASSIC)){c.save();c.rotate(45,x,y);c.drawRect(x-mark,y-mark,x+mark,y+mark,p);c.restore();}
+            else c.drawRect(x - mark, y - mark, x + mark, y + mark, p);
             if (e.optBoolean("evidence_mark"))
                 line(c, x + d(5), y - d(4), x + d(8), y - d(7), TEXT, d(2));
             if (e.optBoolean("site_expected"))
                 line(c, x - d(5), y + d(9), x + d(5), y + d(9), GREEN, d(2));
+            if(e.optBoolean("signal_highlight"))circle(c,x,y,mark+d(10),TEXT,false,d(3));
             if (e.optBoolean("pinned")) {
                 circle(c, x, y, mark + d(7), TEXT, false, d(2));
                 text(c, "★", x + mark + d(5), y - mark - d(2), TEXT, 13);
@@ -266,6 +285,7 @@ final class RfPlot extends View {
             points.add(new PointF(x, y));
             hits.add(e);
         }
+        positions.keySet().retainAll(seen);
         if (accessibility != null) accessibility.layout();
         circle(c, cx, cy, d(3), TEXT, false, d(1));
         text(c, "−60", cx + d(3), cy - r / 4 + d(8), DIM, 9);
@@ -337,7 +357,8 @@ final class RfPlot extends View {
     }
 
     static boolean routeSegment(JSONObject newer, JSONObject older) {
-        if (newer.optBoolean("rf_reception")
+        if (newer.optBoolean("operator_spot") || older.optBoolean("operator_spot")
+                || newer.optBoolean("rf_reception")
                 || older.optBoolean("rf_reception")
                 || newer.has("signal")
                 || older.has("signal")
@@ -394,7 +415,7 @@ final class RfPlot extends View {
                     y = (float) (h / 2 - (yy[i] - (minY + maxY) / 2) * scale);
             float acc = (float) Math.min(Math.max(w, h), f.optDouble("accuracy_m") * scale);
             circle(c, x, y, acc, 0x244fcf9a, true, 1);
-            if (f.has("signal") || f.optBoolean("rf_reception")) {
+            if (f.optBoolean("operator_spot") || f.has("signal") || f.optBoolean("rf_reception")) {
                 p.setColor(AMBER);
                 p.setStyle(Paint.Style.FILL);
                 c.save();

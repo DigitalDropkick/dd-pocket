@@ -53,6 +53,8 @@ final class ObservationWindow {
         return key;
     }
 
+    final SignalHistory signalHistory = new SignalHistory();
+
     void accept(JSONObject raw) throws JSONException {
         String src = raw.optString("src");
         long[] counts = stages.computeIfAbsent(src, k -> new long[5]);
@@ -68,7 +70,10 @@ final class ObservationWindow {
         JSONObject e = new JSONObject(raw.toString());
         e.put("key", frameKey(raw)).put("raw_ref", raw.optString("raw_ref", raw.optString("key")));
         counts[1]++;
-        if (buffer.add(e)) counts[2]++;
+        if (buffer.add(e)) {
+            counts[2]++;
+            signalHistory.accept(e, System.currentTimeMillis());
+        }
         else counts[3]++;
         lastLatency =
                 Math.max(
@@ -77,6 +82,7 @@ final class ObservationWindow {
     }
 
     void reset() {
+        signalHistory.clear();
         cursor = 0;
         labels.clear();
         prunedAt = 0;

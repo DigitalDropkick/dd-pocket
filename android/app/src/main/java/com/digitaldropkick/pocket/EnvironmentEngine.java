@@ -54,6 +54,14 @@ final class EnvironmentEngine {
     private final Map<String, JSONObject> previouslyObserved = new HashMap<>();
     // First reception in a continuous recent episode. A busy sliding window must not mint new
     // arrivals.
+    private final Set<Object> graphicsOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+    private volatile boolean showSignalHistory;
+    void signalDisplay(Object owner,boolean visible){
+        if(visible)graphicsOwners.add(owner);else graphicsOwners.remove(owner);
+        showSignalHistory=!graphicsOwners.isEmpty();
+    }
+    private final SignalSite.Cache signalSite = new SignalSite.Cache();
+    private final ExecutorService siteReader = Executors.newSingleThreadExecutor();
     private final IdentityReview identityReview = new IdentityReview();
     private final Map<String, Long> arrivals = new HashMap<>();
     private final Map<String, String> states = new TreeMap<>();
@@ -228,6 +236,10 @@ final class EnvironmentEngine {
                                         health);
 
                         identityReview.project(s, disk.getReadableDatabase(), opened);
+                        if(showSignalHistory) {
+                            s.signalFrame = window.signalHistory.snapshot(now,s);
+                            s.signalSite = signalSite.read(context,disk.getReadableDatabase(),now,siteReader::execute);
+                        }
                         int metres = context.getSharedPreferences("command-center", 0).getInt("perimeter", 12);
                         s.nearby = NearbySignals.project(s, metres,
                                 NearbySignals.references(disk.getReadableDatabase(), metres));

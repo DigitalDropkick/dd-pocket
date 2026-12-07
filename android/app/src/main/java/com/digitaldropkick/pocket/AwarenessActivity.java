@@ -294,7 +294,12 @@ public final class AwarenessActivity extends Activity {
         usbButton = ui.button(ui.body, "Authorize attached DDM1", false, this::authorizeUsb);
         ui.button(ui.body, "Stop monitoring", false, this::finish);
         if (enrollment == null) {
-            radar.shared = true;
+            radar.enableSignalHistory();
+            if(state!=null)radar.restoreGraphics(state.getBundle("graphics"));
+            // Surface current radio changes before recording and review tools on a phone-sized display.
+            ui.body.removeView(livePage);
+            ui.body.addView(livePage,1);
+
             overview =
                     new EnvironmentOverview(
                             this,
@@ -325,6 +330,7 @@ public final class AwarenessActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
+        if(radar!=null)out.putBundle("graphics",radar.graphicsControls());
         super.onSaveInstanceState(out);
         if (readingPage != null) out.putString("page", readingPage.getVisibility() == android.view.View.VISIBLE
                 ? "readings" : overviewShown ? "overview" : "radar");
@@ -661,6 +667,7 @@ public final class AwarenessActivity extends Activity {
 
     @Override
     protected void onStart() {
+        if(!bluetoothEnrollment)EnvironmentEngine.get(this).signalDisplay(this,true);
         super.onStart();
         start = System.currentTimeMillis();
         // attach() can synchronously replay Home's state and start a Wi-Fi receiver.
@@ -969,6 +976,7 @@ public final class AwarenessActivity extends Activity {
 
     @Override
     protected void onStop() {
+        EnvironmentEngine.get(this).signalDisplay(this,false);
         active = false;
         freezing = false;
         if (holdButton != null) {

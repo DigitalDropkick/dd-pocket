@@ -36,6 +36,7 @@ final class RadarPane extends LinearLayout {
     private long frameTime;
     private final TextView counts;
     private final TextView recent;
+    private final TextView legend;
     private final Button choose;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable changed = this::request;
@@ -73,7 +74,20 @@ final class RadarPane extends LinearLayout {
     private java.util.Map<String, JSONObject> previous = java.util.Collections.emptyMap();
 
     boolean shared;
-    private EnvironmentState state;
+    private EnvironmentState state, heldDisplay;
+    private SignalPanel signalPanel;
+    void enableSignalHistory() {
+        shared=true;
+        legend.setText("Signal strength rings · center ≥ −40 dBm, edge ≤ −120 dBm. Stable layout angle. Triangle BLE, square Wi-Fi, diamond Classic, circle LoRa.");
+        signalPanel=new SignalPanel(activity,false,this::drawShared,this::pick);
+        removeView(plot);
+        android.view.View expandAction=getChildAt(0);
+        removeView(expandAction);
+        addView(signalPanel,0);
+        signalPanel.addView(plot,2);
+        signalPanel.addView(expandAction,3);
+        activity.getWindow().getDecorView().post(this::drawShared);
+    }
     private long displayedSequence;
     private int displayedPoints;
     private java.util.Map<String, Integer> displayedBySource = new java.util.HashMap<>();
@@ -92,14 +106,28 @@ final class RadarPane extends LinearLayout {
         if (shared && !paused) drawShared();
     }
 
+    android.os.Bundle graphicsControls(){return signalPanel==null?null:signalPanel.controls();}
+    void restoreGraphics(android.os.Bundle saved){if(signalPanel!=null)signalPanel.restoreControls(saved);}
     private long stateSequence() {
         return state == null ? 0 : state.sequence;
     }
 
     private void drawShared() {
-        if (state == null || !attached) return;
+        EnvironmentState chosen=paused && heldDisplay!=null?heldDisplay:state;
+        if (chosen == null || !attached) return;
         try {
-            applyFrame(state.radar(source, confidence, minimum, lookback, limit), state.generated);
+            RadarFrame next=chosen.radar(source,confidence,minimum,lookback,limit);
+            if(signalPanel!=null && chosen.signalFrame!=null){
+                signalPanel.show(chosen.signalFrame,chosen.signalSite,source,minimum,lookback,confidence,
+                    chosen.expected==0?"":chosen.site+" · "+chosen.missing.size()+" expected earlier · "+chosen.insufficient.size()+" lack coverage");
+                next.points.clear();
+                next.points.addAll(signalPanel.radarRows(limit));
+                java.util.Set<String> eligible=new java.util.HashSet<>();
+                for(JSONObject point:next.points)if(!point.optBoolean("signal_earlier"))eligible.add(ObservationWindow.identity(point));
+                next.eligible=eligible.size();
+                next.filtered=Math.max(0,next.unfiltered-next.eligible);
+            }
+            applyFrame(next, chosen.generated);
         } catch (org.json.JSONException failure) {
             applyFrame(null, state.generated);
         }
@@ -177,7 +205,7 @@ final class RadarPane extends LinearLayout {
         addView(plot, new LayoutParams(-1, dp(202)));
         action(this, "Expand radar", this::expand);
         counts = label(this, "Waiting for the first radar frame.", 14);
-        label(
+        legend=label(
                 this,
                 "RSSI rings · center ≥ −40 dBm, edge ≤ −120 dBm. Angle is layout only.  ● LoRa   ■"
                     + " Wi-Fi   ▲ BLE\n"
@@ -240,6 +268,8 @@ final class RadarPane extends LinearLayout {
 
     void display(boolean paused, boolean motion, JSONObject site) {
         boolean resume = this.paused && !paused;
+        if(paused && !this.paused)heldDisplay=state;
+        if(!paused)heldDisplay=null;
         this.paused = paused;
         this.motion = motion;
         this.site = site;
@@ -399,10 +429,12 @@ final class RadarPane extends LinearLayout {
                                 if (next.received > 0 && next.eligible == 0)
                                     hint += "\nNo current measurements match the active filters.";
                                 displayedSequence = next.sequence;
-                                displayedPoints = n;
+                                int ghosts=0;
+                                for(JSONObject hit:plot.hits)if(hit.optBoolean("signal_earlier"))ghosts++;
+                                displayedPoints = n-ghosts;
                                 displayedBySource.clear();
                                 for (JSONObject hit : plot.hits)
-                                    displayedBySource.merge(hit.optString("src"), 1, Integer::sum);
+                                    if(!hit.optBoolean("signal_earlier"))displayedBySource.merge(hit.optString("src"), 1, Integer::sum);
                                 counts.setText(
                                         (shared
                                                         ? "Sequence "
@@ -420,6 +452,7 @@ final class RadarPane extends LinearLayout {
                                                 + n
                                                 + "  ·  Filtered "
                                                 + next.filtered
+                                                + (ghosts==0?"":" · "+ghosts+" earlier markers")
                                                 + "\n"
                                                 + (shared
                                                         ? "Identity filters: "

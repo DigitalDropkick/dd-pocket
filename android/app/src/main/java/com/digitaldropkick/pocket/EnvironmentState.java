@@ -16,6 +16,8 @@ final class EnvironmentState {
     final Map<String, List<double[]>> histories = new HashMap<>();
     final Map<String, List<double[]>> boundaryHistories = new HashMap<>();
     NearbySignals nearby;
+    SignalHistory.Frame signalFrame;
+    SignalSite signalSite;
     final Map<String, Integer> bySource = new LinkedHashMap<>();
     final Map<String, int[]> activity = new LinkedHashMap<>();
     final Map<String, Long> receivedRows = new LinkedHashMap<>();
