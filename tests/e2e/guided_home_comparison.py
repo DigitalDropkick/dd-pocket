@@ -14,6 +14,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, serial, shell, sql
+from verify_guided_home import verify
 
 A, B, V = "02:00:00:00:00:11", "02:00:00:00:00:12", "02:00:00:00:00:13"
 W, C, D = "02:00:00:00:01:10", "02:00:00:00:01:11", "02:00:00:00:00:14"
@@ -260,11 +261,11 @@ def run(apk):
     file = shell(
         "find", "/sdcard/Download", "-name", "DD-Pocket-Home-" + trial["id"] + ".zip"
     )
-    with ZipFile(
-        io.BytesIO(
-            subprocess.check_output(["adb", "-s", serial, "exec-out", "cat", file])
-        )
-    ) as z:
+    exported = subprocess.check_output(["adb", "-s", serial, "exec-out", "cat", file])
+    verified = verify(io.BytesIO(exported))
+    assert verified["single_window_stages_reconciled"] == 6
+    assert verified["raw_observations"] == len(expected)
+    with ZipFile(io.BytesIO(exported)) as z:
         for item in z.read("SHA256SUMS").decode().splitlines():
             sha, name = item.split(None, 1)
             assert hashlib.sha256(z.read(name)).hexdigest() == sha
