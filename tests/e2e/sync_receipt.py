@@ -50,8 +50,14 @@ def run():
             ui(scrollable=True).scroll.to(text=caption)
         ui(text=caption).click(timeout=8)
     def document(action, name):
-        control("Remote synchronization receipts")
-        assert ui(text="Offline remote receipts").wait(timeout=6)
+        title = ui(text="Offline remote receipts")
+        for _ in range(2):
+            if title.exists:
+                break
+            control("Remote synchronization receipts")
+            if title.wait(timeout=8):
+                break
+        assert title.exists, ("Receipt workspace did not open from Evidence", ui.app_current())
         ui(textMatches="(?i)" + action).click()
         drawer = ui(descriptionMatches="(?i)show roots|open navigation drawer")
         assert drawer.wait(timeout=8)

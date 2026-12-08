@@ -9,6 +9,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
+from asset_registry_emulator import choose_file
 from root_cycle_retry import preferences
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "operator-context.json"
@@ -60,21 +61,7 @@ def run(apk):
 
     def picker(name):
         tap("Import context")
-        assert ui(packageName="com.android.documentsui").wait(timeout=8)
-        target = {"resourceId":"android:id/title", "text":name + ".json"}
-        if not ui(**target).wait(timeout=3):
-            ui(descriptionMatches="(?i)search").click(timeout=8)
-            ui(resourceId="com.android.documentsui:id/search_src_text").set_text(name)
-            shell("input", "keyevent", "KEYCODE_ENTER")
-        file_row = ui(**target)
-        file_row.click(timeout=12)
-        # The picker can rebind its file list after navigation. Do not ask Pocket
-        # to confirm an import until the picker has actually returned the file.
-        provider = ui(packageName="com.android.documentsui")
-        if not provider.wait_gone(timeout=12):
-            assert file_row.exists, ("Selected fixture no longer visible", ui.app_current())
-            file_row.click(timeout=5)
-            assert provider.wait_gone(timeout=12), ("File picker did not return", ui.app_current())
+        choose_file(name + ".json")
 
     # An ordinary operator setting up a cycle must not silently start a temporary Live scanner.
     tap("Start collection cycle")

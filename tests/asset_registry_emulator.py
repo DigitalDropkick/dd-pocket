@@ -29,17 +29,27 @@ def wait_for(f,secs=25):
     raise AssertionError("Expected registry state unavailable")
 
 def choose_file(name):
-    # The system picker normally opens Recent after creating a file.
-    for attempt in range(4):
-        ns=tree()
-        item=next((n for n in ns if n.get("text")==name),None)
-        if item is not None:node_click(item);return
-        if attempt==0:
-            search=next((n for n in ns if n.get("content-desc","").lower()=="search"),None)
-            if search is not None:
-                node_click(search);shell("input","text",name);shell("input","keyevent","KEYCODE_ENTER")
-        time.sleep(.5)
-    raise AssertionError("Synthetic export unavailable in local picker")
+    from live_radar_emulator import enable_live_ui
+    ui = enable_live_ui()
+    prefix = "com.android.documentsui:id/"
+    provider = ui(packageName="com.android.documentsui")
+    assert provider.wait(timeout=12), "Android document picker did not open"
+    # The query, a search-history suggestion and the file can all show identical
+    # text. Only a title within a DocumentsUI file row opens the document.
+    row = ui.xpath('//*[@resource-id="' + prefix + 'item_root"]'
+                   '//*[@resource-id="android:id/title" and @text=' + json.dumps(name) + ']')
+    if not row.wait(timeout=3):
+        search = ui(resourceId=prefix+"search_src_text")
+        if not search.exists:
+            ui(descriptionMatches="(?i)search").click(timeout=8)
+        search.set_text(name)
+        ui.press("enter")
+    assert row.wait(timeout=15), "Synthetic document absent from picker results"
+    row.click(timeout=5)
+    if not provider.wait_gone(timeout=10):
+        assert row.exists, "Selected file no longer visible in picker"
+        row.click(timeout=5)
+        assert provider.wait_gone(timeout=10), "Android did not return the selected document"
 
 def conflict_fixture(name, document):
     local_document(name, json.dumps(document).encode(), "application/json")
