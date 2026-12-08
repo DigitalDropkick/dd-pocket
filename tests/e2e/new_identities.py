@@ -58,7 +58,7 @@ def run(apk):
     shell("am","force-stop",pkg); launch()
     assert ui(description="Live tab").wait(timeout=8)
     ui(description="Live tab").click()
-    assert ui(textContains="Signal radar").wait(timeout=8)
+    assert ui(textMatches="(?i)^Expand radar$").wait(timeout=10), "Live radar did not open"
     time.sleep(.7)
     at=int(shell("date","+%s%3N"))
     for addr in [known,old,familiar,fresh,cached,expected]:

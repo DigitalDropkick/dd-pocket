@@ -6,6 +6,8 @@ A six-stage experiment reuses the Android recorders and obtains explicit confirm
 
 Product `6881cf95d23ee0ccdd9a5277d35ca0bbbe69e566`, version code 35, reproduced unsigned SHA-256 `097eadc2eec2ed998a258051f04c69425746295bfed61458e4bad4b8844919ce` from two independent builds. The Acer owner kit is in `~/Desktop/DD-Pocket-RC4.26-Owner-Kit/`. The API 33 upgrade preserved schema 13, synthetic journals, registry membership and export cursors through two cold launches. [Signing and rollback](docs/ROLLBACK.md)
 
+The 40-minute Android 13 emulator rehearsal completed all six windows at the specified durations. The final build reopened the same trial and exported 58 raw observation rows and 848 receiver events. The independent verifier reconciled all six stages. Owner confirmation, physical RF response, notification sound and vibration on the OnePlus are pending. [Validation and evidence](docs/validation/guided-home.md)
+
 ## RC4.25 · configurable all-interface cycles and operator context
 
 The OnePlus runs owner-signed product `9fca746b324c6f5093a9d03c2370c5f94ee5f111`, code 34. **Home → Start collection cycle → Select all interfaces** requests BLE, managed Wi-Fi, Classic, guarded native Wi-Fi, receiver GPS and one supported USB LoRa radio. **Manage collection cycle** returns to the same run. The saved report shows receiver measurements and setup limitations. Operator context can be recorded during collection or added to a historical interval. Owner-nominated hypotheses remain independently reviewable.

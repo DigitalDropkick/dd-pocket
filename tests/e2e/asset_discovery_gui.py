@@ -213,13 +213,13 @@ def run(apk):
     new_file = ui(className="android.widget.EditText").get_text()
     assert re.fullmatch(r"dd-pocket-registry-\d+\.json", new_file)
     ui(textMatches="(?i)save").click(timeout=8)
-    path = "/sdcard/Download/" + new_file
-    wait_for(
-        lambda: (
-            new_file in shell("ls", "/sdcard/Download").splitlines()
-            and int(shell("stat", "-c", "%s", path)) > 0
-        )
-    )
+    # Files remembers the last SAF directory, including a subfolder. Verify the
+    # exact generated name and the contents at the destination the system used.
+    def saved_paths():
+        return shell("find", "/sdcard/Download", "/sdcard/Documents", "-name", new_file).splitlines()
+    wait_for(lambda: len(saved_paths()) == 1)
+    path, = saved_paths()
+    wait_for(lambda: int(shell("stat", "-c", "%s", path)) > 0)
     report = json.loads(shell("cat", path))
     assert report["schema"] == "dd-pocket-personal-registry-v3"
     assert {

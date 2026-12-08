@@ -1201,7 +1201,7 @@ features:
     entry_points: ["Home → Guided Home test → Start baseline", "Guided Home test → Stage comparisons and candidates", "Guided Home test → Export private test ZIP"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeTrial.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialController.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialReport.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialExport.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/HomeTrialTest.java", "tests/e2e/guided_home.py", "tests/e2e/guided_home_comparison.py", "tests/e2e/verify_guided_home.py"]
-    emulator: "pass · API 33 Home setup, confirmation, field service, pause, cold restart, resume, abort, source ownership and verified local export"
+    emulator: "pass · all six real-duration windows, distinct confirmations, recording from the background, pause, cold restart, Wi-Fi loss, abort, exact-address comparisons and independently verified private export on API 33"
     physical: "pending · the six controlled stages, operator notification delivery, GPS and scanner coverage require the owner-signed OnePlus and operator action"
     evidence: ["docs/validation/guided-home.md", "DEVICE.md"]
     limitations: "Each stage waits for positive operator confirmation. Reception gaps, quiet radios, cached results and randomized advertising identities limit identification. Alert delivery follows system settings."
