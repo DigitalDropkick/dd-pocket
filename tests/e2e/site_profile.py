@@ -33,10 +33,10 @@ def run():
 
     def profile():
         home()
-        for _ in range(3):
-            button("Open overview")
-            if ui(text="Search or pin").wait(timeout=3):
-                break
+        button("Open overview")
+        # A returning overview can retain its scroll position below Search.
+        # Its activity is the navigation receipt; the next action scrolls to the control.
+        wait_for(lambda: ui.app_current()["activity"].endswith("AwarenessActivity"), secs=15)
         button("Frozen revisions and notes")
         assert ui(text="Site profile").wait(timeout=6)
 
