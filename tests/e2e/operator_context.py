@@ -66,7 +66,15 @@ def run(apk):
             ui(descriptionMatches="(?i)search").click(timeout=8)
             ui(resourceId="com.android.documentsui:id/search_src_text").set_text(name)
             shell("input", "keyevent", "KEYCODE_ENTER")
-        ui(**target).click(timeout=12)
+        file_row = ui(**target)
+        file_row.click(timeout=12)
+        # The picker can rebind its file list after navigation. Do not ask Pocket
+        # to confirm an import until the picker has actually returned the file.
+        provider = ui(packageName="com.android.documentsui")
+        if not provider.wait_gone(timeout=12):
+            assert file_row.exists, ("Selected fixture no longer visible", ui.app_current())
+            file_row.click(timeout=5)
+            assert provider.wait_gone(timeout=12), ("File picker did not return", ui.app_current())
 
     # An ordinary operator setting up a cycle must not silently start a temporary Live scanner.
     tap("Start collection cycle")
@@ -110,6 +118,7 @@ def run(apk):
         tap("Cancel import")
         assert read_notes() == original
         picker(name)
+        wait_text("Import preview · 2 new · 0 already saved")
         tap("Import reviewed entries")
         wait_text("2 new context entries saved")
         committed = read_notes()
