@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.26 guided Home experiment
+
+The working checkpoint is `555be5234ecf7d29c304b8c166818d596a2b0c3b`, owner-signed RC4.25 code 34. Code 35 uses the same application ID, signer, backend and SQLite schema 13. A guided experiment adds one private preference store, `guided-home-v1`, and ordinary source-session ownership receipts. Before installation retain a verified online SQLite backup, private preferences/files and the signed code 34 APK. Abort and save an active test before replacing the binary. Candidate decisions can be changed in the same review screen. For binary recovery build the checkpoint at a higher code than the installed app and use the owner signer. Retain the new preference file and all later observations, including partial stage sessions. [Operator procedure](validation/guided-home.md)
+
 ## RC4.25 collection cycles and operator context
 
 The code 33 → 34 upgrade and independent schema 13 backup readback passed on a disposable Android 13 emulator through two cold starts. The previous installed product was `3b7ca8a65705f2ed60ddecdb0d5c1261e76cdaca`, RC4.24.1 code 33. The development checkpoint was `147836b4e08abb5a8f1822deebc039ba96851d74`. Both product versions use database schema 13 and backend fingerprint `df3ef70d0e31ec35fc21e6c8dace4735afe7f5bdc7de24e07efddf12216b8874`.

@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## Guided Home field acceptance
+
+Verify the owner-signed code 35 update in place and preserve all code 34 records. On independent Home Wi-Fi, stop at the first stage's confirmation. Test the six action prompts, alert audibility, vibration, managed connectivity and measured source windows. Compare the three private priority entries with their exact historical roles and the frozen Home references. Reopen and independently verify the private ZIP. [Field procedure](docs/validation/guided-home.md)
+
 ## RC4.25 owner acceptance
 
 1. The owner-signed code 34 in-place installation, signer, backups and post-installation data checks passed on the OnePlus. [Physical receipt](DEVICE.md)

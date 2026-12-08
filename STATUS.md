@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.26 · guided Home baseline candidate
+
+A six-stage experiment reuses the Android recorders and obtains explicit confirmation before each timed interval. Counts and private exports join the actual recording sessions. Changes, weak evidence and registry roles remain separately reviewable. The initial GUI, pause/restart and export acceptance used the disposable emulator. Physical acceptance requires a signed update and a controlled 40-minute run. [Guided test](docs/validation/guided-home.md)
+
 ## RC4.25 · configurable all-interface cycles and operator context
 
 The OnePlus runs owner-signed product `9fca746b324c6f5093a9d03c2370c5f94ee5f111`, code 34. **Home → Start collection cycle → Select all interfaces** requests BLE, managed Wi-Fi, Classic, guarded native Wi-Fi, receiver GPS and one supported USB LoRa radio. **Manage collection cycle** returns to the same run. The saved report shows receiver measurements and setup limitations. Operator context can be recorded during collection or added to a historical interval. Owner-nominated hypotheses remain independently reviewable.

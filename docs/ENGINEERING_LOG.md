@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 7 · guided Home experiment
+
+RC4.25 supplied the radio recorders, cycle lock, separate Classic window, GPS-only mode, operator annotations, site history and exact identity verification. The earlier enrollment guide had three transient 30-second windows. The new flow composes six confirmed recording stages, links each segment to its actual source sessions and keeps candidate decisions outside the registry. During emulator navigation the first Home button used a row-only layout helper directly on a vertical card. The control occupied blank space and could not be selected. Placing it in a standard action row restored the accessible label and touch target. The API 33 GUI regression follows the Home button through recording, interruption and verified export. [Validation and limitations](validation/guided-home.md)
+
 ## December 7 · signed installation and annotation dialog on shorter screens
 
 The signed RC4.25 handset update passed in-place package verification and post-update comparison against the protected backup of 224,456 observations. The original contents of all 24 checked tables and the private files and preferences matched. The device ledger records the signed digest and physical coverage boundary. [Handset receipt](../DEVICE.md)
