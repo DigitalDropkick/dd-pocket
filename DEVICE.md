@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 7 · RC4.26 physical preflight
+
+The Acer enumerated the OnePlus on USB. Its tether interface was available, while ADB listed only the disposable emulators. The last known wireless debugging endpoint and the known USB and LAN Termux endpoints rejected connections. The registered tailnet peer showed offline at that check. The last independently verified handset release was RC4.25 code 34. The six-stage experiment has no physical measurements from this preflight. Record the signed digest, private checkpoint and original installation timestamp when handset access returns. [Guided test](docs/validation/guided-home.md)
+
 ## December 7 · owner-signed RC4.25 installed
 
 The LE2115 updated in place from 0.6.0-rc4.24.1 code 33 to 0.6.0-rc4.25 code 34. The signed payload matched the reviewed unsigned APK and the old and new packages verified against the same installed certificate. The handset SHA-256 matched the signed Acer APK, `ad3af2327f7b7a5ee480c43dd96eef92103d04916ebcf19449bcb752d021a0f1`. The original Android installation timestamp was preserved.

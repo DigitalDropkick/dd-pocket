@@ -1200,7 +1200,7 @@ features:
     purpose: "Run six operator-confirmed Home experiment stages with cumulative device changes, local evidence, before/after comparisons and reversible candidate review."
     entry_points: ["Home → Guided Home test → Start baseline", "Guided Home test → Stage comparisons and candidates", "Guided Home test → Export private test ZIP"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeTrial.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialController.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialReport.java", "android/app/src/main/java/com/digitaldropkick/pocket/HomeTrialExport.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/HomeTrialTest.java", "tests/e2e/guided_home.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/HomeTrialTest.java", "tests/e2e/guided_home.py", "tests/e2e/guided_home_comparison.py"]
     emulator: "pass · API 33 Home setup, confirmation, field service, pause, cold restart, resume, abort, source ownership and verified local export"
     physical: "pending · the six controlled stages, operator notification delivery, GPS and scanner coverage require the owner-signed OnePlus and operator action"
     evidence: ["docs/validation/guided-home.md", "DEVICE.md"]

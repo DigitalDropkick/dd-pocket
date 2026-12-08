@@ -109,6 +109,26 @@ def run(apk, full):
         assert any(r["source"]=="Android Wi-Fi" for r in report["stages"][0]["recorders"])
     print("PASS Android 13 Home launch, separate confirmation, real service, pause, cold readback, resume, abort, original source sessions and verified private export",flush=True)
     if not full:
+        # ADB here is the already-checked emulator transport and stays available.
+        tap("Start baseline")
+        tap("Prepare")
+        confirm()
+        try:
+            shell("svc", "wifi", "disable")
+            assert ui(textStartsWith="Paused ·").wait(timeout=20)
+            interrupted = state()
+            assert interrupted["state"] == "paused" and interrupted["stage"] == 0
+            segment = interrupted["segments"][-1]
+            assert segment["outcome"] == "Home Wi-Fi connection unavailable"
+            assert 0 <= segment["active_ms"] < 600000
+        finally:
+            shell("svc", "wifi", "enable")
+        time.sleep(3)
+        assert state()["state"] == "paused"
+        tap("Abort test")
+        tap("Abort and save")
+        assert ui(text="Last test · aborted").wait(timeout=12)
+        print("PASS isolated emulator Wi-Fi loss sealed a partial baseline and restoring the link kept the stage paused for confirmation",flush=True)
         return
     tap("Start baseline")
     tap("Prepare")

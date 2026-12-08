@@ -2,6 +2,8 @@
 
 ## December 7 · guided Home experiment
 
+The code 35 product is `6881cf95d23ee0ccdd9a5277d35ca0bbbe69e566`. All 129 JVM tests across 27 classes and Android lint passed locally. Two independent unsigned release builds produced identical bytes. On an isolated Android 13 installation, the code 34 to 35 upgrade retained a synthetic observation, receiver journal event, asset and export state through two cold starts. The comparison regression seeds known cumulative action patterns, runs the actual analysis through the GUI and independently reopens the resulting private ZIP. It checks source and address roles, cache and timing exclusions, measured signal statistics, GPS and local Bluetooth counts, prior Home and registry evidence, candidate review and every member checksum. [Comparison regression](../tests/e2e/guided_home_comparison.py)
+
 RC4.25 supplied the radio recorders, cycle lock, separate Classic window, GPS-only mode, operator annotations, site history and exact identity verification. The earlier enrollment guide had three transient 30-second windows. The new flow composes six confirmed recording stages, links each segment to its actual source sessions and keeps candidate decisions outside the registry. During emulator navigation the first Home button used a row-only layout helper directly on a vertical card. The control occupied blank space and could not be selected. Placing it in a standard action row restored the accessible label and touch target. The API 33 GUI regression follows the Home button through recording, interruption and verified export. [Validation and limitations](validation/guided-home.md)
 
 ## December 7 · signed installation and annotation dialog on shorter screens
