@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <queries><package android:name="com.termux" /></queries>
     <application android:icon="@drawable/pocket_mark" android:label="DD Pocket Internal" android:allowBackup="false" android:theme="@style/PocketTheme">
         <meta-data android:name="com.google.ar.core" android:value="optional" />
@@ -36,6 +37,7 @@
         <receiver android:name=".TermuxResult" android:exported="false" />
         <receiver android:name=".MonitorBridge" android:exported="false" />
         <activity android:name=".AdvancedWifiActivity" android:exported="false" />
+        <activity android:name=".HomeTrialActivity" android:exported="false" />
         <activity android:name=".OperatorContextActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
         <activity android:name=".SavedResultsActivity" android:exported="false" />
         <activity android:name=".AnalysisExportActivity" android:exported="false" />

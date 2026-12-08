@@ -82,6 +82,8 @@ final class FieldPanel {
                     ()->RoundControls.openFrom(a,new PocketUi(a,u)));
             RoundControls.labelShortcut(a,cycle);
             u.button(cycleRow,"Operator context",RfPlot.TEXT,()->OperatorContextActivity.open(a));
+            u.button(u.row(environment),"Guided Home test",RfPlot.CYAN,
+                    ()->a.startActivity(new Intent(a,HomeTrialActivity.class)));
             u.actions(
                     environment,
                     "Open overview",

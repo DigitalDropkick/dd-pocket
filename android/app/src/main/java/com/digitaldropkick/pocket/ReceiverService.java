@@ -214,10 +214,15 @@ public final class ReceiverService extends Service {
             return;
         }
         if ("stopRound".equals(op) && temporary) {
-            stopSelf();
+            // A cycle that never acquired the radio cannot stop an independent temporary owner.
             return;
         }
         if (temporary) {
+            if ("start".equals(op) && !roundOwner.isEmpty() && !i.getBooleanExtra("radio",true)){
+                Rounds.prefs(this).edit().putBoolean("gap",true)
+                        .putString("usbNote","GPS unavailable · independent USB receiver active").apply();
+                return;
+            }
             if (!"start".equals(op) && !"restore".equals(op)) return;
             endTemporary();
         }
