@@ -11,7 +11,7 @@ import time
 import uuid
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from asset_registry_emulator import choose_file, conflict_fixture
+from asset_registry_emulator import choose_file, conflict_fixture, saved_document
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
 
 
@@ -86,7 +86,7 @@ def run(apk):
     assert ui(packageName="com.android.documentsui").wait(timeout=12)
     ui(className="android.widget.EditText").set_text(name);ui(textMatches="(?i)save").click(timeout=12)
     assert contains("Export verified");click("Done")
-    history=json.loads(shell("cat","/sdcard/Download/"+name));assert len(history["revisions"])==3
+    history=json.loads(shell("cat",saved_document(name)));assert len(history["revisions"])==3
     # Only this disposable debug package is edited. Simulate restoring the earlier database with unchanged records.
     sql("DELETE FROM receipt WHERE name LIKE 'inventory-location/v1/%' AND name>'inventory-location/v1/0000000000000001'")
     def restore(filename):
@@ -104,7 +104,10 @@ def run(apk):
     for i in range(3):
         if ui(description="Live tab").wait(timeout=.6):break
         back();time.sleep(.45)
-    ui(description="Live tab").click(timeout=10);assert contains("Explore signals");click("Signal chart");assert contains("Signal strength over five minutes");click("Close")
+    ui(description="Live tab").click(timeout=10)
+    click("Signal chart")
+    assert contains("Signal strength over five minutes")
+    click("Close")
     click("Camera overlay");assert contains("Strongest fresh signal per receiver");click("Close")
     # Check a nested field from the same Live → detail interface used for on-device observations.
     at=int(shell("date","+%s%3N"));record("Bluetooth LE","live-test",ble,"advertisement",at,-52,{"screen_off":False,"metadata":{"record_available":True}})

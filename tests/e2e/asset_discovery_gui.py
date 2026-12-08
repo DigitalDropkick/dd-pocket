@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from asset_registry_emulator import choose_file, conflict_fixture, wait_for
+from asset_registry_emulator import choose_file, conflict_fixture, saved_document, wait_for
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
 
 
@@ -215,11 +215,7 @@ def run(apk):
     ui(textMatches="(?i)save").click(timeout=8)
     # Files remembers the last SAF directory, including a subfolder. Verify the
     # exact generated name and the contents at the destination the system used.
-    def saved_paths():
-        return shell("find", "/sdcard/Download", "/sdcard/Documents", "-name", new_file).splitlines()
-    wait_for(lambda: len(saved_paths()) == 1)
-    path, = saved_paths()
-    wait_for(lambda: int(shell("stat", "-c", "%s", path)) > 0)
+    path = saved_document(new_file)
     report = json.loads(shell("cat", path))
     assert report["schema"] == "dd-pocket-personal-registry-v3"
     assert {

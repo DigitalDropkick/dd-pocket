@@ -54,6 +54,15 @@ def choose_file(name):
 def conflict_fixture(name, document):
     local_document(name, json.dumps(document).encode(), "application/json")
 
+def saved_document(name):
+    """Resolve one exact, nonempty SAF export on the disposable device."""
+    def matches():
+        return shell("find", "/sdcard/Download", "/sdcard/Documents", "-name", name).splitlines()
+    wait_for(lambda: len(matches()) == 1)
+    path, = matches()
+    wait_for(lambda: int(shell("stat", "-c", "%s", path)) > 0)
+    return path
+
 def local_document(name, contents, mime_type):
     # Inserting into MediaStore also indexes the document for Android's local file picker.
     uri=shell("content","insert","--uri","content://media/external_primary/downloads",
