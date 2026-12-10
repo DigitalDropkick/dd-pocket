@@ -19,7 +19,9 @@ class History(unittest.TestCase):
         class Source:
             def __init__(self):
                 self.calls=0
-                self.raw=b'asset_identity|626C65|41|7665726966696564|30\nasset_identity|77696669|43|7665726966696564|31\n'
+                self.raw=(b'asset|78|42656E6368\n'
+                          b'asset_identity|626C65|41|78|7665726966696564|30\n'
+                          b'asset_identity|77696669|43|78|7665726966696564|31\n')
             def command(self,cmd,**kwargs):
                 self.calls+=1
                 return (sha(self.raw)+'  -\n').encode() if cmd.endswith('| sha256sum') else self.raw
@@ -32,6 +34,7 @@ class History(unittest.TestCase):
             {'kind':'note','key':'review/home/ble|B','after':'reviewed'}]}))]
         with tempfile.TemporaryDirectory() as folder,contextlib.closing(connect(folder)) as db:
             context_index(db,'i',data)
+            self.assertEqual(json.loads(db.execute("SELECT body FROM context WHERE kind='asset'").fetchone()[0])['name'],'Bench')
             self.assertEqual(db.execute('SELECT address,status FROM registry_status ORDER BY address').fetchall(),
                              [('A','verified equipment association'),('C','disputed equipment assignment')])
             self.assertEqual(db.execute('SELECT site,address FROM review_status').fetchall(),[('home','B')])
@@ -69,3 +72,41 @@ class History(unittest.TestCase):
             context_index(db,'i',d);context_index(db,'i',d)
             self.assertEqual(db.execute('SELECT session,site FROM association').fetchall(),[('home-x','home')])
             self.assertEqual(db.execute('SELECT site,lo,hi FROM segment').fetchall(),[('car',1000,2000)])
+
+    def test_home_days_incremental_late_readings_and_reviewed_moves(self):
+        import datetime as dt
+        import home_signals
+        start=int(dt.datetime.fromisoformat('2026-03-08T04:59:57+00:00').timestamp()*1000)
+        with tempfile.TemporaryDirectory() as folder,contextlib.closing(connect(folder)) as db:
+            def add(seq,t,source,category,session='home-run'):
+                item=record(seq,session,t)
+                item['source']=source
+                item['measurement']['retained_original']['class']=category
+                if source=='Native Wi-Fi':
+                    item['measurement']['retained_original']['survey']='held'
+                write_block(db,packed(item).encode())
+            db.execute("INSERT INTO association VALUES('synthetic-install','home-run','home','fixture')")
+            db.execute("INSERT INTO association VALUES('synthetic-install','capture/held','home','fixture')")
+            add(1,start+4000,'Bluetooth LE','advertisement')
+            add(2,start+5000,'Android Wi-Fi','platform_cache')
+            add(3,start+6000,'Native Wi-Fi','beacon','native-only')
+            add(4,start+7000,'Android Wi-Fi','platform_update')
+            add(5,start+8000,'Bluetooth LE','historical_import')
+            home_signals.project(db,'synthetic-install')
+            self.assertEqual(db.execute('SELECT sum(samples) FROM home_signal_day').fetchone()[0],3)
+            add(6,start,'Bluetooth LE','advertisement')
+            home_signals.project(db,'synthetic-install')
+            home_signals.project(db,'synthetic-install')
+            self.assertEqual(db.execute("SELECT day,samples FROM home_signal_day WHERE protocol='ble' ORDER BY day").fetchall(),
+                [('2026-03-07',1),('2026-03-08',1)])
+            db.commit()
+            with self.assertRaises(RuntimeError), db:
+                db.execute("INSERT INTO segment VALUES('synthetic-install','home-run',?,?,'car')",(start,start+5000))
+                home_signals.project(db,'synthetic-install')
+                raise RuntimeError('interrupted transaction')
+            self.assertEqual(db.execute('SELECT sum(samples) FROM home_signal_day').fetchone()[0],4)
+            with db:
+                db.execute("UPDATE association SET site='car' WHERE session='home-run'")
+                home_signals.project(db,'synthetic-install')
+            self.assertEqual(db.execute('SELECT source,samples FROM home_signal_day').fetchall(),[('Native Wi-Fi',1)])
+            self.assertEqual(db.execute('SELECT count(*) FROM reading').fetchone()[0],6)

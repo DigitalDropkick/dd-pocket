@@ -1241,3 +1241,14 @@ features:
     evidence: ["docs/validation/home-history.md","DEVICE.md"]
     limitations: "Unmapped references stay available for review. Environmental presence and owner-verified equipment remain separate."
     status: partial
+  - id: "station.home-signal-history"
+    profile: field
+    purpose: "Project dated Home measurements and their reviewed equipment context to the private station for cross-day review."
+    entry_points: ["MeshDeck → Home signals", "Pocket → Device ID → Compare record", "Baseline Manager → Select equipment interfaces"]
+    implementation: ["tools/pocket_sync/home_signals.py","tools/pocket_sync/history_pull.py","tools/pocket_sync/install-history.sh"]
+    automated: ["tests/e2e/test_history_store.py"]
+    emulator: "Separate station-side feature using the existing owner-signed Android workflows."
+    physical: "Controlled near-away-return enrollment still needs the operator and an independently identifiable owned device."
+    evidence: ["docs/validation/home-history.md"]
+    limitations: "The daily chart counts measured addresses by protocol. RSSI changes and recurrence cannot establish ownership."
+    status: partial

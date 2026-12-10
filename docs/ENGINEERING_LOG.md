@@ -230,3 +230,7 @@ The installed code 25 hardware results and unsigned code 26 emulator results are
 ## 2026-12-07 · Receiver visibility and repeating coverage development
 
 The field guide distinguishes Android BLE ScanRecord availability from durable survey recording. The two foreground BLE callbacks previously hardcoded the screen state. Both now sample the receiver's interactivity. The live chart, graph drill-down, camera overlay, authorized coverage cycles and GPS footprint view use the existing collectors. Local unit and build gates passed. The release remains pending hardware acceptance. The cumulative site calculation continues from this checkpoint.
+
+## December 10 · Home signals and enrollment evidence
+
+The station had reviewed classification and site membership but lacked the physical asset names needed for drilldown. The optional history sync now includes the registry asset name and scoped link. A rebuildable table reconciles measured daily identities, bounded incremental writes and changes to reviewed site assignments. Synthetic tests covered late readings, dates across an Eastern midnight, capture-only native Wi-Fi, cache exclusion, interrupted transactions and reassignment. The mobile collection and signing code did not change. [Enrollment and rollback](validation/home-history.md#home-signal-history-and-equipment-confirmation)

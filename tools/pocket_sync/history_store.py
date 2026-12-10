@@ -8,6 +8,8 @@ import time
 import zlib
 from pathlib import Path
 
+import home_signals
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS installation(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS block(id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, data BLOB NOT NULL);
@@ -65,7 +67,7 @@ def connect(folder):
     if db.execute('PRAGMA journal_mode=DELETE').fetchone()[0].lower() != 'delete':
         db.close()
         raise ValueError('Read-only history publication is unavailable; retry after current readers')
-    db.executescript(SCHEMA)
+    db.executescript(SCHEMA + home_signals.SCHEMA)
     return db
 
 def number(v):

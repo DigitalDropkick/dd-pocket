@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from history_store import backfill, backfill_analysis, connect, packed, sha, survey, write_block
+import home_signals
 from pocket_sync import Phone, config, write_atomic
 
 DB='/data/data/com.digitaldropkick.pocket.internal/databases/rf-field-v1.db'
@@ -24,7 +25,8 @@ TABLES={
     'site_wifi_frequency':('ref','addr','observed','mhz'),
     'field_run':('id','started','duration','sources','state','ended','measured'),
     'receiver_run':('id','started','ended','body'),
-    'asset_identity':('protocol','addr','confidence','disputed'),
+    'asset':('id','name'),
+    'asset_identity':('protocol','addr','asset_id','confidence','disputed'),
     'familiar_identity':('protocol','addr','relationship'),
 }
 
@@ -46,7 +48,7 @@ def context_snapshot(phone, previous=''):
         enc="||'|'||".join("CASE WHEN "+v+" IS NULL THEN '-' ELSE hex(CAST("+v+" AS BLOB)) END" for v in cols)
         table=kind
         if kind=='asset_identity':
-            table="""(SELECT i.protocol,i.addr,i.confidence,EXISTS(SELECT 1 FROM receipt d
+            table="""(SELECT i.protocol,i.addr,i.asset_id,i.confidence,EXISTS(SELECT 1 FROM receipt d
                  WHERE d.name='inventory-dispute/'||i.protocol||'/'||i.addr||'/'||i.asset_id) disputed
                  FROM asset_identity i)"""
         queries.append("SELECT '"+kind+"|'||"+enc+" FROM "+table+" ORDER BY "+','.join(cols))
@@ -231,6 +233,7 @@ def fetch(db,phone,batches=24,folder=None):
         if ctx is not None:
             context_index(db,inst,ctx)
             db.execute('INSERT OR REPLACE INTO context_checkpoint VALUES(?,?)',(inst,digest))
+        home_signals.project(db,inst)
         latest=db.execute("SELECT session FROM survey WHERE installation=? AND ended>0 ORDER BY ended DESC LIMIT 1",(inst,)).fetchone()
         result='catching up' if after<high else 'verified' if new else 'nothing new'
         db.execute('INSERT OR REPLACE INTO refresh VALUES(?,?,?,?)',(inst,int(time.time()*1000),result,latest[0] if latest else ''))
