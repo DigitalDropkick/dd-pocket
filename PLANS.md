@@ -1,8 +1,12 @@
 # DD Pocket field acceptance
 
+## Home history and station acceptance
+
+The signed Home USB grant, new RF reception, seal and private station history were exercised on December 10. Exercise successful Home root completion and cancellation with a verified alternate link. Keep the read-only historical projection and qualified station LoRa importer independent.
+
 ## Wi-Fi role acceptance
 
-After owner signing, update the APK and matching backend together. Repeat the Around me flow on the owner handset and import an operator-reviewed AP station entry with its actual time. [Procedure](docs/validation/wifi-roles.md)
+The December 10 update, 27-file backend verification and read-only station-list import are complete. Recheck direct observations and independently dated AP evidence after future collector changes. [Procedure](docs/validation/wifi-roles.md)
 
 ## Guided Home field acceptance
 

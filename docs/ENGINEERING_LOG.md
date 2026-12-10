@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 10 · historical source reconciliation
+
+The OnePlus showed two literal Home references and a third reference linked by a recorded grouping edit. The old reference picker required a second choice and the radio grant callback did no work. The new Home flows, canonical baseline projection and station cursor checks address those cases. The 1.1 GB handset backup also reproduced a slow cumulative scan with a full temporary sort and repeated Android cursor-window reads. Product `8a3dfd1` pages by original timestamp and row ID. The field-history sync contributions are `2234486` and `fe09136`. MeshDeck `59dbaa2` serves verified originals and separate registry confidence. [Workflow and acceptance](validation/home-history.md)
+
+The owner-signed in-place update preserved schema 13 and passed field-by-field readback for 24 original tables. The operator accepted the Android USB prompt after a single Home start. A 38-packet receiver session ended from the Home stop control. All 104 ingestion rows appeared on the private station, including three fresh packet events, three corresponding observations, and 24 GPS fixes.
+
 ## December 9 · passive Wi-Fi transmitter roles
 
 The source audit identified beacon-only sweeps, BSSID-group RSSI in legacy PCAP reports and infrastructure station rows missing from registry previews. The bounded metadata hold landed in `48d5439`. Physical tests exposed incomplete Qualcomm tune text, a bandwidth-dependent client visibility gap and Android refusing an unprivileged interface-bound ping. The corrections in `aed5deb` passed repeated completion and cancellation tests. The saved-results emulator exposed picker assumptions about the export destination and initial report-tree selection, corrected in `f81f5a1`. The three Around me views landed in `3859bf8`. Product `2e4805b` preserves reviewed station evidence across imports of older previews. Independent builds and both private field-export ZIPs verified. [Evidence and procedure](validation/wifi-roles.md)

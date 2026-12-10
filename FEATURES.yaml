@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "Physical receipts identify the signed build tested. The OnePlus runs owner-signed RC4.25 code 34, which passed the in-place update, Home cycle configuration and private context import with cold readback. The unavailable saved link was verified on code 33 and archived replay on code 31. Controlled motion and power acceptance remain open."
+evidence_scope: "Physical receipts identify the signed build tested. The OnePlus runs owner-signed RC4.28.1 code 38. The physical Home USB grant, fresh RF and GPS recording and station history passed. RC4.25 code 34 passed the in-place update, Home cycle configuration and private context import with cold readback. The unavailable saved link was verified on code 33 and archived replay on code 31. Controlled motion and power acceptance remain open."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -1216,5 +1216,28 @@ features:
     emulator: "pass · API 33 reviewed station import, cold start, exact document grant, three role views and channel-hold entry with synthetic measurements"
     physical: "partial · OnePlus and Acer verified distinct AP and client transmitters, cancellation, managed recovery and export readback through the staged backend"
     evidence: ["docs/validation/wifi-roles.md","DEVICE.md"]
-    limitations: "Signed candidate GUI and actual AP station-list corroboration pending. Single-channel reception does not enumerate all clients or verify join or stream access."
+    limitations: "Signed RC4.27 reviewed AP import and exact client detail passed on the handset. Single-channel reception does not enumerate all clients or verify join or stream access."
+    status: partial
+
+  - id: "home.field-recorders"
+    profile: field
+    purpose: "Start and seal a native USB/GPS survey or a bounded approved Wi-Fi survey from Home."
+    entry_points: ["Home → Start LoRa + GPS", "Home → Start Root Wi-Fi survey"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeReceiver.java","android/app/src/main/java/com/digitaldropkick/pocket/HomeRootSurvey.java","android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java"]
+    automated: ["tests/e2e/canonical_home.py","tests/e2e/test_channel_hold.py"]
+    emulator: "partial · missing USB and cancel before root entry"
+    physical: "partial · signed code 38 started DDM1 from Home through Android permission, recorded three fresh receptions and 24 receiver fixes, and sealed the run from Home"
+    evidence: ["docs/validation/home-history.md","DEVICE.md"]
+    limitations: "The root shortcut requires a separately verified alternate link for physical monitor entry and restoration."
+    status: partial
+  - id: "baseline.canonical-history"
+    profile: field
+    purpose: "Browse one site history while preserving the original reference IDs and independently reviewed expectations."
+    entry_points: ["Home → Locations / Baselines", "New to this baseline", "Original references"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CanonicalSites.java","android/app/src/main/java/com/digitaldropkick/pocket/LocationBook.java","tools/pocket_sync/history_store.py","tools/pocket_sync/history_pull.py","tools/pocket_sync/install-history.sh"]
+    automated: ["tests/e2e/canonical_home.py","tests/e2e/test_history_store.py"]
+    emulator: "pass · upgrade, original alias provenance, deduplicated expectations, 618 preserved rows, equal-time multipage readback and two cold launches"
+    physical: "pass · signed code 38 retained 24 original tables; after cold restart one Home showed all three source references, 29 expected identities, 464 contributing surveys and 531270 measurements matching the independently exercised full copy."
+    evidence: ["docs/validation/home-history.md","DEVICE.md"]
+    limitations: "Unmapped references stay available for review. Environmental presence and owner-verified equipment remain separate."
     status: partial

@@ -1,5 +1,20 @@
 # Owner-controlled backup and rollback
 
+## RC4.28.1 recovery
+
+Keep the owner-signed code 36 APK and its original private SQLite backup. For a return from code 38 prepare an owner-signed forward recovery using version code 39 or higher from the previously installed product. Avoid clearing application data or installing an older database over acquisitions made since the checkpoint. Canonical references are additive schema-13 metadata. The exact original reference IDs, edits, frequencies and original survey links remain intact. [Station rollback and evidence](validation/home-history.md)
+
+The station web change has per-file, SHA-256-checked preimages. To restore the preceding three web deployments on ser3d, run these commands in order as the station operator with the existing web-restart privilege. Stop if a preimage check reports a later conflicting edit. The radio daemon has a separate service.
+
+```sh
+set -e
+for release in 20261210-59dbaa2 20261210-7436ba1 20261210-d86e874; do
+  python3 "$HOME/.local/share/meshdeck-web-releases/$release/publish.py" rollback
+done
+sudo /usr/bin/systemctl restart meshdeck-web.service
+systemctl is-active meshdeck-web.service
+```
+
 ## RC4.27 Around me
 
 The code-36 update uses database schema 13 with no migration. Historical reports and the reviewed registry remain usable. During staged acceptance the installed APK and backend were preserved. For an installed release, build the preceding product with a higher version code, use the same owner signer and pair it with its original backend fingerprint. Restore the installer’s prior executable backups under the normal Termux account while radio operations are idle. Retain the survey directories, recovery receipts and private registry. [Acceptance](validation/wifi-roles.md)

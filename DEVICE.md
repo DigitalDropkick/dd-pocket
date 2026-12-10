@@ -1,5 +1,15 @@
 # OnePlus 9 device record
 
+## December 10 · RC4.28.1 installed on the OnePlus
+
+Android installed code 38 over code 36 with the existing signer and retained the original installation time. The signed SHA-256 is `c1b2df463d935341ede5a99ce3dcf9a5e0d57a1129f70bea916d8d61ac85dbaf`. A consistent private SQLite backup passed verification before the update. An indexed field-by-field comparison of 24 protected tables found every original row, including 575,355 RF observations. Schema 13 was preserved.
+
+With DDM1 attached, one Home start and the operator’s Android Allow opened the radio. Home Stop and save sealed 38 packet receipts, 24 receiver fixes and one verified USB segment. Three fresh receptions, 25 historical, eight local and two MQTT events reconciled to the original packet journal. The station history showed 24 fixes and three fresh reception markers. The physical radio test recorded metadata only. [Acceptance and outstanding Wi-Fi tests](docs/validation/home-history.md)
+
+## December 10 · RC4.27 installed; canonical Home checkpoint
+
+Owner-signed code 36 replaced code 34 in place. Android kept the original installation timestamp. The private online SQLite backup passed integrity and an indexed readback of 24 tables found zero missing originals, including 575,355 observations. The 27 installed backend files matched the candidate. Android imported 16 AP station pairs and showed the reviewed Acer station entry in its directly heard client detail. Signed APK SHA-256 `296d973afab101847cd1ac84a334a5c2bf4334f0d455235f066d80e575986614`.
+
 ## December 9 · Wi-Fi channel-hold field acceptance
 
 OnePlus SSH and the independent Acer USB tether were verified. The installed build was RC4.25 code 34. A separate normal-user backend test at 80 MHz received the owned AP and Acer as distinct transmitters. Complete and cancelled records reopened and their exports verified. Managed mode, association, IP and gateway recovered. The original PAN setting was restored. A physical AP station entry and signed RC4.27 screen acceptance remain outstanding. [Measurements](docs/validation/wifi-roles.md)

@@ -1,8 +1,12 @@
 # DD Pocket release status
 
+## RC4.28.1 · unified site history and Home recorders
+
+The OnePlus runs owner-signed RC4.28.1, code 38, product `8a3dfd1`. Home started the attached USB receiver after the Android permission prompt and sealed the same survey. Its 24 receiver fixes and three fresh receptions appeared in the station history. The new release pages historical observations through the existing time index. The original three Home references resolve to a single active Home destination from the explicit grouping history. Old references, recording timestamps and station observations remain available. [Acceptance and limitations](docs/validation/home-history.md)
+
 ## RC4.27 · Around me Wi-Fi roles
 
-RC4.27 code 36, product `2e4805b`, is ready for owner signing on `feature/around-me-wifi-roles`. The OnePlus heard the selected AP and the Acer transmitting independently. Complete and cancelled holds passed managed/gateway recovery, saved-result readback and independent ZIP reconciliation. The three views and timestamped AP import passed on API 33 with synthetic evidence. The handset still runs signed RC4.25. Physical AP-list corroboration and the signed candidate’s handset GUI remain open. [Build digest, field counts and operator workflow](docs/validation/wifi-roles.md)
+RC4.27 code 36, product `2e4805b`, was owner-signed and installed in place from `feature/around-me-wifi-roles`. The OnePlus heard the selected AP and the Acer transmitting independently. Complete and cancelled holds passed managed/gateway recovery, saved-result readback and independent ZIP reconciliation. The three views and timestamped AP import passed on API 33 with synthetic evidence. On December 10 the signed handset imported the AP station list and displayed both direct-client and AP corroboration for the reviewed Acer transmitter. [Build digest, field counts and operator workflow](docs/validation/wifi-roles.md)
 
 ## RC4.26 · guided Home baseline candidate
 

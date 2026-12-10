@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Current operator goal
+
+One Home baseline across all verified source references, one Home action per field recorder, and read-only Pocket evidence inside the existing private MeshDeck Observatory.
+
 ## Identify devices that advertise an additional Wi-Fi network
 
 Show advertising, direct client transmissions and AP-reported membership as distinct evidence. Keep advertised join-security and setup clues visible even when a device is unidentified. [Operator workflow](docs/validation/wifi-roles.md)
