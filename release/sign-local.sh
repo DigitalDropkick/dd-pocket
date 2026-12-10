@@ -9,7 +9,7 @@ fi
 unsigned=$1 expected=$2 cert=$3 dest=$4
 case "${DD_POCKET_SIGN_PACKAGE:-com.digitaldropkick.pocket.internal}" in
     com.digitaldropkick.pocket.internal) code=42 ;;
-    com.digitaldropkick.pocket.sweep) code=1 ;;
+    com.digitaldropkick.pocket.sweep) code=2 ;;
     *) echo 'Unsupported application identity' >&2; exit 2 ;;
 esac
 [[ -t 0 && -t 1 ]] || { echo 'Run interactively in a private local terminal.' >&2; exit 1; }

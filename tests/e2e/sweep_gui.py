@@ -75,11 +75,11 @@ def main():
     sid=await_value(lambda:sql("SELECT id FROM field_run WHERE state='collecting' AND sources='Bluetooth LE' ORDER BY started DESC LIMIT 1"))
     assert sid in sql("SELECT name FROM receipt WHERE name LIKE "+quoted("coverage-owner/"+run+"/%"))
     now=int(shell("date","+%s"))*1000
-    addr="02:00:5E:00:53:E1"
+    addr="02:00:5e:00:53:e1"
     def fixture(key,owner,t):
         data=dict(src="Bluetooth LE",key=key,session=owner,addr=addr,at=t,name="Synthetic Sweep fixture",rssi=-48,
                   samples=1,**{"class":"advertisement"},metadata={"record_available":True,"test_marker":"unmodified public fixture"})
-        return "INSERT INTO observation(src,k,identity,t,row,sid,category,nickname,signal,radio_addr) VALUES("+",".join(quoted(s) for s in ["Bluetooth LE",key,"ble|"+addr,t,json.dumps(data),owner,"advertisement",data["name"],-48,addr])+");"
+        return "INSERT INTO observation(src,k,identity,t,row,sid,category,nickname,signal,radio_addr) VALUES("+",".join(quoted(s) for s in ["Bluetooth LE",key,"ble|"+addr,t,json.dumps(data),owner,"advertisement",data["name"],-48,addr.upper()])+");"
     keys=[sid+"/"+addr+"/"+str(now*1000000+i) for i in range(45)]
     statements="BEGIN;"+fixture(sid+"/unrelated","unrelated",now-1000)+''.join(fixture(k,sid,now-200+i) for i,k in enumerate(keys))+"COMMIT;"
     # Input via stdin avoids shell argument / Binder size limits.
@@ -93,6 +93,12 @@ def main():
     click("Explain the original fields")
     assert d(text="Reading field guide").wait(timeout=8)
     click("Done")
+    assert await_value(fixture_visible,12)
+    d(textContains="Synthetic Sweep fixture").click();click("All readings for this transmitter")
+    assert d(textContains=addr).wait(timeout=8)
+    assert d(text="Older ›").wait(timeout=8)
+    assert await_value(fixture_visible,12)
+    click("Live")
     # Keep the location/ownership boundary explicit. Opening the staged baseline never commits.
     assert await_value(fixture_visible,12)
     d(textContains="Synthetic Sweep fixture").click();click("Add to site baseline")

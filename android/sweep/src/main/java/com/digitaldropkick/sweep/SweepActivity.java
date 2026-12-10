@@ -259,7 +259,8 @@ public final class SweepActivity extends Activity {
                 u.appendQueryParameter("type", "events");
                 if (source.equals("GPS")) u.appendQueryParameter("kind", "fix");
               } else if (!source.equals("All")) u.appendQueryParameter("src", source);
-              if (!address.isEmpty()) u.appendQueryParameter("addr", address);
+              if (!address.isEmpty())
+                u.appendQueryParameter("addr", address.toUpperCase(Locale.ROOT));
               list = query(u.build());
             }
             List<JSONObject> data = list;

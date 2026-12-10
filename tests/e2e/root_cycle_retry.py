@@ -115,7 +115,8 @@ def run(apk):
         time.sleep(2)
     else:
         raise AssertionError("The same cycle did not retry its blocked GPS gate")
-    assert state["root"] == state["roundGps"] == "true"
+    assert state["root"] == state["localRoot"] == state["restrictFootprint"] == "true"
+    assert state["roundGps"] == "false", "Selecting a gate must not silently enable GPS recording"
     assert state["rootProfile"] == "dual-15"
     assert "Native Wi-Fi waiting" in state["nativeNote"]
     assert any(term in state["nativeNote"] for term in ("GPS", "outside"))
