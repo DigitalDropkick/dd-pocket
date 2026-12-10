@@ -1,0 +1,196 @@
+"""Private DD Pocket history index v1. Immutable input blocks and installation-scoped cursors."""
+import hashlib
+import json
+import math
+import os
+import sqlite3
+import time
+import zlib
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS installation(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS block(id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS reading(id INTEGER PRIMARY KEY, installation TEXT NOT NULL, cursor INTEGER NOT NULL,
+ source TEXT NOT NULL, category TEXT NOT NULL, session TEXT NOT NULL, address TEXT NOT NULL,
+ recorded INTEGER, event INTEGER, journal INTEGER, rssi REAL, receiver TEXT NOT NULL,
+ latitude REAL, longitude REAL, accuracy REAL, block INTEGER NOT NULL, offset INTEGER NOT NULL,
+ signature TEXT NOT NULL, UNIQUE(installation,cursor));
+CREATE INDEX IF NOT EXISTS by_time ON reading(recorded,id);
+CREATE INDEX IF NOT EXISTS by_event ON reading(event,id);
+CREATE INDEX IF NOT EXISTS by_session ON reading(installation,session,source,category);
+CREATE INDEX IF NOT EXISTS by_source ON reading(source,category,recorded);
+CREATE INDEX IF NOT EXISTS by_block ON reading(block);
+CREATE INDEX IF NOT EXISTS by_address ON reading(source,address,recorded);
+CREATE TABLE IF NOT EXISTS survey(installation TEXT,session TEXT,kind TEXT,started INTEGER,ended INTEGER,
+ receiver TEXT,antenna TEXT,body TEXT NOT NULL,PRIMARY KEY(installation,session,kind));
+CREATE TABLE IF NOT EXISTS native_file(installation TEXT,capture TEXT,name TEXT,digest TEXT,bytes INTEGER,
+ PRIMARY KEY(installation,capture,name));
+CREATE TABLE IF NOT EXISTS capture_reading(ident INTEGER PRIMARY KEY,capture TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS by_capture ON capture_reading(capture);
+CREATE TABLE IF NOT EXISTS association(installation TEXT,session TEXT,site TEXT,evidence TEXT,
+ PRIMARY KEY(installation,session));
+CREATE TABLE IF NOT EXISTS segment(installation TEXT,session TEXT,lo INTEGER,hi INTEGER,site TEXT, PRIMARY KEY(installation,session,lo,hi));
+CREATE TABLE IF NOT EXISTS expected(installation TEXT,site TEXT,protocol TEXT,address TEXT,
+ PRIMARY KEY(installation,site,protocol,address));
+CREATE TABLE IF NOT EXISTS registry_status(installation TEXT,protocol TEXT,address TEXT,status TEXT,
+ PRIMARY KEY(installation,protocol,address));
+CREATE TABLE IF NOT EXISTS review_status(installation TEXT,site TEXT,protocol TEXT,address TEXT,
+ PRIMARY KEY(installation,site,protocol,address));
+CREATE TABLE IF NOT EXISTS context(installation TEXT,kind TEXT,ident TEXT,body TEXT NOT NULL,
+ PRIMARY KEY(installation,kind,ident));
+CREATE TABLE IF NOT EXISTS context_checkpoint(installation TEXT PRIMARY KEY,digest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS artifact(digest TEXT PRIMARY KEY,path TEXT NOT NULL,kind TEXT NOT NULL,rows INTEGER,t INTEGER);
+CREATE TABLE IF NOT EXISTS refresh(installation TEXT PRIMARY KEY,last_success INTEGER,outcome TEXT,session TEXT);
+PRAGMA user_version=1;
+"""
+
+def packed(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def connect(folder):
+    folder = Path(folder).expanduser()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if folder.stat().st_mode & 0o077:
+        raise ValueError('Pocket history requires an owner-private directory')
+    db = sqlite3.connect(folder/'history.sqlite3', timeout=25)
+    if db.execute('pragma user_version').fetchone()[0] not in (0,1):
+        raise ValueError('Unsupported history index version')
+    # The Observatory runs with ProtectHome=read-only. WAL readers can need to
+    # create a shared-memory file after the last writer closes. A rollback
+    # journal permits a genuine read-only connection between timer runs.
+    if db.execute('PRAGMA journal_mode=DELETE').fetchone()[0].lower() != 'delete':
+        db.close()
+        raise ValueError('Read-only history publication is unavailable; retry after current readers')
+    db.executescript(SCHEMA)
+    return db
+
+def number(v):
+    return v if type(v) in (int,float) and math.isfinite(v) else None
+
+def ms(v):
+    n=number(v)
+    return int(n if n>100000000000 else n*1000) if n and n>0 else None
+
+def original(rec):
+    m=rec.get('measurement') or {}
+    return m.get('retained_original',m)
+
+def unpack(rec):
+    inst,seq=rec['record_id'].rsplit('/',1)
+    if len(inst)>80 or not inst or int(seq)!=rec['cursor'] or int(seq)<1: raise ValueError('Invalid journal identity')
+    raw=original(rec)
+    src=rec.get('source') or rec.get('kind',''); kind=rec['kind']
+    cat=raw.get('class') or rec.get('event_type') or kind
+    sid=rec.get('original_session_id')
+    if sid is None and rec.get('session_ref'): raise ValueError('Private original session ID required for history')
+    sid=sid or ''
+    j=rec.get('journal_time_ms')
+    address=raw.get('addr') or (raw.get('source') if src=='USB receiving radio' else '') or ''
+    recorded=ms(raw.get('ingested_at')) or ms(raw.get('received')) or (ms(raw.get('time')) if kind=='receiver_event' else None) or j
+    event=ms(raw.get('rx_time')) or j
+    gps=raw if src=='Handset location provider' else (raw.get('observer_gps') or raw.get('fix') or {})
+    lat=number(gps.get('lat')); lon=number(gps.get('lon'))
+    if lat is None or lon is None or abs(lat)>90 or abs(lon)>180 or gps.get('mock'): lat=lon=None
+    signature=sha(packed([kind,src,rec.get('event_type'),sid,j,raw,rec.get('removed_record_id')]).encode())
+    return (inst,int(seq),src,cat,sid,str(address).upper(),recorded,event,j,number(raw.get('rssi')),
+            raw.get('receiver_node') or '',lat,lon,number(gps.get('accuracy_m')),signature)
+
+def write_block(db, blob, compressed=False):
+    data=zlib.decompress(blob) if compressed else blob
+    if len(data)>32*1024*1024: raise ValueError('Oversize journal block')
+    lines=data.splitlines()
+    rows=[unpack(json.loads(line)) for line in lines]
+    if not rows: return 0
+    sig=sha(data)
+    db.execute('INSERT OR IGNORE INTO block(digest,data) VALUES(?,?)',(sig,blob if compressed else zlib.compress(data,3)))
+    b=db.execute('SELECT id FROM block WHERE digest=?',(sig,)).fetchone()[0]
+    n=0
+    for pos,row in enumerate(rows):
+        cur=db.execute('INSERT INTO reading(installation,cursor,source,category,session,address,recorded,event,journal,rssi,receiver,latitude,longitude,accuracy,signature,block,offset) VALUES('+','.join(['?']*17)+') ON CONFLICT(installation,cursor) DO NOTHING',(*row,b,pos))
+        if cur.rowcount:
+            n+=1
+            if row[2]=='Native Wi-Fi':
+                capture=original(json.loads(lines[pos])).get('survey')
+                if isinstance(capture,str) and capture:
+                    db.execute('INSERT INTO capture_reading VALUES(?,?)',(cur.lastrowid,capture))
+        elif db.execute('SELECT signature FROM reading WHERE installation=? AND cursor=?',row[:2]).fetchone()[0]!=row[-1]:
+            raise ValueError('Conflicting originals for the same installation and cursor')
+    if not n: db.execute('DELETE FROM block WHERE id=? AND NOT EXISTS(SELECT 1 FROM reading WHERE block=? LIMIT 1)',(b,b))
+    return n
+
+def survey(db,inst,kind,raw):
+    body=raw.get('body',{})
+    if isinstance(body,str):body=json.loads(body)
+    db.execute('INSERT OR REPLACE INTO survey VALUES(?,?,?,?,?,?,?,?)',
+               (inst,raw['id'],kind,raw.get('started'),raw.get('ended'),body.get('node',''),body.get('antenna',''),packed(raw)))
+
+def backfill_analysis(db,path,expected_sha):
+    import zipfile
+    path=Path(path).resolve()
+    with path.open('rb') as f: digest=stream_hash(f)
+    if expected_sha!=digest:raise ValueError('Analysis ZIP hash mismatch')
+    if db.execute('SELECT 1 FROM artifact WHERE digest=?',(digest,)).fetchone():return 0
+    with zipfile.ZipFile(path) as z,db:
+        names=z.namelist()
+        if len(names)!=len(set(names)) or 'records.jsonl' not in names or 'SHA256SUMS' not in names:raise ValueError('Invalid analysis archive')
+        hashes={}
+        for line in z.read('SHA256SUMS').decode().splitlines():
+            h,n=line.split(None,1);n=n.strip()
+            if len(h)!=64 or n in hashes:raise ValueError('Invalid analysis manifest')
+            hashes[n]=h
+        if set(hashes)!=set(names)-{'SHA256SUMS'}:raise ValueError('Incomplete analysis manifest')
+        for n,h in hashes.items():
+            with z.open(n) as f:
+                if stream_hash(f)!=h:raise ValueError('Analysis member hash mismatch')
+        count=0;added=0;batch=[]
+        with z.open('records.jsonl') as f:
+            for line in f:
+                r=json.loads(line)
+                if r['kind']!='removed' and 'retained_original' not in r.get('measurement',{}):
+                    raise ValueError('Private originals required to verify overlapping records')
+                count+=1;batch.append(line)
+                if len(batch)==256:added+=write_block(db,b''.join(batch));batch=[]
+            if batch:added+=write_block(db,b''.join(batch))
+        # Period and manual backfills never advance the live ingestion checkpoint.
+        db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',(digest,str(path),'analysis export',count,int(time.time()*1000)))
+        return added
+
+def backfill(db,path,expected_sha):
+    path=Path(path).resolve()
+    with path.open('rb') as f:
+        digest=hashlib.file_digest(f,'sha256').hexdigest() if hasattr(hashlib,'file_digest') else stream_hash(f)
+    if digest!=expected_sha: raise ValueError('Reference checksum mismatch')
+    if db.execute('SELECT 1 FROM artifact WHERE digest=?',(digest,)).fetchone(): return 0
+    import contextlib
+    with contextlib.closing(sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)) as src, db:
+        if src.execute('pragma integrity_check').fetchone()!=('ok',): raise ValueError('Invalid reference database')
+        count=added=0; first=None; last=0
+        index=iter(src.execute('SELECT block,offset,t,source,class,session FROM journal ORDER BY id'))
+        for b,raw in src.execute('select rowid,raw from blocks order by rowid'):
+            lines=zlib.decompress(raw).splitlines()
+            for expected_offset,line in enumerate(lines):
+                index_block,pos,t,source,category,sid=next(index)
+                if index_block!=b: raise ValueError('Reference block order mismatch')
+                r=json.loads(line); inst=r['record_id'].rsplit('/',1)[0]
+                if first is None: first=inst
+                if first!=inst or (r.get('journal_time_ms'),r.get('source'),r.get('original_session_id'))!=(t,source,sid):
+                    raise ValueError('Reference index disagrees with retained original')
+                if r['cursor']!=last+1 or pos!=expected_offset:
+                    raise ValueError('Reference is not a contiguous complete checkpoint')
+                last=r['cursor'];count+=1
+            added+=write_block(db,raw,True)
+        if next(index,None) is not None or not first or src.execute('select count(*) from journal').fetchone()[0]!=count: raise ValueError('Reference row count mismatch')
+        for kind,raw in src.execute('select kind,raw from sessions'): survey(db,first,kind,json.loads(raw))
+        if db.execute('select count(*) from reading where installation=? and cursor<=?',(first,last)).fetchone()[0]!=count: raise ValueError('History readback mismatch')
+        db.execute('INSERT INTO installation VALUES(?,?) ON CONFLICT(id) DO UPDATE SET cursor=max(cursor,excluded.cursor)',(first,last))
+        db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',(digest,str(path),'reference',count,int(time.time()*1000)))
+    return added
+
+def stream_hash(f):
+    h=hashlib.sha256()
+    for data in iter(lambda:f.read(1024*1024),b''): h.update(data)
+    return h.hexdigest()
