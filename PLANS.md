@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.28.3 handset-only beacon sweep
+
+The operator can perform the first short test after installing the signed code 40 APK and its matching backend. With the OnePlus physically in hand, enable normal Wi-Fi and choose **Home → Root Wi-Fi listening time → 10 seconds → Start Root Wi-Fi survey → Verify and start**. Check the actual saved channels, beacon count, elapsed time and restoration receipt. When starting connected, verify the return of association and IP before trying the two-minute profile. Cancel a second sweep with **Stop and restore Wi-Fi** and reopen its saved coverage and receipt. For the separate unassociated test, use a location without a joined AP and verify enabled managed Wi-Fi after the sweep. [Operator guide](docs/rc4/advanced-wifi.md)
+
 ## RC4.28.2 guarded listening on the OnePlus
 
 The owner-signed app and matching backend are installed. Both app callbacks passed. The last preflight found no verified alternate peer. For the supervised check, leave managed Wi-Fi on, connect the OnePlus to the Acer by data cable and enable USB tethering from **Home → Root Wi-Fi preflight → Open USB tethering settings**. Back in Pocket, tap **Check backend and root → Choose and verify owned peer** and verify the Acer’s address on the USB interface.

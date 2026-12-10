@@ -489,12 +489,12 @@ features:
     status: "blocked"
   - id: "offline"
     profile: "native"
-    purpose: "Configure supervised offline operation with a local restore path"
-    entry_points: ["Home → Root Wi-Fi preflight", "Advanced Wi-Fi → Choose and verify owned peer"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/dd-pocket-monitor","scripts/dd-pocket-radio-common"]
+    purpose: "Run one supervised handset-only passive beacon sweep or configure an independently reachable peer for tethered monitoring."
+    entry_points: ["Home → Start Root Wi-Fi survey", "Home → Root Wi-Fi preflight", "Advanced Wi-Fi → Choose and verify owned peer"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeRootSurvey.java","android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/monscan","scripts/dd-pocket-monitor","scripts/dd-pocket-radio-common"]
     automated: ["tests/advanced_wifi.py","tests/e2e/root_cycle_retry.py","tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
     emulator: "partial · Android setup screens and blocked start can be exercised on API 33. Bound USB peer and missing gateway are separate backend fixtures."
-    physical: "partial · on signed code 39 the app confirmed the matching backend, root and managed Wi-Fi. An unavailable saved peer blocked monitor entry. Earlier OnePlus USB tether tests to the Acer covered completed and cancelled holds. Extended listening and restoration on code 39 are pending."
+    physical: "partial · an isolated code 40 backend on the LE2115 returned handset-ready while signed code 39 reported the saved peer unavailable. The installed tools and driver stayed unchanged. The signed code 40 sweep and restoration are pending."
     evidence: ["docs/rc4/advanced-wifi.md","docs/validation/wifi-roles.md","DEVICE.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
@@ -1228,7 +1228,7 @@ features:
     emulator: "partial · API 33 kept the three-minute Home choice across two refreshes, cancelled before entry, opened USB tethering settings and retained the selected root cycle duration after restart. Earlier fixture checked missing USB."
     physical: "partial · signed code 38 started DDM1 from Home through Android permission, recorded three fresh receptions and 24 receiver fixes, and sealed the run from Home. The second run verified automatic local ZIP and station readback. The Home root guard blocked safely with an unavailable alternate."
     evidence: ["docs/validation/home-history.md","docs/rc4/advanced-wifi.md","DEVICE.md"]
-    limitations: "The root shortcut requires a separately verified alternate link for physical monitor entry and restoration."
+    limitations: "The code 40 Home beacon shortcut requires an armed local watchdog and an operator at the phone. The peer-verified controls still apply to recurring slots and channel holds. On-air Home acceptance on code 40 is pending."
     status: partial
   - id: "baseline.canonical-history"
     profile: field

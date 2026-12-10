@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 10 · handset-only beacon preflight on the LE2115
+
+On installed code 39, the signed app reported a matched backend, root access, connected managed Wi-Fi and an unusable saved Bluetooth recovery link. The new code 40 backend from product `273e7ec` was then staged in a separate private Termux prefix. Its read-only `inspect handset` returned ready with the real root, restore tools, managed driver, Android Wi-Fi, association and IP. The production prefix still matched code 39 afterward. Driver mode remained 0. This was a physical readiness check. On-air collection, cancellation and restoration from the signed code 40 Home screen remain open.
+
 ## December 10 · RC4.28.2 installed on the OnePlus
 
 Android updated the idle LE2115 from code 38 to owner-signed 0.6.0-rc4.28.2, code 39, and retained its original installation time. The installed APK matched the Acer file, SHA-256 `f84410b41e5a4a3391e06aecff5cbf42e5afd30710acbd0ec8156324595a8172`. The certificate matched the prior installed build. The normal Termux installer retained all 27 previous tools and the installed backend matched the new APK’s expected fingerprint.

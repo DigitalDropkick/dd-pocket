@@ -1,5 +1,13 @@
 # Engineering log
 
+## December 10 · phone-only passive beacon survey
+
+The owner pressed the Home root survey button on signed code 39 and received an alternate-interface IP error. Fresh handset callbacks confirmed matching tools, root access and a working managed connection. The saved Bluetooth peer was unavailable. Home and recurring jobs had shared the same network prerequisite.
+
+Product `273e7ec` gives one explicitly confirmed Home beacon survey its own local recovery policy. The collector holds its existing exclusive lock, records the starting managed state and verifies the watchdog’s process identity before Wi-Fi changes and between dwells. The watchdog can restore if the collector exits or is stuck. Its receipt is written beside the saved survey and can be reopened after the backend returns. The peer-gated collector still serves scheduled jobs and single-channel holds.
+
+Physical read-only preflight returned ready on the OnePlus. Automated fault injection exercised cancellation, collector death, an accelerated deadline with a frozen owner and a failed reassociation. The new receipt semantics passed saved-site import and duplicate protection. The disposable Android 13 upgrade, independent SQLite backup and two cold launches preserved the fixture. [Release evidence](../STATUS.md) · [Remaining hardware tests](../PLANS.md)
+
 ## December 10 · longer root Wi-Fi surveys and local recovery
 
 The installed release offered five seconds per channel for a twelve-channel sweep and two minutes on a single channel. Cycles always dispatched the two-channel quick plan. The new durations initially failed the native allowlists. Commit `60be898` carries the selected plan from Home, Advanced Wi-Fi or a cycle to the existing guarded collector and records the requested dwell separately from measured coverage. A simulated loss of the peer after the first fifteen-second dwell stopped the twelve-channel plan, preserved that dwell, and suppressed automatic inventory import. Wired setup reads local neighbor-cache candidates and saves only the selected peer after a successful interface-bound probe. Home checks the Bluetooth lease only when the saved peer uses that transport.

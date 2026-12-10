@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.28.3 handset-only beacon surveys
+
+The installed checkpoint is owner-signed code 39, product `79205405661f19cd2fd5b67c4173213901c0a4cf`, with backend fingerprint `e9762472c66bbed8126afdcfb056558460c47e1fa551c6c0034fe3986e278194`. Keep the prior kit and verified private backup. Code 40 uses schema 13. To revert an installed code 40, package the previous product as code 41 or higher, sign it with the existing owner key, and restore the verified matched code 39 tools through the normal Termux installer when idle. Preserve later surveys, app data and recovery receipts. Older receipts with no recorded recovery target require verified association and IP.
+
 ## RC4.28.2 guarded survey duration
 
 The previous Android product is `8a3dfd1`, code 38. Preserve its owner-signed APK, working 27-tool backend, guard configuration and a verified private backup before upgrading while idle. Code 39 uses schema 13 and adds a cycle-profile preference. After an installed update, use an owner-signed build of the previous product at code 40 or higher and restore its matching backend through the normal Termux installer. Its expected fingerprint is `a072ef02d7fc3edc7ae30d7723a2b5806de9844b7c46b260709462432a17a7e6`. The installer retains previous executables under `~/dd-pocket-backups/`. Keep the installed application data, later surveys and all recovery receipts.

@@ -1,5 +1,13 @@
 # DD Pocket release status
 
+## RC4.28.3 · phone-only passive beacon surveys
+
+Product `273e7ecd0a1bacee2ab5971ffe0447b20dfa80aa`, code 40. **Home → Start Root Wi-Fi survey** runs a bounded, owner-confirmed beacon sweep using the phone’s local restore tool and a detached watchdog. It skips alternate-interface lookups and network probes. The receipt records the starting recovery target and measured outcome. The twelve-channel sweeps offer two or three minutes of planned listening. Recurring slots and Advanced Wi-Fi still verify an independent peer. [Operator steps](docs/rc4/advanced-wifi.md)
+
+The worktree and clean source archive produced identical unsigned APKs, SHA-256 `a41c8be069ccc2f0a0d093866edd65500975f6dc1ee0e4ab8be586799fec136c`. Backend fingerprint `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b`. The Acer signing kit is `~/Desktop/DD-Pocket-RC4.28.3-Owner-Kit/`. The packaged tools installed into a disposable prefix and all kit hashes verified.
+
+130 JVM tests, Android lint, eight advanced-backend tests, eight saved-result tests, six native journal tests and 24 end-to-end fixtures passed. Mock hardware covered an initially connected handset, association without an address, an unassociated handset, recovery failure, cancellation, killed collector and an accelerated watchdog deadline with a frozen collector. A synthetic API 33 GUI test exercised the Home confirmation, cancellation, missing-bridge feedback and the independent recurring-slot gate. A code 39 → 40 emulator upgrade retained both fixture journals, the asset, installation identifier and export state through two cold starts. The physical OnePlus passed the new backend’s read-only preflight from an isolated prefix. The installed app is code 39. A signed code 40 capture, cancellation and restoration on the OnePlus are pending. [Handset checks](DEVICE.md) · [Field acceptance](PLANS.md) · [Rollback](docs/ROLLBACK.md)
+
 ## RC4.28.2 · longer guarded root Wi-Fi
 
 The OnePlus runs owner-signed RC4.28.2, code 39, product `79205405661f19cd2fd5b67c4173213901c0a4cf`. Home, Advanced Wi-Fi and collection cycles can request two or three minutes across twelve selected channels. A single-channel hold can request up to four minutes. Home keeps its duration controls in place during health updates. At a desk the operator can open Android USB tethering settings directly and verify the Acer as the local recovery peer. The five-minute backend stop deadline, shared radio lock and independent restore guard still apply. [Operator steps](docs/rc4/advanced-wifi.md)
