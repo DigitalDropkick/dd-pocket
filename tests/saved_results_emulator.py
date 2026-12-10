@@ -13,6 +13,7 @@ from pathlib import Path
 
 from live_radar_emulator import adb, enable_live_ui, launch, pkg, serial, shell
 from saved_results import SavedResults
+from asset_registry_emulator import saved_document
 
 
 def stage():
@@ -104,10 +105,11 @@ def main():
     if linked.info["checked"]:linked.click()
     tap("Create ZIP")
     assert ui(resourceId="com.android.documentsui:id/action_menu_select").wait(timeout=6) or ui(textMatches="(?i)save").exists
+    filename = ui(className="android.widget.EditText").get_text()
+    assert re.fullmatch(r"DD-Pocket-results-[0-9]+(?:\.zip)?",filename)
     ui(textMatches="(?i)save").click()
     expect("Local export verified with SHA-256")
-    path=shell("sh","-c","ls -t /sdcard/Download/DD-Pocket-results-*.zip | head -1")
-    assert path.startswith("/sdcard/Download/DD-Pocket-results-")
+    path=saved_document(filename if filename.endswith(".zip") else filename+".zip")
     raw=subprocess.check_output(["adb","-s",serial,"exec-out","cat",path])
     with zipfile.ZipFile(BytesIO(raw)) as z:
         m=json.loads(z.read("manifest.json"))
@@ -123,11 +125,11 @@ def main():
         assert "Success" in adb("install","-r",termux.resolve())
         shell("run-as","com.termux","mkdir","-p","files/home/DD-Pocket-Reports")
         tap("Connect saved Termux results")
-        select=ui(textMatches="(?i)use this folder")
-        if not select.wait(timeout=2) or not select.info["enabled"]:
-            drawer=ui(descriptionMatches="(?i)show roots|open navigation drawer")
-            if drawer.exists:drawer.click()
-            tap("Termux");tap("DD-Pocket-Reports")
+        # Android may remember a writable subfolder from a previous export.
+        # Select the named provider and folder even when "Use this folder" is enabled.
+        drawer=ui(descriptionMatches="(?i)show roots|open navigation drawer")
+        drawer.click(timeout=8)
+        tap("Termux");tap("DD-Pocket-Reports")
         tap("Use this folder");tap("Allow")
         def retained():
             sections=shell("dumpsys","activity","permissions").split("UriPermission{")[1:]
