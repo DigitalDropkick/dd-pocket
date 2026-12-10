@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.27 Around me
+
+The code-36 update uses database schema 13 with no migration. Historical reports and the reviewed registry remain usable. During staged acceptance the installed APK and backend were preserved. For an installed release, build the preceding product with a higher version code, use the same owner signer and pair it with its original backend fingerprint. Restore the installer’s prior executable backups under the normal Termux account while radio operations are idle. Retain the survey directories, recovery receipts and private registry. [Acceptance](validation/wifi-roles.md)
+
 ## RC4.26 guided Home experiment
 
 The working checkpoint is `555be5234ecf7d29c304b8c166818d596a2b0c3b`, owner-signed RC4.25 code 34. Code 35 uses the same application ID, signer, backend and SQLite schema 13. A guided experiment adds one private preference store, `guided-home-v1`, and ordinary source-session ownership receipts. Before installation retain a verified online SQLite backup, private preferences/files and the signed code 34 APK. Abort and save an active test before replacing the binary. Candidate decisions can be changed in the same review screen. For binary recovery build the checkpoint at a higher code than the installed app and use the owner signer. Retain the new preference file and all later observations, including partial stage sessions. [Operator procedure](validation/guided-home.md)

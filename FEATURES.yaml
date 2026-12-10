@@ -1206,3 +1206,15 @@ features:
     evidence: ["docs/validation/guided-home.md", "DEVICE.md"]
     limitations: "Each stage waits for positive operator confirmation. Reception gaps, quiet radios, cached results and randomized advertising identities limit identification. Alert delivery follows system settings."
     status: "partial"
+
+  - id: wifi.transmitter-roles
+    profile: native
+    purpose: "Distinguish advertising radios, directly heard clients and timestamped access-point station records on an authorized channel."
+    entry_points: ["Live → Around me → Wi-Fi networks and clients", "Network detail → Listen on this channel", "Asset coverage → Connected to my AP", "Saved results"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/WifiRoles.java","android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/dd_wifi_frames.py","scripts/dd_wifi_hold.py","scripts/monscan","scripts/dd-pocket-monitor","tools/asset_inventory/reconcile.py"]
+    automated: ["tests/e2e/test_channel_hold.py","tests/e2e/asset_inventory.py","tests/saved_results.py","tests/wifi_roles_emulator.py"]
+    emulator: "pass · API 33 reviewed station import, cold start, exact document grant, three role views and channel-hold entry with synthetic measurements"
+    physical: "partial · OnePlus and Acer verified distinct AP and client transmitters, cancellation, managed recovery and export readback through the staged backend"
+    evidence: ["docs/validation/wifi-roles.md","DEVICE.md"]
+    limitations: "Signed candidate GUI and actual AP station-list corroboration pending. Single-channel reception does not enumerate all clients or verify join or stream access."
+    status: partial

@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## RC4.27 · Around me Wi-Fi roles
+
+RC4.27 code 36, product `55dcc3c`, is ready for owner signing on `feature/around-me-wifi-roles`. The OnePlus heard the selected AP and the Acer transmitting independently. Complete and cancelled holds passed managed/gateway recovery, saved-result readback and independent ZIP reconciliation. The three views and timestamped AP import passed on API 33 with synthetic evidence. The handset still runs signed RC4.25. Physical AP-list corroboration and the signed candidate’s handset GUI remain open. [Build digest, field counts and operator workflow](docs/validation/wifi-roles.md)
+
 ## RC4.26 · guided Home baseline candidate
 
 A six-stage experiment reuses the Android recorders and obtains explicit confirmation before each timed interval. Counts and private exports join the actual recording sessions. Changes, weak evidence and registry roles remain separately reviewable. The initial GUI, pause/restart and export acceptance used the disposable emulator. Physical acceptance requires a signed update and a controlled 40-minute run. [Guided test](docs/validation/guided-home.md)

@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Identify devices that advertise an additional Wi-Fi network
+
+Show advertising, direct client transmissions and AP-reported membership as distinct evidence. Keep advertised join-security and setup clues visible even when a device is unidentified. [Operator workflow](docs/validation/wifi-roles.md)
+
 ## Read a recording at a glance
 
 Let an operator find a burst, quiet interval or changing identity in a saved survey and open the receiver evidence at that instant. Preserve site context and the distinction between signal changes, confirmed resting places and co-carried receiver tracks. [Replay and field acceptance](docs/validation/signal-history.md)

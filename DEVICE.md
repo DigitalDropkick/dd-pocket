@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 9 · Wi-Fi channel-hold field acceptance
+
+OnePlus SSH and the independent Acer USB tether were verified. The installed build was RC4.25 code 34. A separate normal-user backend test at 80 MHz received the owned AP and Acer as distinct transmitters. Complete and cancelled records reopened and their exports verified. Managed mode, association, IP and gateway recovered. The original PAN setting was restored. A physical AP station entry and signed RC4.27 screen acceptance remain outstanding. [Measurements](docs/validation/wifi-roles.md)
+
 ## December 7 · RC4.26 physical preflight
 
 The Acer enumerated the OnePlus on USB. Its tether interface was available, while ADB listed only the disposable emulators. The last known wireless debugging endpoint and the known USB and LAN Termux endpoints rejected connections. The registered tailnet peer showed offline at that check. The last independently verified handset release was RC4.25 code 34. The six-stage experiment has no physical measurements from this preflight. Record the signed digest, private checkpoint and original installation timestamp when handset access returns. [Guided test](docs/validation/guided-home.md)

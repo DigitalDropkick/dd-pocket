@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## Wi-Fi transmitter coverage
+
+Single-channel primary-only listening can miss clients using bonded channels. A probe search has no proven AP association. A household AP station table was unavailable during this release test. [Field measurements and remaining checks](validation/wifi-roles.md)
+
 ## RC4.24 acceptance and coverage
 
 The iPhone can be paired and its hotspot enabled while the OnePlus lacks an IPv4 address on the Bluetooth link. This occurred on the signed hardware. Use **Live → Coverage cycle → Connect my saved recovery link** to check the separately routed peer. Pocket needs that reply before scheduling a disruptive native survey. A site range or permission change does not address an unavailable link. [Paired hotspot steps](validation/nearby-rounds.md)

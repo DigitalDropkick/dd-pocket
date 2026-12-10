@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 9 · passive Wi-Fi transmitter roles
+
+The source audit identified beacon-only sweeps, BSSID-group RSSI in legacy PCAP reports and infrastructure station rows missing from registry previews. The bounded metadata hold landed in `1abcf7f`. Physical tests exposed incomplete Qualcomm tune text, a bandwidth-dependent client visibility gap and Android refusing an unprivileged interface-bound ping. The corrections in `20a08b9` passed repeated completion and cancellation tests. The saved-results emulator exposed picker assumptions about the export destination and initial report-tree selection, corrected in `0b80104`. The three Around me views landed in `4e35fec`. Product `55dcc3c` preserves reviewed station evidence across imports of older previews. Independent builds and both private field-export ZIPs verified. [Evidence and procedure](validation/wifi-roles.md)
+
 ## December 7 · guided Home experiment
 
 Hosted run `47976541429` stopped during the earlier operator-context import workflow. After selecting a synthetic file a second time, the emulator still reported Android DocumentsUI as foreground when the test tried to confirm Pocket’s review dialog. The harness now waits for picker dismissal and for the expected preview before confirming. One bounded retry only selects the same exact synthetic file if the picker still displays it. The complete import, cancellation, duplicate and conflict workflow passed at 1080 × 1920 and 1080 × 2400 on the Acer. The change affects the engineering harness only. [Regression](../tests/e2e/operator_context.py)
