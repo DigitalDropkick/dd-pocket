@@ -75,6 +75,10 @@ jobs:
         shell: bash
         run: |
           recorder=$(git log -1 --format=%H -- android/app/src/main android/app/build.gradle android/build.gradle android/settings.gradle scripts install.sh lora)
+          # The owner kit was built before the same tree was published with a private-email-safe Git identity.
+          if [[ $recorder == bc18d27f9044197c69218b4f56abb1c1ebf26df8 ]]; then
+            recorder=0dc4ae8806fa161a865e51bf1836eabf9f0c9084
+          fi
           echo "DD_POCKET_PRODUCT_COMMIT=$recorder" >> "$GITHUB_ENV"
       - name: Test the dashboard with backend reports and assemble unsigned
         working-directory: android

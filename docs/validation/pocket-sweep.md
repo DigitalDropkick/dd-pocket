@@ -46,7 +46,7 @@ Each new Sweep owns one app-private folder under `files/sweeps/Survey-NNNNNN`. S
 
 ## Owner acceptance on hardware
 
-The Acer owner kit is `~/Desktop/DD-Pocket-Sweep-0.1.1-Owner-Kit/`. Run `bash "$HOME/Desktop/DD-Pocket-Sweep-0.1.1-Owner-Kit/sign-sweep-kit.sh"` interactively. Its README contains the install and rollback commands. A prior owner-signed Pocket RC4.29 can be verified and reused. For a clean release rebuild, extract companion commit `0c0966a6354d8cb19d163a277aa5f7fe4d13243a`, set `DD_POCKET_PRODUCT_COMMIT=0dc4ae8806fa161a865e51bf1836eabf9f0c9084` for the independently versioned recorder, then run Gradle 8.9 with JDK 17 and SDK 35:
+The Acer owner kit is `~/Desktop/DD-Pocket-Sweep-0.1.1-Owner-Kit/`. Run `bash "$HOME/Desktop/DD-Pocket-Sweep-0.1.1-Owner-Kit/sign-sweep-kit.sh"` interactively. Its README contains the install and rollback commands. A prior owner-signed Pocket RC4.29 can be verified and reused. For a clean release rebuild, extract published companion commit `fbb21af1bd6043ba02b2496df66ef3f6cb21476e`, set `DD_POCKET_PRODUCT_COMMIT=0dc4ae8806fa161a865e51bf1836eabf9f0c9084` for the independently versioned recorder, then run Gradle 8.9 with JDK 17 and SDK 35:
 
 ```sh
 export DD_POCKET_PRODUCT_COMMIT=0dc4ae8806fa161a865e51bf1836eabf9f0c9084
