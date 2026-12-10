@@ -86,8 +86,8 @@ public final class AdvancedWifiActivity extends Activity {
                         + BuildConfig.VERSION_CODE);
         ui.info(
                 ui.body,
-                "Root-assisted beacon surveys and passive channel holds. The ordinary Wi-Fi and"
-                        + " Bluetooth radar is available under Live.");
+                "Use Home → Start Root Wi-Fi survey for phone-only beacon collection. This workspace"
+                        + " uses a verified recovery peer for tethered surveys and channel holds.");
         holdBssid = getIntent().getStringExtra("hold_bssid");
         holdFrequency = getIntent().getIntExtra("hold_mhz", 0);
         holdCenter = getIntent().getIntExtra("center_mhz",0);

@@ -52,7 +52,12 @@ def run(apk):
     time.sleep(13)
     tap("Start Root Wi-Fi survey")
     assert ui(textContains="15 seconds per channel").wait(timeout=4)
+    assert ui(textContains="No hotspot, tether or internet is needed.").exists
     tap("Cancel")
+    tap("Start Root Wi-Fi survey")
+    tap("Verify and start")
+    public_status = ui(textMatches="(?is).*(grant the Termux|could not reach Termux|install or open Termux|Termux command permission).*")
+    assert public_status.wait(timeout=20), "The standalone Home path should report a missing bridge locally"
     tap("Root Wi-Fi preflight")
     choose("Beacon survey profile", "2 minutes · twelve channels, dual band")
     tap("Open USB tethering settings")

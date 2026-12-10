@@ -335,9 +335,9 @@ def main(args):
                 raise ValueError("Select a native beacon survey and a valid site label.")
             if row.get("site", site) != site:
                 raise ValueError("This survey already belongs to another site. Existing history was retained.")
-            health = load_json(folder / "recovery.json")
-            stages = ("driver", "android_wifi", "association", "global_ip", "outcome")
-            if health.get("schema") != "dd-pocket-recovery-v1" or any(health.get(k) != "verified" for k in stages):
+            receipt_path = folder / "recovery.json"
+            health = load_json(receipt_path) if ordinary(receipt_path) else None
+            if not isinstance(health, dict) or health.get("outcome") != "verified":
                 raise ValueError("Recovery is unverified. This survey remains available for review and export.")
             if not ordinary(folder / "inventory.json"):
                 raise ValueError("A finalized inventory is required for site import.")

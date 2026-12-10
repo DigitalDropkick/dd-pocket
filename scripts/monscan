@@ -13,6 +13,12 @@ if [[ "${1:-}" != --authorized ]]; then
     exit 2
 fi
 shift
+handset=0
+if [[ ${1:-} == --handset-beacons ]]; then
+    handset=1
+    shift
+    [[ ${1:-} == --profile ]] || { echo "Handset mode requires a fixed beacon sweep profile." >&2; exit 2; }
+fi
 if [[ ${1:-} == --hold ]]; then
     [[ ( $# == 4 || $# == 5 ) && $2 =~ ^[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}$ && $3 =~ ^[0-9]{4}$ && $4 =~ ^[0-9]{2,3}$ ]] || exit 2
     hold=$2; frequencies=("$3"); duration=$4
@@ -86,15 +92,27 @@ finish_survey() {
     fi
     exit "$rc"
 }
-dd_begin require-managed || exit 1
+if (( handset )); then
+    dd_begin handset-beacons "${OUT##*/}" || exit 1
+else
+    dd_begin require-managed || exit 1
+fi
 trap finish_survey EXIT
 trap 'exit 129' HUP
+check_path() {
+    if (( handset )); then
+        dd_handset_guard_alive || { echo "Local Wi-Fi restoration watchdog unavailable." >&2; return 1; }
+    else
+        dd_check_recovery_path
+    fi
+}
+if (( handset )); then check_path || exit 1; fi
 dd_pending_health || exit 1
 dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi disable" 5 || exit 1
 sleep 3
 status=$(dd_root "PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/cmd wifi status" 4) || exit 1
 grep -qi "wifi is disabled" <<< "$status" || exit 1
-dd_check_recovery_path || exit 1
+check_path || exit 1
 dd_root "ip link set wlan0 down" 4 || :
 dd_root "echo 4 > /sys/module/wlan/parameters/con_mode" 4 || exit 1
 sleep 3
@@ -108,7 +126,7 @@ publish_channel() {
 failed=0
 # Selected non-DFS frequencies; not exhaustive spectrum coverage.
 for freq in "${frequencies[@]}"; do
-    dd_check_recovery_path || { echo "Alternate connection lost. Restoring managed Wi-Fi." >&2; exit 1; }
+    check_path || { echo "Recovery path lost. Restoring managed Wi-Fi." >&2; exit 1; }
     echo "Listening on $freq MHz..."
     tune="$freq"
     if [[ -n "$center" ]]; then tune="$freq 80 $center"; fi

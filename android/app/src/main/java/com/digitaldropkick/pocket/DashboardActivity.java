@@ -115,12 +115,17 @@ public final class DashboardActivity extends Activity {
     private void health(LinearLayout parent,boolean stages){
         JSONObject h=field.records[0];String outcome=v(h,"outcome","unknown");
         boolean verified="verified".equals(outcome);
-        for(String k:new String[]{"driver","android_wifi","association","global_ip"})verified&="verified".equals(v(h,k,"unknown"));
+        String target=v(h,"recovery_target","connected");
+        verified &= ("connected".equals(target)||"associated".equals(target)||"managed".equals(target))
+                && "verified".equals(v(h,"driver","unknown")) && "verified".equals(v(h,"android_wifi","unknown"))
+                && ("managed".equals(target)||"verified".equals(v(h,"association","unknown")))
+                && (!"connected".equals(target)||"verified".equals(v(h,"global_ip","unknown")));
         LinearLayout card=ui.panel(parent);card.addView(ui.text("INSTRUMENT HEALTH",12,PocketUi.MUTED,true));
         String title=h==null?"Recovery unknown":verified?"Managed Wi-Fi restored":outcome.equals("pending")?"Recovery in progress":"Recovery unverified";
         card.addView(ui.text(title,23,verified?PocketUi.ACCENT:h==null?PocketUi.INK:PocketUi.AMBER,true));
         if(h==null){ui.info(card,field.folderStatus);return;}
         ui.info(card,"Last receipt · "+ReportModel.timestamp(ReportModel.stamp(h)));
+        if(verified && !"connected".equals(target))ui.info(card,"At start · "+("managed".equals(target)?"Wi-Fi enabled with no association":"associated with no provisioned IP"));
         if(stages){
             ui.gap(card,8);
             String[][] names={{"Driver / managed mode","driver"},{"Android Wi-Fi","android_wifi"},{"Association","association"},{"Global IP","global_ip"},{"Internet reachability","internet"}};

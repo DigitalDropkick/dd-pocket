@@ -173,6 +173,19 @@ class SavedResults(unittest.TestCase):
         self.request("assign-site",row["id"],"other",ok=False)
         self.assertFalse((self.data/"baselines").exists())
 
+    def test_site_import_matches_the_starting_wifi_state(self):
+        d=self.survey(9)
+        self.run_tool("bash",self.bin/"monreport",d)
+        row=self.read("catalog")["items"][0]
+        path=d/"recovery.json"
+        h=dict(json.loads(path.read_text()),association="unverified",global_ip="unverified")
+        for target in ("connected","associated","unknown"):
+            path.write_text(json.dumps(dict(h,recovery_target=target)))
+            self.request("assign-site",row["id"],"lab",ok=False)
+        path.write_text(json.dumps(dict(h,recovery_target="managed")))
+        rows=self.read("assign-site",row["id"],"lab")["items"]
+        self.assertEqual(rows[0]["site"],"lab")
+
     def test_series_progress_does_not_export_control_state(self):
         private=self.data/"collection-sessions/session-abcdefgh/progress.json"
         private.parent.mkdir(parents=True)

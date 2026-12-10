@@ -11,6 +11,8 @@ REPO = Path(__file__).resolve().parents[1]
 FAKE_ROOT = """#!/usr/bin/env python3
 import os, sys
 c=sys.argv[2]
+if os.environ.get("ROOT_CALLS"):
+    with open(os.environ["ROOT_CALLS"],"a") as log: print(c,file=log)
 mode=os.environ.get("PEER_MODE","online")
 if c=="id -u": print("0" if mode!="noroot" else "2000")
 elif c=="ip -o link show":
@@ -40,8 +42,9 @@ elif c.startswith("/system/bin/ping -I rndis0 "):
 elif c=="cat /sys/module/wlan/parameters/con_mode": print("0")
 elif c.endswith("dev wlan0 info"): print("type managed\\ntxpower 9.00 dBm")
 elif c.endswith("cmd wifi status"): print("Wifi is enabled")
-elif c.endswith("dev wlan0 link"): print("Connected to 02:00:5e:00:53:01")
-elif c=="ip -o addr show dev wlan0 scope global": print("3: wlan0 inet 198.51.100.5/24 scope global")
+elif c.endswith("dev wlan0 link"): print("Not connected." if mode=="noap" else "Connected to 02:00:5e:00:53:01")
+elif c=="ip -o addr show dev wlan0 scope global":
+    if mode!="noap": print("3: wlan0 inet 198.51.100.5/24 scope global")
 else: sys.exit(1)
 """
 COLLECTOR = """set -eu
@@ -159,6 +162,35 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(result["requested_site"],"quiet-fixture")
         self.assertEqual(result["site_import"],"unconfirmed")
         self.assertIn("survey",result)
+
+    def test_handset_sweep_never_uses_the_saved_peer(self):
+        self.configure()
+        calls = self.base / "root-calls"
+        self.env["ROOT_CALLS"] = str(calls)
+        for mode in ("offline", "noap"):
+            checked = self.request("inspect","handset",mode=mode)
+            self.assertTrue(checked["ready"])
+            self.assertEqual(checked["recovery_mode"],"handset")
+            self.assertNotIn("peer_verified",checked)
+            sid = ("a" if mode=="offline" else "b")*32
+            row = self.request("start",sid,"handset@dual-15","fixture",mode=mode)
+            self.assertEqual((row["state"],row["recovery_mode"],row["requested_seconds"]),("complete","handset",180))
+            self.assertEqual((self.home/"fixture-args").read_text().splitlines(),
+                             ["--authorized","--handset-beacons","--profile","dual-15","--site","fixture"])
+            saved = self.request("export",sid)
+            self.assertEqual(json.loads((self.home/"DD-Pocket-Reports"/saved["file"]).read_text())["session"]["recovery_mode"],"handset")
+        self.assertNotRegex(calls.read_text(),r"ping|bt-pan|rndis|ip -o link show|route get")
+        interrupted = self.home/".local/state/dd-pocket/monitor-sessions"/sid/"session.json"
+        partial = json.loads(interrupted.read_text())
+        partial.update(state="stopped_without_recovery_receipt",recovery={})
+        interrupted.write_text(json.dumps(partial))
+        recovered = self.request("session",sid)
+        self.assertEqual((recovered["state"],recovered["recovery"]["outcome"]),("interrupted","verified"))
+        self.request("start",self.sid,"handset@hold@2412@30@02:00:5e:00:53:01",ok=False)
+        self.assertFalse(self.request("inspect","handset",mode="noroot")["ready"])
+        (self.home/".local/state/dd-pocket/active-guard").touch()
+        self.assertFalse(self.request("inspect","handset")["ready"])
+        self.assertEqual(self.request("start",self.sid,"handset@quick")["state"],"blocked")
 
     def test_bound_path_check_is_scoped_and_exported(self):
         self.request("verify-link",self.sid,"1","-","",ok=False)

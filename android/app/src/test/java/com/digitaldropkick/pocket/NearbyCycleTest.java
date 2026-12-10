@@ -5,6 +5,14 @@ import org.json.*;
 import org.junit.Test;
 
 public class NearbyCycleTest {
+    @Test public void handsetBeaconReadinessCannotAuthorizeARecurringSlot() throws Exception {
+        JSONObject local=new JSONObject().put("recovery_mode","handset").put("ready",true)
+                .put("root",true).put("tools",true).put("restore",true).put("guard_present",false);
+        assertEquals("",HomeRootSurvey.handsetProblem(local));
+        assertFalse(RoundNative.ready(local,false,false,0));
+        assertTrue(HomeRootSurvey.handsetProblem(new JSONObject(local.toString()).put("guard_present",true)).contains("recovery"));
+        assertFalse(HomeRootSurvey.handsetProblem(new JSONObject(local.toString()).put("recovery_mode","peer")).isEmpty());
+    }
     private final long now=200000;
     @Test public void boundaryUsesExactFreshBleEvidenceAndCountsUniqueAssets() throws Exception {
         JSONObject ble=RfEvidence.event(RfEvidence.BLE,"a","02:00:5E:00:00:01","lab",now,"advertisement",-54,1)

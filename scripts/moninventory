@@ -35,8 +35,12 @@ if args.action == "import":
     try:
         if receipt.exists():
             health = json.loads(receipt.read_bytes())
-            if not isinstance(health, dict) or health.get("schema") != "dd-pocket-recovery-v1" or any(
-                    health.get(key) != "verified" for key in ("outcome", "driver", "android_wifi", "association", "global_ip")):
+            if not isinstance(health, dict) or health.get("schema") != "dd-pocket-recovery-v1":
+                raise ValueError("Invalid recovery receipt")
+            target = health.get("recovery_target", "connected")
+            required = {"managed": (), "associated": ("association",), "connected": ("association", "global_ip")}
+            if not isinstance(target, str) or target not in required or any(health.get(key) != "verified" for key in
+                                             ("outcome", "driver", "android_wifi", *required[target])):
                 raise ValueError("Unverified recovery stages")
     except (OSError, ValueError):
         parser.exit(1, "Recovery unverified. Partial observations remain in the survey directory.\n")

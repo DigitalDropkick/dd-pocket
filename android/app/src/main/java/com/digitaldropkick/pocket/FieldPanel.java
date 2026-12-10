@@ -85,6 +85,7 @@ final class FieldPanel {
             receiverHealth=u.label(quick,HomeReceiver.status(a,a.session()),14,RfPlot.DIM);
             Spinner rootDuration=spinner(quick,"Root Wi-Fi listening time",BeaconPlan.labels(),a.pref.getInt("home-root-time",0));
             homeRoot=new HomeRootSurvey(a);
+            u.label(quick,"Passive beacons · phone-only recovery",14,RfPlot.DIM);
             u.actions(quick,"Start Root Wi-Fi survey",()->homeRoot.begin(rootDuration.getSelectedItemPosition()),
                     "Stop and restore Wi-Fi",homeRoot::stop);
             rootHealth=u.label(quick,homeRoot.update(),14,RfPlot.DIM);

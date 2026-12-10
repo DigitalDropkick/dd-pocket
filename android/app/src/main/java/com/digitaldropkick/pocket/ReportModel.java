@@ -205,6 +205,7 @@ final class ReportModel {
             }
         }else if(schema.equals(HEALTH)){
             m.note="Recorded recovery · "+human(j.getString("outcome"))+"\nMode "+value(j,"driver_mode","unknown")+" · interface "+value(j,"interface_type","unknown")+" · TX "+power(j);
+            if(j.has("recovery_target"))m.note+="\nStarting Wi-Fi state · "+human(j.optString("recovery_target"));
             String[][] stages={{"Driver restoration","driver"},{"Android Wi-Fi","android_wifi"},{"Association","association"},{"Global IP","global_ip"},{"Internet reachability","internet"}};
             for(String[] stage:stages){String v=value(j,stage[1],"unknown");m.rows.add(new Row(stage[0],v.equals("verified")?RECORD:LIMIT,human(v),
                 "Recorded "+value(j,"ended_utc","unknown")+"\nAndroid enable request  "+value(j,"enable_request","unknown")+"\nElapsed  "+value(j,"elapsed_s","?")+" s",0));}

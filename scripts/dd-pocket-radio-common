@@ -69,10 +69,27 @@ dd_read_managed_stages() {
     fi
 }
 
+# Handset surveys restore the capabilities present before entry. Unknown initial
+# measurements cannot establish a recovery target.
+dd_handset_target() {
+    case "$driver/$android/$association/$ip" in
+        verified/verified/verified/verified) echo connected ;;
+        verified/verified/verified/unverified) echo associated ;;
+        verified/verified/unverified/unverified) echo managed ;;
+        *) return 1 ;;
+    esac
+}
+
 dd_restore() {
     local folder=${1:-} mode="" iw_bin enable_request=not_attempted driver_mode=null interface_type=unknown
     local driver=unknown android=unknown association=unknown ip=unknown power=null
     local attempt=0 start=$SECONDS outcome=unverified reason=setup records="" row="" file
+    local target=connected lease state_dir="$HOME/.local/state/dd-pocket"
+    if [[ -f "$state_dir/active-guard" ]] && read -r lease < "$state_dir/active-guard" &&
+       [[ "$lease" =~ ^guard-[[:alnum:]]{8}$ && -f "$state_dir/$lease/handset-target" ]]; then
+        read -r target < "$state_dir/$lease/handset-target" || target=connected
+        case "$target" in managed|associated|connected) ;; *) target=connected ;; esac
+    fi
     if [[ -z "$folder" ]]; then
         local state="$HOME/.local/state/dd-pocket/recoveries"
         (umask 077; mkdir -p -- "$state") || return 1
@@ -97,14 +114,16 @@ dd_restore() {
             reason=android_enable_request
             if dd_root 'PATH=/system/bin LD_PRELOAD= LD_LIBRARY_PATH= /system/bin/svc wifi enable' 3 >/dev/null; then
                 enable_request=accepted
-                echo "Waiting for managed Wi-Fi association and an IP address..."
+                echo "Verifying managed Wi-Fi against its starting state ($target)..."
                 while (( attempt < 15 && SECONDS - start < 50 )); do
                     attempt=$((attempt+1))
                     dd_read_managed_stages
                     row=$(printf '{"poll":%d,"elapsed_s":%d,"driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","tx_power_dbm":%s}' \
                         "$attempt" "$((SECONDS-start))" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power")
                     records+="${records:+,}$row"
-                    if [[ "$driver/$android/$association/$ip" == verified/verified/verified/verified ]]; then
+                    if [[ "$driver/$android" == verified/verified ]] &&
+                       { [[ "$target" == managed ]] || [[ "$association" == verified ]]; } &&
+                       { [[ "$target" != connected ]] || [[ "$ip" == verified ]]; }; then
                         outcome=verified; reason=complete; break
                     fi
                     reason=stage_timeout
@@ -118,8 +137,8 @@ dd_restore() {
             dd_read_managed_stages
         fi
     fi
-    if ! (umask 077; printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"%s","reason":"%s","elapsed_s":%d,"enable_request":"%s","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s,"polls":[%s]}\n' \
-            "$(date -u +%FT%TZ)" "$outcome" "$reason" "$((SECONDS-start))" "$enable_request" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power" "$records" > "$file.tmp" && mv -- "$file.tmp" "$file"); then
+    if ! (umask 077; printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"%s","reason":"%s","recovery_target":"%s","elapsed_s":%d,"enable_request":"%s","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s,"polls":[%s]}\n' \
+            "$(date -u +%FT%TZ)" "$outcome" "$reason" "$target" "$((SECONDS-start))" "$enable_request" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power" "$records" > "$file.tmp" && mv -- "$file.tmp" "$file"); then
         echo "Recovery receipt unavailable; stop and check locally." >&2
         return 1
     fi
@@ -128,7 +147,7 @@ dd_restore() {
     echo "Driver=$driver Android_Wi-Fi=$android association=$association global_IP=$ip tx_power_dBm=$power internet=not_tested"
     if [[ "$outcome" == verified ]]; then
         dd_guard_clear || return 1
-        echo "Wi-Fi recovery verified: mode 0, managed interface, association and IP address."
+        echo "Managed Wi-Fi recovery verified for the starting state ($target)."
         return 0
     fi
     # A finished, unverified recovery leaves the lease blocked for operator review.
@@ -215,11 +234,32 @@ dd_guard_watch() {
     local fields current
     [[ "$token" =~ ^guard-[[:alnum:]]{8}$ && "$owner" =~ ^[1-9][0-9]*$ && "$born" =~ ^[0-9]+$ ]] || return 2
     [[ -d "$state/$token" && ! -L "$state/$token" ]] || return 2
+    if [[ -f "$state/$token/handset-target" ]]; then deadline=$((SECONDS+300)); fi
     dd_guard_owner_alive "$owner" "$born" || return 1
-    : > "$state/$token/ready" || return 1
+    local stat survey folder="$state/$token"
+    IFS= read -r stat < "/proc/$BASHPID/stat" || return 1
+    read -ra fields <<< "${stat##*) }"
+    printf '%s %s\n' "$BASHPID" "${fields[19]}" > "$state/$token/ready.tmp" &&
+        mv -- "$state/$token/ready.tmp" "$state/$token/ready" || return 1
     while [[ -f "$state/active-guard" ]] && read -r current < "$state/active-guard" && [[ "$current" == "$token" ]]; do
         if ! dd_guard_owner_alive "$owner" "$born"; then break; fi
-        if (( SECONDS >= deadline )); then kill -TERM "$owner" 2>/dev/null || :; break; fi
+        if (( SECONDS >= deadline )); then
+            kill -TERM "$owner" 2>/dev/null || :
+            if [[ -f "$state/$token/handset-target" ]]; then
+                local grace=$((SECONDS+90))
+                # Allow the ordinary exit trap to finish. A frozen collector must release the
+                # shared lock before the independent process can restore the radio.
+                while dd_guard_owner_alive "$owner" "$born" && (( SECONDS < grace )); do
+                    read -r current < "$state/active-guard" 2>/dev/null && [[ "$current" == "$token" ]] || return 0
+                    sleep 1
+                done
+                if dd_guard_owner_alive "$owner" "$born" && [[ -f "$state/active-guard" ]] &&
+                   read -r current < "$state/active-guard" && [[ "$current" == "$token" ]]; then
+                    kill -KILL "$owner" 2>/dev/null || :
+                fi
+            fi
+            break
+        fi
         sleep 2
     done
     [[ -f "$state/active-guard" ]] && read -r current < "$state/active-guard" && [[ "$current" == "$token" ]] || return 0
@@ -230,7 +270,20 @@ dd_guard_watch() {
     fi
     [[ -f "$state/active-guard" ]] && read -r current < "$state/active-guard" && [[ "$current" == "$token" ]] || return 0
     [[ ! -f "$state/$token/unverified" ]] || return 1
-    dd_restore "$state/$token"
+    if [[ -f "$folder/survey" ]] && read -r survey < "$folder/survey" &&
+       [[ "$survey" =~ ^[0-9]{8}-[0-9]{6}-[[:alnum:]]+$ &&
+          -d "$HOME/.local/share/dd-pocket/rf-surveys/$survey" && ! -L "$HOME/.local/share/dd-pocket/rf-surveys/$survey" ]]; then
+        folder="$HOME/.local/share/dd-pocket/rf-surveys/$survey"
+    fi
+    dd_restore "$folder"
+}
+
+dd_handset_guard_alive() {
+    local state="$HOME/.local/state/dd-pocket" token watcher born
+    [[ -n "${DD_HANDSET_LEASE:-}" && -f "$state/active-guard" ]] &&
+        read -r token < "$state/active-guard" && [[ "$token" == "$DD_HANDSET_LEASE" ]] &&
+        read -r watcher born < "$state/$token/ready" && [[ "$watcher" =~ ^[1-9][0-9]*$ && "$born" =~ ^[0-9]+$ ]] &&
+        dd_guard_owner_alive "$watcher" "$born"
 }
 
 dd_guard_arm() {
@@ -244,11 +297,20 @@ dd_guard_arm() {
     read -ra fields <<< "${stat##*) }"; born=${fields[19]}
     run=$(mktemp -d "$state/guard-XXXXXXXX") || return 1
     token=${run##*/}
+    if [[ $# == 2 ]]; then
+        case "$1" in managed|associated|connected) ;; *) return 1 ;; esac
+        [[ "$2" =~ ^[0-9]{8}-[0-9]{6}-[[:alnum:]]+$ ]] || return 1
+        printf '%s\n' "$1" > "$run/handset-target" && printf '%s\n' "$2" > "$run/survey" || return 1
+        DD_HANDSET_LEASE=$token
+    fi
     printf '%s\n' "$token" > "$state/active-guard" || return 1
     setsid bash "${BASH_SOURCE[0]}" --watch "$token" "$owner" "$born" 9>&- </dev/null >"$run/watch.log" 2>&1 &
     local i
     for ((i=0;i<20;i++)); do
-        [[ ! -f "$run/ready" ]] || return 0
+        if [[ -f "$run/ready" ]]; then
+            if [[ $# == 2 ]]; then dd_handset_guard_alive || break; fi
+            return 0
+        fi
         sleep 0.1
     done
     dd_guard_clear
@@ -274,18 +336,25 @@ dd_begin() {
         echo "Unexpected starting radio mode: $mode. Run wifiup first." >&2
         return 1
     fi
-    if [[ "${1:-}" == require-managed ]]; then
+    if [[ "${1:-}" == require-managed || "${1:-}" == handset-beacons ]]; then
         local iw_bin driver android association ip power driver_mode interface_type
         iw_bin=$(command -v iw) || return 1
         dd_read_managed_stages
-        if [[ "$driver/$android/$association/$ip" != verified/verified/verified/verified ]]; then
+        if [[ "${1:-}" == handset-beacons ]]; then
+            local target
+            target=$(dd_handset_target) || { echo "Handset recovery needs enabled, managed Wi-Fi and a known starting state." >&2; return 1; }
+        elif [[ "$driver/$android/$association/$ip" != verified/verified/verified/verified ]]; then
             dd_publish_health <(printf '{"schema":"dd-pocket-recovery-v1","ended_utc":"%s","outcome":"unverified","reason":"preflight","enable_request":"not_attempted","driver_mode":%s,"interface_type":"%s","driver":"%s","android_wifi":"%s","association":"%s","global_ip":"%s","internet":"not_tested","tx_power_dbm":%s}\n' \
                 "$(date -u +%FT%TZ)" "$driver_mode" "$interface_type" "$driver" "$android" "$association" "$ip" "$power") || :
             echo "Starting association/IP unverified. Native survey refused before any radio change." >&2
             return 1
         fi
     fi
-    dd_check_recovery_path && dd_guard_arm || return 1
+    if [[ "${1:-}" == handset-beacons ]]; then
+        dd_recovery_available && dd_guard_arm "$target" "$2" || return 1
+    else
+        dd_check_recovery_path && dd_guard_arm || return 1
+    fi
     trap dd_cleanup EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT

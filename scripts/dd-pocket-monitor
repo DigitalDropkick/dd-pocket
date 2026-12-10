@@ -131,17 +131,25 @@ def interfaces():
     return rows
 
 
-def readiness():
+def readiness(handset=False):
     root = common("""dd_root 'id -u' 4""").stdout.strip() == "0"
     restore = common("dd_recovery_available").returncode == 0
     tools = common("for t in iw tcpdump timeout python monreport; do command -v \"$t\" >/dev/null || exit 1; done").returncode == 0
-    rows = interfaces() if root else []
+    rows = interfaces() if root and not handset else []
     stages = []
     if root and tools:
         response = common('iw_bin=$(command -v iw); dd_read_managed_stages; printf "%s %s %s %s" "$driver" "$android" "$association" "$ip"', timeout=20)
         stages = response.stdout.strip().split()
     if len(stages) != 4 or not all(s in ("unknown", "verified", "unverified") for s in stages):
         stages = ["unknown"] * 4
+    guard = (STATE.parent / "active-guard").exists()
+    base = {"root": root, "restore": restore, "tools": tools, "guard_present": guard,
+            "managed": dict(zip(("driver", "android_wifi", "association", "global_ip"), stages)),
+            "checked_at": now()}
+    if handset:
+        known = stages[:2] == ["verified", "verified"] and stages[2:] in (
+            ["verified", "verified"], ["verified", "unverified"], ["unverified", "unverified"])
+        return dict(base, recovery_mode="handset", ready=root and restore and tools and not guard and known)
     pair = enrolled_peer()
     reason = "Select an alternate interface and an owned IPv4 peer."
     reachable = False
@@ -149,12 +157,8 @@ def readiness():
         probe = common('dd_check_recovery_path')
         reachable = probe.returncode == 0
         reason = "Bound route and reply verified." if reachable else (probe.stderr.strip().splitlines() or ["Alternate peer unreachable."])[-1][:180]
-    guard = (STATE.parent / "active-guard").exists()
-    return {"root": root, "restore": restore, "tools": tools, "interfaces": rows, "configured": pair,
-            "peer_verified": reachable, "peer_note": reason, "guard_present": guard,
-            "managed": dict(zip(("driver", "android_wifi", "association", "global_ip"), stages)),
-            "ready": root and restore and tools and reachable and not guard and stages == ["verified"] * 4,
-            "checked_at": now()}
+    return dict(base, recovery_mode="peer", interfaces=rows, configured=pair, peer_verified=reachable, peer_note=reason,
+                ready=root and restore and tools and reachable and not guard and stages == ["verified"] * 4)
 
 
 def configure(iface, peer):
@@ -190,7 +194,7 @@ def survey_folder(folder):
 
 
 def health(value):
-    keys = ("outcome", "driver", "android_wifi", "association", "global_ip", "internet", "ended_utc", "tx_power_dbm")
+    keys = ("outcome", "driver", "android_wifi", "association", "global_ip", "recovery_target", "internet", "ended_utc", "tx_power_dbm")
     return {k: value[k] for k in keys if k in value}
 
 
@@ -211,11 +215,13 @@ def operation_busy():
             return True
 
 
-def run_session(sid, profile, site=""):
+def run_session(sid, profile, site="", *, handset=False):
     if site and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", site):
         raise ValueError("Use a short site label with letters, numbers, underscores or dashes.")
     folder = session_folder(sid)
     hold = re.fullmatch(r"hold@([0-9]{4})@([1-9][0-9]{1,2})@([0-9a-fA-F:]{17})(?:@(5210|5775))?", profile)
+    if handset and profile not in PROFILES:
+        raise ValueError("Handset collection supports bounded passive beacon sweeps only.")
     if hold and (site or not valid_hold(hold[3], int(hold[1]), int(hold[2])) or
                  hold[4] and (int(hold[1]) - int(hold[4])) not in (-30, -10, 10, 30)):
         raise ValueError("Choose an eligible channel and valid BSSID. Site baseline import is separate.")
@@ -231,6 +237,7 @@ def run_session(sid, profile, site=""):
         folder.mkdir(mode=0o700)
         planned, dwell = (1, int(hold[2])) if hold else PROFILES[profile]
         state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(),
+                 "recovery_mode": "handset" if handset else "peer",
                  "planned": planned, "dwell_seconds": dwell, "requested_seconds": planned * dwell}
         if hold:
             state.update(profile="channel_hold", selected_bssid=hold[3].lower(), frequency_mhz=int(hold[1]))
@@ -247,7 +254,9 @@ def run_session(sid, profile, site=""):
         for event in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
             signal.signal(event, interrupt)
         try:
-            if not readiness()["ready"]:
+            if not readiness(handset)["ready"]:
+                if handset:
+                    raise ValueError("Check root, enabled managed Wi-Fi and the local recovery watchdog.")
                 raise ValueError("Readiness changed. Check root, managed Wi-Fi, the alternate peer and recovery guard.")
             if requested or (folder / "stop").exists():
                 state["state"] = "cancelled_before_entry"
@@ -261,6 +270,8 @@ def run_session(sid, profile, site=""):
                 state["stream"] = "unavailable"
             with (folder / "collector.log").open("w") as out:
                 options = ["--hold", hold[3], hold[1], hold[2]] + ([hold[4]] if hold[4] else []) if hold else ["--profile", profile] + (["--site", site] if site else [])
+                if handset:
+                    options.insert(0, "--handset-beacons")
                 child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", *options],
                                          env={**os.environ, "DD_HOLD_STOP":str(folder / "stop")},
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -331,6 +342,12 @@ def session_status(sid):
         return {"state": "unknown", "id": sid}
     actual = survey_folder(folder)
     if actual:
+        if record["state"] == "stopped_without_recovery_receipt" and record.get("recovery_mode") == "handset":
+            # A killed collector can exit before its independent watcher seals the receipt.
+            recovered = health(read(actual / "recovery.json"))
+            if recovered:
+                record["recovery"] = recovered
+                record["state"] = "interrupted" if recovered.get("outcome") == "verified" else "recovery_unverified"
         path_check=read(folder / "wifi-path.json")
         if path_check.get("session")==sid:
             record["wifi_path"]=path_check
@@ -413,11 +430,13 @@ def main(args):
         receipt["session"]=sid
         if folder:save(folder / "wifi-path.json", json.dumps(receipt))
         return receipt
-    if args == ["inspect"]:
-        return readiness()
+    if args in (["inspect"], ["inspect", "handset"]):
+        return readiness(handset=len(args) == 2)
     if len(args) == 3 and args[0] == "configure":
         return configure(*args[1:])
     if len(args) in (3, 4) and args[0] == "start":
+        if args[2].startswith("handset@"):
+            return run_session(args[1], args[2][8:], *args[3:], handset=True)
         return run_session(*args[1:])
     if len(args) == 2 and args[0] == "session":
         return session_status(args[1])
