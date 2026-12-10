@@ -87,7 +87,7 @@ public final class AdvancedWifiActivity extends Activity {
         ui.info(
                 ui.body,
                 "Use Home → Start Root Wi-Fi survey for phone-only beacon collection. This workspace"
-                        + " uses a verified recovery peer for tethered surveys and channel holds.");
+                        + " restores managed Wi-Fi locally after each bounded survey or channel hold.");
         holdBssid = getIntent().getStringExtra("hold_bssid");
         holdFrequency = getIntent().getIntExtra("hold_mhz", 0);
         holdCenter = getIntent().getIntExtra("center_mhz",0);
@@ -125,8 +125,7 @@ public final class AdvancedWifiActivity extends Activity {
         bridgeStatus = ui.info(ui.body, "");
         check = ui.button(ui.body, "Check backend and root", false, this::checkBridge);
         peer = ui.button(ui.body, "Choose and verify owned peer", false, this::choosePeer);
-        ui.info(ui.body, "At the desk, connect the OnePlus to your computer and turn on USB tethering. "
-                + "Choose the wired interface and verify your computer’s tether address. This works without internet.");
+
         tetherSettings = ui.button(ui.body, "Open USB tethering settings", false, () -> {
             try {
                 startActivity(new Intent("android.settings.TETHER_SETTINGS"));
@@ -134,6 +133,7 @@ public final class AdvancedWifiActivity extends Activity {
                 notice("Open Android Settings and search for USB tethering. Return here and tap Check backend and root.");
             }
         });
+        ui.body.removeView(peer);ui.body.removeView(tetherSettings);
         progress = ui.info(ui.body, "");
         stop =
                 ui.button(
@@ -186,9 +186,11 @@ public final class AdvancedWifiActivity extends Activity {
         ui.section(ui.body, "Backend and recovery path");
         checks = ui.info(ui.body, "");
         peerStatus = ui.info(ui.body, "");
+        peerStatus.setVisibility(android.view.View.GONE);
         LinearLayout connectionTools=ui.column();
         Button setup=ui.button(ui.body,"Show connection and recovery setup",false,()->{});
         ui.body.addView(connectionTools);
+        connectionTools.addView(peer);connectionTools.addView(tetherSettings);
         connectionTools.setVisibility(android.view.View.GONE);
         setup.setOnClickListener(
                 v -> {
@@ -454,11 +456,10 @@ public final class AdvancedWifiActivity extends Activity {
                 && pair.optString(0).matches("bt-pan|bnep[0-9]+");
     }
 
+    private void inspectRecovery() { send("inspect", "handset"); }
+
     private boolean freshReady() {
-        return ready.optBoolean("ready")
-                && (!usingRequestedPan() || (PanRecoveryService.hasIpv4()
-                    && PanRecoveryService.remaining() >= 11 * 60_000L))
-                && readyAt > 0
+        return HomeRootSurvey.handsetProblem(ready).isEmpty() && readyAt > 0
                 && SystemClock.elapsedRealtime() - readyAt < 120000;
     }
 
@@ -470,7 +471,7 @@ public final class AdvancedWifiActivity extends Activity {
         int duration = holdRequested ? HOLD_SECONDS[holdDuration.getSelectedItemPosition()] : 0;
         BeaconPlan plan = holdRequested ? null : BeaconPlan.values()[profile.getSelectedItemPosition()];
         if (holdWidth!=null) holdCenter=holdWidth.getSelectedItemPosition()==1?supportedCenter():0;
-        String selected = holdRequested ? "hold@"+holdFrequency+"@"+duration+"@"+holdBssid+(holdCenter>0?"@"+holdCenter:"") : plan.id;
+        String selected = holdRequested ? "listen@hold@"+holdFrequency+"@"+duration+"@"+holdBssid+(holdCenter>0?"@"+holdCenter:"") : "handset@"+plan.id;
         String site = holdRequested ? "" : siteLabel.getText().toString().trim();
         if(!site.isEmpty()&&!site.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")){
             siteLabel.setError("Use letters, numbers, underscores or dashes.");return;
@@ -480,7 +481,7 @@ public final class AdvancedWifiActivity extends Activity {
                 "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
                     + (holdRequested ? " Listen on "+WifiRoles.channel(holdFrequency)+" for "+duration+" seconds. Only transmitter metadata is saved."
                             : " Planned listening: " + plan.label + ", " + plan.dwellSeconds + " seconds per channel.")
-                    + " Keep the verified alternate link active and local recovery within reach."
+                    + " The phone restores managed Wi-Fi locally. No other connection is required."
                         + (site.isEmpty()
                                 ? " Save without assigning a site."
                                 : " Add the verified result to site " + site + "."),
@@ -536,7 +537,7 @@ public final class AdvancedWifiActivity extends Activity {
         if (panHadIpv4 != panIpv4) {
             panHadIpv4 = panIpv4;
             readyAt = 0;
-            if (matched && !active() && !MonitorBridge.pending(prefs, "inspect")) send("inspect");
+            if (matched && !active() && !MonitorBridge.pending(prefs, "inspect")) inspectRecovery();
         }
         for (int i = 0; i < actions.length; i++) {
             String action = actions[i];
@@ -571,7 +572,7 @@ public final class AdvancedWifiActivity extends Activity {
             matched = r.optBoolean("matched");
             message = r.optString("note", "No verified reply.");
             if (matched) {
-                if (!active()) send("inspect");
+                if (!active()) inspectRecovery();
                 send("session", id.isEmpty() ? "latest" : id);
             }
             return;
@@ -590,7 +591,7 @@ public final class AdvancedWifiActivity extends Activity {
                 break;
             case "restore":
                 restoration = r.optString("note") + " " + stages(r.optJSONObject("recovery"));
-                send("inspect");
+                inspectRecovery();
                 break;
             case "stop":
                 message = "Stop requested. Wait for the recovery receipt.";

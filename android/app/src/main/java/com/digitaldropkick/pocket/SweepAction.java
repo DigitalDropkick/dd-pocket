@@ -1,0 +1,395 @@
+package com.digitaldropkick.pocket;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.hardware.usb.*;
+import android.os.Bundle;
+import android.widget.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+/** Only a visible, same-signer companion can request these narrowly defined operations. */
+public final class SweepAction extends Activity {
+  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private RfLedger ledger;
+  private SharedPreferences settings;
+  private boolean starting;
+  private int radioId = -1;
+
+  @Override
+  public void onCreate(Bundle state) {
+    super.onCreate(state);
+    settings = getSharedPreferences("sweep-options", 0);
+    ledger = new RfLedger(this, false);
+    String action = getIntent().getStringExtra("operation");
+    if (action == null) {
+      finish();
+      return;
+    }
+    switch (action) {
+      case "start":
+        starting = true;
+        permissions();
+        break;
+      case "settings":
+        options();
+        break;
+      case "stop":
+        {
+          SharedPreferences p = Rounds.prefs(this);
+          if (p.getBoolean("sweep", false)
+              && !p.getString("id", "").isEmpty()
+              && p.getString("id", "").equals(getIntent().getStringExtra("run")))
+            startService(
+                new Intent(this, FieldCaptureService.class)
+                    .setAction(Rounds.STOP)
+                    .putExtra("sweepStop", p.getString("id", "")));
+          finish();
+          break;
+        }
+      case "baseline":
+      case "enroll":
+      case "fields":
+        identity(action);
+        break;
+      case "sites":
+        BaselineManager.open(this);
+        finish();
+        break;
+      case "capabilities":
+        capabilities();
+        break;
+      case "integration":
+        startActivity(new Intent(this, DashboardActivity.class).putExtra("page", "Integration"));
+        finish();
+        break;
+      case "rebuild":
+        worker.execute(
+            () -> {
+              try {
+                SweepSessions.repack(this, getIntent().getStringExtra("folder"));
+              } catch (Exception e) {
+                android.util.Log.e("Sweep", "Repack", e);
+              }
+              runOnUiThread(this::finish);
+            });
+        break;
+      default:
+        finish();
+    }
+  }
+
+  private void capabilities() {
+    LinearLayout f = RegistryForms.form(this);
+    for (String[] row :
+        new String[][] {
+          {
+            "Bluetooth LE",
+            "Advertisements, address and local bond clues, RSSI, advertised names, services,"
+                + " company data and public advertisement bytes when Android supplies them."
+          },
+          {
+            "Android Wi-Fi",
+            "AP BSSID and SSID, frequency, channel width, security capabilities, Wi-Fi standard and"
+                + " RSSI. Cached results retain their observation time."
+          },
+          {
+            "Root Wi-Fi",
+            "A single tuned channel receives beacons. Each row retains receiver time, BSSID,"
+                + " frequency, RSSI and its original log reference. Around me offers a separate"
+                + " scoped channel hold for client transmissions."
+          },
+          {
+            "Bluetooth Classic",
+            "An optional discovery inquiry elicits responses from discoverable devices. The last 30"
+                + " seconds of each pass are reserved for this. A busy Bluetooth link can skip it."
+          },
+          {
+            "Phone Bluetooth",
+            "Local adapter state, bonding, connection and discoverability events appear in Readings"
+                + " → Phone Bluetooth. They describe this phone."
+          },
+          {
+            "LoRa / USB",
+            "Attach a supported Meshtastic receiver. Fresh RF packets, local packets, cached nodes,"
+                + " hop metadata and receiver-link RSSI or SNR retain their classifications."
+                + " Available receiver events are in Readings."
+          },
+          {
+            "Receiver GPS",
+            "Fix time, coordinates, accuracy and other fields reported by Android. These place the"
+                + " receiving OnePlus. A missing fix leaves the observation unlocated."
+          },
+          {
+            "Additional handset hardware",
+            "NFC needs a deliberate close-range interaction. Cellular APIs can describe the modem’s"
+                + " serving and reported neighboring cells. Cameras, motion and environmental"
+                + " sensors describe the receiving phone or its surroundings. These sources are"
+                + " outside this recording cycle."
+          }
+        }) {
+      RegistryForms.text(f, row[0]);
+      RegistryForms.text(f, row[1]);
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("What each receiver measures")
+        .setView(RegistryForms.scroll(this, f))
+        .setPositiveButton("Done", (d, w) -> finish())
+        .setOnCancelListener(d -> finish())
+        .show();
+  }
+
+  private void message(String text) {
+    new AlertDialog.Builder(this)
+        .setTitle("Pocket Sweep")
+        .setMessage(text)
+        .setPositiveButton("Done", (d, w) -> finish())
+        .setOnCancelListener(d -> finish())
+        .show();
+  }
+
+  private void permissions() {
+    List<String> needed = new ArrayList<>();
+    for (String p :
+        new String[] {
+          Manifest.permission.BLUETOOTH_SCAN,
+          Manifest.permission.BLUETOOTH_CONNECT,
+          Manifest.permission.ACCESS_FINE_LOCATION
+        }) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) needed.add(p);
+    if (needed.contains(Manifest.permission.ACCESS_FINE_LOCATION))
+      needed.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+    if (needed.isEmpty()) prepare();
+    else requestPermissions(needed.toArray(new String[0]), 1);
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int n, String[] p, int[] grants) {
+    super.onRequestPermissionsResult(n, p, grants);
+    if (n == 1
+        && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED
+        && checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)
+            == PackageManager.PERMISSION_GRANTED
+        && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED) prepare();
+    else
+      message(
+          "Pocket needs Nearby devices and precise location for its Android Wi-Fi and Bluetooth"
+              + " recorders. You can grant these in Pocket’s app settings.");
+  }
+
+  private String profile() {
+    return settings.getString("plan", "dual");
+  }
+
+  private String description() {
+    BeaconPlan plan = BeaconPlan.fromId(profile());
+    return plan == null ? CustomBeaconPlan.parse(profile()).summary() : plan.label;
+  }
+
+  private void options() {
+    LinearLayout f = RegistryForms.form(this);
+    SurveyLocation location = new SurveyLocation(this, f);
+    CheckBox root = choice(f, "Root Wi-Fi beacon listening", settings.getBoolean("root", true));
+    TextView plan = RegistryForms.text(f, description());
+    Button timing = new Button(this);
+    timing.setText("Set seconds per channel");
+    f.addView(timing);
+    timing.setOnClickListener(
+        v ->
+            new ChannelDwellEditor(
+                this,
+                settings.getString("custom", CustomBeaconPlan.DEFAULT),
+                p -> {
+                  settings
+                      .edit()
+                      .putString("custom", p.profile)
+                      .putString("plan", p.profile)
+                      .apply();
+                  plan.setText(p.summary());
+                }));
+    CheckBox classic =
+        choice(
+            f,
+            "Bluetooth Classic inquiry when Bluetooth is free",
+            settings.getBoolean("classic", true));
+    CheckBox gps = choice(f, "Receiver GPS fixes", settings.getBoolean("gps", true));
+    CheckBox usb =
+        choice(
+            f, "LoRa when an authorized USB radio is attached", settings.getBoolean("usb", true));
+    new AlertDialog.Builder(this)
+        .setTitle("Receiver settings")
+        .setView(RegistryForms.scroll(this, f))
+        .setPositiveButton(
+            "Save",
+            (d, w) -> {
+              settings
+                  .edit()
+                  .putBoolean("root", root.isChecked())
+                  .putBoolean("gps", gps.isChecked())
+                  .putBoolean("usb", usb.isChecked())
+                  .putBoolean("classic", classic.isChecked())
+                  .putString("location", location.token())
+                  .apply();
+              finish();
+            })
+        .setOnCancelListener(d -> finish())
+        .show();
+  }
+
+  private CheckBox choice(LinearLayout f, String title, boolean on) {
+    CheckBox b = new CheckBox(this);
+    b.setText(title);
+    b.setChecked(on);
+    f.addView(b);
+    return b;
+  }
+
+  private void prepare() {
+    if (!starting) return;
+    if (Rounds.active(this)) {
+      message("Pocket already has a cycle running. Its readings are available in Sweep.");
+      return;
+    }
+    boolean root = settings.getBoolean("root", true);
+    if (root && RoundNative.busy(this)) {
+      message(
+          "Managed Wi-Fi recovery is still pending. Open Pocket → Advanced Wi-Fi → Stop and"
+              + " restore.");
+      return;
+    }
+    UsbManager manager = getSystemService(UsbManager.class);
+    List<UsbDevice> devices =
+        manager == null ? Collections.emptyList() : ReceiverService.radios(manager);
+    if (settings.getBoolean("usb", true) && devices.size() > 1 && radioId < 0) {
+      String[] names =
+          devices.stream()
+              .map(d -> "USB " + d.getDeviceId() + " · " + d.getProductName())
+              .toArray(String[]::new);
+      new AlertDialog.Builder(this)
+          .setTitle("Choose the receiving radio")
+          .setItems(
+              names,
+              (d, n) -> {
+                radioId = devices.get(n).getDeviceId();
+                prepare();
+              })
+          .setOnCancelListener(d -> finish())
+          .show();
+      return;
+    }
+    UsbDevice selected = null;
+    if (settings.getBoolean("usb", true))
+      for (UsbDevice device : devices)
+        if (devices.size() == 1 || device.getDeviceId() == radioId) selected = device;
+    if (selected != null && !manager.hasPermission(selected)) {
+      UsbGrant.request(this, manager, selected);
+      message("Approve the Android USB prompt, then tap Start collection again.");
+      return;
+    }
+    Intent request =
+        new Intent(this, FieldCaptureService.class)
+            .setAction(Rounds.ACTION)
+            .putExtra("cycle", 10)
+            .putExtra("minutes", 0)
+            .putExtra("sweep", true)
+            .putExtra("root", root)
+            .putExtra("localRoot", root)
+            .putExtra("rootProfile", profile())
+            .putExtra("locationChoice", settings.getString("location", ""))
+            .putExtra("classic", settings.getBoolean("classic", true))
+            .putExtra("gps", settings.getBoolean("gps", true))
+            .putExtra("usbUnavailable", settings.getBoolean("usb", true) && selected == null)
+            .putExtra("device", selected == null ? -1 : selected.getDeviceId())
+            .putExtra("radio", selected != null)
+            .putExtra(
+                "antenna",
+                getSharedPreferences("command-center", 0).getString("antenna", "mobile"));
+    Runnable go =
+        () -> {
+          starting = false;
+          try {
+            startForegroundService(request);
+            finish();
+          } catch (RuntimeException e) {
+            message("Android declined collection: " + e.getMessage());
+          }
+        };
+    if (!root) {
+      go.run();
+      return;
+    }
+    String extra =
+        FieldDashboard.linkedTree(this) == null
+            ? "\n\n"
+                + "Native originals will stay in Termux. Link DD-Pocket-Reports in Pocket"
+                + " integration to display them here and include them in your ZIP."
+            : "";
+    new AlertDialog.Builder(this)
+        .setTitle("Start offline Wi-Fi listening here?")
+        .setMessage(
+            description()
+                + " per pass. A new cycle starts every "
+                + RoundNative.cycleMinutes(10, profile())
+                + " minutes. Managed Wi-Fi pauses during each native slot. The local watchdog"
+                + " restores its starting state. The schedule runs until stopped or a safety limit"
+                + " intervenes."
+                + extra)
+        .setPositiveButton("Start authorized collection", (d, w) -> go.run())
+        .setNegativeButton("Cancel", (d, w) -> finish())
+        .setOnCancelListener(d -> finish())
+        .show();
+  }
+
+  private void identity(String mode) {
+    String src = getIntent().getStringExtra("src"), key = getIntent().getStringExtra("key");
+    if (src == null || key == null) {
+      finish();
+      return;
+    }
+    worker.execute(
+        () -> {
+          try (Cursor cur =
+              ledger
+                  .getReadableDatabase()
+                  .rawQuery(
+                      "SELECT row FROM observation WHERE src=? AND k=?", new String[] {src, key})) {
+            if (!cur.moveToFirst())
+              throw new IllegalArgumentException(
+                  "This reading has not reached the saved journal yet.");
+            JSONObject row = new JSONObject(cur.getString(0));
+            runOnUiThread(
+                () -> {
+                  if (isFinishing()) return;
+                  if ("baseline".equals(mode)) {
+                    BaselineManager.open(this, row);
+                    finish();
+                  } else if ("fields".equals(mode)) {
+                    ObservationGuide.show(this, row, this::finish);
+                  } else
+                    RegistryForms.assign(
+                        this,
+                        ledger,
+                        worker,
+                        AssetRegistry.protocol(src),
+                        row.optString("addr"),
+                        row,
+                        this::finish);
+                });
+          } catch (Exception e) {
+            runOnUiThread(() -> message(e.getMessage()));
+          }
+        });
+  }
+
+  @Override
+  protected void onDestroy() {
+    worker.execute(ledger::close);
+    worker.shutdown();
+    super.onDestroy();
+  }
+}

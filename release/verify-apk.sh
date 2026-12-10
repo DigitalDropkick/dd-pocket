@@ -8,8 +8,10 @@ mode=$1 apk=$2 pin=${3,,} code=$4
 [[ $mode == unsigned && $# == 4 || $mode == signed && $# == 5 ]] || usage
 bin=${ANDROID_BUILD_TOOLS:-${ANDROID_HOME:?Set ANDROID_HOME or ANDROID_BUILD_TOOLS}/build-tools/34.0.0}
 "$bin/zipalign" -c 4 "$apk"
+pkg=${DD_POCKET_SIGN_PACKAGE:-com.digitaldropkick.pocket.internal}
+case "$pkg" in com.digitaldropkick.pocket.internal|com.digitaldropkick.pocket.sweep) ;; *) echo "Unsupported application identity" >&2; exit 2;; esac
 badging=$("$bin/aapt" dump badging "$apk")
-[[ ${badging%%$'\n'*} == "package: name='com.digitaldropkick.pocket.internal' versionCode='$code' "* ]] || { echo "Unexpected package or version code" >&2; exit 1; }
+[[ ${badging%%$'\n'*} == "package: name='$pkg' versionCode='$code' "* ]] || { echo "Unexpected package or version code" >&2; exit 1; }
 if grep -q '^application-debuggable' <<< "$badging"; then echo 'Debuggable APK' >&2; exit 1; fi
 python3 - "$mode" "$apk" "${5:-}" <<'PY'
 import sys, zipfile
@@ -43,5 +45,5 @@ else
     certs=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]+)$/\1/p' <<< "$result")
     [[ ${certs,,} == "$pin" ]] || { echo 'Unexpected signing certificate or signer count' >&2; exit 1; }
 fi
-echo "Verified $mode internal APK, version code $code."
+echo "Verified $mode $pkg APK, version code $code."
 sha256sum -- "$apk"

@@ -1,0 +1,391 @@
+package com.digitaldropkick.pocket;
+
+import android.app.job.*;
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.*;
+import android.util.AtomicFile;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import java.util.zip.*;
+import org.json.*;
+
+/**
+ * The folder index belongs to Pocket. The source journals remain its original record of evidence.
+ */
+final class SweepSessions {
+  private static final String META = "session.json";
+
+  static File root(Context c) {
+    return new File(c.getFilesDir(), "sweeps");
+  }
+
+  static File[] folders(Context c) {
+    File[] dirs =
+        root(c).listFiles(f -> f.isDirectory() && f.getName().matches("Survey-[0-9]{6,10}"));
+    if (dirs == null) return new File[0];
+    Arrays.sort(dirs, (a, b) -> Integer.compare(number(b), number(a)));
+    return dirs;
+  }
+
+  private static int number(File dir) {
+    return Integer.parseInt(dir.getName().substring(7));
+  }
+
+  static JSONObject read(File dir) throws Exception {
+    return new JSONObject(
+        new String(new AtomicFile(new File(dir, META)).readFully(), StandardCharsets.UTF_8));
+  }
+
+  private static void write(File dir, JSONObject value) throws IOException {
+    AtomicFile target = new AtomicFile(new File(dir, META));
+    FileOutputStream out = target.startWrite();
+    try {
+      out.write(value.toString().getBytes(StandardCharsets.UTF_8));
+      target.finishWrite(out);
+    } catch (IOException e) {
+      target.failWrite(out);
+      throw e;
+    }
+  }
+
+  static synchronized void begin(Context c, String id) throws Exception {
+    File[] old = folders(c);
+    File dir =
+        new File(
+            root(c),
+            String.format(Locale.ROOT, "Survey-%06d", old.length == 0 ? 1 : number(old[0]) + 1));
+    if (!dir.mkdirs()) throw new IOException("Could not create survey directory");
+    write(
+        dir,
+        new JSONObject()
+            .put("schema", "dd-pocket-sweep-v1")
+            .put("folder", dir.getName())
+            .put("run", id)
+            .put("started", System.currentTimeMillis())
+            .put("status", "recording"));
+  }
+
+  static File find(Context c, String folder) throws FileNotFoundException {
+    if (folder == null || !folder.matches("Survey-[0-9]{6,10}"))
+      throw new FileNotFoundException("Select a saved survey");
+    File dir = new File(root(c), folder);
+    if (!dir.isDirectory()) throw new FileNotFoundException("Missing survey");
+    return dir;
+  }
+
+  static synchronized void ended(Context c, String id, String outcome) {
+    try {
+      for (File dir : folders(c)) {
+        JSONObject m = read(dir);
+        if (!id.equals(m.optString("run"))) continue;
+        SharedPreferences p = Rounds.prefs(c);
+        m.put("ended", System.currentTimeMillis())
+            .put("outcome", outcome)
+            .put("native_status", p.getString("nativeNote", ""))
+            .put("profile", p.getString("rootProfile", ""))
+            .put("classic_requested", p.getBoolean("classic", false))
+            .put("cycle_minutes", p.getInt("cycle", 10))
+            .put("root_requested", p.getBoolean("root", false))
+            .put("usb_status", p.getString("usbNote", ""))
+            .put("gps_requested", p.getBoolean("roundGps", false))
+            .put("status", "saving");
+        write(dir, m);
+        break;
+      }
+    } catch (Exception e) {
+      android.util.Log.e("Sweep", "Could not finalize survey index", e);
+    }
+    schedule(c);
+  }
+
+  static void nativeReceipt(Context c, String sid, JSONObject value) {
+    if (!sid.matches("[a-f0-9]{32}") || !sid.equals(value.optString("id"))) return;
+    // One receipt per slot; do not replace earlier recovery evidence on subsequent cycles.
+    try (RfLedger db = new RfLedger(c, false)) {
+      db.receipt("sweep-native/" + sid, value);
+    }
+  }
+
+  static void schedule(Context c) {
+    JobScheduler js = c.getSystemService(JobScheduler.class);
+    if (js.getPendingJob(841932) == null)
+      js.schedule(
+          new JobInfo.Builder(841932, new ComponentName(c, SweepSaveJob.class))
+              .setPersisted(true)
+              .setMinimumLatency(3000)
+              .setOverrideDeadline(10000)
+              .build());
+  }
+
+  static final String MEMBERS =
+      "(SELECT substr(name,length(?1)+1) FROM receipt WHERE name GLOB ?1||'*')";
+
+  static String prefix(JSONObject m) throws JSONException {
+    return "coverage-owner/" + m.getString("run") + "/";
+  }
+
+  static synchronized boolean repack(Context c, String folder) throws Exception {
+    File dir = find(c, folder);
+    JSONObject m = read(dir);
+    if (!m.has("ended")) return false;
+    write(dir, m.put("status", "saving"));
+    schedule(c);
+    return true;
+  }
+
+  private static void jsonFile(
+      ZipOutputStream zip, Map<String, String> sums, String name, String value) throws Exception {
+    member(zip, sums, name, new ByteArrayInputStream(value.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  private static void member(
+      ZipOutputStream zip, Map<String, String> sums, String name, InputStream in) throws Exception {
+    try (InputStream src = in) {
+      MessageDigest d = MessageDigest.getInstance("SHA-256");
+      SurveyExports.entry(zip, name);
+      byte[] b = new byte[65536];
+      int n;
+      while ((n = src.read(b)) != -1) {
+        zip.write(b, 0, n);
+        d.update(b, 0, n);
+      }
+      zip.closeEntry();
+      sums.put(name, SurveyExports.hex(d.digest()));
+    }
+  }
+
+  private static long rows(
+      ZipOutputStream zip,
+      Map<String, String> sums,
+      String name,
+      SQLiteDatabase db,
+      String sql,
+      String prefix)
+      throws Exception {
+    MessageDigest d = MessageDigest.getInstance("SHA-256");
+    SurveyExports.entry(zip, name);
+    DigestOutputStream out = new DigestOutputStream(zip, d);
+    long n = 0;
+    try (Cursor c = db.rawQuery(sql, new String[] {prefix})) {
+      while (c.moveToNext()) {
+        JSONObject row = RfLedger.columns(c);
+        for (String key : new String[] {"row", "body"})
+          if (row.has(key)) row.put(key, new JSONObject(row.getString(key)));
+        SurveyExports.bytes(out, row.toString());
+        n++;
+      }
+    }
+    zip.closeEntry();
+    sums.put(name, SurveyExports.hex(d.digest()));
+    return n;
+  }
+
+  static final String SELECT_OBS =
+      "SELECT o.src,o.k,o.sid,o.identity,o.t,o.row FROM observation o WHERE o.sid IN " + MEMBERS;
+  static final String SELECT_EVENTS =
+      "SELECT e.seq,e.sid,e.kind,e.t,e.row FROM session_event e WHERE e.sid IN " + MEMBERS;
+
+  private static boolean openChildren(SQLiteDatabase db, String prefix) {
+    try (Cursor c =
+        db.rawQuery(
+            "SELECT 1 FROM field_run WHERE id IN "
+                + MEMBERS
+                + " AND state='collecting' UNION ALL SELECT 1 FROM receiver_run WHERE id IN "
+                + MEMBERS
+                + " AND ended IS NULL LIMIT 1",
+            new String[] {prefix})) {
+      return c.moveToFirst();
+    }
+  }
+
+  private static String watermark(SQLiteDatabase db, String prefix) {
+    String sql =
+        "SELECT (SELECT count(*) FROM receipt WHERE name GLOB ?1||'*'),"
+            + "(SELECT count(*) FROM observation WHERE sid IN "
+            + MEMBERS
+            + "),"
+            + "(SELECT count(*) FROM session_event WHERE sid IN "
+            + MEMBERS
+            + ")";
+    try (Cursor c = db.rawQuery(sql, new String[] {prefix})) {
+      c.moveToFirst();
+      return c.getLong(0) + "/" + c.getLong(1) + "/" + c.getLong(2);
+    }
+  }
+
+  static boolean build(Context c, RfLedger ledger, File dir, JSONObject m) throws Exception {
+    String prefix = prefix(m);
+    SQLiteDatabase db = ledger.getReadableDatabase();
+    boolean grace = System.currentTimeMillis() - m.getLong("ended") < 120000L;
+    if (grace && openChildren(db, prefix)) return false;
+    List<String> natives = new ArrayList<>();
+    JSONArray gaps = new JSONArray();
+    try (Cursor cur =
+        db.rawQuery(
+            "SELECT substr(name,length(?1)+1),row FROM receipt WHERE name GLOB ?1||'*'",
+            new String[] {prefix})) {
+      while (cur.moveToNext())
+        if (RfEvidence.NATIVE.equals(new JSONObject(cur.getString(1)).optString("source")))
+          natives.add(cur.getString(0));
+    }
+    RfFeed feed = new RfFeed(c, ledger);
+    for (String sid : natives) {
+      try (InputStream in = feed.open("beacons-" + sid + ".index.json")) {
+        JSONObject index = new JSONObject(RfFeed.read(in));
+        if (Arrays.asList("starting", "listening", "restoring").contains(index.optString("state"))
+            && grace) return false;
+        long target = index.getLong("seq"), seen = -1;
+        do {
+          BeaconJournal.ingest(feed, index, false);
+          JSONObject pos =
+              ledger
+                  .queryJson("SELECT row FROM receipt WHERE name=?", "beacon-offset/" + sid)
+                  .optJSONObject(0);
+          long next = pos == null ? 0 : pos.optLong("seq");
+          if (next == seen && next < target) throw new IOException("Native journal cursor stalled");
+          seen = next;
+        } while (seen < target);
+        if (!"complete".equals(index.optString("state")))
+          gaps.put(sid + " native state " + index.optString("state"));
+      } catch (Exception ex) {
+        gaps.put(sid + " native journal unavailable: " + ex.getMessage());
+      }
+    }
+    if (openChildren(db, prefix)) gaps.put("A writer had no final receipt at export time");
+    if (m.optBoolean("root_requested") && natives.isEmpty()) gaps.put("No native session started");
+    if (m.optString("outcome").contains("partial")) gaps.put(m.optString("outcome"));
+    if (!m.optString("usb_status").isEmpty()) gaps.put(m.optString("usb_status"));
+    if (m.optBoolean("root_requested")
+        && !m.optString("native_status").isEmpty()
+        && m.optString("outcome").contains("partial")) gaps.put(m.optString("native_status"));
+    File dest = new File(dir, "evidence.zip");
+    File tmp = File.createTempFile("export-", ".part", dir);
+    try {
+      Map<String, String> sums = new LinkedHashMap<>();
+      JSONObject counts = new JSONObject();
+      try (FileOutputStream fo = new FileOutputStream(tmp);
+          ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(fo))) {
+        // The child journals are append-only. Seal against their watermarks without
+        // holding SQLite's single writer for the duration of compression.
+        String before = watermark(db, prefix);
+        counts.put(
+            "observations",
+            rows(
+                zip,
+                sums,
+                "observations.jsonl",
+                db,
+                SELECT_OBS + " ORDER BY o.sid,o.t,o.k",
+                prefix));
+        counts.put(
+            "receiver_events",
+            rows(
+                zip,
+                sums,
+                "receiver-events.jsonl",
+                db,
+                SELECT_EVENTS + " ORDER BY e.sid,e.seq",
+                prefix));
+        counts.put(
+            "field_runs",
+            rows(
+                zip,
+                sums,
+                "field-runs.jsonl",
+                db,
+                "SELECT * FROM field_run WHERE id IN " + MEMBERS,
+                prefix));
+        counts.put(
+            "receiver_runs",
+            rows(
+                zip,
+                sums,
+                "receiver-runs.jsonl",
+                db,
+                "SELECT * FROM receiver_run WHERE id IN " + MEMBERS,
+                prefix));
+        counts.put(
+            "writer_receipts",
+            rows(
+                zip,
+                sums,
+                "writer-health.jsonl",
+                db,
+                "SELECT * FROM write_health WHERE sid IN " + MEMBERS,
+                prefix));
+        rows(
+            zip,
+            sums,
+            "ownership.jsonl",
+            db,
+            "SELECT name,row FROM receipt WHERE name GLOB ?1||'*'",
+            prefix);
+        rows(
+            zip,
+            sums,
+            "native-receipts.jsonl",
+            db,
+            "SELECT name,row FROM receipt WHERE substr(name,instr(name,'/')+1) IN "
+                + MEMBERS
+                + " AND (name LIKE 'beacon-complete/%' OR name LIKE 'beacon-offset/%' OR name LIKE"
+                + " 'sweep-native/%')",
+            prefix);
+        if (!before.equals(watermark(db, prefix))) return false;
+        for (String sid : natives) {
+          InputStream in;
+          try {
+            in = feed.open("beacons-" + sid + ".zip");
+          } catch (Exception missing) {
+            if (grace && feed.tree() != null) return false;
+            gaps.put(sid + " original native files unavailable");
+            continue;
+          }
+          member(zip, sums, "native/" + sid + ".zip", in);
+        }
+        JSONObject manifest = new JSONObject(m.toString());
+        manifest.remove("status");
+        manifest.remove("sha256");
+        manifest.remove("counts");
+        manifest
+            .put("counts", counts)
+            .put("limitations", gaps)
+            .put("product_commit", BuildConfig.PRODUCT_COMMIT)
+            .put("saved_at", System.currentTimeMillis())
+            .put("receiver_coordinates", "OnePlus receiver only");
+        jsonFile(zip, sums, "manifest.json", manifest.toString(2));
+        StringBuilder lines = new StringBuilder();
+        for (Map.Entry<String, String> e : sums.entrySet())
+          lines.append(e.getValue()).append("  ").append(e.getKey()).append('\n');
+        SurveyExports.entry(zip, "SHA256SUMS");
+        zip.write(lines.toString().getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        zip.finish();
+        zip.flush();
+        fo.getFD().sync();
+      }
+      try (ZipFile z = new ZipFile(tmp)) {
+        for (Map.Entry<String, String> e : sums.entrySet())
+          if (!SurveyExports.digest(z.getInputStream(z.getEntry(e.getKey()))).equals(e.getValue()))
+            throw new IOException("Archive checksum mismatch");
+      }
+      String digest = SurveyExports.digest(new FileInputStream(tmp));
+      android.system.Os.rename(tmp.getPath(), dest.getPath());
+      write(
+          dir,
+          m.put("status", gaps.length() == 0 ? "saved" : "saved with gaps")
+              .put("counts", counts)
+              .put("limitations", gaps)
+              .put("sha256", digest));
+      return true;
+    } finally {
+      if (tmp.exists()) tmp.delete();
+    }
+  }
+
+  static void failure(File dir, JSONObject m, Exception e) throws Exception {
+    write(dir, m.put("status", "save failed").put("error", String.valueOf(e.getMessage())));
+  }
+}

@@ -54,19 +54,37 @@ final class RoundNative {
   }
 
   private String placeProblem() {
+    if (local() && p.getString("rootSite", "").isEmpty()) return "";
     ReceiverPlace site = ReceiverPlace.read(context, p.getString("rootSite", ""));
     return site == null ? "Choose an authorized receiver place" : site.gateProblem(context);
   }
 
   static boolean mayPreflight(
       long elapsed, long period, long target, long consumed, long remaining) {
-    return elapsed >= 0
-        && period > RESERVED_MS
-        && target == elapsed / period
-        && target > consumed
-        && elapsed % period >= SLOT_OFFSET
-        && elapsed % period <= period - RESERVED_MS
-        && remaining >= RESERVED_MS;
+    return fits(elapsed, period, target, consumed, remaining, SLOT_OFFSET, RESERVED_MS);
+  }
+
+  static boolean fits(long elapsed, long period, long target, long consumed, long remaining,
+                      long offset, long reserve) {
+    return elapsed >= 0 && period > reserve && target == elapsed / period && target > consumed
+        && elapsed % period >= offset && elapsed % period <= period - reserve && remaining >= reserve;
+  }
+
+  private boolean local() { return p.getBoolean("localRoot", false); }
+
+  private boolean window(long elapsed, long period, long target, long consumed, long remaining) {
+    return fits(elapsed, period, target, consumed, remaining, local() ? 10_000L : SLOT_OFFSET,
+        local() ? reserve(p.getString("rootProfile", "quick")) : RESERVED_MS);
+  }
+
+  static long reserve(String profile) {
+    if (profile != null && profile.startsWith("custom-"))
+      return CustomBeaconPlan.parse(profile).deadlineSeconds() * 1000L + Rounds.CLASSIC_WINDOW;
+    return RESERVED_MS;
+  }
+
+  static int cycleMinutes(int requested, String profile) {
+    return Math.max(requested, (int)((reserve(profile) + 60_000L + 59_999L) / 60_000L));
   }
 
   static String readinessProblem(JSONObject r, boolean held, boolean ipv4, long lease) {
@@ -196,7 +214,7 @@ final class RoundNative {
     long consumed = p.getLong("nativeIndex", -1), preflight = p.getLong("nativePreIndex", -1);
     if (!op.isEmpty()) {
       if (("bridge".equals(op) || "inspect".equals(op))
-          && !mayPreflight(elapsed, period, preflight, consumed, remaining)) {
+          && !window(elapsed, period, preflight, consumed, remaining)) {
         idle();
         if (preflight > consumed) miss(preflight);
         return "";
@@ -204,7 +222,7 @@ final class RoundNative {
       String token = p.getString("nativeRequest", "");
       if (!token.equals(bridge.getString("completed_id." + op, ""))) {
         if (now >= p.getLong("nativeAt", 0)
-            && now - p.getLong("nativeAt", 0) < MonitorBridge.timeout(op)) {
+            && now - p.getLong("nativeAt", 0) < ("start".equals(op) ? MonitorBridge.startTimeout(bridge.getString("start-profile","")) : MonitorBridge.timeout(op))) {
           if ("start".equals(op) && !placeProblem().isEmpty() && !p.getBoolean("stopSent", false))
             cancel();
           return "";
@@ -222,11 +240,14 @@ final class RoundNative {
       idle();
       try {
         if ("start".equals(op) || "session".equals(op)) {
+          if (recovered(r, id) && "start".equals(op) && p.getBoolean("sweep",false))
+            SweepSessions.nativeReceipt(context,id,r);
           if (!recovered(r, id))
             return recoverOrStop(
                 id, "Recovery unverified · " + r.optString("state", "receipt unavailable"));
           p.edit().remove("nativeId").remove("stopSent").apply();
           note(outcome(r), !"complete".equals(r.optString("state")));
+          if (local()) return "";
           try {
             checkLink(id);
           } catch (RuntimeException e) {
@@ -265,17 +286,17 @@ final class RoundNative {
             waitFor(now, r.optString("note", "backend unavailable"));
             return "";
           }
-          request("inspect");
-          note("Checking alternate link, root and restoration path", false);
+          if (local()) request("inspect", "handset"); else request("inspect");
+          note(local() ? "Checking local restoration and starting Wi-Fi state" : "Checking alternate link, root and restoration path", false);
         } else if ("inspect".equals(op)) {
-          if (p.getBoolean("cyclePan",false) && p.getLong("nativePanIndex",-1)!=index
+          if (!local() && p.getBoolean("cyclePan",false) && p.getLong("nativePanIndex",-1)!=index
               && needsLeaseRenewal(r,PanRecoveryService.held(),PanRecoveryService.hasIpv4(),PanRecoveryService.remaining())) {
             p.edit().putLong("nativePanIndex",index).apply();
             PanRecoveryService.renewHeld();
             waitFor(now,"Renewed the existing bounded Bluetooth hold · rechecking the saved peer");
             return "";
           }
-          if (p.getBoolean("cyclePan",false) && needsSavedPan(r)
+          if (!local() && p.getBoolean("cyclePan",false) && needsSavedPan(r)
               && p.getLong("nativePanIndex",-1)!=index && !PanRecoveryService.held()) {
             p.edit().putLong("nativePanIndex",index).apply();
             PanRecoveryService.requestForCycle(context,p.getString("id",""));
@@ -283,7 +304,7 @@ final class RoundNative {
             return "";
           }
           String problem =
-              readinessProblem(
+              local() ? HomeRootSurvey.handsetProblem(r) : readinessProblem(
                   r,
                   PanRecoveryService.held(),
                   PanRecoveryService.hasIpv4(),
@@ -297,8 +318,10 @@ final class RoundNative {
             waitFor(now, "Another operator action is active");
             return "";
           }
-          BeaconPlan plan = BeaconPlan.fromId(p.getString("rootProfile", BeaconPlan.QUICK.id));
-          if (plan == null) {
+          String profile = p.getString("rootProfile", BeaconPlan.QUICK.id);
+          BeaconPlan plan = BeaconPlan.fromId(profile);
+          CustomBeaconPlan custom = local() && profile.startsWith("custom-") ? CustomBeaconPlan.parse(profile) : null;
+          if (plan == null && custom == null) {
             p.edit().putString("nativeProblem", "Unsupported root survey profile").apply();
             miss(index);
             return "";
@@ -315,8 +338,8 @@ final class RoundNative {
             return "";
           }
           bridge.edit().putString("selected", next).apply();
-          request("start", next, plan.id);
-          note("Native beacon capture requested · " + plan.label + " · managed discovery paused", false);
+          request("start", next, (local() ? (p.getBoolean("sweep",false) ? "sweep@" : "handset@") : "") + profile);
+          note("Native beacon capture requested · " + (custom == null ? plan.label : custom.summary()) + " · managed discovery paused", false);
         }
       } catch (RuntimeException failure) {
         if (busy(context))
@@ -355,10 +378,10 @@ final class RoundNative {
           .remove("nativeProblem")
           .remove("nativeRetryAt")
           .apply();
-      note("Native Wi-Fi scheduled · first check 90 s into this cycle", false);
+      note("Native Wi-Fi scheduled · checking after the initial managed Wi-Fi window", false);
     }
-    if (elapsed % period < SLOT_OFFSET) return "";
-    if (!mayPreflight(elapsed, period, index, consumed, remaining)) {
+    if (elapsed % period < (local() ? 10_000L : SLOT_OFFSET)) return "";
+    if (!window(elapsed, period, index, consumed, remaining)) {
       miss(index);
       return "";
     }
@@ -368,7 +391,7 @@ final class RoundNative {
       waitFor(now, gate);
       return "";
     }
-    if (FieldDashboard.linkedTree(context) == null) {
+    if (!local() && FieldDashboard.linkedTree(context) == null) {
       waitFor(now, "Link DD-Pocket-Reports in Advanced Wi-Fi");
       return "";
     }

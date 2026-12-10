@@ -51,6 +51,7 @@ final class RfFeed {
     InputStream open(String name) throws IOException {
         if (!Arrays.asList(NAMES).contains(name)
                 && !name.matches("lora-[a-f0-9]{32}\\.jsonl")
+                && !name.matches("beacons-[a-f0-9]{32}\\.zip")
                 && !name.equals("wifi-hold-latest.json")
                 && !name.equals("beacon-stream.json")
                 && !name.matches("beacons-[a-f0-9]{32}\\.(jsonl|index\\.json)"))

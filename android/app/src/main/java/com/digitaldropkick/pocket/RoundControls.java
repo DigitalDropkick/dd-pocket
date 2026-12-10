@@ -81,7 +81,6 @@ final class RoundControls {
         BeaconPlan lastPlan=BeaconPlan.fromId(p.getString("rootProfile","quick"));
         rootPlan.setSelection(lastPlan==null?BeaconPlan.QUICK.ordinal():lastPlan.ordinal());
         rootPlan.setEnabled(preferRoot);
-        CheckBox paired=choice(f,"Reconnect my saved Bluetooth recovery link when a root slot needs it",p.getBoolean("cyclePan",true));
         if(radios.isEmpty())ui.info(f,"USB LoRa unavailable · attach a supported radio to include it.");
         TextView presetStatus=ui.info(f,"");
         Button all=ui.action("Select all interfaces",false,()->{
@@ -95,14 +94,11 @@ final class RoundControls {
         f.removeView(presetStatus);f.addView(presetStatus,3);
         if(!p.getString("lastRun","").isEmpty())
             f.addView(ui.action("Review last cycle",false,places::cycleReport),4);
-        SavedLinkCheck savedLink=new SavedLinkCheck(a,ui,f);
+        CheckBox restrict=choice(f,"Restrict root listening to my GPS footprint",p.getBoolean("restrictFootprint",false));
         TextView placeStatus=ui.info(f,"");
         Runnable refresh=()->{
             ReceiverPlace place=ReceiverPlace.selected(a);
-            if(place==null){placeStatus.setText("Choose a saved location for guarded root Wi-Fi. Other receivers can run without a footprint.");return;}
-            String problem=place.gateProblem(a);
-            placeStatus.setText("Root Wi-Fi footprint · "+place.name+" · "+(int)place.radius+" m\n"
-                    +(problem.isEmpty()?"Receiver GPS inside the footprint":problem));
+            placeStatus.setText(place==null?"No GPS footprint selected":"Root Wi-Fi footprint · "+place.name+" · "+(int)place.radius+" m");
         };
         refresh.run();
         ui.button(f,"Choose receiver place",false,()->places.open(refresh));
@@ -110,10 +106,10 @@ final class RoundControls {
             ReceiverPlace place=ReceiverPlace.selected(a);
             if(place==null)places.open(refresh);else places.radius(place,refresh);
         });
-        root.setOnCheckedChangeListener((b,on)->{rootPlan.setEnabled(on);if(on)gps.setChecked(true);});
-        ui.info(f,"Native Wi-Fi uses the root receiver on 2.4 and 5 GHz and briefly interrupts managed Wi-Fi. Readiness checks start 90 seconds into each cycle and retry every 15 seconds after a failed check. The run reserves time for capture and recovery. Cycle evidence shows the actual measurements and any condition that prevented capture.");
+        root.setOnCheckedChangeListener((b,on)->rootPlan.setEnabled(on));
+        ui.info(f,"During a root beacon slot the phone pauses managed Wi-Fi. The independent local watchdog restores its starting state. Keep normal Wi-Fi enabled before starting. GPS, internet, tethering and a paired phone are optional.");
         AlertDialog d=new AlertDialog.Builder(a).setTitle("Coverage cycle").setView(RegistryForms.scroll(a,f)).setPositiveButton("Start cycle",null).setNegativeButton("Cancel",null).create();
-        d.setOnDismissListener(ignored->{savedLink.close();closed.run();});d.show();
+        d.setOnDismissListener(ignored->closed.run());d.show();
         d.getButton(-1).setOnClickListener(v->{
             List<String> permissions=new ArrayList<>();
             for(String permission:new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION})
@@ -123,10 +119,10 @@ final class RoundControls {
             int minutes=cycle.getSelectedItemPosition()==0?10:15;
             boolean withRoot=root.isChecked(),withGps=gps.isChecked();
             BeaconPlan plan=BeaconPlan.values()[rootPlan.getSelectedItemPosition()];
-            ReceiverPlace place=ReceiverPlace.selected(a);
-            if(withRoot && place==null){places.open(refresh);return;}
-            if(withRoot && !withGps){RegistryForms.error(a,"Enable Record receiver GPS for guarded root Wi-Fi.");return;}
             if(withRoot && RoundNative.busy(a)){RegistryForms.error(a,"Previous native Wi-Fi work or a recovery guard is active. Open Advanced Wi-Fi to verify recovery first.");return;}
+            ReceiverPlace place=restrict.isChecked()?ReceiverPlace.selected(a):null;
+            if(withRoot && restrict.isChecked() && place==null){places.open(refresh);return;}
+            p.edit().putBoolean("restrictFootprint",restrict.isChecked()).apply();
             String label=antenna.getText().toString().trim();
             if(!label.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,39}")){antenna.setError("Use a short antenna name with letters, numbers, underscores or dashes.");return;}
             int deviceChoice=radio.getSelectedItemPosition();
@@ -153,13 +149,13 @@ final class RoundControls {
                     .putExtra("usbUnavailable",usbRequested && radios.isEmpty())
                     .putExtra("rootProfile",plan.id)
                     .putExtra("classic",classic.isChecked()).putExtra("radio",selected!=null).putExtra("device",selected==null?-1:selected.getDeviceId())
-                    .putExtra("antenna",label).putExtra("gps",withGps).putExtra("root",withRoot).putExtra("cyclePan",withRoot && paired.isChecked()).putExtra("rootSite",place==null?"":place.name);
+                    .putExtra("antenna",label).putExtra("gps",withGps).putExtra("root",withRoot).putExtra("localRoot",withRoot).putExtra("rootSite",place==null?"":place.name);
             Runnable go=()->{
                 try { a.startForegroundService(i);d.dismiss(); }
                 catch(RuntimeException failure){RegistryForms.error(a,"Android declined the recording service.");}
             };
-            if(withRoot)new AlertDialog.Builder(a).setTitle("Authorize recurring monitor mode at "+place.name+"?")
-                    .setMessage("Each cycle interrupts managed Wi-Fi for "+plan.label+" of planned listening, plus setup and restoration. "+(paired.isChecked()?"Pocket may request the already-paired Bluetooth network if your saved peer uses it. ":"")+"The local recovery peer must reply before capture. Internet is optional. Stop and save ends the schedule.")
+            if(withRoot)new AlertDialog.Builder(a).setTitle("Start recurring offline beacon listening?")
+                    .setMessage("Confirm you are authorized to survey here. Each cycle pauses managed Wi-Fi for "+plan.label+" plus tuning and local recovery. Stop and save ends the schedule. A failed recovery suspends collection.")
                     .setPositiveButton("Authorize this run",(dialog,w)->go.run()).setNegativeButton("Cancel",null).show();
             else go.run();
         });

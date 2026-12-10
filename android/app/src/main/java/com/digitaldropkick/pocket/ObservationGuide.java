@@ -109,7 +109,8 @@ final class ObservationGuide {
         }
     }
 
-    static void show(Activity a,JSONObject row) {
+    static void show(Activity a,JSONObject row) { show(a,row,()->{}); }
+    static void show(Activity a,JSONObject row,Runnable done) {
         List<String[]> fields=new ArrayList<>();
         flatten(row,"",fields);
         LinearLayout body=RegistryForms.form(a);
@@ -139,7 +140,7 @@ final class ObservationGuide {
                     TextView raw=new TextView(a); raw.setTypeface(Typeface.MONOSPACE); raw.setTextIsSelectable(true);
                     try {raw.setText(row.toString(2));}catch(JSONException invalid){raw.setText(row.toString());}
                     ScrollView scroll=new ScrollView(a); scroll.addView(raw);
-                    new AlertDialog.Builder(a).setTitle("Original JSON").setView(scroll).setPositiveButton("Done",null).show();
-                }).setPositiveButton("Done",null).show();
+                    new AlertDialog.Builder(a).setTitle("Original JSON").setView(scroll).setPositiveButton("Done",(dialog,which)->done.run()).setOnCancelListener(dialog->done.run()).show();
+                }).setPositiveButton("Done",(dialog,which)->done.run()).setOnCancelListener(dialog->done.run()).show();
     }
 }

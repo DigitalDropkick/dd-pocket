@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.digitaldropkick.sweep'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.digitaldropkick.pocket.sweep'
+        minSdk 31
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        manifestPlaceholders = [pocket: 'com.digitaldropkick.pocket.internal']
+        buildConfigField 'String', 'POCKET', '"com.digitaldropkick.pocket.internal"'
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            manifestPlaceholders = [pocket: 'com.digitaldropkick.pocket.internal.debug']
+            buildConfigField 'String', 'POCKET', '"com.digitaldropkick.pocket.internal.debug"'
+        }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

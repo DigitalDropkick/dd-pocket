@@ -68,7 +68,8 @@ final class ObservationWindow {
         // Scanner subscriptions can receive the same physical sample with different session
         // prefixes.
         JSONObject e = new JSONObject(raw.toString());
-        e.put("key", frameKey(raw)).put("raw_ref", raw.optString("raw_ref", raw.optString("key")));
+        e.put("key", frameKey(raw)).put("journal_key", raw.getString("key"))
+                .put("raw_ref", raw.optString("raw_ref", raw.optString("key")));
         counts[1]++;
         if (buffer.add(e)) {
             counts[2]++;

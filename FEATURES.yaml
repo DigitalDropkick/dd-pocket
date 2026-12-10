@@ -1252,3 +1252,14 @@ features:
     evidence: ["docs/validation/home-history.md"]
     limitations: "The daily chart counts measured addresses by protocol. RSSI changes and recurrence cannot establish ownership."
     status: partial
+  - id: "field.pocket-sweep"
+    profile: "field"
+    purpose: "Run operator-started continuous multi-receiver collection through the same Pocket journal and browse, classify and export complete session records."
+    entry_points: ["Pocket Sweep → Start collection", "Settings → Set seconds per channel", "Live → reading → Enroll exact interface or Add to site baseline", "Saved → Export complete ZIP"]
+    implementation: ["android/sweep/build.gradle","android/sweep/src/main/AndroidManifest.xml","android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java","android/sweep/src/main/java/com/digitaldropkick/sweep/SignalScope.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSaveJob.java","release/sign-sweep-kit.sh"]
+    automated: ["tests/e2e/sweep_gui.py","tests/e2e/test_sweep_backend.py","android/app/src/test/java/com/digitaldropkick/pocket/SweepTimingTest.java"]
+    emulator: "pass · Android 13 debug packages, signature gate, recording, radar, original fields, paging, export verification and cold readback; synthetic BLE records."
+    physical: "pending · phone features and prior local recovery inspected; owner-signed code 42 and Sweep 0.1 need physical acceptance."
+    evidence: ["docs/validation/pocket-sweep.md","DEVICE.md"]
+    limitations: "A matched signed Pocket owns the hardware; native live rows and originals require the specific read-only reports grant. Relative RSSI and receiver positions cannot establish transmitter range or bearing."
+    status: partial

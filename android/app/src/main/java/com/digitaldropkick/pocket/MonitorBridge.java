@@ -50,6 +50,7 @@ public final class MonitorBridge extends BroadcastReceiver {
     }
 
     static long startTimeout(String profile) {
+        if(profile != null && profile.startsWith("sweep@")) profile="handset@"+profile.substring(6);
         if(profile != null && profile.startsWith("handset@custom-")){
             try { return (CustomBeaconPlan.parse(profile.substring(8)).deadlineSeconds()+240L)*1000; }
             catch (IllegalArgumentException invalid) { /* Old or invalid request uses the short timeout. */ }

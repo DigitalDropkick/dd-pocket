@@ -73,24 +73,30 @@ jobs:
         run: python3 tests/e2e/asset_inventory.py
       - name: Test the dashboard with backend reports and assemble unsigned
         working-directory: android
-        run: gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+        run: gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :sweep:lintDebug :sweep:assembleRelease
       - name: Record candidate provenance
         shell: bash
         run: |
           build_tools="$ANDROID_HOME/build-tools/34.0.0"
           backend=$(bash scripts/dd-pocket-backend source-id)
-          product=$(git log -1 --format=%H -- android/app/src/main android/app/build.gradle android/build.gradle android/settings.gradle scripts install.sh lora)
+          product=$(git log -1 --format=%H -- android/app/src/main android/app/build.gradle android/sweep android/build.gradle android/settings.gradle scripts install.sh lora)
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 41
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 42
           printf '%s\n' "source_commit=$GITHUB_SHA" "product_commit=$product" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
+          sha256sum "$apk" > SHA256SUMS
+          cd "$GITHUB_WORKSPACE/android/sweep/build/outputs/apk/release"
+          apk=sweep-release-unsigned.apk
+          DD_POCKET_SIGN_PACKAGE=com.digitaldropkick.pocket.sweep ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 1
           sha256sum "$apk" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: dd-pocket-unsigned-candidate
           path: |
             android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/sweep/build/outputs/apk/release/sweep-release-unsigned.apk
+            android/sweep/build/outputs/apk/release/SHA256SUMS
             android/app/build/outputs/apk/release/candidate.txt
             android/app/build/outputs/apk/release/SHA256SUMS
           if-no-files-found: error
@@ -116,7 +122,7 @@ jobs:
           packages: 'emulator platform-tools platforms;android-35 build-tools;34.0.0 system-images;android-33;default;x86_64'
       - name: Build debug package and prepare isolated host
         run: |
-          gradle -p android --no-daemon --max-workers=2 :app:assembleDebug
+          gradle -p android --no-daemon --max-workers=2 :app:assembleDebug :sweep:assembleDebug
           mkdir -p "$RUNNER_TEMP/previous"
           git archive 8584275abb777ea6aab02bfb83815fc0c69d4861 | tar -x -C "$RUNNER_TEMP/previous"
           gradle -p "$RUNNER_TEMP/previous/android" --no-daemon --max-workers=2 :app:assembleDebug
@@ -181,3 +187,5 @@ jobs:
           adb -s "$ANDROID_SERIAL" uninstall com.digitaldropkick.pocket.internal.debug
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/migration.py "$RUNNER_TEMP/identity-checkpoint/android/app/build/outputs/apk/debug/app-debug.apk" android/app/build/outputs/apk/debug/app-debug.apk 13
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/release_gui.py android/app/build/outputs/apk/debug/app-debug.apk
+          adb -s "$ANDROID_SERIAL" install -r android/sweep/build/outputs/apk/debug/sweep-debug.apk
+          "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/sweep_gui.py

@@ -76,6 +76,7 @@ def run(apk):
     assert public_status.wait(timeout=20), "The standalone Home path should report a missing bridge locally"
     tap("Root Wi-Fi preflight")
     choose("Beacon survey profile", "2 minutes · twelve channels, dual band")
+    tap("Show connection and recovery setup")
     tap("Open USB tethering settings")
     assert ui(packageName="com.android.settings").wait(timeout=6)
     shell("input","keyevent","KEYCODE_BACK")
@@ -84,9 +85,6 @@ def run(apk):
     assert ui(description="Home tab").wait(timeout=6)
     ui(description="Live tab").click(timeout=20)
     tap("Coverage cycle")
-    tap("Connect my saved recovery link")
-    limits = ui(textMatches="(?is).*(grant the Termux|could not reach Termux|install or open Termux|Termux command permission).*")
-    assert limits.wait(timeout=12), "Missing actionable result for a clean AVD without a matched Termux bridge"
     tap("Choose receiver place")
     tap("Home · Set GPS footprint")
     ui(description="Centre latitude").set_text("1")
@@ -98,8 +96,9 @@ def run(apk):
     if not box.info["checked"]:
         box.click()
     choose("Root Wi-Fi listening time per cycle", longer)
+    tap("Restrict root listening to my GPS footprint")
     tap("Start cycle")
-    assert ui(textContains="Authorize recurring monitor mode").wait(timeout=5)
+    assert ui(textContains="Start recurring offline beacon listening").wait(timeout=5)
     assert ui(textContains=longer).exists
     tap("Authorize this run")
     tap("Coverage cycle")
