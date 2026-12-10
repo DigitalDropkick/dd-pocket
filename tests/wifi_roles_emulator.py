@@ -40,7 +40,7 @@ def main():
     go_home()
     ui(description="Home tab").click();click("Asset coverage");click("Review inventory file");choose_file(name)
     click("Review selection");click("Save reviewed")
-    wait_for(lambda: when in sql("SELECT row FROM receipt WHERE name='inventory-last-review'"))
+    wait_for(lambda: when in sql("SELECT row FROM receipt WHERE name='inventory-station-snapshot'"))
     go_home()
     now=int(time.time()*1000)
     sample=dict(first_heard_ms=now-2000,last_heard_ms=now,median_rssi_dbm=-52,samples=6,rssi_samples=6)
@@ -65,7 +65,7 @@ def main():
     assert ui(textContains="Transmitter median RSSI -52.0 dBm").wait(timeout=4)
     assert ui(textContains="AP station snapshot · "+when).wait(timeout=4)
     click("Back");click("Connected to my AP")
-    ui(textContains="AP "+ap+" · "+when).click(timeout=8)
+    ui(textContains="AP "+ap.upper()+" · "+when).click(timeout=8)
     assert ui(textContains="Source Synthetic owned AP").wait(timeout=4)
     print("PASS API 33: reviewed station-only import; cold restart; Around me transmitter rows; actual vs advertised channel, security, setup clues; row-to-hold navigation; timestamped AP corroboration. Synthetic RF.")
 

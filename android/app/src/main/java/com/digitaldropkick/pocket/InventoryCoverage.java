@@ -179,6 +179,8 @@ public final class InventoryCoverage extends Activity {
                     }
                     JSONObject m = InventoryBatch.read(db, InventoryBatch.SOURCE);
                     if (m == null) m = new JSONObject();
+                    JSONObject snapshot = InventoryBatch.read(db,InventoryBatch.STATIONS);
+                    if (snapshot!=null) m.put("station_snapshots",snapshot.getJSONArray("station_snapshots"));
                     JSONObject finalMeta = m;
                     JSONArray statuses = m.optJSONArray("sources"),
                             conflicts = m.optJSONArray("conflicts");

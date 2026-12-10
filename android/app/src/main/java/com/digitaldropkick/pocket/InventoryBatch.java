@@ -12,6 +12,7 @@ final class InventoryBatch {
     static final String SCHEMA = "dd-pocket-asset-inventory-v1";
     private static final String PREFIX = "inventory-apply/";
     static final String SOURCE = "inventory-last-review";
+    static final String STATIONS = "inventory-station-snapshot";
 
     static JSONObject bundle(JSONArray assets) throws JSONException {
         return new JSONObject().put("schema", AssetRegistry.HOST_SCHEMA).put("assets", assets);
@@ -101,6 +102,21 @@ final class InventoryBatch {
     }
 
     static void reviewSource(SQLiteDatabase db, JSONObject source) throws JSONException {
+        JSONArray incoming = source.optJSONArray("station_snapshots");
+        if (incoming != null) {
+            JSONArray rows = new JSONArray();
+            for (int i=0; i<incoming.length(); i++) {
+                JSONObject r=incoming.getJSONObject(i);
+                String client=r.getString("address"), ap=r.getString("bssid"), at=r.getString("observed");
+                String provider=r.getString("source").trim();
+                if (!WifiRoles.unicast(client) || !WifiRoles.unicast(ap) || provider.isEmpty() || at.trim().isEmpty())
+                    throw new JSONException("Station entries require a source, snapshot time, client MAC and AP BSSID");
+                rows.put(new JSONObject().put("address",client.toUpperCase(Locale.ROOT))
+                        .put("bssid",ap.toUpperCase(Locale.ROOT)).put("observed",at).put("source",provider));
+            }
+            db.execSQL("INSERT OR REPLACE INTO receipt VALUES(?,?)",new Object[]{STATIONS,
+                new JSONObject().put("station_snapshots",rows).toString()});
+        }
         JSONObject metadata = new JSONObject();
         for (String k :
                 new String[] {
@@ -110,7 +126,6 @@ final class InventoryBatch {
                     "candidates",
                     "conflicts",
                     "site_visits",
-                    "station_snapshots",
                     "dates"
                 }) if (source.has(k)) metadata.put(k, source.get(k));
         db.execSQL(

@@ -86,7 +86,7 @@ public final class AdvancedWifiActivity extends Activity {
                         + BuildConfig.VERSION_CODE);
         ui.info(
                 ui.body,
-                "Root-assisted reception of infrastructure beacons. The ordinary Wi-Fi and"
+                "Root-assisted beacon surveys and passive channel holds. The ordinary Wi-Fi and"
                         + " Bluetooth radar is available under Live.");
         holdBssid = getIntent().getStringExtra("hold_bssid");
         holdFrequency = getIntent().getIntExtra("hold_mhz", 0);

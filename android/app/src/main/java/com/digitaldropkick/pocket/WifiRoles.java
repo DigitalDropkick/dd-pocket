@@ -164,7 +164,7 @@ final class WifiRoles {
             String reason="";
             try (RfLedger ledger=new RfLedger(owner,false)){
                 android.database.sqlite.SQLiteDatabase db=ledger.getReadableDatabase();
-                JSONObject inv=InventoryBatch.read(db,InventoryBatch.SOURCE);
+                JSONObject inv=InventoryBatch.read(db,InventoryBatch.STATIONS);
                 if(inv!=null)station=inv.optJSONArray("station_snapshots");
                 try(Cursor c=db.rawQuery("SELECT i.protocol,i.addr,a.name FROM asset_identity i JOIN asset a ON a.id=i.asset_id WHERE i.protocol IN ('wifi','network_client') AND i.confidence='verified' AND NOT EXISTS (SELECT 1 FROM receipt WHERE name='inventory-dispute/'||i.protocol||'/'||i.addr||'/'||i.asset_id)",null)){
                     while(c.moveToNext())verified.put(c.getString(0)+"/"+c.getString(1).toUpperCase(Locale.ROOT),c.getString(2));
