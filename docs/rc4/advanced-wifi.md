@@ -10,6 +10,8 @@
 
 With RC4.28.3 and its matching Termux tools, leave **Wi-Fi enabled**. At an authorized location, choose **Home → Root Wi-Fi listening time → Start Root Wi-Fi survey → Verify and start**. Choose **2 minutes** or **3 minutes** for a twelve-channel sweep. The handset skips alternate-interface discovery and peer probes. A paired iPhone, USB tether, internet service and an associated access point are all optional. SSH and Tailscale through the phone’s Wi-Fi can disconnect during capture.
 
+After an upgrade, Home can still show the previous attempt’s alternate-interface error. Tap **Start Root Wi-Fi survey → Verify and start** for a fresh handset check.
+
 The collector records the starting state, obtains the shared radio lock and verifies a separately running local restoration process before switching modes. **Stop and restore Wi-Fi** ends the Home sweep early. The normal completion and cancellation paths attempt restoration immediately. A separate process takes over if the collector exits. It signals an overdue collector at five minutes and allows 90 seconds for its ordinary exit and restoration before terminating a stuck owner. The receipt records each measured recovery stage.
 
 | At the start | Required for verified restoration |
