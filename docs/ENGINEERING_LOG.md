@@ -2,7 +2,7 @@
 
 ## December 9 · passive Wi-Fi transmitter roles
 
-The source audit identified beacon-only sweeps, BSSID-group RSSI in legacy PCAP reports and infrastructure station rows missing from registry previews. The bounded metadata hold landed in `1abcf7f`. Physical tests exposed incomplete Qualcomm tune text, a bandwidth-dependent client visibility gap and Android refusing an unprivileged interface-bound ping. The corrections in `20a08b9` passed repeated completion and cancellation tests. The saved-results emulator exposed picker assumptions about the export destination and initial report-tree selection, corrected in `0b80104`. The three Around me views landed in `4e35fec`. Product `55dcc3c` preserves reviewed station evidence across imports of older previews. Independent builds and both private field-export ZIPs verified. [Evidence and procedure](validation/wifi-roles.md)
+The source audit identified beacon-only sweeps, BSSID-group RSSI in legacy PCAP reports and infrastructure station rows missing from registry previews. The bounded metadata hold landed in `48d5439`. Physical tests exposed incomplete Qualcomm tune text, a bandwidth-dependent client visibility gap and Android refusing an unprivileged interface-bound ping. The corrections in `aed5deb` passed repeated completion and cancellation tests. The saved-results emulator exposed picker assumptions about the export destination and initial report-tree selection, corrected in `f81f5a1`. The three Around me views landed in `3859bf8`. Product `2e4805b` preserves reviewed station evidence across imports of older previews. Independent builds and both private field-export ZIPs verified. [Evidence and procedure](validation/wifi-roles.md)
 
 ## December 7 · guided Home experiment
 
