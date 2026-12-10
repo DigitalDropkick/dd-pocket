@@ -375,7 +375,7 @@ final class HistoricalSurveys {
     for (String sid : new HashSet<>(originalBleByArchive.values()))
       try (Cursor c =
           db.rawQuery(
-              "SELECT DISTINCT radio_addr FROM observation WHERE sid=? AND src=? AND"
+              "SELECT DISTINCT radio_addr FROM observation INDEXED BY observations_by_session WHERE sid=? AND src=? AND"
                   + " category='advertisement' AND rowid<=?",
               new String[] {sid, RfEvidence.BLE, Long.toString(watermark)})) {
         while (c.moveToNext())
@@ -384,163 +384,174 @@ final class HistoricalSurveys {
               .add(c.getString(0).toUpperCase(Locale.ROOT));
       }
     int fi = -1;
-    String sql =
-        "SELECT src,sid,radio_addr,t,category,signal,identity,row FROM observation WHERE src IN"
-            + " (?,?,?,?) AND t>=? AND t<? AND rowid<=? ORDER BY t,rowid";
-    List<String> args = new ArrayList<>(METHODS);
-    args.add("" + from);
-    args.add("" + until);
-    args.add("" + watermark);
-    try (Cursor c = db.rawQuery(sql, args.toArray(new String[0]))) {
-      while (c.moveToNext()) {
-        long t = c.getLong(3);
-        parts(t);
-        if ((daylight == 1 && (hour < 7 || hour >= 19))
-            || (daylight == 2 && hour >= 7 && hour < 19)) continue;
-        if (progress != null && (environmentRows & 8191) == 0) progress.accept(environmentRows);
-        if ((environmentRows++ & 1023) == 0 && Thread.currentThread().isInterrupted())
-          throw new android.os.OperationCanceledException();
-        String src = c.getString(0),
-            sid = c.getString(1),
-            addr = c.getString(2),
-            kind = c.getString(4);
-        if (addr == null || addr.isEmpty()) {
-          unresolvedRows++;
-          continue;
-        }
-        JSONObject raw = null;
-        boolean summary = "dwell".equals(kind) || "dwell_summary".equals(kind),
-            archive = "historical_import".equals(kind) && RfEvidence.BLE.equals(src);
-        String key = sid == null || sid.isEmpty() ? "" : "survey/" + sid;
-        if (summary || archive || key.isEmpty()) {
-          raw = new JSONObject(c.getString(7));
-          String named = raw.optString("survey");
-          if (RfEvidence.NATIVE.equals(src) && !named.isEmpty())
-            key = aliases.getOrDefault(named, "capture/" + named);
-        }
-        if (key.isEmpty()) {
-          unresolvedRows++;
-          continue;
-        }
-        String original = archive ? originalBleByArchive.get(sid) : null;
-        if (original != null) key = "survey/" + original;
-        String originalKey = key;
-        List<long[]> ranges=cuts.get(key);
-        if(ranges!=null)for(long[] range:ranges)if(t>=range[0]&&t<range[1]){
-          key="segment/"+key.substring(7)+"/"+range[0]+"/"+range[1];
-          break;
-        }
-        Survey s = get(key);
-        s.methods.add(src);
-        // A native dwell summary of a capture with original beacon rows is supporting evidence
-        // only.
-        if (summary
-            && originalKey.startsWith("survey/")
-            && raw != null
-            && originals.contains(raw.optString("survey"))
-            && originalNativeKeys.contains(
-                originalKey
-                    + "|"
-                    + addr.toUpperCase(Locale.ROOT)
-                    + "|"
-                    + EnvironmentState.frequencyOf(c.getString(6)))) {
-          s.duplicates++;
-          if (s.hint.isEmpty()) s.hint = raw.optString("site");
-          continue;
-        }
-        if (original != null
-            && bleRaw
-                .getOrDefault(original, Collections.emptySet())
-                .contains(addr.toUpperCase(Locale.ROOT))) {
-          s.duplicateBle++;
-          continue;
-        }
-        if (!("beacon".equals(kind)
-            || "advertisement".equals(kind)
-            || "platform_update".equals(kind)
-            || "classic_response".equals(kind)
-            || summary
-            || archive)) {
-          s.excluded++;
-          if (s.first == Long.MAX_VALUE && s.declaredStart == 0) {
-            s.observedContext = Math.max(s.observedContext, t);
+    // Each Android CursorWindow starts at the beginning of its SQL result. Bound the SQL
+    // result itself and seek using the time index so a full archive is read exactly once.
+    long measuredWatermark = watermark == Long.MAX_VALUE
+        ? android.database.DatabaseUtils.longForQuery(db, "SELECT coalesce(max(rowid),0) FROM observation", null)
+        : watermark;
+    String sql = "SELECT src,sid,radio_addr,t,category,signal,identity,row,rowid FROM observation"
+        + " INDEXED BY by_time WHERE src IN (?,?,?,?) AND (t,rowid)>(?,CAST(? AS INTEGER)) AND t<?"
+        + " AND rowid<=? ORDER BY t,rowid LIMIT 512";
+    String[] args = {METHODS.get(0), METHODS.get(1), METHODS.get(2), METHODS.get(3),
+                     Long.toString(from), Long.toString(Long.MIN_VALUE),
+                     Long.toString(until), Long.toString(measuredWatermark)};
+    while (true) {
+      int fetched = 0;
+      try (Cursor c = db.rawQuery(sql, args)) {
+        while (c.moveToNext()) {
+          long t = c.getLong(3);
+          fetched++;
+          args[4] = Long.toString(t);
+          args[5] = Long.toString(c.getLong(8));
+          parts(t);
+          if ((daylight == 1 && (hour < 7 || hour >= 19))
+              || (daylight == 2 && hour >= 7 && hour < 19)) continue;
+          if (progress != null && (environmentRows & 8191) == 0) progress.accept(environmentRows);
+          if ((environmentRows++ & 1023) == 0 && Thread.currentThread().isInterrupted())
+            throw new android.os.OperationCanceledException();
+          String src = c.getString(0),
+              sid = c.getString(1),
+              addr = c.getString(2),
+              kind = c.getString(4);
+          if (addr == null || addr.isEmpty()) {
+            unresolvedRows++;
+            continue;
           }
-          continue;
-        }
-        s.first = Math.min(s.first, t);
-        s.last = Math.max(s.last, t);
-        String id = AssetRegistry.protocol(src) + "|" + addr.toUpperCase(Locale.ROOT);
-        Stat item = s.identities.computeIfAbsent(id, k -> new Stat(k));
-        Double signal = c.isNull(5) ? null : c.getDouble(5);
-        if (signal != null && !RfEvidence.signal(src, signal)) signal = null;
-        item.add(t, signal, day, hour);
-        item.sourceSignal(src, signal);
-        item.methods.add(src);
-        s.countsBySource.computeIfAbsent(src, k -> new HashMap<>()).merge(id, 1L, Long::sum);
-        s.idsBySource.computeIfAbsent(src, x -> new HashSet<>()).add(id);
-        s.hour[hour]++;
-        s.rows++;
-        s.rowsBySource.merge(src, 1L, Long::sum);
-        if (signal != null) s.strongest = Math.max(s.strongest, item.strongest);
-        if (RfEvidence.NATIVE.equals(src) || RfEvidence.WIFI.equals(src)) {
-          int mhz = EnvironmentState.frequencyOf(c.getString(6));
-          if (mhz > 0) {
-            item.frequencies.add(mhz);
-            s.coverage.add(mhz);
-            if (RfEvidence.NATIVE.equals(src)) s.nativeFrequencies.add(id + "|" + mhz);
+          JSONObject raw = null;
+          boolean summary = "dwell".equals(kind) || "dwell_summary".equals(kind),
+              archive = "historical_import".equals(kind) && RfEvidence.BLE.equals(src);
+          String key = sid == null || sid.isEmpty() ? "" : "survey/" + sid;
+          if (summary || archive || key.isEmpty()) {
+            raw = new JSONObject(c.getString(7));
+            String named = raw.optString("survey");
+            if (RfEvidence.NATIVE.equals(src) && !named.isEmpty())
+              key = aliases.getOrDefault(named, "capture/" + named);
           }
-        }
-        // Large BLE histories use platform callbacks individually. Read each format variant's
-        // advertiser clues from actual metadata. Never keep payload bytes in the derived state.
-        if (raw == null) raw = new JSONObject(c.getString(7));
-        item.samples += raw.optLong("samples", 1);
-        s.samples += raw.optLong("samples", 1);
-        String nick = raw.optString("name");
-        if (!nick.isEmpty()) {
-          item.name = nick;
-          item.nameTime = t;
-        }
-        if (s.hint.isEmpty()) s.hint = raw.optString("site");
-        if ((summary || archive) && raw.has("min") && RfEvidence.signal(src, raw.optDouble("min")))
-          item.weakest = Math.min(item.weakest, raw.optInt("min"));
-        if ((summary || archive) && raw.has("max") && RfEvidence.signal(src, raw.optDouble("max")))
-          item.strongest = Math.max(item.strongest, raw.optInt("max"));
-        if (archive) {
-          try {
-            long first = Instant.parse(raw.optString("first_reported")).toEpochMilli();
-            if (first > 0 && first <= t) {
-              item.first = Math.min(item.first, first);
-              s.first = Math.min(s.first, first);
+          if (key.isEmpty()) {
+            unresolvedRows++;
+            continue;
+          }
+          String original = archive ? originalBleByArchive.get(sid) : null;
+          if (original != null) key = "survey/" + original;
+          String originalKey = key;
+          List<long[]> ranges=cuts.get(key);
+          if(ranges!=null)for(long[] range:ranges)if(t>=range[0]&&t<range[1]){
+            key="segment/"+key.substring(7)+"/"+range[0]+"/"+range[1];
+            break;
+          }
+          Survey s = get(key);
+          s.methods.add(src);
+          // A native dwell summary of a capture with original beacon rows is supporting evidence
+          // only.
+          if (summary
+              && originalKey.startsWith("survey/")
+              && raw != null
+              && originals.contains(raw.optString("survey"))
+              && originalNativeKeys.contains(
+                  originalKey
+                      + "|"
+                      + addr.toUpperCase(Locale.ROOT)
+                      + "|"
+                      + EnvironmentState.frequencyOf(c.getString(6)))) {
+            s.duplicates++;
+            if (s.hint.isEmpty()) s.hint = raw.optString("site");
+            continue;
+          }
+          if (original != null
+              && bleRaw
+                  .getOrDefault(original, Collections.emptySet())
+                  .contains(addr.toUpperCase(Locale.ROOT))) {
+            s.duplicateBle++;
+            continue;
+          }
+          if (!("beacon".equals(kind)
+              || "advertisement".equals(kind)
+              || "platform_update".equals(kind)
+              || "classic_response".equals(kind)
+              || summary
+              || archive)) {
+            s.excluded++;
+            if (s.first == Long.MAX_VALUE && s.declaredStart == 0) {
+              s.observedContext = Math.max(s.observedContext, t);
             }
-          } catch (java.time.format.DateTimeParseException unavailable) {
+            continue;
           }
-        }
-        s.strongest = Math.max(s.strongest, item.strongest);
-        JSONObject meta = raw.optJSONObject("metadata");
-        if (meta != null) {
-          collect(meta.optJSONArray("companies"), "company", item.companies);
-          collect(meta.optJSONArray("services"), "uuid", item.services);
-        }
-        if (raw.has("capabilities")) item.configs.add(raw.optString("capabilities"));
-        while (fi + 1 < fixes.size() && fixes.get(fi + 1)[0] <= t) fi++;
-        if (fi >= 0
-            && RfEvidence.recent(fixes.get(fi)[0], t, ReceiverPlace.MAX_FIX_AGE)
-            && !archive
-            && (!summary || key.startsWith("capture/"))) {
-          s.gps++;
-          long[] f = fixes.get(fi);
-          // Compute geometry per survey and distinct GPS fix, not per advertisement.
-          if (f[0] != s.lastFix) {
-            s.lastFix = f[0];
-            for (ReceiverPlace p : places) {
-              ReceiverPlace.Match m = p.locate(f[1] / 1e7, f[2] / 1e7, f[3] / 1000.);
-              if (m == ReceiverPlace.Match.INSIDE) s.gpsPlaces.add(LocationBook.key(p.name));
-              else if (m == ReceiverPlace.Match.OUTSIDE) s.gpsEdges.add(LocationBook.key(p.name));
-              else s.gpsUncertain.add(LocationBook.key(p.name));
+          s.first = Math.min(s.first, t);
+          s.last = Math.max(s.last, t);
+          String id = AssetRegistry.protocol(src) + "|" + addr.toUpperCase(Locale.ROOT);
+          Stat item = s.identities.computeIfAbsent(id, k -> new Stat(k));
+          Double signal = c.isNull(5) ? null : c.getDouble(5);
+          if (signal != null && !RfEvidence.signal(src, signal)) signal = null;
+          item.add(t, signal, day, hour);
+          item.sourceSignal(src, signal);
+          item.methods.add(src);
+          s.countsBySource.computeIfAbsent(src, k -> new HashMap<>()).merge(id, 1L, Long::sum);
+          s.idsBySource.computeIfAbsent(src, x -> new HashSet<>()).add(id);
+          s.hour[hour]++;
+          s.rows++;
+          s.rowsBySource.merge(src, 1L, Long::sum);
+          if (signal != null) s.strongest = Math.max(s.strongest, item.strongest);
+          if (RfEvidence.NATIVE.equals(src) || RfEvidence.WIFI.equals(src)) {
+            int mhz = EnvironmentState.frequencyOf(c.getString(6));
+            if (mhz > 0) {
+              item.frequencies.add(mhz);
+              s.coverage.add(mhz);
+              if (RfEvidence.NATIVE.equals(src)) s.nativeFrequencies.add(id + "|" + mhz);
+            }
+          }
+          // Large BLE histories use platform callbacks individually. Read each format variant's
+          // advertiser clues from actual metadata. Never keep payload bytes in the derived state.
+          if (raw == null) raw = new JSONObject(c.getString(7));
+          item.samples += raw.optLong("samples", 1);
+          s.samples += raw.optLong("samples", 1);
+          String nick = raw.optString("name");
+          if (!nick.isEmpty()) {
+            item.name = nick;
+            item.nameTime = t;
+          }
+          if (s.hint.isEmpty()) s.hint = raw.optString("site");
+          if ((summary || archive) && raw.has("min") && RfEvidence.signal(src, raw.optDouble("min")))
+            item.weakest = Math.min(item.weakest, raw.optInt("min"));
+          if ((summary || archive) && raw.has("max") && RfEvidence.signal(src, raw.optDouble("max")))
+            item.strongest = Math.max(item.strongest, raw.optInt("max"));
+          if (archive) {
+            try {
+              long first = Instant.parse(raw.optString("first_reported")).toEpochMilli();
+              if (first > 0 && first <= t) {
+                item.first = Math.min(item.first, first);
+                s.first = Math.min(s.first, first);
+              }
+            } catch (java.time.format.DateTimeParseException unavailable) {
+            }
+          }
+          s.strongest = Math.max(s.strongest, item.strongest);
+          JSONObject meta = raw.optJSONObject("metadata");
+          if (meta != null) {
+            collect(meta.optJSONArray("companies"), "company", item.companies);
+            collect(meta.optJSONArray("services"), "uuid", item.services);
+          }
+          if (raw.has("capabilities")) item.configs.add(raw.optString("capabilities"));
+          while (fi + 1 < fixes.size() && fixes.get(fi + 1)[0] <= t) fi++;
+          if (fi >= 0
+              && RfEvidence.recent(fixes.get(fi)[0], t, ReceiverPlace.MAX_FIX_AGE)
+              && !archive
+              && (!summary || key.startsWith("capture/"))) {
+            s.gps++;
+            long[] f = fixes.get(fi);
+            // Compute geometry per survey and distinct GPS fix, not per advertisement.
+            if (f[0] != s.lastFix) {
+              s.lastFix = f[0];
+              for (ReceiverPlace p : places) {
+                ReceiverPlace.Match m = p.locate(f[1] / 1e7, f[2] / 1e7, f[3] / 1000.);
+                if (m == ReceiverPlace.Match.INSIDE) s.gpsPlaces.add(LocationBook.key(p.name));
+                else if (m == ReceiverPlace.Match.OUTSIDE) s.gpsEdges.add(LocationBook.key(p.name));
+                else s.gpsUncertain.add(LocationBook.key(p.name));
+              }
             }
           }
         }
       }
+      if (fetched < 512) break;
     }
     LegacySiteSurveys.project(this, db, from, until, daylight, indexedUntil);
     try (Cursor c =

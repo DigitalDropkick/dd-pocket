@@ -2,6 +2,8 @@
 from pathlib import Path
 import re
 import sys
+import time
+import xml.etree.ElementTree as ET
 import uuid
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from asset_registry_emulator import wait_for
@@ -14,7 +16,15 @@ def run():
     def button(label):
         q={'textMatches':'(?i)^'+re.escape(label)+'$'}
         if not ui(**q).wait(timeout=1):ui(scrollable=True).scroll.to(**q)
-        ui(**q).click(timeout=15)
+        for _ in range(15):
+            for item in ET.fromstring(ui.dump_hierarchy()).iter('node'):
+                if item.attrib.get('text','').casefold()==label.casefold():
+                    bounds=list(map(int,re.findall(r'\d+',item.attrib['bounds'])))
+                    if len(bounds)==4 and bounds[3]>bounds[1]:
+                        ui.click((bounds[0]+bounds[2])//2,(bounds[1]+bounds[3])//2)
+                        return
+            time.sleep(.15)
+        raise AssertionError('Control is unavailable: '+label)
     def home():
         shell('am','force-stop',pkg);launch()
         assert ui(description='Home tab').wait(timeout=25)
@@ -23,7 +33,8 @@ def run():
         wait_for(lambda:ui.app_current()['activity'].endswith('AwarenessActivity'),secs=22)
         button('Frozen revisions and notes');assert ui(text='Site profile').wait(timeout=10)
     home();button('Baseline Manager');button('Select site')
-    for place in ('Home','Car','Brightview'):assert ui(text=place).exists
+    assert ui(text='Select site baseline').wait(timeout=12)
+    for place in ('Home','Car','Brightview'):assert ui(text=place).wait(timeout=8)
     ui(text='Home').click(timeout=10)
     details()
     assert ui(description='Site name').get_text()=='Home'

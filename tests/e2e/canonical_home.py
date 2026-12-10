@@ -28,6 +28,13 @@ def run(old,new):
         sql(f"INSERT INTO site_survey VALUES({n},'{site}',1)")
         raw=json.dumps(dict(src='Bluetooth LE',addr='02:00:5E:00:00:02',rssi=-56,at=stamp+n,key=site))
         sql(f"INSERT INTO observation(src,k,identity,t,row,sid,category,radio_addr,signal) VALUES('Bluetooth LE','{site}','BLE|fixture',{stamp+n},'{raw}','{site}','advertisement','02:00:5E:00:00:02',-56)")
+    # More than one SQL page at an identical timestamp. Cursor continuation must use
+    # the original rowid too, including when all records have the same identity.
+    repeat=612
+    body=json.dumps(dict(src='Bluetooth LE',addr='02:00:5E:00:00:02',rssi=-54,at=stamp+1))
+    sql(f"""WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<{repeat})
+        INSERT INTO observation(src,k,identity,t,row,sid,category,radio_addr,signal)
+        SELECT 'Bluetooth LE','burst-'||i,'BLE|fixture',{stamp+1},'{body}','s1','advertisement','02:00:5E:00:00:02',-54 FROM n""")
     r=dict(revision=1,at=stamp,changes=[dict(kind='location',key='acceptance',before='Acceptance',after='',before_group='',after_group='home')])
     sql("INSERT INTO receipt VALUES('inventory-location/v1/0000000000000001','"+json.dumps(r)+"')")
     assert 'Success' in adb('install','-r',new)
@@ -37,7 +44,7 @@ def run(old,new):
         ui(**q).click(timeout=12)
     for n in range(2):
         shell('am','force-stop',pkg);launch();assert ui(description='Home tab').wait(timeout=30)
-        assert sql("select count(*) from observation")=='6'
+        assert sql("select count(*) from observation")==str(6+repeat)
         m=json.loads(sql("select row from receipt where name='site-canonical/v1'"))
         assert sorted(m['canonical'])==['brightview','car','home'] and set(m['aliases'])=={'1','2','3','4','5'} and len(m['unmapped'])==1
         h=m['canonical']['home']
@@ -48,8 +55,8 @@ def run(old,new):
     assert ui(textContains='Attach the supported USB radio').wait(timeout=10)
     tap('Start Root Wi-Fi survey');assert ui(text='Start an authorized passive Wi-Fi survey?').wait(timeout=6);tap('Cancel')
     tap('Locations / Baselines');assert ui(text='Select location').wait(timeout=30);tap('Select location');tap('Home')
-    assert ui(textMatches='(?i)^Measurements · 3$').wait(timeout=25) or ui(scrollable=True).scroll.to(textMatches='(?i)^Measurements · 3$')
+    assert ui(textMatches='(?i)^Measurements · 615$').wait(timeout=25) or ui(scrollable=True).scroll.to(textMatches='(?i)^Measurements · 615$')
     tap('Original references');assert ui(textContains='Keep original').wait(timeout=10);tap('Done')
     tap('New to this baseline');assert ui(textContains='No matching evidence').wait(timeout=8);tap('Done')
-    print('Upgrade and two cold starts preserved six original rows, three Home-linked sessions, a deduplicated expectation, an unresolved site and three active baselines. Home missing USB, root cancellation and evidence views passed.')
+    print('Upgrade and two cold starts preserved 618 original rows including 612 equal-time advertisements, three Home-linked sessions, a deduplicated expectation, an unresolved site and three active baselines. Home missing USB, root cancellation and evidence views passed.')
 if __name__=='__main__':run(*sys.argv[1:3])
