@@ -68,6 +68,7 @@ def fresh():
 
 def finish(g):
     g=dict(g)
+    g["rssi_scope"]="All sampled transmitters on this BSSID"
     g["rssi_avg_dbm"]=round(g.pop("rssi_sum")/g["rssi_n"],1) if g["rssi_n"] else None
     if not g["rssi_n"]: g.pop("rssi_sum",None)
     g["reported_noise_avg_dbm"]=round(g.pop("noise_sum")/g["noise_n"],1) if g["noise_n"] else None
@@ -165,7 +166,7 @@ def render(report):
         for g in item["access_points"]:
             print(f"\nAP {g['bssid']} | {g['frequency_mhz']} MHz | {ascii(g['advertised'].get('ssid',''))}")
             print(f"  Frames: {g['frames']} | beacons: {g['beacons']} | data: {g['data_frames']}")
-            print(f"  RSSI min/avg/max: {g['rssi_min']} / {g['rssi_avg_dbm']} / {g['rssi_max']} dBm")
+            print(f"  BSSID-group RSSI min/avg/max (all sampled transmitters): {g['rssi_min']} / {g['rssi_avg_dbm']} / {g['rssi_max']} dBm")
             print(f"  Reported average noise: {g['reported_noise_avg_dbm']} dBm")
             if g["data_frames"]:
                 print(f"  Data with retry flag: {g['observed_data_retry_pct']}% | protected: {g['protected_data']}")

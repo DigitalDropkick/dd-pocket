@@ -5,6 +5,7 @@ umask 077
 site=""
 hold=""
 duration=""
+center=""
 frequencies=(2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805)
 if [[ "${1:-}" != --authorized ]]; then
     echo "Usage: monscan --authorized [--profile quick|2g|5g|dual] [--site SITE]"
@@ -12,10 +13,17 @@ if [[ "${1:-}" != --authorized ]]; then
 fi
 shift
 if [[ ${1:-} == --hold ]]; then
-    [[ $# == 4 && $2 =~ ^[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}$ && $3 =~ ^[0-9]{4}$ && $4 =~ ^(15|30|60|120)$ ]] || exit 2
+    [[ ( $# == 4 || $# == 5 ) && $2 =~ ^[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}$ && $3 =~ ^[0-9]{4}$ && $4 =~ ^(15|30|60|120)$ ]] || exit 2
     hold=$2; frequencies=("$3"); duration=$4
     PYTHONDONTWRITEBYTECODE=1 python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" --check "$2" "$3" "$4" || exit 2
     shift 4
+    if (( $# )); then
+        center=$1; shift
+        case "${frequencies[0]}:$center" in
+            5180:5210|5200:5210|5220:5210|5240:5210|5745:5775|5765:5775|5785:5775|5805:5775) ;;
+            *) echo "Unsupported primary/80 MHz center combination." >&2; exit 2 ;;
+        esac
+    fi
 elif [[ ${1:-} == --profile ]]; then
     [[ $# -ge 2 ]] || exit 2
     case "$2" in
@@ -99,7 +107,9 @@ failed=0
 for freq in "${frequencies[@]}"; do
     dd_check_recovery_path || { echo "Alternate connection lost. Restoring managed Wi-Fi." >&2; exit 1; }
     echo "Listening on $freq MHz..."
-    if ! dd_root "$IW dev wlan0 set freq $freq" 4 > "$OUT/$freq.tune.txt"; then
+    tune="$freq"
+    if [[ -n "$center" ]]; then tune="$freq 80 $center"; fi
+    if ! dd_root "$IW dev wlan0 set freq $tune" 4 > "$OUT/$freq.tune.txt"; then
         printf "%s,tune_failed\n" "$freq" >> "$OUT/coverage.csv"
         [[ -n "$hold" ]] || publish_channel
         failed=1
@@ -108,12 +118,15 @@ for freq in "${frequencies[@]}"; do
     sleep 2
     if [[ -n "$hold" ]]; then
         tuned=$(dd_root "$IW dev wlan0 info" 4) || exit 1
-        if ! grep -Eq "channel [0-9]+ [\(]${freq} MHz[\)]" <<< "$tuned"; then
+        # Some Qualcomm monitor builds omit channel in iw info. Require per-frame
+        # radiotap frequency in all cases; a reported contradictory tune still aborts.
+        tuned_mhz=$(sed -nE 's/.*channel [0-9]+ \(([0-9]+) MHz\).*/\1/p' <<< "$tuned" | head -1)
+        if [[ -n "$tuned_mhz" && "$tuned_mhz" != "$freq" ]]; then
             printf "%s,tune_unverified\n" "$freq" >> "$OUT/coverage.csv"; exit 1
         fi
-        python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" "$OUT" "$hold" "$freq" "$duration" 9>&- &
+        DD_HOLD_CENTER="$center" python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" "$OUT" "$hold" "$freq" "$duration" 9>&- &
         helper=$!
-        trap 'kill -TERM "$helper" 2>/dev/null || :; wait "$helper" || :; exit 130' INT TERM HUP
+        trap 'kill -TERM "$helper" 2>/dev/null || :; wait "$helper" || :; printf "%s,partial\n" "$freq" >> "$OUT/coverage.csv"; exit 130' INT TERM HUP
         wait "$helper"; rc=$?
         trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
         [[ $rc == 0 ]] && capture_state=attempted || capture_state=partial

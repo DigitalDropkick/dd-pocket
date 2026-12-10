@@ -6,6 +6,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from dd_wifi_hold import Hold, validate
+from unittest.mock import patch
+from subprocess import CompletedProcess
+from dd_linkcheck import verify
+from dd_wifi_frames import authentication_suites
 
 AP = bytes.fromhex("020000000001")
 STA = bytes.fromhex("020000000002")
@@ -49,6 +53,37 @@ class ChannelHoldTest(unittest.TestCase):
         self.assertEqual(r["listening_frequency_mhz"],5765)
         self.assertEqual(next(x for x in clients if not x["bssid"])["frame_categories"], {"probe_request_search_only":1})
         self.assertNotIn("PRIVATE",json.dumps(r))
+    def test_permission_denial_checks_only_own_wlan_gateway(self):
+        failed=CompletedProcess([],1,b"",b"SO_BINDTODEVICE: Operation not permitted")
+        routes=CompletedProcess([],0,b"default via 192.0.2.1 dev wlan0 table 7\n",b"")
+        ok=CompletedProcess([],0,b"",b"")
+        with patch.dict("os.environ",{"DD_WIFI_ROOT_GATEWAY":"1"}):
+            with patch("dd_linkcheck.subprocess.run",side_effect=[failed,routes,ok]) as call:
+                self.assertEqual(verify("1","192.0.2.1","")["gateway_method"],"root_bound_wlan0")
+                self.assertEqual(call.call_args.args[0],["su","-c","/system/bin/ping -I wlan0 -c 1 -W 2 192.0.2.1"])
+            with patch("dd_linkcheck.subprocess.run",side_effect=[failed,routes]) as call:
+                self.assertEqual(verify("1","192.0.2.99","")["gateway"],"bind_unavailable")
+                self.assertEqual(call.call_count,2)
+        with patch.dict("os.environ",{"DD_WIFI_ROOT_GATEWAY":"0"}), patch("dd_linkcheck.subprocess.run",return_value=failed) as call:
+            self.assertEqual(verify("1","192.0.2.1","")["gateway"],"bind_unavailable")
+            self.assertEqual(call.call_count,1)
+
+    def test_advertised_authentication_suites(self):
+        oui=bytes.fromhex("000fac")
+        v=bytes.fromhex("0100000fac040100000fac040200000fac02000fac08")
+        self.assertEqual(authentication_suites(v,oui),["Personal (PSK)","SAE"])
+        self.assertEqual(authentication_suites(v[:-1],oui),[])
+        self.assertEqual(authentication_suites(v[:12],oui),[])
+        self.assertEqual(authentication_suites(v[:-1]+bytes([99]),oui)[1],"Unknown suite 00:0f:ac:63")
+
+    def test_missing_radiotap_frequency(self):
+        h=Hold(BSSID,FREQ)
+        data=frame(0x0108,AP,STA,AP)
+        raw=struct.pack("<BBHI",0,0,8,0)+data[12:]
+        h.observe(2,len(raw),raw)
+        self.assertEqual(h.snapshot()["observations"],[])
+        self.assertEqual(h.counts["ineligible"],1)
+
     def test_partial_hidden_and_no_rssi(self):
         h=Hold(BSSID,FREQ)
         p=frame(0x80,BROADCAST,AP,AP,body=bytes(12)+b"\x00\x00\x03\x01\x99")

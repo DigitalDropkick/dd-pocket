@@ -86,6 +86,24 @@ class SavedResults(unittest.TestCase):
         self.assertEqual(detail["inventory"]["coverage"][0]["valid_beacons"], 1)
         self.assertEqual(detail["recovery"], {})
 
+    def test_metadata_only_hold_reopens_and_exports_after_cancellation(self):
+        d=self.survey(6)
+        receipt={"schema":"dd-pocket-wifi-hold-v1","state":"cancelled","listening_ms":3450,
+                 "observations":[{"role":"client_heard","samples":3,"median_rssi_dbm":None}]}
+        (d/"wifi-hold.json").write_text(json.dumps(receipt))
+        (d/"recovery.json").write_text('{"outcome":"verified"}')
+        entry=self.read("catalog")["items"][0]
+        retained=self.read("detail",entry["id"])
+        self.assertEqual(retained["channel_hold"],receipt)
+        self.assertEqual(retained["recovery"]["outcome"],"verified")
+        self.assertEqual(retained["source"],"native_channel_hold")
+        self.assertNotIn("inventory",retained)
+        result=self.request("bundle",entry["id"],"metadata")
+        with zipfile.ZipFile(self.published/result["file"]) as z:
+            member=next(k for k in z.namelist() if k.endswith("/wifi-hold.json"))
+            self.assertEqual(json.loads(z.read(member)),receipt)
+            self.assertIn(hashlib.sha256(z.read(member)).hexdigest(),z.read("SHA256SUMS").decode())
+
     def test_partial_survey_exports_originals_coverage_and_integrity(self):
         d = self.survey(6)
         (d / "recovery.json").write_text('{"outcome":"unverified","association":"unverified"}')

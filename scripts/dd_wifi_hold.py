@@ -28,7 +28,7 @@ def validate(address, mhz, seconds):
 def evidence(packet, original, frequency, target):
     off, rt = radio(packet)
     flags = rt.get("flags", 0)
-    if flags & 0x40 or rt.get("freq", frequency) != frequency:
+    if flags & 0x40 or rt.get("freq") != frequency:
         return None
     end = len(packet) - 4 if flags & 0x10 and original == len(packet) else len(packet)
     frame = memoryview(packet)[off:end]
@@ -39,7 +39,7 @@ def evidence(packet, original, frequency, target):
     if frame[10] & 1 or tx == "00:00:00:00:00:00":
         return None
     info = None
-    if kind == 0 and not ds and sub in (5, 8) and tx == a3:
+    if kind == 0 and not ds and sub in (5, 8) and tx == a3 and not (frame[1] & 0x40):
         role, cat, ap = "advertising_wifi", ("beacon" if sub == 8 else "probe_response"), tx
         info = advertisement(bytes(frame), len(packet) == original)
     elif kind == 0 and not ds and sub == 4:
@@ -109,7 +109,8 @@ class Hold:
         rows = [dict(r, median_rssi_dbm=median(self.levels[k]), rssi_samples=sum(self.levels[k].values()))
                 for k, r in self.rows.items()]
         return dict(schema=SCHEMA, selected_bssid=self.target, listening_frequency_mhz=self.frequency,
-                    counts=dict(self.counts), last_observation_ms=self.last,
+                    counts=dict(self.counts), frequency_evidence="Radiotap frequency required on every accepted frame",
+                    last_observation_ms=self.last,
                     observations=sorted(rows, key=lambda r: (-r["last_heard_ms"], r["transmitter"], r["role"])))
 
 
@@ -176,7 +177,9 @@ def run(folder, target, mhz, seconds):
     def receipt(state):
         with lock:
             result = hold.snapshot()
+        center = os.environ.get("DD_HOLD_CENTER")
         result.update(survey=folder.name, requested_seconds=seconds, state=state,
+                      requested_width_mhz=80 if center else None, requested_center_mhz=int(center) if center else None,
                       listening_ms=max(0, round(1000*((stop_at or ended or time.monotonic()) - began))) if began else 0,
                       kernel_drops=dropped, diagnostic="; ".join(failure), updated_ms=round(time.time()*1000))
         publish(folder / "wifi-hold.json", result)

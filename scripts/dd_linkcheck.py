@@ -1,6 +1,7 @@
 """Bound, metadata-free reachability checks after managed restoration. No default remote host."""
 import ctypes
 import ipaddress
+import os
 import re
 import socket
 import ssl
@@ -19,8 +20,25 @@ def verify(handle, gateway, host):
         peer=ipaddress.IPv4Address(gateway)
         if peer.is_multicast or peer.is_unspecified or peer.is_loopback:raise ValueError("Invalid Wi-Fi gateway")
         try:
-            probe=subprocess.run(["/system/bin/ping","-I","wlan0","-c","1","-W","2",str(peer)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=3)
-            result["gateway"]="verified" if probe.returncode==0 else "unverified"
+            argv=["/system/bin/ping","-I","wlan0","-c","1","-W","2",str(peer)]
+            probe=subprocess.run(argv,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.PIPE,timeout=3)
+            denied=b"Operation not permitted" in probe.stderr or b"Permission denied" in probe.stderr
+            if probe.returncode and denied:
+                # Android 13 may withhold SO_BINDTODEVICE from Termux. Keep the fallback
+                # inside the root-approved monitor flow and restrict it to wlan0's actual gateway.
+                result["gateway"]="bind_unavailable"
+                if os.environ.get("DD_WIFI_ROOT_GATEWAY")=="1":
+                    routes=subprocess.run(["su","-c","ip -4 route show table all dev wlan0"],
+                                          capture_output=True,stdin=subprocess.DEVNULL,timeout=3)
+                    gateways=re.findall(rb"^default via ([0-9.]+)(?: |$)",routes.stdout,re.M)
+                    if routes.returncode==0 and str(peer).encode() in gateways:
+                        checked=subprocess.run(["su","-c"," ".join(argv)],stdin=subprocess.DEVNULL,
+                                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=4)
+                        result["gateway"]="verified" if checked.returncode==0 else "unverified"
+                        result["gateway_method"]="root_bound_wlan0"
+            else:
+                result["gateway"]="verified" if probe.returncode==0 else "unverified"
         except (OSError,subprocess.TimeoutExpired):pass
     if not host:return result
     # The Android NDK binds this short-lived Termux child and its resolver to the explicitly supplied

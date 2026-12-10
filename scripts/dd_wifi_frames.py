@@ -61,12 +61,34 @@ def radio(b):
     return length,meta
 
 
+def authentication_suites(element, oui):
+    # RSN/WPA: version, group cipher, pairwise count/list, AKM count/list.
+    if len(element) < 10 or element[:2] != b"\x01\x00":
+        return []
+    offset = 8 + 4 * int.from_bytes(element[6:8], "little")
+    if offset + 2 > len(element):
+        return []
+    count = int.from_bytes(element[offset:offset+2], "little")
+    offset += 2
+    if not count or offset + 4 * count > len(element):
+        return []
+    labels = {1:"Enterprise (802.1X)", 2:"Personal (PSK)", 3:"FT 802.1X", 4:"FT PSK",
+              5:"802.1X SHA-256", 6:"PSK SHA-256", 8:"SAE", 9:"FT SAE", 18:"Enhanced Open (OWE)"}
+    methods = []
+    for pos in range(offset, offset+4*count, 4):
+        suite = element[pos:pos+4]
+        label = labels.get(suite[3]) if suite[:3] == oui else None
+        methods.append(label or "Unknown suite " + suite.hex(":"))
+    return methods
+
+
 def advertisement(frame, complete):
     """Only public beacon/probe-response elements. Absence in a prefix proves nothing."""
     if len(frame) < 36:
         return {"security": "Unknown", "ssid_state": "unavailable", "clues": []}
     privacy = bool(frame[34] & 16)
     ssid, state, channels, clues, security = None, "unavailable", {}, [], []
+    auth = []
     pos = 36
     while pos + 2 <= len(frame):
         tag, size = frame[pos:pos + 2]
@@ -83,12 +105,14 @@ def advertisement(frame, complete):
             channels["DS Parameter Set"] = value[0]
         elif tag == 61 and size >= 22 and value[0]:
             channels["HT Operation"] = value[0]
-        elif tag == 48 and value[:2] == b"\x01\x00":
+        elif tag == 48 and len(value) >= 2 and value[:2] == b"\x01\x00":
             security.append("RSN element")
+            auth.extend(authentication_suites(value, bytes.fromhex("000fac")))
         elif tag == 221 and size >= 4:
             vendor = value[:4].hex()
             if vendor == "0050f201":
                 security.append("WPA vendor element")
+                auth.extend(authentication_suites(value[4:], bytes.fromhex("0050f2")))
             elif vendor == "0050f204":
                 clues.append("WPS vendor element")
             elif vendor == "506f9a09":
@@ -101,4 +125,4 @@ def advertisement(frame, complete):
             "advertised_primary_channel": next(iter(channels.values())) if len(set(channels.values())) == 1 else None,
             "security": secured or ("Privacy bit set; scheme unknown" if privacy else
                                     "Open advertised" if complete else "Unknown"),
-            "privacy_bit": privacy, "information_elements_complete": complete, "clues": sorted(set(clues))}
+            "advertised_authentication": sorted(set(auth)), "privacy_bit": privacy, "information_elements_complete": complete, "clues": sorted(set(clues))}

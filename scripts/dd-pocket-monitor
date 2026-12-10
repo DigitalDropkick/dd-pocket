@@ -180,8 +180,9 @@ def run_session(sid, profile, site=""):
     if site and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", site):
         raise ValueError("Use a short site label with letters, numbers, underscores or dashes.")
     folder = session_folder(sid)
-    hold = re.fullmatch(r"hold@([0-9]{4})@(15|30|60|120)@([0-9a-fA-F:]{17})", profile)
-    if hold and (site or not valid_hold(hold[3], int(hold[1]), int(hold[2]))):
+    hold = re.fullmatch(r"hold@([0-9]{4})@(15|30|60|120)@([0-9a-fA-F:]{17})(?:@(5210|5775))?", profile)
+    if hold and (site or not valid_hold(hold[3], int(hold[1]), int(hold[2])) or
+                 hold[4] and (int(hold[1]) - int(hold[4])) not in (-30, -10, 10, 30)):
         raise ValueError("Choose an eligible channel and valid BSSID. Site baseline import is separate.")
     if not hold and profile not in PROFILES:
         raise ValueError("Choose a supported beacon profile.")
@@ -222,7 +223,7 @@ def run_session(sid, profile, site=""):
             except OSError:
                 state["stream"] = "unavailable"
             with (folder / "collector.log").open("w") as out:
-                options = ["--hold", hold[3], hold[1], hold[2]] if hold else ["--profile", profile] + (["--site", site] if site else [])
+                options = ["--hold", hold[3], hold[1], hold[2]] + ([hold[4]] if hold[4] else []) if hold else ["--profile", profile] + (["--site", site] if site else [])
                 child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", *options],
                                          env={**os.environ, "DD_HOLD_STOP":str(folder / "stop")},
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -366,7 +367,8 @@ def main(args):
         if folder and (not folder.is_dir() or read(folder / "session.json").get("recovery",{}).get("outcome")!="verified"):
             raise ValueError("A completed managed recovery is required for a session path check")
         try:
-            result=subprocess.run([sys.executable,str(BIN/"dd_linkcheck.py"),*args[2:]],capture_output=True,text=True,timeout=12,stdin=subprocess.DEVNULL)
+            result=subprocess.run([sys.executable,str(BIN/"dd_linkcheck.py"),*args[2:]],capture_output=True,text=True,timeout=22,stdin=subprocess.DEVNULL,
+                                  env={**os.environ,"DD_WIFI_ROOT_GATEWAY":"1" if folder else "0"})
             if result.returncode:raise ValueError("Wi-Fi network or endpoint unavailable")
             receipt=json.loads(result.stdout)
         except subprocess.TimeoutExpired:
