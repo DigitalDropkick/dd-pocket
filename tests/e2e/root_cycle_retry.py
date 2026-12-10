@@ -27,7 +27,6 @@ def run(apk):
     launch()
     ui = enable_live_ui()
     ui(description="Home tab").wait(timeout=10)
-    sql("INSERT OR IGNORE INTO site_reference(site,name,origin) VALUES('Cycle lab','Synthetic root gate','local')")
 
     def tap(label):
         selector = {"textMatches": "(?i)^" + re.escape(label) + "$"}
@@ -35,13 +34,40 @@ def run(apk):
             ui(scrollable=True, className="android.widget.ScrollView").scroll.to(**selector)
         ui(**selector).click(timeout=8)
 
+    def choose(description, text, hold_open=False):
+        control = {"description": description, "className": "android.widget.Spinner"}
+        if not ui(**control).exists:
+            ui(scrollable=True, className="android.widget.ScrollView").scroll.to(**control)
+        ui(**control).click(timeout=6)
+        option = ui(text=text)
+        if not option.wait(timeout=3):
+            ui(className="android.widget.ListView",scrollable=True).scroll.to(text=text)
+        if hold_open:
+            time.sleep(13)  # Cross the 10-second Home presentation refresh.
+            assert option.exists, "Home replaced the duration picker during a health refresh"
+        option.click(timeout=3)
+
+    longer = "3 minutes · twelve channels, dual band"
+    choose("Root Wi-Fi listening time", longer, hold_open=True)
+    time.sleep(13)
+    tap("Start Root Wi-Fi survey")
+    assert ui(textContains="15 seconds per channel").wait(timeout=4)
+    tap("Cancel")
+    tap("Root Wi-Fi preflight")
+    choose("Beacon survey profile", "2 minutes · twelve channels, dual band")
+    tap("Open USB tethering settings")
+    assert ui(packageName="com.android.settings").wait(timeout=6)
+    shell("input","keyevent","KEYCODE_BACK")
+    assert ui(text="Choose and verify owned peer").exists or ui(scrollable=True).scroll.to(text="Choose and verify owned peer")
+    shell("input","keyevent","KEYCODE_BACK")
+    assert ui(description="Home tab").wait(timeout=6)
     ui(description="Live tab").click(timeout=20)
     tap("Coverage cycle")
     tap("Connect my saved recovery link")
     limits = ui(textMatches="(?is).*(grant the Termux|could not reach Termux|install or open Termux|Termux command permission).*")
     assert limits.wait(timeout=12), "Missing actionable result for a clean AVD without a matched Termux bridge"
     tap("Choose receiver place")
-    tap("Cycle lab · Set GPS footprint")
+    tap("Home · Set GPS footprint")
     ui(description="Centre latitude").set_text("1")
     ui(description="Centre longitude").set_text("1")
     ui(description="Centre uncertainty in metres").set_text("7")
@@ -50,8 +76,10 @@ def run(apk):
     ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
     if not box.info["checked"]:
         box.click()
+    choose("Root Wi-Fi listening time per cycle", longer)
     tap("Start cycle")
     assert ui(textContains="Authorize recurring monitor mode").wait(timeout=5)
+    assert ui(textContains=longer).exists
     tap("Authorize this run")
     tap("Coverage cycle")
     first_retry = 0
@@ -68,6 +96,7 @@ def run(apk):
     else:
         raise AssertionError("The same cycle did not retry its blocked GPS gate")
     assert state["root"] == state["roundGps"] == "true"
+    assert state["rootProfile"] == "dual-15"
     assert "Native Wi-Fi waiting" in state["nativeNote"]
     assert any(term in state["nativeNote"] for term in ("GPS", "outside"))
     assert ui(textStartsWith="Native Wi-Fi waiting").wait(timeout=6)
@@ -89,6 +118,7 @@ def run(apk):
     tap("Coverage cycle")
     ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
     assert box.info["checked"]
+    assert preferences()["rootProfile"] == "dual-15"
     tap("Cancel")
     print("PASS actual AVD foreground cycle · separate run approval, two GPS checks, visible per-cycle evidence, zero fabricated native rows, stop and preference readback.", flush=True)
 

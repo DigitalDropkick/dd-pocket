@@ -64,6 +64,7 @@ final class FieldPanel {
     }
 
     private TextView receiverHealth,rootHealth;
+    private TextView homeBattery,homeRuntime;
     private HomeRootSurvey homeRoot;
     void refreshHomeSurveys() {
         if(receiverHealth!=null) receiverHealth.setText(HomeReceiver.status(a,a.session()));
@@ -204,25 +205,25 @@ final class FieldPanel {
                 "Live signals",
                 () -> a.go("Live"));
         u.actions(u.body, "Receiver map", () -> a.go("Map"), "System health", () -> a.go("System"));
-        Intent b = a.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         LinearLayout power = u.card();
+        homeBattery=u.label(power,"",16,RfPlot.TEXT);
+        homeRuntime=u.label(power,"",13,RfPlot.DIM);
+        refreshHomePower();
+    }
+
+    void refreshHomePower() {
+        if(homeBattery==null || homeRuntime==null)return;
+        Intent b = a.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int pct = FieldPower.level(b);
-        u.label(
-                power,
-                (pct < 0 ? "—" : pct + "%")
+        homeBattery.setText((pct < 0 ? "—" : pct + "%")
                         + " handset battery · "
                         + (b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
                                 ? "external power"
-                                : "on battery"),
-                16,
-                FieldPower.low(b) ? RfPlot.AMBER : RfPlot.TEXT);
-        u.label(
-                power,
-                FieldPower.runtime(b, a.getSystemService(BatteryManager.class))
+                                : "on battery"));
+        homeBattery.setTextColor(FieldPower.low(b) ? RfPlot.AMBER : RfPlot.TEXT);
+        homeRuntime.setText(FieldPower.runtime(b, a.getSystemService(BatteryManager.class))
                         + "\n"
-                        + FieldPower.thermal(a.getSystemService(PowerManager.class)),
-                13,
-                RfPlot.DIM);
+                        + FieldPower.thermal(a.getSystemService(PowerManager.class)));
     }
 
     void scope(String src) {

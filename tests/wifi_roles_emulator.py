@@ -87,6 +87,9 @@ def main():
     click("Listen on this channel")
     assert ui(text="Start channel hold").wait(timeout=10)
     assert ui(textContains="channel 153").wait(timeout=4)
+    ui(description="Listening time").click()
+    click("4 minutes")
+    assert ui(text="4 minutes").exists
     shell("input","keyevent","KEYCODE_BACK");click("Wi-Fi networks and clients")
     click("Client heard");ui(textStartsWith=client+"\n").click(timeout=12)
     assert ui(textContains="Transmitter median RSSI -52.0 dBm").wait(timeout=4)

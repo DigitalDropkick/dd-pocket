@@ -284,6 +284,7 @@ public final class CommandActivity extends Activity {
                                     }
                                     if (updated && !touching && !(paused && page.equals("Live"))) {
                                         if (page.equals("Live")) updateLive();
+                                        else if (fieldHome) panel.refreshHomePower();
                                         else draw(true);
                                     }
                                 });
