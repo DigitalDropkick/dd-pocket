@@ -1,5 +1,13 @@
 # DD Pocket release status
 
+## Pocket Sweep 0.1.1, code 2, and Pocket RC4.29, code 42
+
+Review branch `feature/pocket-sweep` starts at `1f488d5`. Pocket owns the unchanged schema-13 journals and radio locks. The new separately installed, same-signer companion reads actual observations and dispatches operator-approved cycles. Local readiness now covers Home, Advanced beacons, targeted channel holds and new recurring beacon runs. Existing independent peer checks remain available to callers selecting them. Desktop tests cover bounded recovery, source provenance, per-channel timing and checksummed complete survey exports. Physical acceptance of these two new packages remains pending owner signing. [Operator workflow and receiver matrix](docs/validation/pocket-sweep.md)
+
+Recorder product `0dc4ae8806fa161a865e51bf1836eabf9f0c9084`, companion product `0c0966a6354d8cb19d163a277aa5f7fe4d13243a`, native original archive change `8011f6e`. Two separate source trees produced matching unsigned packages. Their SHA-256 digests are `8b924af25ac1336ad55cd9cdf8aeae0321f6b1da952e234077c9a5ea63b15a6e` (Pocket) and `2ade889fee2132e25d2a378c124f9d8a63d86e5f60c3d5d3e3cdea8728ffe87f` (Sweep). The Termux archive is `e63e3cf246fe5dad27690a7016cd7f1d5272da933b2d2f8cba6ffd53d6bff6f1`; its runtime fingerprint is `7bac666c92b8600e96f95d9792ea64eb490bbde5dc3e194ba9de9b966441c66c`.
+
+133 Android unit tests, both Android lint checks, 28 discovered end-to-end fixture tests, nine backend tests and seven journal-stream tests passed. The API 33 graphical workflow exercised mixed-case address lookups, radar drill-down, paging, baseline handoff, stop, export and cold readback. It reconciled 47 observations and 12 receiver events against the test database and every manifest member. Tests also covered four PCAP formats, backups, killed native workers, cancellation and association failure. The OnePlus ran the prior owner-signed code 40 at inspection. New-package hardware acceptance is still open.
+
 ## RC4.28.4 · per-channel listening times
 
 Product `60e06e8aba435af8f222af89ac8373358e3a06c4`, code 41, schema 13. **Home → Root Wi-Fi listening time → Custom · set time per channel** supports individual times from 5–900 seconds, with zero to omit a channel and 120 minutes of total listening. The confirmation lists each selected channel and the total. Progress and retained results report the actual capture interval, coverage and local Wi-Fi recovery. The custom plan is available for one operator-started Home survey. [Operation and examples](docs/rc4/advanced-wifi.md)

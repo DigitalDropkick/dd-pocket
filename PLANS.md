@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## Next handset acceptance · Sweep
+
+Back up when idle and sign the two artifacts in the Acer owner kit. Verify the existing Pocket registry and SAF report grant after the in-place update and install the version-matched tools. Start a two-channel native sweep locally, observe managed-to-native handoff, cancel and inspect partial files and verified restoration. Then exercise a full 36-minute dwell plan with screen off, an owned advertiser and a controlled DDM1 packet; independently reconcile every child journal with its ZIP. Keep native and LoRa coverage pending until witnessed. [Steps](docs/validation/pocket-sweep.md)
+
 ## RC4.28.4 custom channel acceptance
 
 After the owner signs, checkpoint private data on the idle instrument, verify the public signer, and install the matched APK and Termux bundle. With the OnePlus in hand, set two channels to different short times and the others to zero. Check the review total, live frequency, countdown/elapsed reading, incoming counts and final measured dwell times. Reopen and export the retained result, including the per-channel timing and managed Wi-Fi receipt. Repeat with a three-minute channel, stop partway and check the partial time and restored association and address. A twelve-channel 36-minute run is the sustained hardware test. Record screen state, battery at both ends, requested versus measured time, and restoration. The owner starts all handset-only radio tests locally. [Operator steps](docs/rc4/advanced-wifi.md)

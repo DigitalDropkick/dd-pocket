@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## Pocket Sweep and code 42
+
+The existing owner-signed code 40 installation, private data and prior software are the physical rollback checkpoint. New code keeps RF schema 13. Sweep uses a separate app ID and Pocket stores its sequential evidence under its protected files. The owner can stop Sweep and continue using the original Pocket interface. To roll the recorder back after upgrading, build product `60e06e8aba435af8f222af89ac8373358e3a06c4` with a version code higher than the installed 42, sign with the existing owner certificate, install in place when idle and restore its version-matched Termux tools. For the exact pre-upgrade code 40 use the release checkpoint documented below and its matching backend. Retain private survey folders, the SQLite online backup, SAF exports and the installer’s prior executable backup. Verify the counts, signer, backend and managed recovery before resuming.
+
 ## RC4.28.4 custom per-channel timing
 
 Keep the signed code 40 kit, verified SQLite online backup, private files and preferences, and the normal-user installer’s prior executables. Code 41 uses the same package, signer and schema 13. After updating, a forward rollback uses the previous product `273e7ecd0a1bacee2ab5971ffe0447b20dfa80aa` rebuilt at code 42 or higher. Sign privately, check the installed public certificate, install in place when idle, then reinstall the matching code 40 tool bundle. Verify backend fingerprint `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b` and managed Wi-Fi. Keep any newer reports, including the per-channel timing sidecars. [Release evidence](../STATUS.md)

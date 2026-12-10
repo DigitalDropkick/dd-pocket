@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 10 · hardware capability check for Sweep
+
+The actual LE2115 reported Pocket Internal 0.6.0-rc4.28.3 code 40, backend `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b`, driver mode 0 and available local handset restoration. The last phone-only dual-15 receipt recorded a successful 180-second **planned** survey and restored driver, Wi-Fi enablement, association and IP. A separate prior cycle recorded a native slot that had not started before stop. No radio state was changed for this inspection. Read-only PHY enumeration reported 11 enabled/3 disabled entries at 2.4 GHz, 24/4 at 5 GHz and 0/60 at 6 GHz. Enabled entries are driver capabilities, not proof of capture or authorization on every channel. PackageManager reported BLE, Classic, NFC, Wi-Fi Direct/Passpoint, telephony, GPS and USB host; no Aware, RTT or UWB feature was advertised. The new release awaits owner-signed physical tests. [Receiver details](docs/validation/pocket-sweep.md)
+
 ## December 10 · RC4.28.3 installed on the OnePlus
 
 The LE2115 received the owner-signed code 40 APK in place over code 39. Its installed SHA-256 is `7fffff30e769b43d59b4c01307cf499bd3d553f5ef496f365e7b95bfb3f1b783`. The certificate and reviewed unsigned contents matched. Android retained the original installation time. The production Termux prefix matched fingerprint `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b` and all 27 original executables matched the retained code 39 fingerprint.

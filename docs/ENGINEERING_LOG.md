@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 10 · offline collection and retained detail
+
+Reproduced the inconsistency between the handset preflight and peer-gated advanced/recurring paths. Reused the tested local watchdog and added a scope-specific guard for channel holds. Fixed the recurring slot delay, long-dwell scheduling and timeout. Added a companion rather than a second receiver service. Reproduced and fixed a projected BLE key mismatch that could prevent opening an original record; retained the exact journal key beside the deduplicated render key. Isolated Android 13 testing also caught a read-only SQLite transaction error during archive generation. The corrected exporter reconciles append-only child watermarks while letting other sessions write. Serial directories, verified local ZIPs, capability reference and receiver-specific raw fields are in [the acceptance record](validation/pocket-sweep.md).
+
+The December 10 API 33 run exposed an address-case mismatch between an original observation and the indexed transmitter-history filter. Companion `0c0966a` normalizes the lookup while preserving the original evidence. The regression enters from a radar point, checks a lowercase address, browses more than 40 records, then exports and independently reconciles the run. The controlled emulator produced 47 observations and 12 receiver events. Recorder `0dc4ae8` and companion `0c0966a` reproduce independently from a clean Git archive. The 0.1.1 owner kit reuses an existing correctly signed code 42 recorder after verifying its certificate and payload.
+
 ## December 10 · configurable beacon listening
 
 On the installed handset the longest Home preset spread three minutes across twelve frequencies. A 180-second dwell on each channel would have exceeded the previous fixed five-minute deadline. Commit `dc05c4d` carries a bounded schedule from Home through the existing collector and its local watchdog. Timing begins at the capture process’s listening acknowledgement. The per-channel receipt and existing beacon journal survive early cancellation. Live counters use the matching session. A partially heard channel does not count as a completed dwell. A quiet interval can still have valid timing. Saved results and exports retain the schedule and completed timing receipts.

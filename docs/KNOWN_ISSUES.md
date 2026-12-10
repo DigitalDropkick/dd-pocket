@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## Sweep acceptance
+
+The companion requires Pocket RC4.29 or later with matching owner signature and Termux tools. If the existing read-only DD-Pocket-Reports grant is missing, native records remain on the phone; the companion labels the gap and supports rebuilding after relinking. A privately staged folder ZIP is a local export. The OnePlus may throttle managed scans or skip Classic discovery on a busy Bluetooth link. Native long custom passes, mixed-receiver screen-off stamina and cross-app enrollment on the owner-signed packages still need field verification. [Workflow](validation/pocket-sweep.md)
+
 ## Guarded root Wi-Fi listening
 
 Code 39 requires a second interface even for a Home beacon sweep. The owner reproduced the block with a saved Bluetooth tether lacking an address. Code 40 gives an operator holding the phone a local watchdog path. Its signed quick sweep completed and recovered on the OnePlus. Code 41 custom timing has host and emulator coverage. Physical cancellation, battery use, screen-off duration and restoration after a long sweep still need measurements. Android can choose a different saved AP or DHCP address on reconnection. If the phone or all of Termux shuts down, local inspection may be needed. [Home procedure](rc4/advanced-wifi.md)
