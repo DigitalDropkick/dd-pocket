@@ -1226,7 +1226,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeReceiver.java","android/app/src/main/java/com/digitaldropkick/pocket/HomeRootSurvey.java","android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java"]
     automated: ["tests/e2e/canonical_home.py","tests/e2e/test_channel_hold.py"]
     emulator: "partial · missing USB and cancel before root entry"
-    physical: "partial · signed code 38 started DDM1 from Home through Android permission, recorded three fresh receptions and 24 receiver fixes, and sealed the run from Home"
+    physical: "partial · signed code 38 started DDM1 from Home through Android permission, recorded three fresh receptions and 24 receiver fixes, and sealed the run from Home. The second run verified automatic local ZIP and station readback. The Home root guard blocked safely with an unavailable alternate."
     evidence: ["docs/validation/home-history.md","DEVICE.md"]
     limitations: "The root shortcut requires a separately verified alternate link for physical monitor entry and restoration."
     status: partial

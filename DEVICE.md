@@ -4,7 +4,7 @@
 
 Android installed code 38 over code 36 with the existing signer and retained the original installation time. The signed SHA-256 is `c1b2df463d935341ede5a99ce3dcf9a5e0d57a1129f70bea916d8d61ac85dbaf`. A consistent private SQLite backup passed verification before the update. An indexed field-by-field comparison of 24 protected tables found every original row, including 575,355 RF observations. Schema 13 was preserved.
 
-With DDM1 attached, one Home start and the operator’s Android Allow opened the radio. Home Stop and save sealed 38 packet receipts, 24 receiver fixes and one verified USB segment. Three fresh receptions, 25 historical, eight local and two MQTT events reconciled to the original packet journal. The station history showed 24 fixes and three fresh reception markers. The physical radio test recorded metadata only. [Acceptance and outstanding Wi-Fi tests](docs/validation/home-history.md)
+With DDM1 attached, one Home start and the operator’s Android Allow opened the radio. Home Stop and save sealed 38 packet receipts, 24 receiver fixes and one verified USB segment. Three fresh receptions, 25 historical, eight local and two MQTT events reconciled to the original packet journal. The station history showed 24 fixes and three fresh reception markers. After the owner enabled automatic local export, a second two-minute recording sealed and exported without tapping Export. The timer verified it on ser3d, with 22 handset fixes and zero fresh RF markers. The physical radio test recorded metadata only. [Acceptance and outstanding Wi-Fi tests](docs/validation/home-history.md)
 
 ## December 10 · RC4.27 installed; canonical Home checkpoint
 
