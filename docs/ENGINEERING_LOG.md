@@ -6,6 +6,8 @@ The installed release offered five seconds per channel for a twelve-channel swee
 
 On the API 33 emulator, the open Home duration menu disappeared within one ten-second refresh period. The cause was the periodic reconstruction of the entire Home view. Commit `7920540` refreshes the readings and battery widgets in place. The regression leaves the picker open across a full refresh, then waits through another refresh after selecting a duration. [Release verification](../STATUS.md)
 
+The owner-signed code 39 update and the matching 27-tool backend were installed on an idle LE2115 after a private SQLite online backup and checksum-verified files and preferences archive. Post-update readback compared every original field in 26 tables. The app received fresh compatibility and readiness callbacks. The saved Bluetooth peer was unavailable, no wired IPv4 alternate was present, and the driver stayed in managed mode. A timed field run remains open. [Handset receipt](../DEVICE.md) · [Rollback](ROLLBACK.md)
+
 ## December 10 · historical source reconciliation
 
 The OnePlus showed two literal Home references and a third reference linked by a recorded grouping edit. The old reference picker required a second choice and the radio grant callback did no work. The new Home flows, canonical baseline projection and station cursor checks address those cases. The 1.1 GB handset backup also reproduced a slow cumulative scan with a full temporary sort and repeated Android cursor-window reads. Product `8a3dfd1` pages by original timestamp and row ID. The field-history sync contributions are `2234486` and `fe09136`. MeshDeck `59dbaa2` serves verified originals and separate registry confidence. [Workflow and acceptance](validation/home-history.md)

@@ -1,8 +1,12 @@
 # OnePlus 9 device record
 
-## December 10 · longer Wi-Fi capture candidate
+## December 10 · RC4.28.2 installed on the OnePlus
 
-A read-only package check on the OnePlus returned 0.6.0-rc4.28.1, code 38. No on-device radio or installation change was made in this validation pass. Earlier supervised USB tether tests on this handset verified that the Acer could serve as the independent local peer. The long dual-band sweep, long channel hold, recurring slot and their recovery times on signed code 39 await physical acceptance. [Earlier wired measurements](docs/validation/wifi-roles.md)
+Android updated the idle LE2115 from code 38 to owner-signed 0.6.0-rc4.28.2, code 39, and retained its original installation time. The installed APK matched the Acer file, SHA-256 `f84410b41e5a4a3391e06aecff5cbf42e5afd30710acbd0ec8156324595a8172`. The certificate matched the prior installed build. The normal Termux installer retained all 27 previous tools and the installed backend matched the new APK’s expected fingerprint.
+
+Before installation, the SQLite online backup passed integrity verification and the phone retained a checksum-verified archive of private files and preferences. After installation, SQLite integrity and schema 13 passed. An independent field-by-field comparison found all 1,251,392 original rows across 26 tables, including 592,549 observations.
+
+Advanced Wi-Fi received fresh version-match and readiness replies from Termux on the OnePlus. Root, the restore tool, managed driver mode, Android Wi-Fi enablement, association and IP provisioning passed. The saved Bluetooth recovery peer did not answer and the phone reported no wired alternate IPv4 address. Preflight kept monitor entry blocked. The long dual-band sweep, single-channel hold and recurring slot still need a supervised run and timed restoration on code 39. Earlier supervised holds verified the Acer USB tether as an independent recovery path. [Wired measurements](docs/validation/wifi-roles.md) · [Next field checks](PLANS.md)
 
 ## December 10 · RC4.28.1 installed on the OnePlus
 
