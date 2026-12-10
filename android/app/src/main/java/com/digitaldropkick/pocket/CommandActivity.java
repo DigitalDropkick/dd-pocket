@@ -784,14 +784,14 @@ public final class CommandActivity extends Activity {
                                 + c.optString("status")
                                 + " · "
                                 + c.optInt("valid_beacons")
-                                + " beacons · "
+                                + " beacons" + CustomBeaconPlan.timing(c) + " · "
                                 + at(RfEvidence.ms(c, "time")));
             }
             final String detail = String.join("\n", summary);
             ui.entry(
                     w,
                     "Frequency coverage",
-                    verified + " / " + ch.length() + " reported dwells verified · 12 configured",
+                    verified + " / " + ch.length() + " reported dwells with valid beacons",
                     TEXT,
                     () -> dialog("Native beacon coverage", detail));
         }

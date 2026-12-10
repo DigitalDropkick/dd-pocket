@@ -14,6 +14,7 @@ import time
 from datetime import datetime, timezone
 sys.dont_write_bytecode = True
 from dd_beacon import BeaconStream
+from dd_beacon_dwell import enough_storage, parse_plan, deadline as plan_deadline
 from dd_wifi_hold import validate as valid_hold
 
 BIN = Path(__file__).resolve().parent
@@ -220,12 +221,15 @@ def run_session(sid, profile, site="", *, handset=False):
         raise ValueError("Use a short site label with letters, numbers, underscores or dashes.")
     folder = session_folder(sid)
     hold = re.fullmatch(r"hold@([0-9]{4})@([1-9][0-9]{1,2})@([0-9a-fA-F:]{17})(?:@(5210|5775))?", profile)
-    if handset and profile not in PROFILES:
+    custom = parse_plan(profile) if profile.startswith("custom-") else None
+    if custom and not handset:
+        raise ValueError("A custom beacon sweep requires confirmation on the handset.")
+    if handset and profile not in PROFILES and not custom:
         raise ValueError("Handset collection supports bounded passive beacon sweeps only.")
     if hold and (site or not valid_hold(hold[3], int(hold[1]), int(hold[2])) or
                  hold[4] and (int(hold[1]) - int(hold[4])) not in (-30, -10, 10, 30)):
         raise ValueError("Choose an eligible channel and valid BSSID. Site baseline import is separate.")
-    if not hold and profile not in PROFILES:
+    if not hold and not custom and profile not in PROFILES:
         raise ValueError("Choose a supported beacon profile.")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     # A second launch must never cancel, replace or reuse another session.
@@ -235,10 +239,15 @@ def run_session(sid, profile, site="", *, handset=False):
         except BlockingIOError:
             raise ValueError("Another advanced survey is active.")
         folder.mkdir(mode=0o700)
-        planned, dwell = (1, int(hold[2])) if hold else PROFILES[profile]
+        if custom:
+            planned, dwell = len(custom), None
+        else:
+            planned, dwell = (1, int(hold[2])) if hold else PROFILES[profile]
         state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(),
                  "recovery_mode": "handset" if handset else "peer",
-                 "planned": planned, "dwell_seconds": dwell, "requested_seconds": planned * dwell}
+                 "planned": planned, "dwell_seconds": dwell, "requested_seconds": sum(custom.values()) if custom else planned * dwell}
+        if custom:
+            state["channel_plan"] = [{"frequency_mhz": f, "requested_seconds": s} for f, s in custom.items()]
         if hold:
             state.update(profile="channel_hold", selected_bssid=hold[3].lower(), frequency_mhz=int(hold[1]))
         state["requested_site"] = site
@@ -254,6 +263,8 @@ def run_session(sid, profile, site="", *, handset=False):
         for event in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
             signal.signal(event, interrupt)
         try:
+            if custom and not enough_storage(SURVEYS if SURVEYS.exists() else HOME):
+                raise ValueError("At least 128 MiB of free Termux storage is required to start a custom sweep.")
             if not readiness(handset)["ready"]:
                 if handset:
                     raise ValueError("Check root, enabled managed Wi-Fi and the local recovery watchdog.")
@@ -275,7 +286,7 @@ def run_session(sid, profile, site="", *, handset=False):
                 child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", *options],
                                          env={**os.environ, "DD_HOLD_STOP":str(folder / "stop")},
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-                deadline = time.monotonic() + 300
+                deadline = time.monotonic() + (plan_deadline(custom) if custom else 300)
                 stopping = False
                 while child.poll() is None:
                     if not stopping and (requested or (folder / "stop").exists() or time.monotonic() >= deadline):
@@ -327,7 +338,7 @@ def run_session(sid, profile, site="", *, handset=False):
                     state["stream"] = "interrupted"
                     stream.interrupt()
             persist(folder, state)
-        return state
+        return session_status(sid) if handset else state
 
 
 def session_status(sid):
@@ -342,6 +353,12 @@ def session_status(sid):
         return {"state": "unknown", "id": sid}
     actual = survey_folder(folder)
     if actual:
+        if record.get("channel_plan"):
+            for channel in record["channel_plan"]:
+                freq = channel["frequency_mhz"]
+                timing = read(actual / f"{freq}.dwell.json")
+                if timing.get("frequency_mhz") == freq:
+                    channel.update({k: timing[k] for k in ("state", "started_ms", "listening_ms") if k in timing})
         if record["state"] == "stopped_without_recovery_receipt" and record.get("recovery_mode") == "handset":
             # A killed collector can exit before its independent watcher seals the receipt.
             recovered = health(read(actual / "recovery.json"))
@@ -352,6 +369,10 @@ def session_status(sid):
         if path_check.get("session")==sid:
             record["wifi_path"]=path_check
         record["survey"] = actual.name
+        if record.get("channel_plan") and record["state"] in ("starting", "stop_requested"):
+            stream = read(HOME / "DD-Pocket-Reports/beacon-stream.json")
+            if stream.get("session") == sid and stream.get("survey") == actual.name:
+                record["live_beacons"] = stream.get("beacons", 0)
         if record.get("profile") == "channel_hold":
             held = read(actual / "wifi-hold.json")
             record["channel_hold"] = {k:v for k,v in held.items() if k != "observations"}
@@ -359,7 +380,7 @@ def session_status(sid):
         if feed.get("survey") == actual.name:
             channels = list(feed.get("channels", {}).values())
             record["channels"] = [{
-                k: c[k] for k in ("frequency_mhz", "status", "valid_beacons", "time") if k in c
+                k: c[k] for k in ("frequency_mhz", "status", "valid_beacons", "time", "requested_seconds", "listening_ms", "dwell_state") if k in c
             } for c in channels]
             latest = max(channels, key=lambda c: c.get("time", 0), default={})
             record["signals"] = [{k: r[k] for k in ("frequency_mhz", "samples", "rssi_avg") if k in r}

@@ -13,6 +13,26 @@ public class NearbyCycleTest {
         assertTrue(HomeRootSurvey.handsetProblem(new JSONObject(local.toString()).put("guard_present",true)).contains("recovery"));
         assertFalse(HomeRootSurvey.handsetProblem(new JSONObject(local.toString()).put("recovery_mode","peer")).isEmpty());
     }
+    @Test public void customDurationsStayLocalBoundedAndExplicit(){
+        CustomBeaconPlan full=CustomBeaconPlan.parse(CustomBeaconPlan.DEFAULT);
+        assertEquals(2160,full.total);
+        assertEquals(12,full.count);
+        assertEquals(2460,full.deadlineSeconds());
+        String edit="custom-0-5-900-180-0-0-0-0-0-0-0-0";
+        CustomBeaconPlan mixed=CustomBeaconPlan.parse(edit);
+        assertEquals(1085,mixed.total);
+        assertEquals(3,mixed.count);
+        assertTrue(mixed.schedule().contains("2427 MHz · 5 s"));
+        assertFalse(mixed.schedule().contains("2412 MHz"));
+        assertTrue(MonitorBridge.startTimeout("handset@"+edit)>mixed.deadlineSeconds()*1000L);
+        assertEquals(540000,MonitorBridge.startTimeout("quick"));
+        assertNull(BeaconPlan.fromId(edit));
+        for(String invalid:new String[]{"custom-5",CustomBeaconPlan.DEFAULT.replace("180","901"),
+                CustomBeaconPlan.DEFAULT.replace("180","0"),CustomBeaconPlan.DEFAULT.replace("180","610")}){
+            try{CustomBeaconPlan.parse(invalid);fail(invalid);}catch(IllegalArgumentException expected){}
+        }
+    }
+
     private final long now=200000;
     @Test public void boundaryUsesExactFreshBleEvidenceAndCountsUniqueAssets() throws Exception {
         JSONObject ble=RfEvidence.event(RfEvidence.BLE,"a","02:00:5E:00:00:01","lab",now,"advertisement",-54,1)

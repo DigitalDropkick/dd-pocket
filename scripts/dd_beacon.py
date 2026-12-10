@@ -63,6 +63,7 @@ class BeaconStream:
         self.offsets = {}
         self.discarding = set()
         self.covered = {}
+        self.closed_dwells = {}
         self.next_publish = 0
         try:
             # The supervisor already holds the exclusive operation lock. Preserve the last
@@ -146,6 +147,18 @@ class BeaconStream:
                 self.covered = dict(line.split(",",1) for line in coverage.read_text().splitlines()[1:]
                                     if re.fullmatch(r"\d{4},[a-z_]+",line))
             self.status["completed_channels"] = len(self.covered)
+            if self.status["profile"].startswith("custom-"):
+                for freq, attempted in self.covered.items():
+                    if freq in self.closed_dwells or attempted != "attempted":
+                        continue
+                    try:
+                        timing = json.loads((folder / (freq + ".dwell.json")).read_text())
+                    except (OSError, ValueError):
+                        continue
+                    if timing.get("frequency_mhz") == int(freq) and "listening_ms" in timing:
+                        self.closed_dwells[freq] = timing.get("state")
+                self.status["attempted_channels"] = len(self.covered)
+                self.status["completed_channels"] = sum(s == "complete" for s in self.closed_dwells.values())
             self.status["coverage"] = self.covered
             if (folder/"recovery.json").is_file():
                 self.status["state"] = "restoring"

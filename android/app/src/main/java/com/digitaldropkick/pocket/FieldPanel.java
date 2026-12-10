@@ -83,7 +83,7 @@ final class FieldPanel {
                         else {HomeReceiver.finish(a,"No receiver survey running.");refreshHomeSurveys();}
                     });
             receiverHealth=u.label(quick,HomeReceiver.status(a,a.session()),14,RfPlot.DIM);
-            Spinner rootDuration=spinner(quick,"Root Wi-Fi listening time",BeaconPlan.labels(),a.pref.getInt("home-root-time",0));
+            Spinner rootDuration=spinner(quick,"Root Wi-Fi listening time",HomeRootSurvey.plans(),a.pref.getInt("home-root-time",0));
             homeRoot=new HomeRootSurvey(a);
             u.label(quick,"Passive beacons · phone-only recovery",14,RfPlot.DIM);
             u.actions(quick,"Start Root Wi-Fi survey",()->homeRoot.begin(rootDuration.getSelectedItemPosition()),

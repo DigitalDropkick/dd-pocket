@@ -10,7 +10,6 @@ import json
 import re
 import sys
 from pathlib import Path
-from statistics import mean
 sys.path.insert(0, os.environ["DD_BEACON_LIB"])
 sys.dont_write_bytecode = True
 from dd_beacon import parse
@@ -65,31 +64,43 @@ for channel in coverage:
     channel["frequency_mhz"] = freq
     channel["valid_beacons"] = 0
     channel["other_frequency_frames"] = 0
+    timing_file = folder / f"{freq}.dwell.json"
+    if timing_file.is_file():
+        try:
+            timing = json.loads(timing_file.read_text())
+            if timing.get("frequency_mhz") == freq:
+                channel.update({k:timing[k] for k in ("requested_seconds", "listening_ms") if k in timing})
+                channel["dwell_state"] = timing.get("state", "unknown")
+        except (OSError, ValueError):
+            channel["dwell_state"] = "unknown"
     if channel["status"] != "attempted":
         continue
     file = folder / f"{freq}.log"
     if not file.is_file():
         channel["status"] = "missing_log"
         continue
-    for line in file.read_text(errors="replace").splitlines():
-        frame, reason = parse(line, freq)
-        if reason == "other_frequency":
-            channel["other_frequency_frames"] += 1
-        if not frame:
-            continue
-        bssid = frame["bssid"]
-        key = (bssid, freq)
-        d = devices.setdefault(key, dict(bssid=bssid, frequency_mhz=freq, ssid=frame["ssid"], signals=[]))
-        if frame["ssid"]:
-            d["ssid"] = frame["ssid"]
-        d["signals"].append(frame["rssi"])
-        channel["valid_beacons"] += 1
+    with file.open(errors="replace") as lines:
+        for line in lines:
+            frame, reason = parse(line, freq)
+            if reason == "other_frequency":
+                channel["other_frequency_frames"] += 1
+            if not frame:
+                continue
+            bssid, level = frame["bssid"], frame["rssi"]
+            key = (bssid, freq)
+            d = devices.setdefault(key, dict(bssid=bssid, frequency_mhz=freq, ssid=frame["ssid"],
+                                            samples=0, signal_sum=0, rssi_min=level, rssi_max=level))
+            if frame["ssid"]:
+                d["ssid"] = frame["ssid"]
+            d["samples"] += 1
+            d["signal_sum"] += level
+            d["rssi_min"] = min(d["rssi_min"], level)
+            d["rssi_max"] = max(d["rssi_max"], level)
+            channel["valid_beacons"] += 1
     channel["status"] = "observed" if channel["valid_beacons"] else "no_verified_beacons"
-rows = []
-for d in devices.values():
-    signals = d.pop("signals")
-    d.update(samples=len(signals), rssi_min=min(signals), rssi_max=max(signals), rssi_avg=round(mean(signals), 1))
-    rows.append(d)
+rows = list(devices.values())
+for d in rows:
+    d["rssi_avg"] = round(d.pop("signal_sum") / d["samples"], 1)
 rows.sort(key=lambda d: (-d["rssi_avg"], d["bssid"], d["frequency_mhz"]))
 if feed:
     # Reopening an old log cannot refresh the timestamp of its channel dwell.

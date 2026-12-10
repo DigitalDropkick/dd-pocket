@@ -19,17 +19,32 @@ final class HomeRootSurvey {
         String ticket=MonitorBridge.send(a,action,args);
         home.edit().putString("phase",action).putString("ticket",ticket).apply();
     }
+    static String[] plans(){
+        String[] fixed=BeaconPlan.labels();
+        String[] options=Arrays.copyOf(fixed,fixed.length+1);
+        options[fixed.length]="Custom · set time per channel";
+        return options;
+    }
     void begin(int n){
-        if(n<0||n>=BeaconPlan.values().length)return;
-        BeaconPlan plan=BeaconPlan.values()[n];
+        if(n<0||n>BeaconPlan.values().length)return;
         a.pref.edit().putInt("home-root-time",n).apply();
         if(home.contains("phase")||MonitorBridge.pending(bridge,"start")){a.notice("A survey or readiness check is active.");return;}
+        if(n==BeaconPlan.values().length){
+            new ChannelDwellEditor(a,home.getString("last-custom",CustomBeaconPlan.DEFAULT),plan ->
+                confirm(plan.profile, plan.schedule()));
+        }else{
+            BeaconPlan plan=BeaconPlan.values()[n];
+            confirm(plan.id,plan.label+" · "+plan.dwellSeconds+" seconds per channel.");
+        }
+    }
+    private void confirm(String profile,String description){
         new AlertDialog.Builder(a).setTitle("Start an authorized passive Wi-Fi survey?")
-            .setMessage(plan.label+" · "+plan.dwellSeconds+" seconds per channel. Use this at an authorized location with the phone in hand. Normal Wi-Fi and remote access over it will pause. The phone listens for beacons, then restores Wi-Fi locally. No hotspot, tether or internet is needed. Allow extra time for tuning and restoration.")
+            .setMessage(description+"\n\nUse this at an authorized location with the phone in hand. Normal Wi-Fi and remote access over it will pause. The phone listens for beacons, then restores Wi-Fi locally. No hotspot, tether or internet is needed. Allow extra time for tuning and restoration.")
             .setNegativeButton("Cancel",null).setPositiveButton("Verify and start",(d,w)->{
                 if(home.contains("phase"))return;
                 String site=a.getSharedPreferences(SurveyLocation.PREF,0).getString("selected","");
-                home.edit().putString("profile",plan.id).putString("recovery-mode","handset").putString("site",CanonicalSites.KEYS.contains(site)?site:"")
+                if(profile.startsWith("custom-"))home.edit().putString("last-custom",profile).apply();
+                home.edit().putString("profile",profile).putString("recovery-mode","handset").putString("site",CanonicalSites.KEYS.contains(site)?site:"")
                     .putLong("begin",System.currentTimeMillis()).remove("sid").apply();
                 try{request("bridge");note("Checking the installed Termux backend…");}
                 catch(RuntimeException e){end(e.getMessage()+" Open Root Wi-Fi preflight for setup.");}
@@ -47,7 +62,31 @@ final class HomeRootSurvey {
         int n=channels==null?0:channels.length(),beacons=0;
         for(int i=0;i<n;i++){JSONObject ch=channels.optJSONObject(i);if(ch!=null)beacons+=ch.optInt("valid_beacons");}
         JSONObject rec=row.optJSONObject("recovery");
-        return row.optString("state","checking")+" · "+n+"/"+row.optInt("planned")+" channels · "+beacons+" valid beacons"
+        StringBuilder timing=new StringBuilder();
+        JSONArray schedule=row.optJSONArray("channel_plan");
+        String phase=row.optString("state","checking");
+        boolean active=phase.equals("starting")||phase.equals("listening")||phase.equals("stop_requested");
+        long listened=0;
+        int completed=0;
+        for(int i=0;schedule!=null && i<schedule.length();i++){
+            JSONObject ch=schedule.optJSONObject(i);
+            if(ch==null)continue;
+            if(ch.has("listening_ms"))listened+=ch.optLong("listening_ms");
+            if("complete".equals(ch.optString("state")))completed++;
+            if("low_storage".equals(ch.optString("state")))
+                timing.append("\n").append(ch.optInt("frequency_mhz")).append(" MHz · stopped for low storage");
+            if("capture_failed".equals(ch.optString("state")))
+                timing.append("\n").append(ch.optInt("frequency_mhz")).append(" MHz · capture failed");
+            if("listening".equals(ch.optString("state"))){
+                if(!active){timing.append("\n").append(ch.optInt("frequency_mhz")).append(" MHz · final timing unavailable");continue;}
+                long elapsed=Math.max(0,(System.currentTimeMillis()-ch.optLong("started_ms",System.currentTimeMillis()))/1000);
+                timing.append("\n").append(ch.optInt("frequency_mhz")).append(" MHz · ")
+                    .append(Math.min(elapsed,ch.optInt("requested_seconds"))).append(" / ").append(ch.optInt("requested_seconds")).append(" s");
+            }
+        }
+        if(schedule!=null)timing.append("\nTimed listening in closed dwells · ").append(CustomBeaconPlan.duration((int)(listened/1000)));
+        String coverage=(schedule==null?n:completed)+"/"+row.optInt("planned")+(schedule==null?" channels":" full dwells");
+        return phase+" · "+coverage+" · "+Math.max(beacons,row.optInt("live_beacons"))+" valid beacons"+timing
                 +(row.optString("note").isEmpty()?"":"\n"+row.optString("note"))
                 +(rec==null?"":"\nManaged Wi-Fi · "+rec.optString("outcome","unverified"));
     }
@@ -74,7 +113,8 @@ final class HomeRootSurvey {
                     else {
                         String id=UUID.randomUUID().toString().replace("-","");
                         String site=home.getString("site",""), profile=home.getString("profile","");
-                        if(BeaconPlan.fromId(profile)==null)throw new IllegalStateException("Invalid saved profile.");
+                        if(handset && profile.startsWith("custom-"))CustomBeaconPlan.parse(profile);
+                        else if(BeaconPlan.fromId(profile)==null)throw new IllegalStateException("Invalid saved profile.");
                         if(handset)profile="handset@"+profile;
                         bridge.edit().putString("selected",id).apply();home.edit().putString("sid",id).apply();
                         if(site.isEmpty())request("start",id,profile);else request("start",id,profile,site);
@@ -95,7 +135,7 @@ final class HomeRootSurvey {
                 if((now<last||now-last>3500)&&!MonitorBridge.pending(bridge,"session")){
                     home.edit().putLong("poll",now).apply();MonitorBridge.send(a,"session",sid);
                 }
-                if(!MonitorBridge.pending(bridge,"start")&&System.currentTimeMillis()-home.getLong("begin",0)>540000)
+                if(!MonitorBridge.pending(bridge,"start")&&System.currentTimeMillis()-home.getLong("begin",0)>MonitorBridge.startTimeout("handset@"+home.getString("profile","")))
                     end("Start receipt expired. Review recovery in Root Wi-Fi preflight before restarting.");
             } else if(!MonitorBridge.pending(bridge,phase))end("No verified backend reply. Open Root Wi-Fi preflight to check setup.");
         }catch(RuntimeException e){if(!phase.equals("start"))end(e.getMessage());else note("Waiting for backend status · "+e.getMessage());}

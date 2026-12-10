@@ -46,7 +46,15 @@ public final class MonitorBridge extends BroadcastReceiver {
     static boolean pending(SharedPreferences p, String action) {
         if (!p.contains("id." + action)) return false;
         long age = SystemClock.elapsedRealtime() - p.getLong("at." + action, 0);
-        return age >= 0 && age < timeout(action);
+        return age >= 0 && age < ("start".equals(action) ? startTimeout(p.getString("start-profile","")) : timeout(action));
+    }
+
+    static long startTimeout(String profile) {
+        if(profile != null && profile.startsWith("handset@custom-")){
+            try { return (CustomBeaconPlan.parse(profile.substring(8)).deadlineSeconds()+240L)*1000; }
+            catch (IllegalArgumentException invalid) { /* Old or invalid request uses the short timeout. */ }
+        }
+        return timeout("start");
     }
 
     static long timeout(String action) {
@@ -110,8 +118,9 @@ public final class MonitorBridge extends BroadcastReceiver {
         command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home");
         command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
         command.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", receipt);
-        p.edit()
-                .putString("id." + action, id)
+        SharedPreferences.Editor pending = p.edit();
+        if ("start".equals(action)) pending.putString("start-profile",args.length > 1 ? args[1] : "");
+        pending.putString("id." + action, id)
                 .putLong("at." + action, SystemClock.elapsedRealtime())
                 .remove("result." + action)
                 .apply();

@@ -6,6 +6,9 @@ site=""
 hold=""
 duration=""
 dwell=5
+custom=0
+custom_deadline=""
+declare -A channel_seconds
 center=""
 frequencies=(2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805)
 if [[ "${1:-}" != --authorized ]]; then
@@ -40,6 +43,15 @@ elif [[ ${1:-} == --profile ]]; then
         dual) ;;
         dual-10) dwell=10 ;;
         dual-15) dwell=15 ;;
+        custom-*)
+            (( handset )) || { echo "Custom dwells require a supervised handset sweep." >&2; exit 2; }
+            plan=$(python "$(dirname -- "${BASH_SOURCE[0]}")/dd_beacon_dwell.py" plan "$2") || exit 2
+            frequencies=()
+            while read -r value seconds; do
+                if [[ -z "$seconds" ]]; then custom_deadline=$value
+                else frequencies+=("$value"); channel_seconds[$value]=$seconds; fi
+            done <<< "$plan"
+            custom=1 ;;
         *) echo "Unsupported beacon survey profile." >&2; exit 2 ;;
     esac
     shift 2
@@ -93,7 +105,7 @@ finish_survey() {
     exit "$rc"
 }
 if (( handset )); then
-    dd_begin handset-beacons "${OUT##*/}" || exit 1
+    dd_begin handset-beacons "${OUT##*/}" "$custom_deadline" || exit 1
 else
     dd_begin require-managed || exit 1
 fi
@@ -153,6 +165,20 @@ for freq in "${frequencies[@]}"; do
         [[ $rc == 0 ]] && capture_state=attempted || capture_state=partial
         printf "%s,%s\n" "$freq" "$capture_state" >> "$OUT/coverage.csv"
         exit "$rc"
+    fi
+    if (( custom )); then
+        # Mark the attempt before starting, so an interrupted dwell and its valid frames
+        # remain visible in the partial report. Timing has its own measured receipt.
+        printf "%s,attempted\n" "$freq" >> "$OUT/coverage.csv" || exit 1
+        DD_DWELL_OWNER=$$ python "$(dirname -- "${BASH_SOURCE[0]}")/dd_beacon_dwell.py" listen \
+            "$OUT" "$freq" "${channel_seconds[$freq]}" 9>&- &
+        helper=$!
+        trap 'kill -TERM "$helper" 2>/dev/null || :; wait "$helper" || :; exit 130' INT TERM HUP
+        wait "$helper"; rc=$?
+        trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+        (( rc == 0 )) || exit "$rc"
+        publish_channel
+        continue
     fi
     dd_root "$TIMEOUT -s INT -k 3 $dwell $TCP -i wlan0 -tt -n -e -l 'type mgt subtype beacon'" "$((dwell+9))" > "$OUT/$freq.log"
     rc=$?

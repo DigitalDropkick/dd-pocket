@@ -44,6 +44,19 @@ class GrowingCapture(unittest.TestCase):
         h=self.status()
         self.assertEqual((h["frames"],h["seq"],h["rejected"],h["other_frequency"],h["drops_by_mhz"]),(2,0,1,1,{"2412":3}))
         self.assertEqual(self.rows(),[])
+
+    def test_custom_coverage_requires_a_completed_dwell(self):
+        self.stream.status["profile"] = "custom-" + "-".join(["180"] * 12)
+        self.log.write_bytes(self.line)
+        (self.survey/"coverage.csv").write_text("frequency_mhz,status\n2412,attempted\n5200,attempted\n")
+        timing = self.survey / "2412.dwell.json"
+        timing.write_text(json.dumps(dict(frequency_mhz=2412, state="listening")))
+        self.stream.poll(self.survey, True)
+        self.assertEqual((self.status()["completed_channels"],self.status()["beacons"]),(0,1))
+        timing.write_text(json.dumps(dict(frequency_mhz=2412, state="complete", listening_ms=180100)))
+        (self.survey/"5200.dwell.json").write_text(json.dumps(dict(frequency_mhz=5200, state="cancelled", listening_ms=3000)))
+        self.stream.poll(self.survey, True)
+        self.assertEqual((self.status()["completed_channels"],self.status()["attempted_channels"]),(1,2))
     def test_undated_beacon_cannot_get_ingestion_time_as_a_measurement(self):
         self.log.write_bytes(self.line.split(b" ",1)[1])
         self.stream.poll(self.survey,True)

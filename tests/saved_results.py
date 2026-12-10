@@ -104,6 +104,21 @@ class SavedResults(unittest.TestCase):
             self.assertEqual(json.loads(z.read(member)),receipt)
             self.assertIn(hashlib.sha256(z.read(member)).hexdigest(),z.read("SHA256SUMS").decode())
 
+    def test_custom_dwell_reopens_and_exports_measured_partial(self):
+        d=self.survey(6)
+        timing=dict(frequency_mhz=2412,state="cancelled",requested_seconds=180,listening_ms=13750)
+        (d/"2412.dwell.json").write_text(json.dumps(timing))
+        entry=self.read("catalog")["items"][0]
+        reopened=self.read("detail",entry["id"])
+        observed=reopened["inventory"]["coverage"][0]
+        self.assertEqual((observed["valid_beacons"],observed["requested_seconds"],observed["listening_ms"],observed["dwell_state"]),(1,180,13750,"cancelled"))
+        self.assertNotIn("listening_ms",reopened["inventory"]["coverage"][1])
+        digest=self.request("bundle",entry["id"],"metadata")
+        with zipfile.ZipFile(self.published/digest["file"]) as archive:
+            path=next(k for k in archive.namelist() if k.endswith("/2412.dwell.json"))
+            self.assertEqual(json.loads(archive.read(path)),timing)
+            self.assertIn(hashlib.sha256(archive.read(path)).hexdigest(),archive.read("SHA256SUMS").decode())
+
     def test_partial_survey_exports_originals_coverage_and_integrity(self):
         d = self.survey(6)
         (d / "recovery.json").write_text('{"outcome":"unverified","association":"unverified"}')

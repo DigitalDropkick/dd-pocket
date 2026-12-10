@@ -20,7 +20,7 @@ REPORTS = HOME / "DD-Pocket-Reports"
 BIN = Path(__file__).resolve().parent
 LABEL = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
 SURVEY = r"[0-9]{8}-[0-9]{6}(?:-[A-Za-z0-9]+)?"
-NATIVE_FILES = r"(?:wifi-hold\.json|inventory\.(?:csv|json)|coverage\.csv|recovery\.json|[0-9]{4}\.(?:log|tune\.txt))"
+NATIVE_FILES = r"(?:wifi-hold\.json|inventory\.(?:csv|json)|coverage\.csv|recovery\.json|[0-9]{4}\.(?:log|tune\.txt|dwell\.json))"
 PROTOCOL = "dd-pocket-advanced-wifi-v1"
 PCAP = "dd-pocket-pcap-metadata-v1"
 
@@ -96,7 +96,7 @@ def catalog():
             match = entries.get(token("beacons", name))
             if match and receipt.get("id") == run.name:
                 match[0]["session_id"] = run.name
-                for key in ("profile", "state", "planned", "requested_site", "site_import", "started_at", "updated_at"):
+                for key in ("profile", "state", "planned", "requested_seconds", "dwell_seconds", "channel_plan", "requested_site", "site_import", "started_at", "updated_at"):
                     if key in receipt:
                         match[0][key] = receipt[key]
         except (ValueError, OSError, AttributeError):

@@ -163,6 +163,35 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(result["site_import"],"unconfirmed")
         self.assertIn("survey",result)
 
+    def test_custom_handset_plan_is_bounded_and_scoped(self):
+        profile = "custom-" + "-".join(["180"] * 12)
+        self.assertIn("error", self.request("start", self.sid, profile, ok=False))
+        self.assertFalse((self.home / ".local/state/dd-pocket/monitor-sessions/latest").exists())
+        for invalid in (profile + "-180", profile.replace("180", "999"), "custom-5;bad"):
+            self.assertIn("error", self.request("start", self.sid, "handset@"+invalid, ok=False))
+        row = self.request("start", self.sid, "handset@" + profile, mode="offline")
+        self.assertEqual((row["state"], row["recovery_mode"], row["requested_seconds"]), ("complete", "handset", 2160))
+        self.assertEqual(len(row["channel_plan"]),12)
+        self.assertTrue(all(c["requested_seconds"] == 180 for c in row["channel_plan"]))
+        self.assertEqual(self.request("session", self.sid)["requested_seconds"], 2160)
+        exported=self.request("export", self.sid)
+        content=json.loads((self.home/"DD-Pocket-Reports"/exported["file"]).read_text())
+        self.assertEqual(content["session"]["channel_plan"],row["channel_plan"])
+        # Emulate a running session with a committed stream prefix before any closed dwell.
+        session=self.home/".local/state/dd-pocket/monitor-sessions"/self.sid/"session.json"
+        active=json.loads(session.read_text())
+        active["state"]="starting"
+        session.write_text(json.dumps(active))
+        reports=self.home/"DD-Pocket-Reports"
+        stream=reports/"beacon-stream.json"
+        live=json.loads(stream.read_text())
+        live.update(session=self.sid,survey=row["survey"],beacons=17)
+        stream.write_text(json.dumps(live))
+        self.assertEqual(self.request("session",self.sid)["live_beacons"],17)
+        live["session"]="e"*32
+        stream.write_text(json.dumps(live))
+        self.assertNotIn("live_beacons",self.request("session",self.sid))
+
     def test_handset_sweep_never_uses_the_saved_peer(self):
         self.configure()
         calls = self.base / "root-calls"

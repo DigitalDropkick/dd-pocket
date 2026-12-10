@@ -177,7 +177,7 @@ final class ReportModel {
             for(int i=0;i<frequencies.length();i++){
                 JSONObject f=frequencies.getJSONObject(i);if(f.optString("status").equals("observed"))verified++;
                 m.rows.add(new Row(value(f,"frequency_mhz","?")+" MHz","observed".equals(f.optString("status"))?RECORD:LIMIT,
-                    human(value(f,"status","unverified"))+" · "+value(f,"valid_beacons","unknown")+" valid beacons",fields(f),f.optLong("valid_beacons")));
+                    human(value(f,"status","unverified"))+" · "+value(f,"valid_beacons","unknown")+" valid beacons"+CustomBeaconPlan.timing(f),fields(f),f.optLong("valid_beacons")));
             }
             long total=0;
             for(int i=0;i<frequencies.length();i++)total+=frequencies.getJSONObject(i).optLong("valid_beacons");

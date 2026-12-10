@@ -97,6 +97,37 @@ PY
 done
 [[ -f "$HOME/.local/state/dd-pocket/active-guard" && ! -e "$tmp/peer-probes" ]]
 rm -- "$HOME/.local/state/dd-pocket/active-guard"
+# Exercise the real custom scheduler and independent guard with accelerated RF timing.
+cp "$repo/scripts/dd_beacon_dwell.py" "$repo/scripts/dd_beacon.py" "$tmp/bin/"
+mv "$tmp/bin/dd_beacon_dwell.py" "$tmp/bin/measured-dwell.py"
+cat > "$tmp/bin/dd_beacon_dwell.py" <<'PYDWELL'
+import json, os, subprocess, sys
+from pathlib import Path
+if sys.argv[1] == "plan":
+    sys.exit(subprocess.call([sys.executable, str(Path(__file__).with_name("measured-dwell.py")), *sys.argv[1:]]))
+folder, freq, seconds = Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+assert seconds == 180
+state_dir = Path.home()/".local/state/dd-pocket"
+guard = (state_dir/"active-guard").read_text().strip()
+assert (state_dir/guard/"dwell-deadline").read_text().strip()=="2460"
+(folder/f"{freq}.log").write_text(f"1700000000.123 {freq} MHz -47dBm signal BSSID:02:00:00:00:00:01 Beacon (Fixture) ESS\n")
+(folder/f"{freq}.dwell.json").write_text(json.dumps(dict(frequency_mhz=freq,state="complete",requested_seconds=seconds,listening_ms=180000)))
+PYDWELL
+export DD_RESULT=ok
+rm -f -- "$tmp/surveyed"
+echo 0 > "$tmp/mode"; echo enabled > "$tmp/android"
+bash "$tmp/bin/monscan" --authorized --handset-beacons --profile custom-180-180-180-180-180-180-180-180-180-180-180-180 --site fixture > "$tmp/custom-console" 2>&1
+survey=$(sed -n 's/^Survey directory: //p' "$tmp/custom-console")
+python3 - "$survey" <<'PYCOVER'
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1]); rows=json.loads((p/'inventory.json').read_text())['coverage']
+assert len(rows)==12 and sum(r['valid_beacons'] for r in rows)==12
+assert sum(r['listening_ms'] for r in rows)==2160000
+assert all(r['dwell_state']=='complete' and r['requested_seconds']==180 for r in rows)
+assert json.loads((p/'recovery.json').read_text())['outcome']=='verified'
+PYCOVER
+[[ ! -e "$tmp/peer-probes" && ! -e "$HOME/.local/state/dd-pocket/active-guard" ]]
 export DD_RESULT=interrupt
 for sig in TERM KILL; do
     rm -f -- "$tmp/dwelling" "$tmp/surveyed" "$tmp/enables"

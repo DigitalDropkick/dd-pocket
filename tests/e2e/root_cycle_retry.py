@@ -47,6 +47,15 @@ def run(apk):
             assert option.exists, "Home replaced the duration picker during a health refresh"
         option.click(timeout=3)
 
+    choose("Root Wi-Fi listening time", "Custom · set time per channel")
+    tap("Start Root Wi-Fi survey")
+    assert ui(text="Custom channel listening time").wait(timeout=5)
+    assert ui(textContains="36 min of listening across 12 channels").exists
+    ui(description="Ch 1 · 2412 MHz").set_text("0")
+    assert ui(textContains="33 min of listening across 11 channels").exists
+    tap("Review sweep")
+    assert ui(textContains="33 min of listening across 11 channels").wait(timeout=3)
+    tap("Cancel")
     longer = "3 minutes · twelve channels, dual band"
     choose("Root Wi-Fi listening time", longer, hold_open=True)
     time.sleep(13)

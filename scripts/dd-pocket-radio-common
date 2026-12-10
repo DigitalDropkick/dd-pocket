@@ -234,7 +234,15 @@ dd_guard_watch() {
     local fields current
     [[ "$token" =~ ^guard-[[:alnum:]]{8}$ && "$owner" =~ ^[1-9][0-9]*$ && "$born" =~ ^[0-9]+$ ]] || return 2
     [[ -d "$state/$token" && ! -L "$state/$token" ]] || return 2
-    if [[ -f "$state/$token/handset-target" ]]; then deadline=$((SECONDS+300)); fi
+    if [[ -f "$state/$token/handset-target" ]]; then
+        deadline=$((SECONDS+300))
+        if [[ -f "$state/$token/dwell-deadline" ]]; then
+            local seconds
+            read -r seconds < "$state/$token/dwell-deadline" &&
+                [[ "$seconds" =~ ^[1-9][0-9]{2,3}$ ]] && (( seconds >= 300 && seconds <= 7500 )) || return 2
+            deadline=$((SECONDS + seconds))
+        fi
+    fi
     dd_guard_owner_alive "$owner" "$born" || return 1
     local stat survey folder="$state/$token"
     IFS= read -r stat < "/proc/$BASHPID/stat" || return 1
@@ -297,7 +305,11 @@ dd_guard_arm() {
     read -ra fields <<< "${stat##*) }"; born=${fields[19]}
     run=$(mktemp -d "$state/guard-XXXXXXXX") || return 1
     token=${run##*/}
-    if [[ $# == 2 ]]; then
+    if [[ $# -ge 2 ]]; then
+        if [[ -n "${3:-}" ]]; then
+            [[ "$3" =~ ^[1-9][0-9]{2,3}$ ]] && (( $3 >= 300 && $3 <= 7500 )) || return 1
+            printf '%s\n' "$3" > "$run/dwell-deadline" || return 1
+        fi
         case "$1" in managed|associated|connected) ;; *) return 1 ;; esac
         [[ "$2" =~ ^[0-9]{8}-[0-9]{6}-[[:alnum:]]+$ ]] || return 1
         printf '%s\n' "$1" > "$run/handset-target" && printf '%s\n' "$2" > "$run/survey" || return 1
@@ -308,7 +320,7 @@ dd_guard_arm() {
     local i
     for ((i=0;i<20;i++)); do
         if [[ -f "$run/ready" ]]; then
-            if [[ $# == 2 ]]; then dd_handset_guard_alive || break; fi
+            if [[ $# -ge 2 ]]; then dd_handset_guard_alive || break; fi
             return 0
         fi
         sleep 0.1
@@ -351,7 +363,7 @@ dd_begin() {
         fi
     fi
     if [[ "${1:-}" == handset-beacons ]]; then
-        dd_recovery_available && dd_guard_arm "$target" "$2" || return 1
+        dd_recovery_available && dd_guard_arm "$target" "$2" "${3:-}" || return 1
     else
         dd_check_recovery_path && dd_guard_arm || return 1
     fi

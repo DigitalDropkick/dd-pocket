@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "The OnePlus runs owner-signed RC4.28.3 code 40. Its matched production backend passed the handset-only recovery preflight. The first code 40 on-air handset sweep and restoration remain pending. The code 39 app received fresh compatibility and root preflight replies. The Home USB grant, fresh RF and GPS recording and station history passed on code 38. RC4.25 code 34 passed the in-place update, Home cycle configuration and private context import with cold readback. The unavailable saved link was verified on code 33 and archived replay on code 31. Controlled motion and power acceptance remain open."
+evidence_scope: "The OnePlus runs owner-signed RC4.28.3 code 40. Its matched production backend passed the handset-only recovery preflight. The owner-started code 40 handset sweep received 307 confirmed beacons across two frequencies and restored association and IP. Code 41 custom listening times await a signed handset run. The code 39 app received fresh compatibility and root preflight replies. The Home USB grant, fresh RF and GPS recording and station history passed on code 38. RC4.25 code 34 passed the in-place update, Home cycle configuration and private context import with cold readback. The unavailable saved link was verified on code 33 and archived replay on code 31. Controlled motion and power acceptance remain open."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -494,21 +494,21 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeRootSurvey.java","android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/monscan","scripts/dd-pocket-monitor","scripts/dd-pocket-radio-common"]
     automated: ["tests/advanced_wifi.py","tests/e2e/root_cycle_retry.py","tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
     emulator: "partial · Android setup screens and blocked start can be exercised on API 33. Bound USB peer and missing gateway are separate backend fixtures."
-    physical: "partial · the installed code 40 backend on the LE2115 returned handset-ready. Root, restore tools, managed driver, enabled Wi-Fi, association and IP passed. Signed Home capture and restoration are pending."
+    physical: "partial · the installed code 40 backend on the LE2115 returned handset-ready. Root, restore tools, managed driver, enabled Wi-Fi, association and IP passed. The handset completed the quick Home sweep with 307 beacons and verified the connected recovery target. The custom code 41 schedule and physical cancellation are pending."
     evidence: ["docs/rc4/advanced-wifi.md","docs/validation/wifi-roles.md","DEVICE.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"
   - id: "dwell"
     profile: "native"
     purpose: "Collect authorized 2.4 or 5 GHz channel metadata under a shared radio lock"
-    entry_points: ["Advanced Wi-Fi → Start survey"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","scripts/monobserve","scripts/monscan","scripts/dd_beacon.py"]
-    automated: ["tests/site-survey.sh","tests/monitor-guard.sh","tests/native-recovery.sh","tests/beacon_journal_emulator.py"]
-    host: "The mock driver completed 2.4 and 5 GHz dwells. A failed tune or restoration prevented inventory import and preserved partial coverage."
-    emulator: "pending · suite attached where applicable"
-    physical: "pending · current candidate has no signed physical acceptance for this workflow"
+    entry_points: ["Home → Root Wi-Fi listening time → Custom · set time per channel", "Advanced Wi-Fi → Start survey"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java","android/app/src/main/java/com/digitaldropkick/pocket/CustomBeaconPlan.java","android/app/src/main/java/com/digitaldropkick/pocket/ChannelDwellEditor.java","scripts/monobserve","scripts/monscan","scripts/dd_beacon.py","scripts/dd_beacon_dwell.py"]
+    automated: ["tests/site-survey.sh","tests/monitor-guard.sh","tests/native-recovery.sh","tests/native_stream.py","tests/e2e/test_beacon_dwell.py","tests/e2e/root_cycle_retry.py","tests/advanced_wifi.py","tests/saved_results.py","tests/beacon_journal_emulator.py"]
+    host: "A real-clock synthetic three-minute dwell, twelve-channel accelerated schedule, cancellation, failure, partial export and bounded watchdog have separate evidence."
+    emulator: "pass · code 41 Home preview changed from 36 to 33 minutes when one of twelve channels was skipped. A blocked recurring GPS slot remained bounded."
+    physical: "partial · owner-signed code 40 completed the two-channel quick sweep. All code 41 custom on-air timing and recovery require handset acceptance."
     evidence: ["docs/rc4/advanced-wifi.md","docs/ENGINEERING_LOG.md"]
-    limitations: "Mock dwells produced no physical RF measurements. Current signed two-band acceptance and recovery checks remain open."
+    limitations: "Per-channel limits are 5–900 seconds. The twelve supported channels share a 7,200-second total budget. Sustained field performance and battery impact remain open."
     status: "partial"
   - id: "stream"
     profile: "native"

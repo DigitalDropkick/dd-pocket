@@ -816,7 +816,7 @@ public final class AdvancedWifiActivity extends Activity {
                             .append(" MHz · ")
                             .append(c.optInt("valid_beacons"))
                             .append(" beacons · ")
-                            .append(c.optString("status").replace('_', ' '));
+                            .append(c.optString("status").replace('_', ' ')).append(CustomBeaconPlan.timing(c));
             }
         }
         JSONArray signals = session.optJSONArray("signals");
