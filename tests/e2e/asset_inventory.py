@@ -190,6 +190,16 @@ class InventoryTest(unittest.TestCase):
         self.assertFalse(mac("02:00:00:00:00:00"))
         self.assertFalse(mac("FF:FF:FF:FF:FF:FF"))
 
+    def test_station_snapshot_preview_keeps_only_association_evidence(self):
+        rows=[dict(kind="dhcp",address=B,source="lease",observed=AT),
+              dict(kind="arp",address=B,source="neighbor",observed=AT),
+              dict(kind="associated_client",address=B,bssid=A,source="Owned AP station table",
+                   observed=AT,hostname="private-host",ip="192.0.2.8")]
+        preview=reconcile({}, {}, evidence(), {}, {}, rows)["preview"]
+        self.assertEqual(preview["station_snapshots"],[dict(address=B,bssid=A,
+                         source="Owned AP station table",observed=AT)])
+        self.assertFalse(preview["assets"])
+
     def test_masked_android_wifi_preserves_bssid_only(self):
         h = appliance(
             "time\t"

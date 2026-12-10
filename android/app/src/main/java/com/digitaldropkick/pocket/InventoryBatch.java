@@ -110,6 +110,7 @@ final class InventoryBatch {
                     "candidates",
                     "conflicts",
                     "site_visits",
+                    "station_snapshots",
                     "dates"
                 }) if (source.has(k)) metadata.put(k, source.get(k));
         db.execSQL(

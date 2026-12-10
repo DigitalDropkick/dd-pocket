@@ -30,7 +30,14 @@ public final class AdvancedWifiActivity extends Activity {
     private TextView panStatus;
     private boolean panHadIpv4;
     private boolean openAfterRecovery;
-    private Spinner profile;
+    private Spinner profile, holdDuration, holdWidth;
+    private int holdFrequency, holdCenter;
+    private int supportedCenter(){
+        if(holdFrequency>=5180 && holdFrequency<=5240)return 5210;
+        return holdFrequency>=5745 && holdFrequency<=5805 ? 5775 : 0;
+    }
+    private String holdBssid;
+    private boolean holdRequested;
     private EditText siteLabel;
     private SurveyLocation collectionLocation;
     private Button reviewRun;
@@ -81,8 +88,21 @@ public final class AdvancedWifiActivity extends Activity {
                 ui.body,
                 "Root-assisted reception of infrastructure beacons. The ordinary Wi-Fi and"
                         + " Bluetooth radar is available under Live.");
-        ui.section(ui.body, "Authorized beacon survey");
-        profile =
+        holdBssid = getIntent().getStringExtra("hold_bssid");
+        holdFrequency = getIntent().getIntExtra("hold_mhz", 0);
+        holdCenter = getIntent().getIntExtra("center_mhz",0);
+        if((holdCenter!=5210 && holdCenter!=5775) || (Math.abs(holdFrequency-holdCenter)!=10 && Math.abs(holdFrequency-holdCenter)!=30)) holdCenter=0;
+        holdRequested = holdBssid != null && WifiRoles.supported(holdBssid, holdFrequency);
+        ui.section(ui.body, holdRequested ? "Listen on this channel" : "Authorized beacon survey");
+        if (holdRequested) {
+            ui.info(ui.body, holdBssid+" · "+WifiRoles.channel(holdFrequency)
+                    +(holdCenter==0?" · primary channel":" · 80 MHz reported by Android")
+                    +"\nAdvertising APs and search frames on this channel; uplink and association requests scoped to the selected BSSID.");
+            if(supportedCenter()!=0) holdWidth=ui.options(ui.body,"Channel width",
+                new String[]{"Primary channel only","80 MHz · bonded channel"},holdCenter==0?0:1);
+            holdDuration = ui.options(ui.body, "Listening time", new String[]{"15 seconds","30 seconds","60 seconds","120 seconds"},1);
+        }
+        if (!holdRequested) profile =
                 ui.options(
                         ui.body,
                         "Beacon survey profile",
@@ -99,9 +119,9 @@ public final class AdvancedWifiActivity extends Activity {
         siteLabel.setContentDescription("Site label for verified survey import");
         siteLabel.setText(prefs.getString("last_site",""));
         siteLabel.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
-        ui.body.addView(siteLabel);
+        if (!holdRequested) ui.body.addView(siteLabel);
         collectionLocation=new SurveyLocation(this,ui.body);
-        start = ui.button(ui.body, "Start beacon survey", true, this::confirmStart);
+        start = ui.button(ui.body, holdRequested ? "Start channel hold" : "Start beacon survey", true, this::confirmStart);
         bridgeStatus = ui.info(ui.body, "");
         check = ui.button(ui.body, "Check backend and root", false, this::checkBridge);
         progress = ui.info(ui.body, "");
@@ -424,15 +444,18 @@ public final class AdvancedWifiActivity extends Activity {
             notice("Check backend and root again to refresh the preflight.");
             return;
         }
-        int index = profile.getSelectedItemPosition();
-        String selected = PROFILES[index], site=siteLabel.getText().toString().trim();
+        int duration = holdRequested ? new int[]{15,30,60,120}[holdDuration.getSelectedItemPosition()] : 0;
+        if (holdWidth!=null) holdCenter=holdWidth.getSelectedItemPosition()==1?supportedCenter():0;
+        String selected = holdRequested ? "hold@"+holdFrequency+"@"+duration+"@"+holdBssid+(holdCenter>0?"@"+holdCenter:"") : PROFILES[profile.getSelectedItemPosition()];
+        String site = holdRequested ? "" : siteLabel.getText().toString().trim();
         if(!site.isEmpty()&&!site.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")){
             siteLabel.setError("Use letters, numbers, underscores or dashes.");return;
         }
         confirm(
                 "Authorize monitor mode?",
                 "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
-                    + " The selected profile listens for beacons for five seconds per frequency."
+                    + (holdRequested ? " Listen on "+WifiRoles.channel(holdFrequency)+" for "+duration+" seconds. Only transmitter metadata is saved."
+                            : " The selected profile listens for beacons for five seconds per frequency.")
                     + " Keep the verified alternate link active and local recovery within reach."
                         + (site.isEmpty()
                                 ? " Save without assigning a site."
@@ -457,7 +480,7 @@ public final class AdvancedWifiActivity extends Activity {
                     readyAt = 0;
                     nextPoll = 0;
                     openAfterRecovery = true;
-                    prefs.edit().putString("last_site", site).apply();
+                    if (!holdRequested) prefs.edit().putString("last_site", site).apply();
                     if (site.isEmpty()) send("start", id, selected);
                     else send("start", id, selected, site);
                 });
@@ -743,12 +766,14 @@ public final class AdvancedWifiActivity extends Activity {
         stop.setEnabled(matched && active() && !id.isEmpty());
         restore.setEnabled(matched && !MonitorBridge.pending(prefs, "restore"));
         StringBuilder line =
-                new StringBuilder("Native beacon survey · ")
+                new StringBuilder("channel_hold".equals(session.optString("profile")) ? "Channel hold · " : "Native beacon survey · ")
                         .append(session.optString("state", "No current session").replace('_', ' '));
         if (session.has("started_at"))
             line.append("\nStarted ").append(session.optString("started_at"));
         if (session.has("frequency_mhz"))
             line.append("\nListening on ").append(session.optInt("frequency_mhz")).append(" MHz");
+        if (session.has("channel_hold"))
+            line.append("\n").append(WifiRoles.summary(session.optJSONObject("channel_hold")));
         JSONArray channels = session.optJSONArray("channels");
         if (channels != null) {
             line.append("\n")

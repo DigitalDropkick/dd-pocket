@@ -54,6 +54,8 @@ public final class InventoryCoverage extends Activity {
                 this::findings,
                 "Add Apple or Roku",
                 this::manual);
+        ui.button(ui.body, "Connected to my AP · station snapshots", false, () ->
+                WifiRoles.stations(this, metadata.optJSONArray("station_snapshots")));
         ui.section(ui.body, "Remember this place");
         siteLabel = ui.info(ui.body, "Choose a site profile");
         ui.pair(ui.body, "Choose site", this::chooseSite, "Save current visit", this::saveVisit);

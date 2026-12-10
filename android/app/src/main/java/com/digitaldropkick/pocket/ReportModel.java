@@ -88,7 +88,7 @@ final class ReportModel {
         }
         int bond=o.optInt("local_bond_state",-1);
         String relation=bond==12?"bonded":bond==10?"none":bond==11?"bonding":"unknown";
-        return new Row(name.isEmpty()?addr:name,clues?PARTIAL:UNKNOWN,value(o,"samples","?")+" samples · "+value(o,"rssi_avg","?")+" dBm mean",
+        return new Row(name.isEmpty()?addr:name,clues?PARTIAL:UNKNOWN,value(o,"samples","?")+" samples · "+value(o,"rssi_avg","?")+" dBm BSSID-group mean",
             "Address  "+addr+"\nLocal bond  "+relation+"\n"+signal(o)+"\nIncomplete samples  "+value(o,"incomplete_data_samples","unknown")+
             "\nConnectable samples  "+value(o,"connectable_samples","unknown")+"\nFirst seen  "+value(o,"first_seen_utc","unknown")+
             "\nLast seen  "+value(o,"last_seen_utc","unknown")+"\n"+refs+(o.optBoolean("identifier_lists_limited")?"\nIdentifier list reached its collection limit.":""),o.optLong("samples",0));
@@ -134,7 +134,19 @@ final class ReportModel {
             JSONArray a=j.getJSONArray("observations");for(int i=0;i<a.length();i++)m.rows.add(bluetooth(a.getJSONObject(i)));
         }else if(schema.equals(ROOT_SURVEY)){
             JSONObject inv=j.optJSONObject("inventory"), session=j.optJSONObject("session"), recovery=j.optJSONObject("recovery");
-            if(inv!=null){ReportModel inventory=from(inv);m.rows.addAll(inventory.rows);m.note=inventory.note;}
+            JSONObject hold=j.optJSONObject("channel_hold");
+            if(hold!=null){
+                m.title="Wi-Fi channel hold";
+                m.note=WifiRoles.summary(hold)+"\nRSSI belongs to the transmitter of each accepted frame.";
+                JSONArray evidence=array(hold,"observations");
+                for(int i=0;i<evidence.length();i++){
+                    JSONObject r=evidence.getJSONObject(i);
+                    String role="advertising_wifi".equals(r.optString("role"))?"Advertising Wi-Fi":"Client heard";
+                    m.rows.add(new Row(role+" · "+value(r,"transmitter","unavailable"),RECORD,
+                        r.optInt("samples")+" frames · median RSSI "+value(r,"median_rssi_dbm","unavailable"),
+                        WifiRoles.radioDetails(r,hold.optInt("listening_frequency_mhz")),r.optInt("samples")));
+                }
+            }else if(inv!=null){ReportModel inventory=from(inv);m.rows.addAll(inventory.rows);m.note="Beacon survey · advertising Wi-Fi only. Client transmissions were outside this survey’s scope.\n"+inventory.note;}
             else m.note="No finalized inventory.";
             m.subtitle=value(session,"captured",value(session,"survey",value(session,"title","Saved beacon measurements")));
             m.note+="\nSite  "+value(session,"site","Unassigned")+" · recovery  "+human(value(recovery,"outcome","unverified"));
@@ -184,8 +196,8 @@ final class ReportModel {
                 for(int k=0;k<aps.length();k++){JSONObject a=aps.getJSONObject(k);
                     String advertised=value(a.optJSONObject("advertised"),"ssid","");
                     m.rows.add(new Row(advertised.isEmpty()?value(a,"bssid","Address unavailable"):advertised,advertised.isEmpty()?UNKNOWN:PARTIAL,
-                        value(a,"frequency_mhz","?")+" MHz · "+value(a,"frames","?")+" frames · "+value(a,"rssi_avg_dbm","?")+" dBm mean",
-                        "BSSID  "+value(a,"bssid","unknown")+"\nMeasured RSSI min / mean / max  "+value(a,"rssi_min","?")+" / "+value(a,"rssi_avg_dbm","?")+" / "+value(a,"rssi_max","?")+" dBm\n"+
+                        value(a,"frequency_mhz","?")+" MHz · "+value(a,"frames","?")+" frames · "+value(a,"rssi_avg_dbm","?")+" dBm BSSID-group mean",
+                        "BSSID  "+value(a,"bssid","unknown")+"\nAll sampled transmitters on this BSSID · RSSI min / mean / max  "+value(a,"rssi_min","?")+" / "+value(a,"rssi_avg_dbm","?")+" / "+value(a,"rssi_max","?")+" dBm\n"+
                         "Reported mean noise  "+value(a,"reported_noise_avg_dbm","?")+" dBm\nRetry flags on captured data  "+value(a,"observed_data_retry_pct","?")+"%\n"+fields(a),a.optLong("frames",0)));}
                 JSONArray bins=array(c,"ten_second_bins");
                 for(int b=0;b<bins.length();b++){JSONObject bin=bins.getJSONObject(b);

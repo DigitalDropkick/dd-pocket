@@ -436,6 +436,8 @@ def reconcile(hosts, statuses, pocket, owner_registry, config, infra):
             sources=list(statuses.values()),
             conflicts=conflicts,
             candidates=candidates,
+            station_snapshots=[{key: row[key] for key in ("source", "observed", "address", "bssid")}
+                               for row in infra if row["kind"] == "associated_client"],
             dates=pocket.get("dates", {}),
         ),
     )

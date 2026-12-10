@@ -11,6 +11,7 @@ import org.json.JSONObject;
 final class NearbyPanel {
     final Activity a;final PocketUi ui;final Consumer<JSONObject> details;final Runnable refresh;
     final PlaceControls places;
+    final WifiRoles wifiRoles;
     final TextView headline,context,cycle;
     final RoundControls rounds;final ReceiverCamera camera;
     private EnvironmentState state;
@@ -23,10 +24,12 @@ final class NearbyPanel {
     NearbyPanel(Activity a,PocketUi ui,Consumer<JSONObject> details,Runnable refresh){
         this.a=a;this.ui=ui;this.details=details;this.refresh=refresh;
         camera=new ReceiverCamera(a,ui,details);places=new PlaceControls(a,ui);rounds=new RoundControls(a,ui,places);
+        wifiRoles = new WifiRoles(a, ui);
         LinearLayout box=ui.panel(ui.body);
         ui.section(box,"Around me");
         headline=ui.text("Waiting for receiver readings",24,PocketUi.INK,true);box.addView(headline);
         context=ui.info(box,"Recent signals will appear here as the receivers hear them.");
+        ui.button(box,"Wi-Fi networks and clients",true,wifiRoles::open);
         ui.pair(box,"Explore signals",this::groups,"Signal chart",this::graph);
         ui.pair(box,"Coverage cycle",rounds::open,"My places",places::open);
         ui.button(box,"Locations / Baselines",false,()->LocationActivity.open(a));
@@ -39,6 +42,7 @@ final class NearbyPanel {
     }
     private void set(TextView text,String value){if(!value.contentEquals(text.getText()))text.setText(value);}
     void show(EnvironmentState s,boolean frozen){
+        wifiRoles.update(s, frozen);
         state=s;held=frozen;camera.update(s,frozen);NearbySignals data=s==null?null:s.nearby;
         set(headline,data==null?"Receiver readings unavailable":(frozen?"Held frame · ":"")+data.count(NearbySignals.Group.NOW)+" identities heard recently");
         set(context,data==null?"Receiver evidence unavailable":counts(data)+"\n"+data.count(NearbySignals.Group.STRONGER)
@@ -105,6 +109,6 @@ final class NearbyPanel {
             set(sourceButtons.get(i),src+" · "+rows+" measured rows · "+dbm+" with RSSI");
         }
     }
-    void background(){camera.close();if(chartDialog!=null)chartDialog.dismiss();}
-    void close(){background();places.close();}
+    void background(){wifiRoles.dismiss();camera.close();if(chartDialog!=null)chartDialog.dismiss();}
+    void close(){background();wifiRoles.close();places.close();}
 }

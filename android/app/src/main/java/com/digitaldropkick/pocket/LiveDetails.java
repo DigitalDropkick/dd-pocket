@@ -529,6 +529,10 @@ final class LiveDetails {
                 body,
                 "Raw observation",
                 () -> ObservationGuide.show(owner, measured));
+        if (wifi) {
+            action(body, "Listen on this channel", () -> WifiRoles.listen(owner, addr, measured.optInt("mhz"), WifiRoles.center80(measured)));
+            RegistryForms.text(body, WifiRoles.androidDetails(measured));
+        }
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);

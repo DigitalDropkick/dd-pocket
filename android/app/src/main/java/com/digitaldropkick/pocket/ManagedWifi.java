@@ -218,6 +218,7 @@ final class ManagedWifi {
                                         1)
                                 .put("mhz", r.frequency)
                                 .put("channel_width", r.channelWidth)
+                                .put("center_freq0_mhz", r.centerFreq0)
                                 .put("session", session)
                                 .put(
                                         "capabilities",
