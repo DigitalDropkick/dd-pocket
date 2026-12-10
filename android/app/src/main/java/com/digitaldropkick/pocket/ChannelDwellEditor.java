@@ -12,10 +12,11 @@ final class ChannelDwellEditor implements TextWatcher {
     private final EditText[] rows = new EditText[CustomBeaconPlan.MHZ.length];
     private final TextView summary;
     private CustomBeaconPlan plan;
+    private boolean filling;
 
     ChannelDwellEditor(CommandActivity a, String previous, Consumer<CustomBeaconPlan> review) {
         LinearLayout form = RegistryForms.form(a);
-        RegistryForms.text(form, "Enter seconds. Use 0 to skip a channel. Each selected channel allows 5–900 seconds, up to 120 minutes total.");
+        RegistryForms.text(form, "Enter 5–900 seconds per selected channel, up to 120 minutes total. Use 0 to skip. Apply 0 to all to start with an empty selection.");
         EditText all = number(form, "Seconds for all channels", "180");
         Button apply = new Button(a);
         apply.setText("Apply to all channels");
@@ -31,11 +32,14 @@ final class ChannelDwellEditor implements TextWatcher {
         update();
         apply.setOnClickListener(v -> {
             String value = all.getText().toString();
-            if (!value.matches("[1-9][0-9]{0,2}") || Integer.parseInt(value) < 5 || Integer.parseInt(value) > 900) {
-                all.setError("Enter 5–900 seconds.");
+            if (!value.equals("0") && (!value.matches("[1-9][0-9]{0,2}") || Integer.parseInt(value) < 5 || Integer.parseInt(value) > 900)) {
+                all.setError("Enter 5–900 seconds or 0 to clear all channels.");
                 return;
             }
+            filling = true;
             for (EditText row : rows) row.setText(value);
+            filling = false;
+            update();
         });
         AlertDialog dialog = new AlertDialog.Builder(a).setTitle("Custom channel listening time")
                 .setView(RegistryForms.scroll(a, form)).setNegativeButton("Cancel", null)
@@ -77,5 +81,5 @@ final class ChannelDwellEditor implements TextWatcher {
 
     public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
     public void onTextChanged(CharSequence s, int start, int before, int count) {}
-    public void afterTextChanged(Editable s) { update(); }
+    public void afterTextChanged(Editable s) { if (!filling) update(); }
 }
