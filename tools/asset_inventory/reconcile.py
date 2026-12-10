@@ -417,6 +417,16 @@ def reconcile(hosts, statuses, pocket, owner_registry, config, infra):
                 if i["protocol"] == "network_client"
                 else 0
             )
+    station_rows = [
+        {key: row[key] for key in ("source", "observed", "address", "bssid")}
+        for row in infra if row["kind"] == "associated_client"
+    ]
+    preview = dict(schema=SCHEMA, assets=list(grouped.values()), sources=list(statuses.values()),
+                   conflicts=conflicts, candidates=candidates, dates=pocket.get("dates", {}))
+    # A general inventory refresh can carry no AP station evidence at all.
+    # Omit that field so it cannot supersede a previously reviewed snapshot.
+    if station_rows:
+        preview["station_snapshots"] = station_rows
     return dict(
         hosts=hosts,
         statuses=statuses,
@@ -430,14 +440,5 @@ def reconcile(hosts, statuses, pocket, owner_registry, config, infra):
         infrastructure=infra,
         observations=pocket.get("observations", []),
         sources=sources,
-        preview=dict(
-            schema=SCHEMA,
-            assets=list(grouped.values()),
-            sources=list(statuses.values()),
-            conflicts=conflicts,
-            candidates=candidates,
-            station_snapshots=[{key: row[key] for key in ("source", "observed", "address", "bssid")}
-                               for row in infra if row["kind"] == "associated_client"],
-            dates=pocket.get("dates", {}),
-        ),
+        preview=preview,
     )

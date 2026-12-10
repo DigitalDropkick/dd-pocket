@@ -199,6 +199,8 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(preview["station_snapshots"],[dict(address=B,bssid=A,
                          source="Owned AP station table",observed=AT)])
         self.assertFalse(preview["assets"])
+        leases_only = reconcile({}, {}, evidence(), {}, {}, rows[:2])["preview"]
+        self.assertNotIn("station_snapshots", leases_only)
 
     def test_masked_android_wifi_preserves_bssid_only(self):
         h = appliance(

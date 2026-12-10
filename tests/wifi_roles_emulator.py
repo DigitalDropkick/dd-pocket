@@ -1,9 +1,9 @@
-"""Synthetic Around me lifecycle on a disposable API 33 emulator with a scoped report grant."""
+"""Exercise reviewed station snapshots and optional native reports on disposable API 33."""
+import argparse
 import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -12,9 +12,16 @@ from live_radar_emulator import adb, enable_live_ui, launch, pkg, serial, shell,
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--stations-only", action="store_true",
+                        help="Exercise the station import and Around me without a Termux provider")
+    args = parser.parse_args()
     assert shell("getprop","ro.kernel.qemu")=="1" and shell("getprop","ro.build.version.sdk")=="33"
-    assert pkg.endswith(".debug") and "DD-Pocket-Reports" in shell("dumpsys","activity","permissions")
-    assert "Success" in adb("install","-r",Path(sys.argv[1]).resolve())
+    assert pkg.endswith(".debug")
+    if not args.stations_only:
+        assert "DD-Pocket-Reports" in shell("dumpsys","activity","permissions")
+    assert "Success" in adb("install","-r",args.apk.resolve())
     ui=enable_live_ui()
     # The provider fixture deliberately leaves the broad Termux bridge disabled.
     deny=ui(resourceId="com.android.permissioncontroller:id/permission_deny_button")
@@ -35,13 +42,33 @@ def main():
     when="2026-01-01T18:14:00Z"
     inv=dict(schema="dd-pocket-asset-inventory-v1",assets=[],sources=[],conflicts=[],
              station_snapshots=[dict(address=client,bssid=ap,source="Synthetic owned AP",observed=when)])
-    name="channel-stations-"+str(time.time_ns())+".json"
-    conflict_fixture(name,inv)
-    go_home()
-    ui(description="Home tab").click();click("Asset coverage");click("Review inventory file");choose_file(name)
-    click("Review selection");click("Save reviewed")
+    def review_inventory(document):
+        name = "channel-stations-" + str(time.time_ns()) + ".json"
+        conflict_fixture(name, document)
+        go_home()
+        ui(description="Home tab").click()
+        click("Asset coverage")
+        click("Review inventory file")
+        choose_file(name)
+        click("Review selection")
+        click("Save reviewed")
+
+    review_inventory(inv)
     wait_for(lambda: when in sql("SELECT row FROM receipt WHERE name='inventory-station-snapshot'"))
+    # Older previews have no station field. Their explicit review must retain the last snapshot.
+    marker = "Earlier preview " + str(time.time_ns())
+    older = dict(schema=inv["schema"], assets=[], sources=[], conflicts=[], run_id=marker)
+    review_inventory(older)
+    wait_for(lambda: marker in sql("SELECT row FROM receipt WHERE name='inventory-last-review'"))
     go_home()
+    if args.stations_only:
+        ui(description="Live tab").click()
+        click("Wi-Fi networks and clients")
+        click("Connected to my AP")
+        ui(textContains="AP "+ap.upper()+" · "+when).click(timeout=8)
+        assert ui(textContains="Source Synthetic owned AP").wait(timeout=4)
+        print("PASS API 33: station-only review, earlier-format re-import, cold start and timestamped Around me evidence.")
+        return
     now=int(time.time()*1000)
     sample=dict(first_heard_ms=now-2000,last_heard_ms=now,median_rssi_dbm=-52,samples=6,rssi_samples=6)
     report=dict(schema="dd-pocket-wifi-hold-v1",state="complete",requested_seconds=15,listening_ms=15040,
