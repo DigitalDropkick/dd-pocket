@@ -2,17 +2,17 @@
 
 ## RC4.28.3 handset-only beacon sweep
 
-The operator can perform the first short test after installing the signed code 40 APK and its matching backend. With the OnePlus physically in hand, enable normal Wi-Fi and choose **Home → Root Wi-Fi listening time → 10 seconds → Start Root Wi-Fi survey → Verify and start**. Check the actual saved channels, beacon count, elapsed time and restoration receipt. When starting connected, verify the return of association and IP before trying the two-minute profile. Cancel a second sweep with **Stop and restore Wi-Fi** and reopen its saved coverage and receipt. For the separate unassociated test, use a location without a joined AP and verify enabled managed Wi-Fi after the sweep. [Operator guide](docs/rc4/advanced-wifi.md)
+Owner-signed code 40 and its matching backend are installed. The physical handset preflight passed on connected Wi-Fi. With the OnePlus physically in hand, enable normal Wi-Fi and choose **Home → Root Wi-Fi listening time → 10 seconds → Start Root Wi-Fi survey → Verify and start**. Check the actual saved channels, beacon count, elapsed time and restoration receipt. When starting connected, verify the return of association and IP before trying the two-minute profile. Cancel a second sweep with **Stop and restore Wi-Fi** and reopen its saved coverage and receipt. For the separate unassociated test, use a location without a joined AP and verify enabled managed Wi-Fi after the sweep. [Operator guide](docs/rc4/advanced-wifi.md)
 
-## RC4.28.2 guarded listening on the OnePlus
+## RC4.28.2 peer-guarded listening on the OnePlus
 
-The owner-signed app and matching backend are installed. Both app callbacks passed. The last preflight found no verified alternate peer. For the supervised check, leave managed Wi-Fi on, connect the OnePlus to the Acer by data cable and enable USB tethering from **Home → Root Wi-Fi preflight → Open USB tethering settings**. Back in Pocket, tap **Check backend and root → Choose and verify owned peer** and verify the Acer’s address on the USB interface.
+These field steps were prepared for code 39. On code 40 they apply to Advanced Wi-Fi and recurring slots. Both app callbacks passed. The last preflight found no verified alternate peer. For the supervised check, leave managed Wi-Fi on, connect the OnePlus to the Acer by data cable and enable USB tethering from **Home → Root Wi-Fi preflight → Open USB tethering settings**. Back in Pocket, tap **Check backend and root → Choose and verify owned peer** and verify the Acer’s address on the USB interface.
 
-With the cable connected, start a two-minute Home sweep. Compare its saved listening time and coverage with the twelve requested dwells and inspect the restoration receipt. Cancel a separate four-minute single-channel hold early and reopen its partial report. Run a three-minute root slot inside an authorized cycle with a verified location and check its receipt before approving repeated use. Record actual restoration time and any missing channels. [Operating procedure](docs/rc4/advanced-wifi.md)
+With the cable connected, start a two-minute sweep from Advanced Wi-Fi. Compare its saved listening time and coverage with the twelve requested dwells and inspect the restoration receipt. Cancel a separate four-minute single-channel hold early and reopen its partial report. Run a three-minute root slot inside an authorized cycle with a verified location and check its receipt before approving repeated use. Record actual restoration time and any missing channels. [Operating procedure](docs/rc4/advanced-wifi.md)
 
 ## Home history and station acceptance
 
-The signed Home USB grant, new RF reception, seal and private station history were exercised on December 10. Exercise successful Home root completion and cancellation with a verified alternate link. Keep the read-only historical projection and qualified station LoRa importer independent.
+The signed Home USB grant, new RF reception, seal and private station history were exercised on December 10. Exercise the current Home root completion and cancellation using the handset procedure above. Keep the read-only historical projection and qualified station LoRa importer independent.
 
 ## Wi-Fi role acceptance
 

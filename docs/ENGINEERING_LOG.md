@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 10 · owner-signed phone-only survey update
+
+The physical OnePlus received the code 40 APK and matched Termux backend in place after checked backups of its database, private files and settings. Android retained its original installation time and continued to grant the existing Termux command permission. The production handset preflight confirmed that the local restoration tool was available and the starting Wi-Fi link was associated with an IP. [Installation and acceptance receipt](../DEVICE.md)
+
 ## December 10 · phone-only passive beacon survey
 
 The owner pressed the Home root survey button on signed code 39 and received an alternate-interface IP error. Fresh handset callbacks confirmed matching tools, root access and a working managed connection. The saved Bluetooth peer was unavailable. Home and recurring jobs had shared the same network prerequisite.

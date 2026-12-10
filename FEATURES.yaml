@@ -1,5 +1,5 @@
 schema: "dd-pocket-feature-inventory-v1"
-evidence_scope: "The OnePlus runs owner-signed RC4.28.2 code 39. The app received fresh backend and root preflight replies and preserved all original database rows. Physical extended listening and restoration on code 39 are pending. The Home USB grant, fresh RF and GPS recording and station history passed on code 38. RC4.25 code 34 passed the in-place update, Home cycle configuration and private context import with cold readback. The unavailable saved link was verified on code 33 and archived replay on code 31. Controlled motion and power acceptance remain open."
+evidence_scope: "The OnePlus runs owner-signed RC4.28.3 code 40. Its matched production backend passed the handset-only recovery preflight. The first code 40 on-air handset sweep and restoration remain pending. The code 39 app received fresh compatibility and root preflight replies. The Home USB grant, fresh RF and GPS recording and station history passed on code 38. RC4.25 code 34 passed the in-place update, Home cycle configuration and private context import with cold readback. The unavailable saved link was verified on code 33 and archived replay on code 31. Controlled motion and power acceptance remain open."
 status_values: ["unimplemented","implemented-untested","simulated-pass","hardware-pass","partial","failed","blocked"]
 profiles:
   field:
@@ -494,7 +494,7 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeRootSurvey.java","android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/monscan","scripts/dd-pocket-monitor","scripts/dd-pocket-radio-common"]
     automated: ["tests/advanced_wifi.py","tests/e2e/root_cycle_retry.py","tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
     emulator: "partial · Android setup screens and blocked start can be exercised on API 33. Bound USB peer and missing gateway are separate backend fixtures."
-    physical: "partial · an isolated code 40 backend on the LE2115 returned handset-ready while signed code 39 reported the saved peer unavailable. The installed tools and driver stayed unchanged. The signed code 40 sweep and restoration are pending."
+    physical: "partial · the installed code 40 backend on the LE2115 returned handset-ready. Root, restore tools, managed driver, enabled Wi-Fi, association and IP passed. Signed Home capture and restoration are pending."
     evidence: ["docs/rc4/advanced-wifi.md","docs/validation/wifi-roles.md","DEVICE.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
     status: "partial"

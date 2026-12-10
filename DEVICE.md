@@ -1,6 +1,12 @@
 # OnePlus 9 device record
 
-## December 10 · handset-only beacon preflight on the LE2115
+## December 10 · RC4.28.3 installed on the OnePlus
+
+The LE2115 received the owner-signed code 40 APK in place over code 39. Its installed SHA-256 is `7fffff30e769b43d59b4c01307cf499bd3d553f5ef496f365e7b95bfb3f1b783`. The certificate and reviewed unsigned contents matched. Android retained the original installation time. The production Termux prefix matched fingerprint `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b` and all 27 original executables matched the retained code 39 fingerprint.
+
+The handset was idle before installation. A private SQLite online backup passed integrity checking and matched all 26 live table counts at schema 13. Private files and preferences were separately archived and hash-checked on the handset. After the update, SQLite integrity passed. Every original field matched across 1,251,392 rows, including 592,549 observations. The installed handset preflight returned ready. It verified root, capture and restore tools, managed driver mode, Android Wi-Fi, association and an IP address. The previous recovery guard was clear. The operator can now start the first Home sweep. Its on-air results and recovery are pending. [Physical steps](PLANS.md) · [Recovery checkpoint](docs/ROLLBACK.md)
+
+## December 10 · pre-update handset-only beacon preflight on the LE2115
 
 On installed code 39, the signed app reported a matched backend, root access, connected managed Wi-Fi and an unusable saved Bluetooth recovery link. The new code 40 backend from product `273e7ec` was then staged in a separate private Termux prefix. Its read-only `inspect handset` returned ready with the real root, restore tools, managed driver, Android Wi-Fi, association and IP. The production prefix still matched code 39 afterward. Driver mode remained 0. This was a physical readiness check. On-air collection, cancellation and restoration from the signed code 40 Home screen remain open.
 

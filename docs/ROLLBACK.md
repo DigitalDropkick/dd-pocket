@@ -2,7 +2,7 @@
 
 ## RC4.28.3 handset-only beacon surveys
 
-The installed checkpoint is owner-signed code 39, product `79205405661f19cd2fd5b67c4173213901c0a4cf`, with backend fingerprint `e9762472c66bbed8126afdcfb056558460c47e1fa551c6c0034fe3986e278194`. Keep the prior kit and verified private backup. Code 40 uses schema 13. To revert an installed code 40, package the previous product as code 41 or higher, sign it with the existing owner key, and restore the verified matched code 39 tools through the normal Termux installer when idle. Preserve later surveys, app data and recovery receipts. Older receipts with no recorded recovery target require verified association and IP.
+The pre-update checkpoint is owner-signed code 39, product `79205405661f19cd2fd5b67c4173213901c0a4cf`, with backend fingerprint `e9762472c66bbed8126afdcfb056558460c47e1fa551c6c0034fe3986e278194`. Keep the prior kit and verified private backup. Code 40 uses schema 13. To revert an installed code 40, package the previous product as code 41 or higher, sign it with the existing owner key, and restore the verified matched code 39 tools through the normal Termux installer when idle. Preserve later surveys, app data and recovery receipts. Older receipts with no recorded recovery target require verified association and IP.
 
 ## RC4.28.2 guarded survey duration
 
