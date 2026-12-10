@@ -1,5 +1,6 @@
 import contextlib
 import json
+import shlex
 import sqlite3
 import sys
 import tempfile
@@ -41,6 +42,24 @@ class History(unittest.TestCase):
             data['receipt'][0]['row']=packed({'changes':[{'kind':'note','key':'review/home/ble|B','after':''}]})
             context_index(db,'i',data)
             self.assertEqual(db.execute('SELECT count(*) FROM review_status').fetchone()[0],0)
+    def test_cycle_membership_receipts_reach_the_read_only_station_index(self):
+        class Source:
+            def command(self,cmd,**kwargs):
+                key="coverage-owner/test-cycle/second-ble"
+                row=packed({"source":"Bluetooth LE"})
+                raw=("receipt|"+key.encode().hex()+"|"+row.encode().hex()+"\n").encode()
+                read=cmd.removeprefix('set -o pipefail; ').removesuffix(' | sha256sum')
+                if "name GLOB 'coverage-owner/*'" not in shlex.split(read)[-1]:
+                    raw=b''
+                return (sha(raw)+'  -\n').encode() if cmd.endswith('| sha256sum') else raw
+        _,data=context_snapshot(Source())
+        with tempfile.TemporaryDirectory() as folder,contextlib.closing(connect(folder)) as db:
+            context_index(db,'installation',data)
+            record=db.execute("SELECT body FROM context WHERE installation=? AND kind='receipt' AND ident=?",
+                              ('installation','coverage-owner/test-cycle/second-ble')).fetchone()
+            self.assertIsNotNone(record)
+            self.assertEqual(json.loads(json.loads(record[0])['row']),{'source':'Bluetooth LE'})
+
     def test_late_overlap_conflict_and_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)
