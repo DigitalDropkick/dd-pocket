@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.28.4 custom per-channel timing
+
+Keep the signed code 40 kit, verified SQLite online backup, private files and preferences, and the normal-user installer’s prior executables. Code 41 uses the same package, signer and schema 13. After updating, a forward rollback uses the previous product `273e7ecd0a1bacee2ab5971ffe0447b20dfa80aa` rebuilt at code 42 or higher. Sign privately, check the installed public certificate, install in place when idle, then reinstall the matching code 40 tool bundle. Verify backend fingerprint `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b` and managed Wi-Fi. Keep any newer reports, including the per-channel timing sidecars. [Release evidence](../STATUS.md)
+
 ## RC4.28.3 handset-only beacon surveys
 
 The pre-update checkpoint is owner-signed code 39, product `79205405661f19cd2fd5b67c4173213901c0a4cf`, with backend fingerprint `e9762472c66bbed8126afdcfb056558460c47e1fa551c6c0034fe3986e278194`. Keep the prior kit and verified private backup. Code 40 uses schema 13. To revert an installed code 40, package the previous product as code 41 or higher, sign it with the existing owner key, and restore the verified matched code 39 tools through the normal Termux installer when idle. Preserve later surveys, app data and recovery receipts. Older receipts with no recorded recovery target require verified association and IP.

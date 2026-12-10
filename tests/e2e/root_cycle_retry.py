@@ -50,16 +50,16 @@ def run(apk):
     choose("Root Wi-Fi listening time", "Custom · set time per channel")
     tap("Start Root Wi-Fi survey")
     assert ui(text="Custom channel listening time").wait(timeout=5)
-    assert ui(textContains="36 min of listening across 12 channels").exists
+    assert ui(textContains="36 min of listening across 12 channels").wait(timeout=5)
     ui(description="Seconds for all channels").set_text("0")
     tap("Apply to all channels")
-    assert ui(text="Select at least one channel.").exists
+    assert ui(text="Select at least one channel.").wait(timeout=5)
     ui(description="Ch 1 · 2412 MHz").set_text("185")
-    assert ui(textContains="3 min 5 s of listening across 1 channel").exists
+    assert ui(textContains="3 min 5 s of listening across 1 channel").wait(timeout=5)
     ui(description="Seconds for all channels").set_text("180")
     tap("Apply to all channels")
     ui(description="Ch 1 · 2412 MHz").set_text("0")
-    assert ui(textContains="33 min of listening across 11 channels").exists
+    assert ui(textContains="33 min of listening across 11 channels").wait(timeout=5)
     tap("Review sweep")
     assert ui(textContains="33 min of listening across 11 channels").wait(timeout=3)
     tap("Cancel")

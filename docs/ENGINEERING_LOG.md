@@ -1,5 +1,13 @@
 # Engineering log
 
+## December 10 · configurable beacon listening
+
+On the installed handset the longest Home preset spread three minutes across twelve frequencies. A 180-second dwell on each channel would have exceeded the previous fixed five-minute deadline. Commit `dc05c4d` carries a bounded schedule from Home through the existing collector and its local watchdog. Timing begins at the capture process’s listening acknowledgement. The per-channel receipt and existing beacon journal survive early cancellation. Live counters use the matching session. A partially heard channel does not count as a completed dwell. A quiet interval can still have valid timing. Saved results and exports retain the schedule and completed timing receipts.
+
+The first Android 13 emulator pass exposed a numeric keyboard obscuring the review action. After resizing the editor the operator could edit an individual channel and open the review. Commit `60e06e8` adds a bulk zero value so the operator can configure a single long channel without changing eleven rows individually. The test also checks that an empty schedule cannot start.
+
+An independent check of the earlier owner-operated quick run on signed code 40 found 307 verified beacons over two channels and verified restoration to the original connected state. The extended code 41 timing was measured with a synthetic receiver on the Acer. Its signed on-air check remains open. [Build and regression evidence](../STATUS.md) · [Physical steps](../PLANS.md)
+
 ## December 10 · owner-signed phone-only survey update
 
 The physical OnePlus received the code 40 APK and matched Termux backend in place after checked backups of its database, private files and settings. Android retained its original installation time and continued to grant the existing Termux command permission. The production handset preflight confirmed that the local restoration tool was available and the starting Wi-Fi link was associated with an IP. [Installation and acceptance receipt](../DEVICE.md)

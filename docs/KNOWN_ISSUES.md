@@ -2,7 +2,7 @@
 
 ## Guarded root Wi-Fi listening
 
-Code 39 requires a second interface even for a Home beacon sweep. The owner reproduced the block with a saved Bluetooth tether lacking an address. Code 40 gives an operator holding the phone a local watchdog path. Its isolated handset preflight passed. Timed listening, Stop and restore, and hardware reconnection with that signed app are pending. Android can choose a different saved AP or DHCP address on reconnection. If the phone or all of Termux shuts down, local inspection may be needed. [Home procedure](rc4/advanced-wifi.md)
+Code 39 requires a second interface even for a Home beacon sweep. The owner reproduced the block with a saved Bluetooth tether lacking an address. Code 40 gives an operator holding the phone a local watchdog path. Its signed quick sweep completed and recovered on the OnePlus. Code 41 custom timing has host and emulator coverage. Physical cancellation, battery use, screen-off duration and restoration after a long sweep still need measurements. Android can choose a different saved AP or DHCP address on reconnection. If the phone or all of Termux shuts down, local inspection may be needed. [Home procedure](rc4/advanced-wifi.md)
 
 Code 39 still needs a signed OnePlus run to establish actual RF listening and reconnection times for the longer profiles. The reported plan is a listening-time budget across selected channels. A delayed tune, alternate peer loss or the five-minute stop deadline can leave only part of the requested coverage. Each saved channel and the final recovery receipt can be inspected. [Field acceptance](../PLANS.md)
 

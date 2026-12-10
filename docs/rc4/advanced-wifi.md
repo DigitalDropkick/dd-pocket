@@ -10,9 +10,15 @@
 
 With RC4.28.3 and its matching Termux tools, leave **Wi-Fi enabled**. At an authorized location, choose **Home → Root Wi-Fi listening time → Start Root Wi-Fi survey → Verify and start**. Choose **2 minutes** or **3 minutes** for a twelve-channel sweep. The handset skips alternate-interface discovery and peer probes. A paired iPhone, USB tether, internet service and an associated access point are all optional. SSH and Tailscale through the phone’s Wi-Fi can disconnect during capture.
 
+On RC4.28.4 select **Home → Root Wi-Fi listening time → Custom · set time per channel → Start Root Wi-Fi survey**. Set **Seconds for all channels** and tap **Apply to all channels**, or edit individual channel rows. Enter **0** to skip one. To listen on just one or two channels, apply **0** to all, then enter seconds beside the channels you want. **Review sweep** shows the frequencies, seconds per channel and total. **Verify and start** saves the selection for next time and starts the supervised sweep after preflight.
+
+Each selected channel accepts 5–900 whole seconds. Planned listening is limited to 120 minutes per sweep. Across the twelve supported frequencies, 180 seconds each gives 36 minutes, 300 gives one hour, and 600 gives two hours. Allow extra time to switch channels and reconnect. During a long dwell the phone can hear beacons only on its current channel. Several shorter sweeps revisit the other channels more often.
+
+Home shows the current MHz, elapsed time in an active dwell, completed dwells and verified beacons. The saved result records the requested time, measured listening time from capture readiness, and outcome for each attempted channel with a timing receipt. An interrupted dwell retains valid beacon observations. An unavailable timing or empty channel remains visible for review.
+
 After an upgrade, Home can still show the previous attempt’s alternate-interface error. Tap **Start Root Wi-Fi survey → Verify and start** for a fresh handset check.
 
-The collector records the starting state, obtains the shared radio lock and verifies a separately running local restoration process before switching modes. **Stop and restore Wi-Fi** ends the Home sweep early. The normal completion and cancellation paths attempt restoration immediately. A separate process takes over if the collector exits. It signals an overdue collector at five minutes and allows 90 seconds for its ordinary exit and restoration before terminating a stuck owner. The receipt records each measured recovery stage.
+The collector records the starting state, obtains the shared radio lock and verifies a separately running local restoration process before switching modes. **Stop and restore Wi-Fi** ends the Home sweep early. The normal completion and cancellation paths attempt restoration immediately. A separate process takes over if the collector exits. For fixed Home presets the deadline is five minutes. Custom schedules use the greater of five minutes or the selected listening time plus two minutes and fifteen seconds per selected channel. The guard then allows 90 seconds for orderly exit and restoration before terminating a stuck owner. The receipt records each measured recovery stage.
 
 | At the start | Required for verified restoration |
 | --- | --- |

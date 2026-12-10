@@ -1,8 +1,12 @@
 # DD Pocket field acceptance
 
+## RC4.28.4 custom channel acceptance
+
+After the owner signs, checkpoint private data on the idle instrument, verify the public signer, and install the matched APK and Termux bundle. With the OnePlus in hand, set two channels to different short times and the others to zero. Check the review total, live frequency, countdown/elapsed reading, incoming counts and final measured dwell times. Reopen and export the retained result, including the per-channel timing and managed Wi-Fi receipt. Repeat with a three-minute channel, stop partway and check the partial time and restored association and address. A twelve-channel 36-minute run is the sustained hardware test. Record screen state, battery at both ends, requested versus measured time, and restoration. The owner starts all handset-only radio tests locally. [Operator steps](docs/rc4/advanced-wifi.md)
+
 ## RC4.28.3 handset-only beacon sweep
 
-Owner-signed code 40 and its matching backend are installed. The physical handset preflight passed on connected Wi-Fi. With the OnePlus physically in hand, enable normal Wi-Fi and choose **Home → Root Wi-Fi listening time → 10 seconds → Start Root Wi-Fi survey → Verify and start**. Check the actual saved channels, beacon count, elapsed time and restoration receipt. When starting connected, verify the return of association and IP before trying the two-minute profile. Cancel a second sweep with **Stop and restore Wi-Fi** and reopen its saved coverage and receipt. For the separate unassociated test, use a location without a joined AP and verify enabled managed Wi-Fi after the sweep. [Operator guide](docs/rc4/advanced-wifi.md)
+Owner-signed code 40 and its matching backend are installed. The physical handset preflight passed on connected Wi-Fi. The subsequent owner-started quick sweep verified both frequencies, 307 beacons and restoration of association and IP. Longer physical plans have separate acceptance. Cancel a second sweep with **Stop and restore Wi-Fi** and reopen its saved coverage and receipt. For the separate unassociated test, use a location without a joined AP and verify enabled managed Wi-Fi after the sweep. [Operator guide](docs/rc4/advanced-wifi.md)
 
 ## RC4.28.2 peer-guarded listening on the OnePlus
 

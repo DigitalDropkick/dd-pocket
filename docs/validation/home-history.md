@@ -36,9 +36,13 @@ On code 38, the Home native shortcut used the peer-guarded workflow. Its physica
 
 ## Home signal history and equipment confirmation
 
+On the handset, start an ordinary BLE recording at Home. Leave the OnePlus stationary. For an accessory you own, hold it near the receiver for a minute, move it to one fixed spot in the next room for a minute, then return it to the first spot for a minute. Mark each move under **Home → Operator context → Add annotation**. Repeat once with the same positions. Use several fresh samples per interval and compare the smoothed readings. Quiet intervals and rotated identities can leave the result inconclusive.
+
+For an enrolled asset use **Device ID → Find enrolled equipment**. For a new BLE asset use **Known equipment → Enroll a Bluetooth device** for separate powered-on, powered-off and restored scans. Exact pairing or device records and operator review support verification. With the identity selected in Live, use **Add to site baseline** to mark the exact interface as expected at Home. A Wi-Fi client can instead be corroborated through its network-specific address and the owned AP’s station list.
+
 The station builds an optional daily summary from exact, measured Wi-Fi access point, BLE and Classic identities in reviewed Home sessions, native captures or time segments. It uses Eastern recording dates, retains each measured source, and collects the local asset ID and friendly name with its existing confidence and dispute state. Reviewed Home expectations and the explicit “My device” relationship remain independent. Other registered interfaces appear in the roster with their actual roles. Individual readings and trace comparisons continue to use original evidence.
 
-For an owned accessory, record at Home with one receiver in one position. Move only the accessory near, away and back, holding each position for at least ten seconds and noting the times. Alternatively move only the receiver and keep the accessory stationary. Repeat in another recording. MeshDeck's **Home signals → select a day and interface → Compare three stops** reads the saved survey and lets you bookmark it. A low-rate receiver, rotation or ambiguous change can leave the result inconclusive.
+MeshDeck’s **Home signals → select a day and interface → Compare three stops** reads those intervals in the saved survey and lets you bookmark the comparison. A low-rate receiver, rotation or ambiguous change can leave the result inconclusive.
 
 A collection cycle can pause BLE for a Classic inquiry and give the resumed BLE recorder a new session ID. The station copies Pocket's existing `coverage-owner/<cycle>/<session>` receipts so **Compare across this collection cycle** can follow the exact receiver and interface through those segments. Each original session ID is retained. Independent recordings and conflicting ownership receipts are ineligible. Gaps remain visible.
 
