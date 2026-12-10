@@ -172,6 +172,8 @@ def run(folder, target, mhz, seconds):
     reports = Path.home() / "DD-Pocket-Reports"
     reports.mkdir(mode=0o700, parents=True, exist_ok=True)
     reason, stop_at = "", None
+    local_guard = os.environ.get("DD_HOLD_HANDSET") == "1"
+    check = 'source "$1" && dd_handset_guard_alive' if local_guard else 'source "$1" && dd_check_recovery_path'
     probe, next_probe = None, start + 4
 
     def receipt(state):
@@ -191,11 +193,11 @@ def run(folder, target, mhz, seconds):
             now = time.monotonic()
             if probe is not None and probe.poll() is not None:
                 if probe.returncode:
-                    failure.append("Alternate recovery peer became unreachable")
+                    failure.append("Local restoration watchdog unavailable" if local_guard else "Alternate recovery peer became unreachable")
                     reason = "capture_failed"
                 probe = None
             if not reason and probe is None and now >= next_probe:
-                probe = subprocess.Popen(["bash", "-c", 'source "$1" && dd_check_recovery_path', "hold",
+                probe = subprocess.Popen(["bash", "-c", check, "hold",
                                           str(Path(__file__).with_name("dd-pocket-radio-common"))],
                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 next_probe = now + 5

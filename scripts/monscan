@@ -17,7 +17,11 @@ if [[ "${1:-}" != --authorized ]]; then
 fi
 shift
 handset=0
-if [[ ${1:-} == --handset-beacons ]]; then
+if [[ ${1:-} == --handset-hold ]]; then
+    handset=1
+    shift
+    [[ ${1:-} == --hold ]] || exit 2
+elif [[ ${1:-} == --handset-beacons ]]; then
     handset=1
     shift
     [[ ${1:-} == --profile ]] || { echo "Handset mode requires a fixed beacon sweep profile." >&2; exit 2; }
@@ -157,7 +161,7 @@ for freq in "${frequencies[@]}"; do
         if [[ -n "$tuned_mhz" && "$tuned_mhz" != "$freq" ]]; then
             printf "%s,tune_unverified\n" "$freq" >> "$OUT/coverage.csv"; exit 1
         fi
-        DD_HOLD_CENTER="$center" python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" "$OUT" "$hold" "$freq" "$duration" 9>&- &
+        DD_HOLD_HANDSET="$handset" DD_HANDSET_LEASE="${DD_HANDSET_LEASE:-}" DD_HOLD_CENTER="$center" python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" "$OUT" "$hold" "$freq" "$duration" 9>&- &
         helper=$!
         trap 'kill -TERM "$helper" 2>/dev/null || :; wait "$helper" || :; printf "%s,partial\n" "$freq" >> "$OUT/coverage.csv"; exit 130' INT TERM HUP
         wait "$helper"; rc=$?

@@ -10,6 +10,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import hashlib
+import zipfile
 import time
 from datetime import datetime, timezone
 sys.dont_write_bytecode = True
@@ -216,7 +218,39 @@ def operation_busy():
             return True
 
 
-def run_session(sid, profile, site="", *, handset=False):
+def sweep_originals(sid, folder, actual, state):
+    """Publish only this beacon survey's retained evidence after radio cleanup."""
+    if not re.fullmatch(SID, sid):
+        raise ValueError("Invalid native session")
+    reports = HOME / "DD-Pocket-Reports"
+    reports.mkdir(mode=0o700, parents=True, exist_ok=True)
+    eligible = re.compile(r"(?:coverage\.csv|inventory\.(?:csv|json)|recovery\.json|[0-9]{4}\.(?:log|tune\.txt|dwell\.json))")
+    originals = [("collector.log", folder / "collector.log")]
+    if actual is not None:
+        originals.extend((p.name, p) for p in sorted(actual.iterdir()) if eligible.fullmatch(p.name))
+    with tempfile.NamedTemporaryFile(dir=reports, prefix=".beacon-", suffix=".part") as tmp:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+            hashes = []
+            data = json.dumps(state, sort_keys=True).encode()
+            z.writestr("session.json", data)
+            hashes.append(hashlib.sha256(data).hexdigest() + "  session.json")
+            for name, path in originals:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                digest = hashlib.sha256()
+                with path.open("rb") as source, z.open(name, "w", force_zip64=True) as out:
+                    for block in iter(lambda: source.read(65536), b""):
+                        digest.update(block)
+                        out.write(block)
+                hashes.append(digest.hexdigest() + "  " + name)
+            z.writestr("SHA256SUMS", "\n".join(hashes) + "\n")
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        # A linked file is complete or absent even when Termux is interrupted.
+        os.link(tmp.name, reports / ("beacons-" + sid + ".zip"))
+
+
+def run_session(sid, profile, site="", *, handset=False, sweep=False, handset_hold=False):
     if site and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", site):
         raise ValueError("Use a short site label with letters, numbers, underscores or dashes.")
     folder = session_folder(sid)
@@ -224,7 +258,9 @@ def run_session(sid, profile, site="", *, handset=False):
     custom = parse_plan(profile) if profile.startswith("custom-") else None
     if custom and not handset:
         raise ValueError("A custom beacon sweep requires confirmation on the handset.")
-    if handset and profile not in PROFILES and not custom:
+    if handset_hold and not hold:
+        raise ValueError("Choose a bounded, scoped channel hold.")
+    if handset and profile not in PROFILES and not custom and not (handset_hold and hold):
         raise ValueError("Handset collection supports bounded passive beacon sweeps only.")
     if hold and (site or not valid_hold(hold[3], int(hold[1]), int(hold[2])) or
                  hold[4] and (int(hold[1]) - int(hold[4])) not in (-30, -10, 10, 30)):
@@ -282,7 +318,7 @@ def run_session(sid, profile, site="", *, handset=False):
             with (folder / "collector.log").open("w") as out:
                 options = ["--hold", hold[3], hold[1], hold[2]] + ([hold[4]] if hold[4] else []) if hold else ["--profile", profile] + (["--site", site] if site else [])
                 if handset:
-                    options.insert(0, "--handset-beacons")
+                    options.insert(0, "--handset-hold" if handset_hold else "--handset-beacons")
                 child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", *options],
                                          env={**os.environ, "DD_HOLD_STOP":str(folder / "stop")},
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -337,6 +373,13 @@ def run_session(sid, profile, site="", *, handset=False):
                 except (ValueError, OSError):
                     state["stream"] = "interrupted"
                     stream.interrupt()
+            if sweep:
+                try:
+                    sweep_originals(sid, folder, survey_folder(folder), state)
+                    state["originals"] = "available"
+                except (OSError, ValueError, zipfile.BadZipFile) as error:
+                    state["originals"] = "unavailable"
+                    state["originals_note"] = str(error)[:160]
             persist(folder, state)
         return session_status(sid) if handset else state
 
@@ -456,6 +499,10 @@ def main(args):
     if len(args) == 3 and args[0] == "configure":
         return configure(*args[1:])
     if len(args) in (3, 4) and args[0] == "start":
+        if args[2].startswith("listen@hold@") and len(args) == 3:
+            return run_session(args[1], args[2][7:], handset=True, handset_hold=True)
+        if args[2].startswith("sweep@"):
+            return run_session(args[1], args[2][6:], *args[3:], handset=True, sweep=True)
         if args[2].startswith("handset@"):
             return run_session(args[1], args[2][8:], *args[3:], handset=True)
         return run_session(*args[1:])
