@@ -159,8 +159,13 @@ def run(apk):
     assert ui(textContains="USB LoRa unavailable at setup").wait(timeout=8)
     tap("Close")
     tap("Stop and save")
-    wait_text("Start collection cycle")
+    # Saving can redraw Home at its top. Wait for the service receipt independently
+    # of the viewport, then use the scroll-aware tap below to reopen this control.
+    deadline = time.monotonic() + 12
     ended = preferences()
+    while ended.get("id") and time.monotonic() < deadline:
+        time.sleep(.2)
+        ended = preferences()
     assert not ended.get("id") and ended["lastRun"] == run_id and ended["outcome"].startswith("Stopped")
     assert "partial coverage" in ended["outcome"] and read_notes() == committed
     tap("Start collection cycle")
