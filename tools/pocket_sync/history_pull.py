@@ -24,7 +24,7 @@ TABLES={
     'site_wifi_frequency':('ref','addr','observed','mhz'),
     'field_run':('id','started','duration','sources','state','ended','measured'),
     'receiver_run':('id','started','ended','body'),
-    'asset_identity':('protocol','addr','confidence'),
+    'asset_identity':('protocol','addr','confidence','disputed'),
     'familiar_identity':('protocol','addr','relationship'),
 }
 
@@ -44,7 +44,12 @@ def context_snapshot(phone, previous=''):
     queries=[]
     for kind,cols in TABLES.items():
         enc="||'|'||".join("CASE WHEN "+v+" IS NULL THEN '-' ELSE hex(CAST("+v+" AS BLOB)) END" for v in cols)
-        queries.append("SELECT '"+kind+"|'||"+enc+" FROM "+kind+" ORDER BY "+','.join(cols))
+        table=kind
+        if kind=='asset_identity':
+            table="""(SELECT i.protocol,i.addr,i.confidence,EXISTS(SELECT 1 FROM receipt d
+                 WHERE d.name='inventory-dispute/'||i.protocol||'/'||i.addr||'/'||i.asset_id) disputed
+                 FROM asset_identity i)"""
+        queries.append("SELECT '"+kind+"|'||"+enc+" FROM "+table+" ORDER BY "+','.join(cols))
     cond="(name LIKE 'inventory-location/v1/%' OR name LIKE 'inventory-collection-location/%' OR name LIKE 'inventory-legacy-survey/%' OR name LIKE 'location-gps-result/%' OR name LIKE 'beacon-complete/%' OR name LIKE 'ble-original/%' OR name='site-canonical/v1' OR name='site')"
     queries.append("SELECT 'receipt|'||hex(name)||'|'||hex(row) FROM receipt WHERE "+cond+" ORDER BY name")
     sql='BEGIN;'+ ';'.join(queries)+';COMMIT;'
@@ -140,7 +145,8 @@ def context_index(db,inst,data):
                    (inst,row['protocol'],row['addr'],'operator familiarity'))
     for row in data.get('asset_identity',[]):
         db.execute('INSERT OR REPLACE INTO registry_status VALUES(?,?,?,?)',
-                   (inst,row['protocol'],row['addr'],row['confidence']+' equipment association'))
+                   (inst,row['protocol'],row['addr'],'disputed equipment assignment' if row['disputed']=='1'
+                    else row['confidence']+' equipment association'))
     for key,value in notes.items():
         parts=key.split('/',2)
         if not value or len(parts)!=3 or parts[1] not in SITES or '|' not in parts[2]:continue

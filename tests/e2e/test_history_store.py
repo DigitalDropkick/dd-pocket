@@ -19,7 +19,7 @@ class History(unittest.TestCase):
         class Source:
             def __init__(self):
                 self.calls=0
-                self.raw=b'asset_identity|626C65|41|7665726966696564\n'
+                self.raw=b'asset_identity|626C65|41|7665726966696564|30\nasset_identity|77696669|43|7665726966696564|31\n'
             def command(self,cmd,**kwargs):
                 self.calls+=1
                 return (sha(self.raw)+'  -\n').encode() if cmd.endswith('| sha256sum') else self.raw
@@ -32,7 +32,8 @@ class History(unittest.TestCase):
             {'kind':'note','key':'review/home/ble|B','after':'reviewed'}]}))]
         with tempfile.TemporaryDirectory() as folder,contextlib.closing(connect(folder)) as db:
             context_index(db,'i',data)
-            self.assertEqual(db.execute('SELECT address,status FROM registry_status').fetchall(),[('A','verified equipment association')])
+            self.assertEqual(db.execute('SELECT address,status FROM registry_status ORDER BY address').fetchall(),
+                             [('A','verified equipment association'),('C','disputed equipment assignment')])
             self.assertEqual(db.execute('SELECT site,address FROM review_status').fetchall(),[('home','B')])
             data['receipt'][0]['row']=packed({'changes':[{'kind':'note','key':'review/home/ble|B','after':''}]})
             context_index(db,'i',data)
