@@ -490,14 +490,14 @@ features:
   - id: "offline"
     profile: "native"
     purpose: "Configure supervised offline operation with a local restore path"
-    entry_points: ["Advanced Wi-Fi → recovery setup"]
+    entry_points: ["Home → Root Wi-Fi preflight", "Advanced Wi-Fi → Choose and verify owned peer"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/AdvancedWifiActivity.java","scripts/dd-pocket-monitor","scripts/dd-pocket-radio-common"]
-    automated: ["tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
-    emulator: "pending · suite attached where applicable"
-    physical: "pending · current candidate has no signed physical acceptance for this workflow"
-    evidence: ["docs/rc4/advanced-wifi.md"]
+    automated: ["tests/advanced_wifi.py","tests/e2e/root_cycle_retry.py","tests/monitor-guard.sh","tests/native-recovery.sh","tests/advanced_wifi_emulator.py"]
+    emulator: "partial · Android setup screens and blocked start can be exercised on API 33. Bound USB peer and missing gateway are separate backend fixtures."
+    physical: "partial · earlier OnePlus USB tether to Acer carried the alternate connection through completed and cancelled holds. Extended code 39 listening awaits owner-signed testing."
+    evidence: ["docs/rc4/advanced-wifi.md","docs/validation/wifi-roles.md","DEVICE.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "blocked"
+    status: "partial"
   - id: "dwell"
     profile: "native"
     purpose: "Collect authorized 2.4 or 5 GHz channel metadata under a shared radio lock"
@@ -1222,12 +1222,12 @@ features:
   - id: "home.field-recorders"
     profile: field
     purpose: "Start and seal a native USB/GPS survey or a bounded approved Wi-Fi survey from Home."
-    entry_points: ["Home → Start LoRa + GPS", "Home → Start Root Wi-Fi survey"]
+    entry_points: ["Home → Start LoRa + GPS", "Home → Root Wi-Fi listening time → Start Root Wi-Fi survey", "Home → Root Wi-Fi preflight"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/HomeReceiver.java","android/app/src/main/java/com/digitaldropkick/pocket/HomeRootSurvey.java","android/app/src/main/java/com/digitaldropkick/pocket/BeaconPlan.java","android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java"]
-    automated: ["tests/e2e/canonical_home.py","tests/e2e/test_channel_hold.py"]
-    emulator: "partial · missing USB and cancel before root entry"
+    automated: ["tests/e2e/root_cycle_retry.py","tests/advanced_wifi.py","tests/e2e/canonical_home.py","tests/e2e/test_channel_hold.py"]
+    emulator: "partial · API 33 kept the three-minute Home choice across two refreshes, cancelled before entry, opened USB tethering settings and retained the selected root cycle duration after restart. Earlier fixture checked missing USB."
     physical: "partial · signed code 38 started DDM1 from Home through Android permission, recorded three fresh receptions and 24 receiver fixes, and sealed the run from Home. The second run verified automatic local ZIP and station readback. The Home root guard blocked safely with an unavailable alternate."
-    evidence: ["docs/validation/home-history.md","DEVICE.md"]
+    evidence: ["docs/validation/home-history.md","docs/rc4/advanced-wifi.md","DEVICE.md"]
     limitations: "The root shortcut requires a separately verified alternate link for physical monitor entry and restoration."
     status: partial
   - id: "baseline.canonical-history"

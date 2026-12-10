@@ -1,5 +1,9 @@
 # Around me and coverage cycles
 
+## Per-cycle root Wi-Fi listening time
+
+Use **Home → Start collection cycle → Include guarded root Wi-Fi beacons each cycle → Root Wi-Fi listening time per cycle**. The default remains ten seconds over two channels. For longer dual-band coverage choose two or three minutes across twelve channels. The saved selection is shown again on the next run. The cycle interval controls when a new slot can start. A missing authorized footprint, managed connection, receiver position, alternate peer or sufficient recovery time produces a gap in the slot. A wired peer can operate through an internet outage. [Home setup and recovery](../rc4/advanced-wifi.md)
+
 ## RC4.24.1 saved recovery link
 
 From **Live → Coverage cycle**, tap **Connect my saved recovery link**. Pocket verifies the bridge version and inspects the existing recovery interface and peer. If the saved Bluetooth link needs IPv4, Pocket asks Android for the previously paired network and checks for the peer's reply. Keep the hotspot enabled. The operator can see a missing permission, first-time setup requirement or verified reply in this screen. The check applies to the existing peer. Every actual capture still rechecks location, recovery ownership and readiness.

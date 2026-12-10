@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 10 · longer Wi-Fi capture candidate
+
+A read-only package check on the OnePlus returned 0.6.0-rc4.28.1, code 38. No on-device radio or installation change was made in this validation pass. Earlier supervised USB tether tests on this handset verified that the Acer could serve as the independent local peer. The long dual-band sweep, long channel hold, recurring slot and their recovery times on signed code 39 await physical acceptance. [Earlier wired measurements](docs/validation/wifi-roles.md)
+
 ## December 10 · RC4.28.1 installed on the OnePlus
 
 Android installed code 38 over code 36 with the existing signer and retained the original installation time. The signed SHA-256 is `c1b2df463d935341ede5a99ce3dcf9a5e0d57a1129f70bea916d8d61ac85dbaf`. A consistent private SQLite backup passed verification before the update. An indexed field-by-field comparison of 24 protected tables found every original row, including 575,355 RF observations. Schema 13 was preserved.

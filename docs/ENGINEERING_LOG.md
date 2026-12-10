@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 10 · longer root Wi-Fi surveys and local recovery
+
+The installed release offered five seconds per channel for a twelve-channel sweep and two minutes on a single channel. Cycles always dispatched the two-channel quick plan. The new durations initially failed the native allowlists. Commit `60be898` carries the selected plan from Home, Advanced Wi-Fi or a cycle to the existing guarded collector and records the requested dwell separately from measured coverage. A simulated loss of the peer after the first fifteen-second dwell stopped the twelve-channel plan, preserved that dwell, and suppressed automatic inventory import. Wired setup reads local neighbor-cache candidates and saves only the selected peer after a successful interface-bound probe. Home checks the Bluetooth lease only when the saved peer uses that transport.
+
+On the API 33 emulator, the open Home duration menu disappeared within one ten-second refresh period. The cause was the periodic reconstruction of the entire Home view. Commit `7920540` refreshes the readings and battery widgets in place. The regression leaves the picker open across a full refresh, then waits through another refresh after selecting a duration. [Release verification](../STATUS.md)
+
 ## December 10 · historical source reconciliation
 
 The OnePlus showed two literal Home references and a third reference linked by a recorded grouping edit. The old reference picker required a second choice and the radio grant callback did no work. The new Home flows, canonical baseline projection and station cursor checks address those cases. The 1.1 GB handset backup also reproduced a slow cumulative scan with a full temporary sort and repeated Android cursor-window reads. Product `8a3dfd1` pages by original timestamp and row ID. The field-history sync contributions are `2234486` and `fe09136`. MeshDeck `59dbaa2` serves verified originals and separate registry confidence. [Workflow and acceptance](validation/home-history.md)

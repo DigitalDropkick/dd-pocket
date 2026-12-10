@@ -1,5 +1,15 @@
 # DD Pocket release status
 
+## RC4.28.2 · longer guarded root Wi-Fi
+
+The unsigned internal candidate, code 39, is product `79205405661f19cd2fd5b67c4173213901c0a4cf`. Home, Advanced Wi-Fi and collection cycles can request two or three minutes across twelve selected channels. A single-channel hold can request up to four minutes. Home keeps its duration controls in place during health updates. At a desk the operator can open Android USB tethering settings directly and verify the Acer as the local recovery peer. The five-minute backend stop deadline, shared radio lock and independent restore guard still apply. [Operator steps](docs/rc4/advanced-wifi.md)
+
+The worktree and an independent source archive produced byte-identical unsigned APKs with SHA-256 `6c53ab49cc080ebf7c972113921fb5abb6b20323675e04ce94d50ff77227a9e6`. The matching 27-tool fingerprint is `e9762472c66bbed8126afdcfb056558460c47e1fa551c6c0034fe3986e278194`. The private Acer kit is `~/Desktop/DD-Pocket-RC4.28.2-Owner-Kit/`. The packaged installer verified all tools in a disposable prefix, and a staged upgrade retained byte-identical backups of all 27 previous executables.
+
+129 JVM tests, Android lint, 24 Python end-to-end fixtures, seven advanced-backend tests, six native journal tests and the dashboard compatibility and recovery suites passed. Simulated root responses covered explicit USB peer selection with no gateway, failure of the bound probe, both extended dwell plans, cancellation, partial receipts and blocked capture. The installed OnePlus remains on code 38. The owner-signed code 39 duration and recovery checks are outstanding. [Physical acceptance steps](PLANS.md)
+
+The Android 13 emulator kept the duration picker open for 13 seconds, retained the three-minute choice through another 13-second health refresh, opened Android tethering settings, and cancelled before Home radio entry. A real foreground cycle in that emulator requested the same extended plan, retried its unsatisfied GPS gate, reported zero native measurements, stopped and retained the choice after a cold start. Around me opened a synthetic advertising network and selected its four-minute channel hold. The saved-results workflow reopened a report and verified a local ZIP export through the Android document picker.
+
 ## RC4.28.1 · unified site history and Home recorders
 
 The OnePlus runs owner-signed RC4.28.1, code 38, product `8a3dfd1`. Home started the attached USB receiver after the Android permission prompt and sealed the same survey. Its 24 receiver fixes and three fresh receptions appeared in the station history. The new release pages historical observations through the existing time index. The original three Home references resolve to a single active Home destination from the explicit grouping history. Old references, recording timestamps and station observations remain available. [Acceptance and limitations](docs/validation/home-history.md)

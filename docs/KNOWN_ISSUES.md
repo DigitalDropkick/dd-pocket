@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## Guarded root Wi-Fi listening
+
+Code 39 still needs a signed OnePlus run to establish actual RF listening and reconnection times for the longer profiles. The reported plan is a listening-time budget across selected channels. A delayed tune, alternate peer loss or the five-minute stop deadline can leave only part of the requested coverage. Each saved channel and the final recovery receipt can be inspected. [Field acceptance](../PLANS.md)
+
 ## Wi-Fi transmitter coverage
 
 Single-channel primary-only listening can miss clients using bonded channels. A probe search has no proven AP association. A household AP station table was unavailable during this release test. [Field measurements and remaining checks](validation/wifi-roles.md)

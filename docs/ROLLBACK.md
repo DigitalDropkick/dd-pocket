@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.28.2 guarded survey duration
+
+The previous Android product is `8a3dfd1`, code 38. Preserve its owner-signed APK, working 27-tool backend, guard configuration and a verified private backup before upgrading while idle. Code 39 uses schema 13 and adds a cycle-profile preference. After an installed update, use an owner-signed build of the previous product at code 40 or higher and restore its matching backend through the normal Termux installer. Its expected fingerprint is `a072ef02d7fc3edc7ae30d7723a2b5806de9844b7c46b260709462432a17a7e6`. The installer retains previous executables under `~/dd-pocket-backups/`. Keep the installed application data, later surveys and all recovery receipts.
+
 ## RC4.28.1 recovery
 
 Keep the owner-signed code 36 APK and its original private SQLite backup. For a return from code 38 prepare an owner-signed forward recovery using version code 39 or higher from the previously installed product. Avoid clearing application data or installing an older database over acquisitions made since the checkpoint. Canonical references are additive schema-13 metadata. The exact original reference IDs, edits, frequencies and original survey links remain intact. [Station rollback and evidence](validation/home-history.md)

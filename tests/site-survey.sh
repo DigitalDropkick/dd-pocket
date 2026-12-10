@@ -14,7 +14,10 @@ done
 cat > "$fixture/bin/dd-pocket-radio-common" <<'MOCK'
 sleep() { :; }
 dd_begin() { :; }
-dd_check_recovery_path() { [[ ${MOCK_PEER:-ok} == ok ]]; }
+dd_check_recovery_path() {
+    if [[ ${MOCK_PEER:-ok} == lost_after_first && ! -s "$HOME/dwell-commands" ]]; then return 0; fi
+    [[ ${MOCK_PEER:-ok} == ok ]]
+}
 dd_pending_health() { :; }
 dd_restore() { [[ "${MOCK_RECOVERY:-ok}" == ok ]]; }
 dd_root() {
@@ -53,6 +56,12 @@ for plan in dual-10 dual-15; do
     [[ $(wc -l < "$(cat "$HOME/reported")/coverage.csv") == 13 ]]
     [[ $(grep -c -- "-k 3 ${plan#dual-} " "$HOME/dwell-commands") == 12 ]]
 done
+: > "$HOME/dwell-commands"
+if MOCK_PEER=lost_after_first run --authorized --profile dual-15 --site lab; then exit 1; fi
+[[ $(wc -l < "$HOME/dwell-commands") == 1 ]]
+[[ $(wc -l < "$(cat "$HOME/reported")/coverage.csv") == 2 ]]
+grep -Fxq "$(cat "$HOME/reported") partial" "$HOME/terminal"
+[[ ! -e "$HOME/imported" ]]
 if MOCK_PEER=lost run --authorized --profile quick; then exit 1; fi
 run --authorized
 [[ ! -e "$HOME/imported" ]]

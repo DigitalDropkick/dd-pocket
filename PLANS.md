@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.28.2 guarded listening on the OnePlus
+
+After owner signing and an idle in-place update, install the matching normal-user backend. Keep the OnePlus on managed Wi-Fi and tethered by USB to the Acer. Verify the owned Acer address through the tether. Run the two-minute sweep, compare the saved coverage to the twelve requested dwells and inspect the association and IP receipt. Cancel a separate four-minute single-channel hold early and reopen its partial report. Run a three-minute root slot inside an authorized cycle with a verified location and check its receipt before approving repeated use. Record actual listening and restoration time and any missing channels. [Operating procedure](docs/rc4/advanced-wifi.md)
+
 ## Home history and station acceptance
 
 The signed Home USB grant, new RF reception, seal and private station history were exercised on December 10. Exercise successful Home root completion and cancellation with a verified alternate link. Keep the read-only historical projection and qualified station LoRa importer independent.
