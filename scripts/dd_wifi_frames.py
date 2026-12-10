@@ -1,0 +1,104 @@
+"""Shared classic-PCAP and radiotap metadata readers."""
+import struct
+
+MAGIC = {b"\xd4\xc3\xb2\xa1": ("<", 1000000), b"\xa1\xb2\xc3\xd4": (">", 1000000),
+         b"\x4d\x3c\xb2\xa1": ("<", 1000000000), b"\xa1\xb2\x3c\x4d": (">", 1000000000)}
+
+def read_exact(f, n):
+    b = f.read(n)
+    if len(b) != n:
+        raise ValueError("Truncated PCAP record")
+    return b
+
+def packets(f):
+    magic = read_exact(f, 4)
+    if magic not in MAGIC:
+        raise ValueError("Only classic PCAP is supported (not PCAPNG)")
+    endian, scale = MAGIC[magic]
+    major, minor, _, _, snaplen, link = struct.unpack(endian+"HHIIII", read_exact(f,20))
+    if (major,minor) != (2,4) or (link & 0xffff) != 127:
+        raise ValueError("Expected PCAP v2.4 with IEEE802_11_RADIO link type 127")
+    if not 1 <= snaplen <= 16*1024*1024:
+        raise ValueError("Unsupported snapshot length")
+    while True:
+        h = f.read(16)
+        if not h:
+            return
+        if len(h) != 16:
+            raise ValueError("Truncated packet header")
+        sec, sub, incl, orig = struct.unpack(endian+"IIII",h)
+        if sub >= scale or incl > snaplen or incl > orig:
+            raise ValueError("Invalid packet header")
+        yield sec + sub/scale, orig, read_exact(f,incl)
+
+def radio(b):
+    if len(b) < 8 or b[0] != 0:
+        raise ValueError("Invalid radiotap")
+    length = struct.unpack_from("<H",b,2)[0]
+    if not 8 <= length <= len(b):
+        raise ValueError("Truncated radiotap")
+    word = first = struct.unpack_from("<I",b,4)[0]
+    off = 8
+    while word & (1<<31):
+        if off+4 > length:
+            raise ValueError("Truncated radiotap bitmap")
+        word = struct.unpack_from("<I",b,off)[0]
+        off += 4
+    meta = {}
+    # Parse only standardized initial fields; skip unknown later fields by header length.
+    for i, (align,size,key,fmt) in enumerate([
+        (8,8,"tsft","<Q"), (1,1,"flags","B"), (1,1,"rate","B"),
+        (2,4,"freq","<H"), (2,2,"fhss",None), (1,1,"signal","b"),
+        (1,1,"noise","b")]):
+        if not first & (1<<i):
+            continue
+        off = (off+align-1)//align*align
+        if off+size > length:
+            raise ValueError("Truncated radiotap field")
+        if fmt:
+            meta[key] = struct.unpack_from(fmt,b,off)[0]
+        off += size
+    return length,meta
+
+
+def advertisement(frame, complete):
+    """Only public beacon/probe-response elements. Absence in a prefix proves nothing."""
+    if len(frame) < 36:
+        return {"security": "Unknown", "ssid_state": "unavailable", "clues": []}
+    privacy = bool(frame[34] & 16)
+    ssid, state, channels, clues, security = None, "unavailable", {}, [], []
+    pos = 36
+    while pos + 2 <= len(frame):
+        tag, size = frame[pos:pos + 2]
+        pos += 2
+        if pos + size > len(frame):
+            complete = False
+            break
+        value = frame[pos:pos + size]
+        pos += size
+        if tag == 0 and size <= 32:
+            state = "named" if value.strip(b"\x00") else "hidden"
+            ssid = value.decode("utf-8", "replace") if state == "named" else None
+        elif tag == 3 and size == 1 and value[0]:
+            channels["DS Parameter Set"] = value[0]
+        elif tag == 61 and size >= 22 and value[0]:
+            channels["HT Operation"] = value[0]
+        elif tag == 48 and value[:2] == b"\x01\x00":
+            security.append("RSN element")
+        elif tag == 221 and size >= 4:
+            vendor = value[:4].hex()
+            if vendor == "0050f201":
+                security.append("WPA vendor element")
+            elif vendor == "0050f204":
+                clues.append("WPS vendor element")
+            elif vendor == "506f9a09":
+                clues.append("Wi-Fi Direct (P2P) vendor element")
+    complete = complete and pos == len(frame)
+    if ssid and ssid.lower().startswith(("tapo_", "tapo-", "direct-")):
+        clues.append("SSID prefix suggests setup or Wi-Fi Direct; name only")
+    secured = " / ".join(sorted(set(security)))
+    return {"ssid": ssid, "ssid_state": state, "channel_evidence": channels,
+            "advertised_primary_channel": next(iter(channels.values())) if len(set(channels.values())) == 1 else None,
+            "security": secured or ("Privacy bit set; scheme unknown" if privacy else
+                                    "Open advertised" if complete else "Unknown"),
+            "privacy_bit": privacy, "information_elements_complete": complete, "clues": sorted(set(clues))}

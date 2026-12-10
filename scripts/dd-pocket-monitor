@@ -14,6 +14,7 @@ import time
 from datetime import datetime, timezone
 sys.dont_write_bytecode = True
 from dd_beacon import BeaconStream
+from dd_wifi_hold import validate as valid_hold
 
 BIN = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -179,7 +180,10 @@ def run_session(sid, profile, site=""):
     if site and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", site):
         raise ValueError("Use a short site label with letters, numbers, underscores or dashes.")
     folder = session_folder(sid)
-    if profile not in PROFILES:
+    hold = re.fullmatch(r"hold@([0-9]{4})@(15|30|60|120)@([0-9a-fA-F:]{17})", profile)
+    if hold and (site or not valid_hold(hold[3], int(hold[1]), int(hold[2]))):
+        raise ValueError("Choose an eligible channel and valid BSSID. Site baseline import is separate.")
+    if not hold and profile not in PROFILES:
         raise ValueError("Choose a supported beacon profile.")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     # A second launch must never cancel, replace or reuse another session.
@@ -189,7 +193,9 @@ def run_session(sid, profile, site=""):
         except BlockingIOError:
             raise ValueError("Another advanced survey is active.")
         folder.mkdir(mode=0o700)
-        state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(), "planned": PROFILES[profile]}
+        state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(), "planned": 1 if hold else PROFILES[profile]}
+        if hold:
+            state.update(profile="channel_hold", selected_bssid=hold[3].lower(), frequency_mhz=int(hold[1]), requested_seconds=int(hold[2]))
         state["requested_site"] = site
         persist(folder, state)
         save(STATE / "latest", sid)
@@ -211,11 +217,14 @@ def run_session(sid, profile, site=""):
             state["state"] = "starting"
             persist(folder, state)
             try:
-                stream = BeaconStream(HOME / "DD-Pocket-Reports", sid, profile, PROFILES[profile])
+                if not hold:
+                    stream = BeaconStream(HOME / "DD-Pocket-Reports", sid, profile, PROFILES[profile])
             except OSError:
                 state["stream"] = "unavailable"
             with (folder / "collector.log").open("w") as out:
-                child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", "--profile", profile] + (["--site", site] if site else []),
+                options = ["--hold", hold[3], hold[1], hold[2]] if hold else ["--profile", profile] + (["--site", site] if site else [])
+                child = subprocess.Popen(["bash", str(BIN / "monscan"), "--authorized", *options],
+                                         env={**os.environ, "DD_HOLD_STOP":str(folder / "stop")},
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
                 deadline = time.monotonic() + 300
                 stopping = False
@@ -240,6 +249,9 @@ def run_session(sid, profile, site=""):
             state["recovery"] = recovery
             inventory = read(actual / "inventory.json") if actual else {}
             count = sum(row.get("valid_beacons", 0) for row in inventory.get("coverage", []))
+            if hold and actual:
+                receipt = read(actual / "wifi-hold.json")
+                count = receipt.get("counts", {}).get("accepted", 0)
             if site:
                 state["site_import"] = "unconfirmed"
                 with (folder / "collector.log").open(errors="replace") as log:
@@ -285,6 +297,9 @@ def session_status(sid):
         if path_check.get("session")==sid:
             record["wifi_path"]=path_check
         record["survey"] = actual.name
+        if record.get("profile") == "channel_hold":
+            held = read(actual / "wifi-hold.json")
+            record["channel_hold"] = {k:v for k,v in held.items() if k != "observations"}
         feed = read(HOME / "DD-Pocket-Reports/rf-wifi.json")
         if feed.get("survey") == actual.name:
             channels = list(feed.get("channels", {}).values())
@@ -306,7 +321,7 @@ def session_status(sid):
                     tail = f.read().decode(errors="replace")
                 listening = re.findall(r"Listening on (\d+) MHz", tail)
                 if "Restoring managed Wi-Fi" in tail: record["state"] = "restoring"
-                elif listening and record["state"] == "starting":
+                elif listening and record["state"] == "starting" and (record.get("profile") != "channel_hold" or record.get("channel_hold",{}).get("state") == "listening"):
                     record.update(state="listening", frequency_mhz=int(listening[-1]))
             except OSError:
                 pass
@@ -331,10 +346,14 @@ def export(sid):
     if not actual:
         raise ValueError("No survey directory recorded.")
     inventory = read(actual / "inventory.json")
-    if "coverage" not in inventory:
+    hold_mode = record.get("profile") == "channel_hold"
+    if not hold_mode and "coverage" not in inventory:
         raise ValueError("A completed coverage report is unavailable. Original partial files remain in Termux.")
     bundle = {"schema": "dd-pocket-monitor-export-v1", "source": "native_beacons", "session": record,
               "inventory": inventory, "recovery": read(actual / "recovery.json")}
+    if hold_mode:
+        bundle.update(source="native_channel_hold", channel_hold=read(actual / "wifi-hold.json"))
+        bundle.pop("inventory")
     name = "monitor-" + sid + ".json"
     save(HOME / "DD-Pocket-Reports" / name, json.dumps(bundle, ensure_ascii=True))
     return {"file": name, "state": record["state"]}

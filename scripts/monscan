@@ -3,13 +3,20 @@
 set -o pipefail
 umask 077
 site=""
+hold=""
+duration=""
 frequencies=(2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805)
 if [[ "${1:-}" != --authorized ]]; then
     echo "Usage: monscan --authorized [--profile quick|2g|5g|dual] [--site SITE]"
     exit 2
 fi
 shift
-if [[ ${1:-} == --profile ]]; then
+if [[ ${1:-} == --hold ]]; then
+    [[ $# == 4 && $2 =~ ^[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}$ && $3 =~ ^[0-9]{4}$ && $4 =~ ^(15|30|60|120)$ ]] || exit 2
+    hold=$2; frequencies=("$3"); duration=$4
+    PYTHONDONTWRITEBYTECODE=1 python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" --check "$2" "$3" "$4" || exit 2
+    shift 4
+elif [[ ${1:-} == --profile ]]; then
     [[ $# -ge 2 ]] || exit 2
     case "$2" in
         quick) frequencies=(2412 5200) ;;
@@ -39,13 +46,18 @@ BASE="$HOME/.local/share/dd-pocket/rf-surveys"
 mkdir -p -- "$BASE" || exit 1
 OUT=$(mktemp -d "$BASE/$(date +%Y%m%d-%H%M%S)-XXXXXX") || exit 1
 echo "Survey directory: $OUT"
+if [[ -n "$hold" ]]; then
+    python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" --prepare "$OUT" "$hold" "${frequencies[0]}" "$duration" || exit 1
+fi
 finish_survey() {
     local rc=$? recovered=0 reported=0
     trap - EXIT
     trap '' INT TERM HUP
     echo "Restoring managed Wi-Fi before processing saved observations..."
     if dd_restore "$OUT"; then recovered=1; else rc=1; fi
-    if [[ -s "$OUT/coverage.csv" ]] && monreport "$OUT"; then reported=1; else rc=1; fi
+    if [[ -n "$hold" ]]; then
+        [[ -s "$OUT/wifi-hold.json" ]] || rc=1
+    elif [[ -s "$OUT/coverage.csv" ]] && monreport "$OUT"; then reported=1; else rc=1; fi
     if (( ! recovered )); then
         echo "Recovery unverified. Partial survey retained in $OUT; no inventory import." >&2
     elif (( rc != 0 )); then
@@ -58,7 +70,9 @@ finish_survey() {
     fi
     local outcome=complete
     if (( ! recovered )); then outcome=recovery_unverified; elif (( rc != 0 )); then outcome=partial; fi
-    DD_FIELD_SITE="$site" "$TIMEOUT" 2 bash "$(dirname -- "${BASH_SOURCE[0]}")/monreport" --field-end "$OUT" "$outcome" >/dev/null 2>&1 || :
+    if [[ -z "$hold" ]]; then
+        DD_FIELD_SITE="$site" "$TIMEOUT" 2 bash "$(dirname -- "${BASH_SOURCE[0]}")/monreport" --field-end "$OUT" "$outcome" >/dev/null 2>&1 || :
+    fi
     exit "$rc"
 }
 dd_begin require-managed || exit 1
@@ -87,11 +101,25 @@ for freq in "${frequencies[@]}"; do
     echo "Listening on $freq MHz..."
     if ! dd_root "$IW dev wlan0 set freq $freq" 4 > "$OUT/$freq.tune.txt"; then
         printf "%s,tune_failed\n" "$freq" >> "$OUT/coverage.csv"
-        publish_channel
+        [[ -n "$hold" ]] || publish_channel
         failed=1
         continue
     fi
     sleep 2
+    if [[ -n "$hold" ]]; then
+        tuned=$(dd_root "$IW dev wlan0 info" 4) || exit 1
+        if ! grep -Eq "channel [0-9]+ [\(]${freq} MHz[\)]" <<< "$tuned"; then
+            printf "%s,tune_unverified\n" "$freq" >> "$OUT/coverage.csv"; exit 1
+        fi
+        python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" "$OUT" "$hold" "$freq" "$duration" 9>&- &
+        helper=$!
+        trap 'kill -TERM "$helper" 2>/dev/null || :; wait "$helper" || :; exit 130' INT TERM HUP
+        wait "$helper"; rc=$?
+        trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+        [[ $rc == 0 ]] && capture_state=attempted || capture_state=partial
+        printf "%s,%s\n" "$freq" "$capture_state" >> "$OUT/coverage.csv"
+        exit "$rc"
+    fi
     dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -tt -n -e -l 'type mgt subtype beacon'" 14 > "$OUT/$freq.log"
     rc=$?
     if (( rc != 0 && rc != 124 )); then

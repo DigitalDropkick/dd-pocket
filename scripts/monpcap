@@ -2,16 +2,20 @@
 # Offline/streaming radiotap PCAP metadata analysis. No root or payload decoding.
 set -euo pipefail
 umask 077
-exec python -c "$(cat <<'PY'
+DD_WIFI_LIB="$(dirname -- "${BASH_SOURCE[0]}")" exec python -c "$(cat <<'PY'
 import argparse
 import collections
 import datetime
 import json
+import os
 import math
 import re
 import struct
 import sys
 from pathlib import Path
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ["DD_WIFI_LIB"])
+from dd_wifi_frames import packets, radio
 
 p = argparse.ArgumentParser(description="DD Pocket classic radiotap PCAP diagnostics")
 p.add_argument("files", nargs="*", type=Path)
@@ -27,67 +31,9 @@ mac_pattern = r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"
 if any(not re.fullmatch(mac_pattern, x) for x in args.bssid):
     p.error("Invalid BSSID")
 scope = {x.lower() for x in args.bssid}
-MAGIC = {b"\xd4\xc3\xb2\xa1": ("<", 1000000), b"\xa1\xb2\xc3\xd4": (">", 1000000),
-         b"\x4d\x3c\xb2\xa1": ("<", 1000000000), b"\xa1\xb2\x3c\x4d": (">", 1000000000)}
 MGMT = {0:"association_request",1:"association_response",2:"reassociation_request",
         3:"reassociation_response",4:"probe_request",5:"probe_response",8:"beacon",
         9:"atim",10:"disassociation",11:"authentication",12:"deauthentication",13:"action"}
-
-def read_exact(f, n):
-    b = f.read(n)
-    if len(b) != n:
-        raise ValueError("Truncated PCAP record")
-    return b
-
-def packets(f):
-    magic = read_exact(f, 4)
-    if magic not in MAGIC:
-        raise ValueError("Only classic PCAP is supported (not PCAPNG)")
-    endian, scale = MAGIC[magic]
-    major, minor, _, _, snaplen, link = struct.unpack(endian+"HHIIII", read_exact(f,20))
-    if (major,minor) != (2,4) or (link & 0xffff) != 127:
-        raise ValueError("Expected PCAP v2.4 with IEEE802_11_RADIO link type 127")
-    if not 1 <= snaplen <= 16*1024*1024:
-        raise ValueError("Unsupported snapshot length")
-    while True:
-        h = f.read(16)
-        if not h:
-            return
-        if len(h) != 16:
-            raise ValueError("Truncated packet header")
-        sec, sub, incl, orig = struct.unpack(endian+"IIII",h)
-        if sub >= scale or incl > snaplen or incl > orig:
-            raise ValueError("Invalid packet header")
-        yield sec + sub/scale, orig, read_exact(f,incl)
-
-def radio(b):
-    if len(b) < 8 or b[0] != 0:
-        raise ValueError("Invalid radiotap")
-    length = struct.unpack_from("<H",b,2)[0]
-    if not 8 <= length <= len(b):
-        raise ValueError("Truncated radiotap")
-    word = first = struct.unpack_from("<I",b,4)[0]
-    off = 8
-    while word & (1<<31):
-        if off+4 > length:
-            raise ValueError("Truncated radiotap bitmap")
-        word = struct.unpack_from("<I",b,off)[0]
-        off += 4
-    meta = {}
-    # Parse only standardized initial fields; skip unknown later fields by header length.
-    for i, (align,size,key,fmt) in enumerate([
-        (8,8,"tsft","<Q"), (1,1,"flags","B"), (1,1,"rate","B"),
-        (2,4,"freq","<H"), (2,2,"fhss",None), (1,1,"signal","b"),
-        (1,1,"noise","b")]):
-        if not first & (1<<i):
-            continue
-        off = (off+align-1)//align*align
-        if off+size > length:
-            raise ValueError("Truncated radiotap field")
-        if fmt:
-            meta[key] = struct.unpack_from(fmt,b,off)[0]
-        off += size
-    return length,meta
 
 def mac(b):
     return b.hex(":")

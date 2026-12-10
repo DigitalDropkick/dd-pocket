@@ -20,7 +20,7 @@ REPORTS = HOME / "DD-Pocket-Reports"
 BIN = Path(__file__).resolve().parent
 LABEL = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
 SURVEY = r"[0-9]{8}-[0-9]{6}(?:-[A-Za-z0-9]+)?"
-NATIVE_FILES = r"(?:inventory\.(?:csv|json)|coverage\.csv|recovery\.json|[0-9]{4}\.(?:log|tune\.txt))"
+NATIVE_FILES = r"(?:wifi-hold\.json|inventory\.(?:csv|json)|coverage\.csv|recovery\.json|[0-9]{4}\.(?:log|tune\.txt))"
 PROTOCOL = "dd-pocket-advanced-wifi-v1"
 PCAP = "dd-pocket-pcap-metadata-v1"
 
@@ -214,6 +214,10 @@ def read_result(row, path, scratch, compare=None):
             raise ValueError("FieldKit did not save a Wi-Fi scan array.")
         return dict(schema="dd-pocket-fieldkit-wifi-v1", source=row, observations=records)
     result = dict(schema="dd-pocket-monitor-export-v1", source="native_beacons", session=row)
+    if path is not None and ordinary(path / "wifi-hold.json"):
+        result.update(source="native_channel_hold", channel_hold=load_json(path / "wifi-hold.json"))
+        result["recovery"] = load_json(path / "recovery.json") if ordinary(path / "recovery.json") else {}
+        return result
     if path is not None and ordinary(path / "inventory.json"):
         result["inventory"] = load_json(path / "inventory.json")
     elif "survey_id" in row:

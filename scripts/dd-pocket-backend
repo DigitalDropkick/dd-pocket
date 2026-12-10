@@ -4,7 +4,7 @@ set -euo pipefail
 
 bin=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu
-       monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py dd_beacon.py dd_linkcheck.py dd-pocket-monitor dd-pocket-results fieldkit dd-pocket-backend)
+       monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py dd_beacon.py dd_wifi_frames.py dd_wifi_hold.py dd_linkcheck.py dd-pocket-monitor dd-pocket-results fieldkit dd-pocket-backend)
 commands=(
     'monobserve --authorized 2412 60'
     'monobserve --authorized 5200 60'
