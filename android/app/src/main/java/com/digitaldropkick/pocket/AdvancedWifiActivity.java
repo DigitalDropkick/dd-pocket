@@ -22,11 +22,11 @@ import java.util.UUID;
 
 /** Operator-present, single bounded beacon survey. The backend owns radio safety and recovery. */
 public final class AdvancedWifiActivity extends Activity {
-    private static final String[] PROFILES = {"quick", "2g", "5g", "dual"};
+    private static final int[] HOLD_SECONDS = {15, 30, 60, 120, 180, 240};
     private static final int SAVE = 48, PERM = 49;
     private PocketUi ui;
     private TextView bridgeStatus, checks, peerStatus, progress, outcome;
-    private Button check, peer, start, stop, restore, export, requestPan, releasePan;
+    private Button check, peer, tetherSettings, start, stop, restore, export, requestPan, releasePan;
     private TextView panStatus;
     private boolean panHadIpv4;
     private boolean openAfterRecovery;
@@ -100,18 +100,18 @@ public final class AdvancedWifiActivity extends Activity {
                     +"\nAdvertising APs and search frames on this channel; uplink and association requests scoped to the selected BSSID.");
             if(supportedCenter()!=0) holdWidth=ui.options(ui.body,"Channel width",
                 new String[]{"Primary channel only","80 MHz · bonded channel"},holdCenter==0?0:1);
-            holdDuration = ui.options(ui.body, "Listening time", new String[]{"15 seconds","30 seconds","60 seconds","120 seconds"},1);
+            String[] durations = new String[HOLD_SECONDS.length];
+            for (int i = 0; i < durations.length; i++) {
+                int seconds = HOLD_SECONDS[i];
+                durations[i] = seconds > 60 ? seconds / 60 + " minutes" : seconds + " seconds";
+            }
+            holdDuration = ui.options(ui.body, "Listening time", durations, 1);
         }
         if (!holdRequested) profile =
                 ui.options(
                         ui.body,
                         "Beacon survey profile",
-                        new String[] {
-                            "Quick · 2412 and 5200 MHz",
-                            "2.4 GHz · four frequencies",
-                            "5 GHz · eight frequencies",
-                            "Dual band · twelve frequencies"
-                        },
+                        BeaconPlan.labels(),
                         0);
         siteLabel=new EditText(this);
         siteLabel.setSingleLine();
@@ -124,6 +124,16 @@ public final class AdvancedWifiActivity extends Activity {
         start = ui.button(ui.body, holdRequested ? "Start channel hold" : "Start beacon survey", true, this::confirmStart);
         bridgeStatus = ui.info(ui.body, "");
         check = ui.button(ui.body, "Check backend and root", false, this::checkBridge);
+        peer = ui.button(ui.body, "Choose and verify owned peer", false, this::choosePeer);
+        ui.info(ui.body, "At the desk, connect the OnePlus to your computer and turn on USB tethering. "
+                + "Choose the wired interface and verify your computer’s tether address. This works without internet.");
+        tetherSettings = ui.button(ui.body, "Open USB tethering settings", false, () -> {
+            try {
+                startActivity(new Intent("android.settings.TETHER_SETTINGS"));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                notice("Open Android Settings and search for USB tethering. Return here and tap Check backend and root.");
+            }
+        });
         progress = ui.info(ui.body, "");
         stop =
                 ui.button(
@@ -214,7 +224,6 @@ public final class AdvancedWifiActivity extends Activity {
                         () ->
                                 PanRecoveryService.release(
                                         "Bluetooth recovery request released by operator."));
-        peer = ui.button(connectionTools, "Choose and verify owned peer", false, this::choosePeer);
         ui.button(
                 connectionTools,
                 "Open local Termux",
@@ -364,8 +373,7 @@ public final class AdvancedWifiActivity extends Activity {
         JSONArray choices = ready.optJSONArray("interfaces");
         if (choices == null || choices.length() == 0) {
             notice(
-                    "No eligible interface was detected. Connect the iPhone PAN or wired Ethernet"
-                            + " and check again.");
+                    "Enable USB tethering to your computer, connect USB Ethernet, or connect a Bluetooth tether. Then check backend and root again.");
             return;
         }
         ArrayList<JSONObject> interfaces = new ArrayList<>();
@@ -374,11 +382,18 @@ public final class AdvancedWifiActivity extends Activity {
             JSONObject row = choices.optJSONObject(i);
             if (row != null) {
                 interfaces.add(row);
+                String name = row.optString("interface");
+                String kind = name.matches("bt-pan|bnep[0-9]+") ? "Bluetooth tether" :
+                        name.startsWith("eth") ? "Wired Ethernet" : "USB tether";
                 labels.add(
-                        row.optString("interface")
+                        kind + " · " + name
                                 + " · "
                                 + (row.optBoolean("ipv4") ? "IPv4 available" : "awaiting IPv4"));
             }
+        }
+        if (interfaces.size() == 1) {
+            peerForm(interfaces.get(0));
+            return;
         }
         new AlertDialog.Builder(this)
                 .setTitle("Select alternate interface")
@@ -393,6 +408,7 @@ public final class AdvancedWifiActivity extends Activity {
         String iface = row.optString("interface");
         JSONArray previous = ready.optJSONArray("configured");
         String gateway = row.optString("gateway");
+        JSONArray neighbors = row.optJSONArray("local_peers");
         ui.info(
                 body,
                 iface
@@ -406,15 +422,22 @@ public final class AdvancedWifiActivity extends Activity {
         entry.setText(
                 previous != null && iface.equals(previous.optString(0))
                         ? previous.optString(1)
-                        : gateway);
+                        : neighbors != null && neighbors.length() == 1 ? neighbors.optString(0) : gateway);
         body.addView(entry);
+        if (neighbors != null && neighbors.length() > 0) {
+            ui.info(body, "Seen on this wired link. Select only a computer you own.");
+            for (int n = 0; n < neighbors.length(); n++) {
+                String address = neighbors.optString(n);
+                ui.button(body, address, false, () -> entry.setText(address));
+            }
+        }
         ui.info(
                 body,
-                "Choose your iPhone’s PAN-side address or another owned host on this link. Saving"
-                        + " replaces the previous peer only after a bound reply.");
+                "Use your computer’s address on this cable or your phone’s Bluetooth tether address. "
+                        + "Pocket saves the peer after it answers through this interface.");
         new AlertDialog.Builder(this)
                 .setTitle("Confirm an owned recovery peer")
-                .setView(body)
+                .setView(RegistryForms.scroll(this, body))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(
                         "Verify and save",
@@ -444,9 +467,10 @@ public final class AdvancedWifiActivity extends Activity {
             notice("Check backend and root again to refresh the preflight.");
             return;
         }
-        int duration = holdRequested ? new int[]{15,30,60,120}[holdDuration.getSelectedItemPosition()] : 0;
+        int duration = holdRequested ? HOLD_SECONDS[holdDuration.getSelectedItemPosition()] : 0;
+        BeaconPlan plan = holdRequested ? null : BeaconPlan.values()[profile.getSelectedItemPosition()];
         if (holdWidth!=null) holdCenter=holdWidth.getSelectedItemPosition()==1?supportedCenter():0;
-        String selected = holdRequested ? "hold@"+holdFrequency+"@"+duration+"@"+holdBssid+(holdCenter>0?"@"+holdCenter:"") : PROFILES[profile.getSelectedItemPosition()];
+        String selected = holdRequested ? "hold@"+holdFrequency+"@"+duration+"@"+holdBssid+(holdCenter>0?"@"+holdCenter:"") : plan.id;
         String site = holdRequested ? "" : siteLabel.getText().toString().trim();
         if(!site.isEmpty()&&!site.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")){
             siteLabel.setError("Use letters, numbers, underscores or dashes.");return;
@@ -455,7 +479,7 @@ public final class AdvancedWifiActivity extends Activity {
                 "Authorize monitor mode?",
                 "Use only at a site you have permission to survey. Managed Wi-Fi will disconnect."
                     + (holdRequested ? " Listen on "+WifiRoles.channel(holdFrequency)+" for "+duration+" seconds. Only transmitter metadata is saved."
-                            : " The selected profile listens for beacons for five seconds per frequency.")
+                            : " Planned listening: " + plan.label + ", " + plan.dwellSeconds + " seconds per channel.")
                     + " Keep the verified alternate link active and local recovery within reach."
                         + (site.isEmpty()
                                 ? " Save without assigning a site."
@@ -761,6 +785,7 @@ public final class AdvancedWifiActivity extends Activity {
                         && !active()
                         && ready.optBoolean("root")
                         && !MonitorBridge.pending(prefs, "configure"));
+        tetherSettings.setEnabled(!active());
         start.setEnabled(
                 matched && freshReady() && !active() && !MonitorBridge.pending(prefs, "configure"));
         stop.setEnabled(matched && active() && !id.isEmpty());
@@ -770,6 +795,8 @@ public final class AdvancedWifiActivity extends Activity {
                         .append(session.optString("state", "No current session").replace('_', ' '));
         if (session.has("started_at"))
             line.append("\nStarted ").append(session.optString("started_at"));
+        if (session.has("requested_seconds"))
+            line.append("\nPlanned listening · ").append(session.optInt("requested_seconds")).append(" s");
         if (session.has("frequency_mhz"))
             line.append("\nListening on ").append(session.optInt("frequency_mhz")).append(" MHz");
         if (session.has("channel_hold"))

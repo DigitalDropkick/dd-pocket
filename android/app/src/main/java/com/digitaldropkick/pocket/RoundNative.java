@@ -12,7 +12,7 @@ import org.json.*;
 final class RoundNative {
   static final long SLOT_OFFSET = 90_000L;
   static final long RETRY_MS = 15_000L;
-  // The backend bounds the quick survey at 300 s. Keep the final Classic window free.
+  // Every survey profile shares the same 300 s stop deadline. Keep the final Classic window free.
   static final long RESERVED_MS = 300_000L + Rounds.CLASSIC_WINDOW;
   final Context context;
   final SharedPreferences p, bridge;
@@ -297,6 +297,12 @@ final class RoundNative {
             waitFor(now, "Another operator action is active");
             return "";
           }
+          BeaconPlan plan = BeaconPlan.fromId(p.getString("rootProfile", BeaconPlan.QUICK.id));
+          if (plan == null) {
+            p.edit().putString("nativeProblem", "Unsupported root survey profile").apply();
+            miss(index);
+            return "";
+          }
           String next = UUID.randomUUID().toString().replace("-", "");
           // Save ownership before delivery. An interrupted dispatch must not authorize a repeat.
           if (!p.edit()
@@ -309,8 +315,8 @@ final class RoundNative {
             return "";
           }
           bridge.edit().putString("selected", next).apply();
-          request("start", next, "quick");
-          note("Native beacon capture requested · managed discovery paused", false);
+          request("start", next, plan.id);
+          note("Native beacon capture requested · " + plan.label + " · managed discovery paused", false);
         }
       } catch (RuntimeException failure) {
         if (busy(context))

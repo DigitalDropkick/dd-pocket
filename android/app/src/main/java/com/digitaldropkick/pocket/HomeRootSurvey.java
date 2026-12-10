@@ -8,9 +8,6 @@ import org.json.*;
 
 /** Home is another client of the same guarded backend. Its requested plan never changes the guard. */
 final class HomeRootSurvey {
-    static final String[] LABELS={"10 seconds · two channels, dual band","20 seconds · four 2.4 GHz channels",
-            "40 seconds · eight 5 GHz channels","60 seconds · twelve channels, dual band"};
-    private static final String[] PROFILES={"quick","2g","5g","dual"};
     private final CommandActivity a;
     private final SharedPreferences home,bridge;
     HomeRootSurvey(CommandActivity activity){
@@ -23,15 +20,16 @@ final class HomeRootSurvey {
         home.edit().putString("phase",action).putString("ticket",ticket).apply();
     }
     void begin(int n){
-        if(n<0||n>=PROFILES.length)return;
+        if(n<0||n>=BeaconPlan.values().length)return;
+        BeaconPlan plan=BeaconPlan.values()[n];
         a.pref.edit().putInt("home-root-time",n).apply();
         if(home.contains("phase")||MonitorBridge.pending(bridge,"start")){a.notice("A survey or readiness check is active.");return;}
         new AlertDialog.Builder(a).setTitle("Start an authorized passive Wi-Fi survey?")
-            .setMessage(LABELS[n]+". Managed Wi-Fi will disconnect briefly. Keep the configured alternate link available. Pocket verifies it before entry and checks restoration afterward.")
+            .setMessage(plan.label+" · "+plan.dwellSeconds+" seconds per channel. Allow extra time for tuning and recovery. Normal Wi-Fi will disconnect. Keep the verified USB, Ethernet or Bluetooth recovery link connected. Internet is optional.")
             .setNegativeButton("Cancel",null).setPositiveButton("Verify and start",(d,w)->{
                 if(home.contains("phase"))return;
                 String site=a.getSharedPreferences(SurveyLocation.PREF,0).getString("selected","");
-                home.edit().putString("profile",PROFILES[n]).putString("site",CanonicalSites.KEYS.contains(site)?site:"")
+                home.edit().putString("profile",plan.id).putString("site",CanonicalSites.KEYS.contains(site)?site:"")
                     .putLong("begin",System.currentTimeMillis()).remove("sid").apply();
                 try{request("bridge");note("Checking the installed Termux backend…");}
                 catch(RuntimeException e){end(e.getMessage()+" Open Root Wi-Fi preflight for setup.");}
@@ -68,13 +66,12 @@ final class HomeRootSurvey {
                     if(!r.optBoolean("matched"))end(r.optString("note")+" Open Root Wi-Fi preflight for setup.");
                     else {request("inspect");note("Verifying root, managed Wi-Fi, alternate peer and independent recovery…");}
                 } else if(phase.equals("inspect")){
-                    if(!r.optBoolean("ready"))end("Collection blocked · "+r.optString("peer_note","Readiness unverified")+". Open Root Wi-Fi preflight.");
-                    else if(PanRecoveryService.held()&&(!PanRecoveryService.hasIpv4()||PanRecoveryService.remaining()<11*60000L))
-                        end("Bluetooth recovery lease is too short. Renew it in Root Wi-Fi preflight.");
+                    String problem=RoundNative.readinessProblem(r,PanRecoveryService.held(),PanRecoveryService.hasIpv4(),PanRecoveryService.remaining());
+                    if(!problem.isEmpty())end("Collection blocked · "+problem+". Open Root Wi-Fi preflight to review the local link.");
                     else {
                         String id=UUID.randomUUID().toString().replace("-","");
                         String site=home.getString("site",""), profile=home.getString("profile","");
-                        if(!Arrays.asList(PROFILES).contains(profile))throw new IllegalStateException("Invalid saved profile.");
+                        if(BeaconPlan.fromId(profile)==null)throw new IllegalStateException("Invalid saved profile.");
                         bridge.edit().putString("selected",id).apply();home.edit().putString("sid",id).apply();
                         if(site.isEmpty())request("start",id,profile);else request("start",id,profile,site);
                         note("Guard verified · starting selected channel plan");

@@ -15,7 +15,7 @@ from dd_beacon import publish
 from dd_wifi_frames import advertisement, packets, radio
 
 FREQUENCIES = set(range(2412, 2473, 5)) | {5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825}
-DURATIONS = (15, 30, 60, 120)
+DURATIONS = (15, 30, 60, 120, 180, 240)
 SCHEMA = "dd-pocket-wifi-hold-v1"
 
 

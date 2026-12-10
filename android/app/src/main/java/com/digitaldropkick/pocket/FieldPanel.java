@@ -82,11 +82,12 @@ final class FieldPanel {
                         else {HomeReceiver.finish(a,"No receiver survey running.");refreshHomeSurveys();}
                     });
             receiverHealth=u.label(quick,HomeReceiver.status(a,a.session()),14,RfPlot.DIM);
-            Spinner rootDuration=spinner(quick,"Root Wi-Fi listening time",HomeRootSurvey.LABELS,a.pref.getInt("home-root-time",0));
+            Spinner rootDuration=spinner(quick,"Root Wi-Fi listening time",BeaconPlan.labels(),a.pref.getInt("home-root-time",0));
             homeRoot=new HomeRootSurvey(a);
             u.actions(quick,"Start Root Wi-Fi survey",()->homeRoot.begin(rootDuration.getSelectedItemPosition()),
                     "Stop and restore Wi-Fi",homeRoot::stop);
             rootHealth=u.label(quick,homeRoot.update(),14,RfPlot.DIM);
+            u.actions(quick,"Root Wi-Fi preflight",a::prepareRootWifi,null,null);
             LinearLayout environment = u.card();
             Runnable openOverview = () -> a.startActivity(new Intent(a, AwarenessActivity.class)
                     .putExtra("overview", true));
@@ -136,12 +137,8 @@ final class FieldPanel {
                 () -> android(RfEvidence.BLE),
                 "Managed Wi-Fi",
                 () -> android(RfEvidence.WIFI));
-        u.actions(
-                capture,
-                "Root Wi-Fi preflight",
-                a::prepareRootWifi,
-                "LoRa USB",
-                () -> receiver(false));
+        u.actions(capture, a.demo ? "Root Wi-Fi preflight" : null, a::prepareRootWifi,
+                "LoRa USB", () -> receiver(false));
         u.actions(
                 capture,
                 "GPS route",

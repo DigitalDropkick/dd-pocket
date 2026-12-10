@@ -22,7 +22,7 @@ dd_root() {
         *"cmd wifi status") echo "Wifi is disabled" ;;
         *"dev wlan0 info") echo "type monitor" ;;
         *"set freq "*) [[ "${MOCK_TUNE:-ok}" == ok ]] ;;
-        *"type mgt subtype beacon"*) return 124 ;;
+        *"type mgt subtype beacon"*) printf '%s\n' "$1" >> "$HOME/dwell-commands"; return 124 ;;
         *) : ;;
     esac
 }
@@ -47,6 +47,12 @@ if run --authorized --site "invalid site"; then exit 1; fi
 if run --authorized --profile invalid; then exit 1; fi
 run --authorized --profile quick
 [[ $(wc -l < "$(cat "$HOME/reported")/coverage.csv") == 3 ]]
+for plan in dual-10 dual-15; do
+    : > "$HOME/dwell-commands"
+    run --authorized --profile "$plan"
+    [[ $(wc -l < "$(cat "$HOME/reported")/coverage.csv") == 13 ]]
+    [[ $(grep -c -- "-k 3 ${plan#dual-} " "$HOME/dwell-commands") == 12 ]]
+done
 if MOCK_PEER=lost run --authorized --profile quick; then exit 1; fi
 run --authorized
 [[ ! -e "$HOME/imported" ]]

@@ -97,6 +97,10 @@ class ChannelHoldTest(unittest.TestCase):
         self.assertFalse(validate(BSSID,5600,120))
         self.assertFalse(validate(BSSID,FREQ,999))
         self.assertTrue(validate(BSSID,FREQ,15))
+        for seconds in (180,240):
+            self.assertTrue(validate(BSSID,FREQ,seconds))
+        for seconds in (179,241,300):
+            self.assertFalse(validate(BSSID,FREQ,seconds))
 
 if __name__=="__main__":
     unittest.main()

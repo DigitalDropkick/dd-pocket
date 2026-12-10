@@ -88,6 +88,12 @@ public class NearbyCycleTest {
         receipt.put("ready",true).put("configured",new JSONArray().put("bt-pan").put("synthetic-peer"));
         assertTrue(RoundNative.readinessProblem(receipt,true,true,659999).contains("lease"));
         assertEquals("",RoundNative.readinessProblem(receipt,true,true,660000));
+        receipt.put("configured",new JSONArray().put("rndis0").put("synthetic-peer"));
+        assertEquals("",RoundNative.readinessProblem(receipt,true,false,0));
+        assertEquals("",RoundNative.readinessProblem(receipt,false,false,0));
+        assertEquals("3 minutes · twelve channels, dual band",BeaconPlan.fromId("dual-15").label);
+        assertEquals(10,BeaconPlan.fromId("dual-10").dwellSeconds);
+        assertNull(BeaconPlan.fromId("invalid"));
     }
     @Test public void reconnectOnlyUsesTheSavedBluetoothRecoveryInterface() throws Exception {
         JSONObject r=new JSONObject().put("ready",false).put("root",true).put("restore",true).put("tools",true)

@@ -5,15 +5,16 @@ umask 077
 site=""
 hold=""
 duration=""
+dwell=5
 center=""
 frequencies=(2412 2427 2437 2462 5180 5200 5220 5240 5745 5765 5785 5805)
 if [[ "${1:-}" != --authorized ]]; then
-    echo "Usage: monscan --authorized [--profile quick|2g|5g|dual] [--site SITE]"
+    echo "Usage: monscan --authorized [--profile quick|2g|5g|dual|dual-10|dual-15] [--site SITE]"
     exit 2
 fi
 shift
 if [[ ${1:-} == --hold ]]; then
-    [[ ( $# == 4 || $# == 5 ) && $2 =~ ^[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}$ && $3 =~ ^[0-9]{4}$ && $4 =~ ^(15|30|60|120)$ ]] || exit 2
+    [[ ( $# == 4 || $# == 5 ) && $2 =~ ^[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}$ && $3 =~ ^[0-9]{4}$ && $4 =~ ^[0-9]{2,3}$ ]] || exit 2
     hold=$2; frequencies=("$3"); duration=$4
     PYTHONDONTWRITEBYTECODE=1 python "$(dirname -- "${BASH_SOURCE[0]}")/dd_wifi_hold.py" --check "$2" "$3" "$4" || exit 2
     shift 4
@@ -31,13 +32,15 @@ elif [[ ${1:-} == --profile ]]; then
         2g) frequencies=(2412 2427 2437 2462) ;;
         5g) frequencies=(5180 5200 5220 5240 5745 5765 5785 5805) ;;
         dual) ;;
+        dual-10) dwell=10 ;;
+        dual-15) dwell=15 ;;
         *) echo "Unsupported beacon survey profile." >&2; exit 2 ;;
     esac
     shift 2
 fi
 if (( $# )); then
     if [[ $# -ne 2 || "$1" != --site || ! "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]]; then
-        echo "Usage: monscan --authorized [--profile quick|2g|5g|dual] [--site SITE]" >&2
+        echo "Usage: monscan --authorized [--profile quick|2g|5g|dual|dual-10|dual-15] [--site SITE]" >&2
         exit 2
     fi
     site="$2"
@@ -133,7 +136,7 @@ for freq in "${frequencies[@]}"; do
         printf "%s,%s\n" "$freq" "$capture_state" >> "$OUT/coverage.csv"
         exit "$rc"
     fi
-    dd_root "$TIMEOUT -s INT -k 3 5 $TCP -i wlan0 -tt -n -e -l 'type mgt subtype beacon'" 14 > "$OUT/$freq.log"
+    dd_root "$TIMEOUT -s INT -k 3 $dwell $TCP -i wlan0 -tt -n -e -l 'type mgt subtype beacon'" "$((dwell+9))" > "$OUT/$freq.log"
     rc=$?
     if (( rc != 0 && rc != 124 )); then
         printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"

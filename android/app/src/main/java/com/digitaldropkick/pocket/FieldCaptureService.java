@@ -220,6 +220,11 @@ public final class FieldCaptureService extends Service {
         }
         long now=SystemClock.elapsedRealtime();
         boolean useRoot=i.getBooleanExtra("root",false);
+        String profile=i.hasExtra("rootProfile")?i.getStringExtra("rootProfile"):BeaconPlan.QUICK.id;
+        if(useRoot && BeaconPlan.fromId(profile)==null){
+            round.edit().putString("outcome","Root cycle blocked · choose a supported listening time").apply();
+            return;
+        }
         if (useRoot && (RoundNative.busy(this) || ReceiverPlace.read(this,i.getStringExtra("rootSite")==null?"":i.getStringExtra("rootSite"))==null || !i.getBooleanExtra("gps",false))) {
             round.edit().putString("outcome","Root cycle blocked · verify previous recovery and select an authorized receiver place with GPS").apply();
             return;
@@ -233,6 +238,7 @@ public final class FieldCaptureService extends Service {
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
                 .putBoolean("guided",guided!=null).putLong("guidedHeartbeat",start)
                 .putInt("cycle",cycle).putInt("roundMinutes",total).putBoolean("continuous",total==0).putBoolean("root",useRoot)
+                .putString("rootProfile",useRoot?profile:round.getString("rootProfile",BeaconPlan.QUICK.id))
                 .putBoolean("cyclePan",useRoot && i.getBooleanExtra("cyclePan",false)).remove("nativePanIndex")
                 .putString("locationChoice",locationChoice).putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
                 .putLong("nativePreIndex",-1).putLong("nativeStatusIndex",-1).remove("nativeProblem").remove("nativeRetryAt")

@@ -13,18 +13,30 @@ import os, sys
 c=sys.argv[2]
 mode=os.environ.get("PEER_MODE","online")
 if c=="id -u": print("0" if mode!="noroot" else "2000")
-elif c=="ip -o link show": print("3: bt-pan: <UP>\\n4: wlan0: <UP>\\n5: tun0: <UP>")
+elif c=="ip -o link show":
+    if mode=="wired_only": print("3: rndis0: <UP>\\n4: wlan0: <UP>")
+    else: print("3: bt-pan: <UP>\\n4: wlan0: <UP>\\n5: tun0: <UP>")
+elif c=="ip -4 -o addr show dev rndis0 scope global": print("3: rndis0 inet 192.0.2.5/24 scope global")
+elif c=="ip -4 route show table all dev rndis0": print("192.0.2.0/24 dev rndis0 scope link")
+elif c=="ip -4 neigh show dev rndis0":
+    for addr,state in (("192.0.2.8","REACHABLE"),("192.0.2.9","FAILED"),("192.0.2.255","STALE"),
+                       ("198.51.100.8","STALE"),("192.0.2.5","STALE"),("192.0.2.0","STALE"),
+                       ("192.0.2.8","STALE")): print(addr+" dev rndis0 lladdr 02:00:5e:00:53:01 "+state)
 elif c=="ip -4 route show table all dev bt-pan":
     if mode=="local_only": print("192.0.2.0/24 dev bt-pan scope link")
     else: print("default via 192.0.2.1 dev bt-pan table 102")
 elif c=="ip -4 -o addr show dev bt-pan scope global": print("3: bt-pan inet 192.0.2.5/24 scope global")
 elif c.startswith("ip -4 route get "):
     peer=c.split()[4]
+    if mode=="wired_only":
+        print(peer+" dev rndis0");sys.exit(0)
     if mode=="local_only" and peer!="192.0.2.8": sys.exit(1)
     print(peer+" dev "+("wlan0" if mode=="wrongroute" else "bt-pan"))
 elif c.startswith("/system/bin/ping -I bt-pan "):
     if mode=="local_only" and c.split()[-1]!="192.0.2.8": sys.exit(1)
     sys.exit(int(mode=="offline"))
+elif c.startswith("/system/bin/ping -I rndis0 "):
+    sys.exit(int(c.split()[-1]!="192.0.2.8"))
 elif c=="cat /sys/module/wlan/parameters/con_mode": print("0")
 elif c.endswith("dev wlan0 info"): print("type managed\\ntxpower 9.00 dBm")
 elif c.endswith("cmd wifi status"): print("Wifi is enabled")
@@ -111,6 +123,32 @@ class MonitorTests(unittest.TestCase):
         report = json.loads((self.home / "DD-Pocket-Reports" / saved["file"]).read_text())
         self.assertEqual(report["recovery"]["outcome"], "verified")
         self.assertEqual(report["recovery"]["internet"], "not_tested")
+
+    def test_wired_peer_suggestion_requires_owner_selection_and_bound_reply(self):
+        before=self.request("inspect",mode="wired_only")
+        self.assertEqual(before["interfaces"],[{"interface":"rndis0","ipv4":True,"gateway":"","local_peers":["192.0.2.8"]}])
+        self.assertFalse(before["ready"])
+        self.assertFalse((self.home/".config/dd-pocket/recovery-peer").exists())
+        self.request("configure","rndis0","192.0.2.9",mode="wired_only",ok=False)
+        after=self.request("configure","rndis0","192.0.2.8",mode="wired_only")
+        self.assertTrue(after["peer_verified"] and after["ready"])
+        self.assertEqual(self.request("start",self.sid,"dual-15",mode="wired_only")["state"],"complete")
+
+    def test_extended_plans_keep_local_peer_gate_and_record_requested_time(self):
+        self.request("configure","bt-pan","192.0.2.8",mode="local_only")
+        for i,(profile,dwell) in enumerate((("dual-10",10),("dual-15",15))):
+            result=self.request("start",f"{i+1:032x}",profile,mode="local_only")
+            self.assertEqual(result["state"],"complete")
+            self.assertEqual((result["planned"],result["dwell_seconds"],result["requested_seconds"]),(12,dwell,12*dwell))
+            self.assertEqual((self.home/"fixture-args").read_text().splitlines(),["--authorized","--profile",profile])
+        before=(self.home/"fixture-args").stat().st_mtime_ns
+        self.assertEqual(self.request("start",self.sid,"dual-15",mode="offline")["state"],"blocked")
+        self.assertEqual((self.home/"fixture-args").stat().st_mtime_ns,before)
+        self.request("start",self.sid,"dual-999",ok=False)
+        for i,seconds in enumerate((180,240)):
+            hold=f"hold@5765@{seconds}@02:00:5e:00:53:01"
+            self.request("start",f"{i+3:032x}",hold,mode="local_only")
+            self.assertEqual((self.home/"fixture-args").read_text().splitlines(),["--authorized","--hold","02:00:5e:00:53:01","5765",str(seconds)])
 
     def test_optional_site_is_explicit_and_validated_before_collection(self):
         self.configure()
