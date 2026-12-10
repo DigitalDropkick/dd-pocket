@@ -26,6 +26,7 @@ final class LocationBook {
         assign = new HashMap<>(),
         notes = new HashMap<>(),
         classification = new HashMap<>();
+    boolean canonical;
     final Map<String, Set<String>> inherited = new HashMap<>(),
         expected = new HashMap<>(),
         anchors = new HashMap<>();
@@ -113,6 +114,31 @@ final class LocationBook {
         unpackSets(snapshot.getJSONArray("assignments"), out.inherited);
         unpackSets(snapshot.getJSONArray("expectations"), out.expected);
         for (JSONObject r : out.revisions) apply(out, r);
+      }
+    }
+    if (until == Long.MAX_VALUE && CanonicalSites.receipt(db) != null) {
+      out.canonical=true;
+      out.labels.clear();
+      for (String site : CanonicalSites.KEYS) out.labels.put(site,CanonicalSites.display(site));
+      // Original operator-selected recording locations extend browsing even if an interrupted
+      // run did not qualify for auto-contribution. An explicit removal or reassignment wins.
+      try (Cursor c=db.rawQuery("SELECT name,row FROM receipt WHERE name LIKE 'inventory-collection-location/%' OR name LIKE 'inventory-legacy-survey/%'",null)){
+        while(c.moveToNext()){
+          JSONObject row=new JSONObject(c.getString(1));
+          String site=CanonicalSites.historyLocation(row.optString("site"));
+          if(site.isEmpty())continue;
+          String name=c.getString(0), k;
+          if(name.startsWith("inventory-collection-location/"))k="survey/"+name.substring(name.indexOf('/')+1);
+          else if(!row.optString("session").isEmpty())k="survey/"+row.optString("session");
+          else if(!row.optString("title").isEmpty())k="capture/"+row.optString("title");
+          else continue;
+          out.inherited.computeIfAbsent(k,v->new HashSet<>()).add(site);
+        }
+      }
+      // Editable membership comes from the canonical reference. Archived rows must not undo a removal.
+      out.expected.clear();
+      try (Cursor c=db.rawQuery("SELECT r.site,x.protocol,x.addr FROM site_reference r JOIN site_expectation x ON x.ref=r.id WHERE r.origin='canonical'",null)) {
+        while(c.moveToNext()) out.expected.computeIfAbsent(c.getString(0),k->new HashSet<>()).add(c.getString(1)+"|"+c.getString(2));
       }
     }
     return out;
@@ -221,6 +247,23 @@ final class LocationBook {
     }
   }
 
+  static void checkSegment(State state,String key,String target) throws JSONException {
+    if(!key.startsWith("segment/")||target.isEmpty())return;
+    String[] parts=key.split("/",-1);
+    if(parts.length!=4 || parts[1].isEmpty() || !CanonicalSites.KEYS.contains(target))
+      throw new JSONException("Invalid segment assignment");
+    try{
+      long lo=Long.parseLong(parts[2]),hi=Long.parseLong(parts[3]);
+      if(lo<=0||hi<=lo)throw new JSONException("Invalid time range");
+      for(Map.Entry<String,String> e:state.assign.entrySet()){
+        if(e.getKey().equals(key)||e.getValue().isEmpty()||!e.getKey().startsWith("segment/"+parts[1]+"/"))continue;
+        String[] k=e.getKey().split("/");
+        if(k.length==4&&lo<Long.parseLong(k[3])&&Long.parseLong(k[2])<hi)
+          throw new JSONException("Time intervals overlap. Remove the prior segment first.");
+      }
+    }catch(NumberFormatException e){throw new JSONException("Invalid segment timestamp");}
+  }
+
   static void change(JSONArray out, State state, String type, String k, String v)
       throws JSONException {
     String previous = before(state, type, k);
@@ -269,6 +312,7 @@ final class LocationBook {
       for (int n = 0; n < changes.length(); n++) {
         JSONObject e = changes.getJSONObject(n);
         checkGroup(fresh, e);
+        if("assignment".equals(e.optString("kind")))checkSegment(fresh,e.getString("key"),e.getString("after"));
         if (!distinct.add(e.getString("kind") + "\u0000" + e.getString("key"))
             || !before(fresh, e.getString("kind"), e.getString("key"))
                 .equals(e.getString("before")))

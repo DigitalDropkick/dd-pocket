@@ -282,6 +282,7 @@ public final class ReceiverService extends Service {
                             .put("deadline_elapsed", deadline)
                             .put("state", "opening")
                             .put("selected", selected);
+            if (i.hasExtra("home_request")) session.put("home_request",i.getStringExtra("home_request"));
             if (!roundOwner.isEmpty()) {
                 session.put("round_owner",roundOwner);
                 CycleCoverage.link(db,roundOwner,session.getString("id"),"USB / GPS");

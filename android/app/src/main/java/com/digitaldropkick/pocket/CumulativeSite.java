@@ -217,7 +217,7 @@ final class CumulativeSite {
       HistoricalSurveys book, LocationBook.State state, String site) {
     List<HistoricalSurveys.Survey> out = new ArrayList<>();
     for (HistoricalSurveys.Survey s : book.ordered())
-      if (site.equals(state.location(s.id))) out.add(s);
+      if (site.equals(book.location(state,s.id))) out.add(s);
     return out;
   }
 
@@ -245,7 +245,7 @@ final class CumulativeSite {
       if (ref.id.equals(s.id)
           || ref.snapshot
           || ref.rows == 0
-          || !loc.equals(state.location(ref.id))) continue;
+          || !loc.equals(book.location(state,ref.id))) continue;
       if (s.start() <= ref.end() && ref.start() <= s.end()) overlaps = true;
       int shared = 0;
       for (String id : s.identities.keySet())

@@ -46,7 +46,8 @@ final class SiteReview {
                                     LinearLayout form = RegistryForms.form(a);
                                     EditText site = new EditText(a);
                                     site.setSingleLine();
-                                    site.setText(selected.optString("site"));
+                                    site.setText("canonical".equals(selected.optString("origin"))
+                                            ? CanonicalSites.display(selected.optString("site")) : selected.optString("site"));
                                     site.setContentDescription("Site name");
                                     form.addView(site);
                                     EditText name = new EditText(a);

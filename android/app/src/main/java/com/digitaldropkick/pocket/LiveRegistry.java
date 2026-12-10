@@ -31,13 +31,26 @@ final class LiveRegistry {
     static long reference(SQLiteDatabase db, String site, String name, String origin)
             throws JSONException {
         String s = AssetRegistry.text(site, 80, true), n = AssetRegistry.text(name, 80, true);
-        db.execSQL(
+        db.beginTransaction();
+        try {
+            JSONObject mapping = CanonicalSites.receipt(db);
+            String key = CanonicalSites.historyLocation(s);
+            if (mapping != null && "local".equals(origin) && !key.isEmpty()
+                    && n.equalsIgnoreCase(CanonicalSites.display(key))) {
+                db.setTransactionSuccessful();
+                return mapping.getJSONObject("canonical").getLong(key);
+            }
+            db.execSQL(
                 "INSERT OR IGNORE INTO site_reference(site,name,origin) VALUES(?,?,?)",
                 new Object[] {s, n, origin});
-        return DatabaseUtils.longForQuery(
+            long id = DatabaseUtils.longForQuery(
                 db,
                 "SELECT id FROM site_reference WHERE site=? AND name=? AND origin=?",
                 new String[] {s, n, origin});
+            long target = CanonicalSites.register(db, mapping, id, s, n, origin);
+            db.setTransactionSuccessful();
+            return target;
+        } finally { db.endTransaction(); }
     }
 
     static void remember(SQLiteDatabase db, JSONObject receipt) {
@@ -82,6 +95,7 @@ final class LiveRegistry {
 
     static List<JSONObject> references(SQLiteDatabase db) throws JSONException {
         List<JSONObject> out = new ArrayList<>();
+        boolean unified = CanonicalSites.receipt(db) != null;
         Map<String, String> groups = locationGroups(db);
         try (Cursor c =
                 db.rawQuery(
@@ -90,6 +104,7 @@ final class LiveRegistry {
                         null)) {
             while (c.moveToNext()) {
                 JSONObject r=RfLedger.columns(c);
+                if (unified && !"canonical".equals(r.optString("origin"))) continue;
                 String grouped=groups.get(r.getString("site").trim().toLowerCase(Locale.ROOT));
                 if (grouped!=null) r.put("grouped_site",grouped);
                 out.add(r);
@@ -140,6 +155,8 @@ final class LiveRegistry {
     }
 
     static boolean contains(SQLiteDatabase db, long ref, String p, String addr) {
+        try { ref = CanonicalSites.resolve(CanonicalSites.receipt(db),ref); }
+        catch (JSONException invalid) { throw new IllegalStateException("Unreadable site mapping",invalid); }
         return DatabaseUtils.longForQuery(
                         db,
                         "SELECT count(*) FROM site_expectation WHERE ref=? AND protocol=? AND"
@@ -151,6 +168,7 @@ final class LiveRegistry {
     static void expect(
             SQLiteDatabase db, long ref, String p, String addr, long observed, boolean add)
             throws JSONException {
+        ref = CanonicalSites.resolve(CanonicalSites.receipt(db), ref);
         String mac = AssetRegistry.address(p, addr), id = Long.toString(ref);
         if (DatabaseUtils.longForQuery(
                         db, "SELECT count(*) FROM site_reference WHERE id=?", new String[] {id})
@@ -167,7 +185,8 @@ final class LiveRegistry {
     }
 
     static void recordFrequency(SQLiteDatabase db, long ref, String protocol, String address,
-            long observed, int mhz) {
+            long observed, int mhz) throws JSONException {
+        ref = CanonicalSites.resolve(CanonicalSites.receipt(db),ref);
         if ("wifi".equals(protocol) && observed > 0 && mhz > 0)
             db.execSQL("INSERT OR IGNORE INTO site_wifi_frequency(ref,addr,observed,mhz) VALUES(?,?,?,?)",
                     new Object[]{ref, address, observed, mhz});
@@ -219,6 +238,13 @@ final class LiveRegistry {
 
     static void chooseLocation(android.app.Activity owner, String title, List<JSONObject> refs,
             java.util.function.Consumer<JSONObject> choose, String extraLabel, Runnable extra) {
+        if (refs.stream().anyMatch(ref -> "canonical".equals(ref.optString("origin")))) {
+            new android.app.AlertDialog.Builder(owner).setTitle(title)
+                    .setItems(refs.stream().map(LiveRegistry::title).toArray(String[]::new),
+                            (dialog, which) -> choose.accept(refs.get(which)))
+                    .setNegativeButton("Cancel", null).show();
+            return;
+        }
         Map<String, List<JSONObject>> byLocation = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (JSONObject ref : refs) {
             String site = ref.optString("grouped_site", ref.optString("site")).trim();
@@ -228,7 +254,8 @@ final class LiveRegistry {
         List<String> labels = new ArrayList<>();
         byLocation.forEach((name,group) -> labels.add(group.size()==1 ? title(group.get(0))
                 : name + " · " + group.size() + " saved references"));
-        if (extra != null) labels.add(extraLabel);
+        boolean showExtra=extra != null && refs.stream().noneMatch(r->"canonical".equals(r.optString("origin")));
+        if (showExtra) labels.add(extraLabel);
         new android.app.AlertDialog.Builder(owner).setTitle(title)
                 .setItems(labels.toArray(new String[0]), (d,i) -> {
                     if (i==groups.size()) { extra.run(); return; }
@@ -242,6 +269,7 @@ final class LiveRegistry {
     }
 
     static String title(JSONObject ref) {
+        if ("canonical".equals(ref.optString("origin"))) return CanonicalSites.display(ref.optString("site"));
         return ref.optString("grouped_site",ref.optString("site"))
                 + " / "
                 + ref.optString("name")

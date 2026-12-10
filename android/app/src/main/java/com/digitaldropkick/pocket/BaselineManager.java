@@ -79,7 +79,7 @@ public final class BaselineManager extends Activity {
         ui.button(ui.body,"Locations / Baselines",true,()->LocationActivity.open(this));
         siteTitle = ui.info(ui.body, "Loading site…");
         siteTitle.setTextSize(20);
-        ui.pair(ui.body, "Select site", this::sites, "Create site", this::create);
+        ui.pair(ui.body, "Select site", this::sites, "Locations / Baselines", () -> LocationActivity.open(this));
         EditText q = RegistryForms.input(ui.body, "Search equipment or address", "");
         q.setSingleLine(true);
         q.addTextChangedListener(
@@ -267,7 +267,8 @@ public final class BaselineManager extends Activity {
                     try {
                         SQLiteDatabase db = engine.disk.getReadableDatabase();
                         List<JSONObject> refs = LiveRegistry.references(db);
-                        Map<String, Long> members = SiteChanges.members(db, localRef);
+                        long resolved=CanonicalSites.resolve(CanonicalSites.receipt(db),localRef);
+                        Map<String, Long> members = SiteChanges.members(db, resolved);
                         Map<String, Entry> data = new TreeMap<>();
                         for (String id : members.keySet()) data.put(id, new Entry(id));
                         try (Cursor c =
@@ -317,6 +318,7 @@ public final class BaselineManager extends Activity {
                                 () -> {
                                     if (isDestroyed() || request != token) return;
                                     membership = members;
+                                    if(ref==localRef && resolved!=localRef){ref=resolved;prefs.edit().putLong("reference",resolved).apply();}
                                     references = refs;
                                     candidates.clear();
                                     candidates.putAll(data);

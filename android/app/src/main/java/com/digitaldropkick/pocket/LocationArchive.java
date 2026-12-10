@@ -86,7 +86,7 @@ final class LocationArchive {
           if (kind.equals("assignment")
               && !(k.startsWith("survey/")
                   || k.startsWith("snapshot/")
-                  || k.startsWith("capture/"))) throw new JSONException("Unknown survey reference");
+                  || k.startsWith("capture/") || k.matches("segment/[^/]+/[0-9]{1,13}/[0-9]{1,13}"))) throw new JSONException("Unknown survey reference");
           if ((kind.equals("classification") || kind.equals("stationary")) && k.indexOf('\n') <= 0)
             throw new JSONException("Invalid site identity");
           if (kind.equals("location") && !v.isEmpty()) LocationBook.key(v);

@@ -28,7 +28,17 @@ final class RfLedger extends SQLiteOpenHelper {
     @Override
     public void onOpen(SQLiteDatabase db) {
         super.onOpen(db);
-        if (!memoryOnly) InventoryBatch.restoreDisputeIndex(db);
+        if (!memoryOnly) {
+            InventoryBatch.restoreDisputeIndex(db);
+            // Apply once on an existing field installation. A transient or demo database stays isolated.
+            if (!demo && !db.isReadOnly() && !db.inTransaction()) {
+                try {
+                    CanonicalSites.prepare(db);
+                    CanonicalSites.rememberSelection(application,db);
+                }
+                catch (JSONException e) { throw new IllegalStateException("Site history could not be reconciled", e); }
+            }
+        }
     }
 
     @Override

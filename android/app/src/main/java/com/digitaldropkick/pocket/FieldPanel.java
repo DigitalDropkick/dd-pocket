@@ -63,9 +63,30 @@ final class FieldPanel {
         wifiInventory = new WifiInventory(a);
     }
 
+    private TextView receiverHealth,rootHealth;
+    private HomeRootSurvey homeRoot;
+    void refreshHomeSurveys() {
+        if(receiverHealth!=null) receiverHealth.setText(HomeReceiver.status(a,a.session()));
+        if(homeRoot!=null && rootHealth!=null) rootHealth.setText(homeRoot.update());
+    }
     void home() {
         CommandUi u = a.ui;
         if (!a.demo) {
+            LinearLayout quick=u.card();
+            u.label(quick,"Field surveys",20,RfPlot.TEXT);
+            Spinner receiverDuration=spinner(quick,"LoRa + GPS duration",HomeReceiver.LABELS,a.pref.getInt("receiver-duration",2));
+            u.actions(quick,"Start LoRa + GPS",()->{HomeReceiver.start(a,receiverDuration.getSelectedItemPosition());refreshHomeSurveys();},
+                    "Stop and save LoRa",()->{
+                        JSONObject s=a.session();
+                        if(s!=null && s.isNull("ended")) a.startService(new Intent(a,ReceiverService.class).setAction("stop").putExtra("sid",s.optString("id")));
+                        else {HomeReceiver.finish(a,"No receiver survey running.");refreshHomeSurveys();}
+                    });
+            receiverHealth=u.label(quick,HomeReceiver.status(a,a.session()),14,RfPlot.DIM);
+            Spinner rootDuration=spinner(quick,"Root Wi-Fi listening time",HomeRootSurvey.LABELS,a.pref.getInt("home-root-time",0));
+            homeRoot=new HomeRootSurvey(a);
+            u.actions(quick,"Start Root Wi-Fi survey",()->homeRoot.begin(rootDuration.getSelectedItemPosition()),
+                    "Stop and restore Wi-Fi",homeRoot::stop);
+            rootHealth=u.label(quick,homeRoot.update(),14,RfPlot.DIM);
             LinearLayout environment = u.card();
             Runnable openOverview = () -> a.startActivity(new Intent(a, AwarenessActivity.class)
                     .putExtra("overview", true));

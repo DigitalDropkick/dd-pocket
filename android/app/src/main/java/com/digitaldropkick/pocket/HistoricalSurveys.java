@@ -135,6 +135,32 @@ final class HistoricalSurveys {
       familiar = new HashMap<>(),
       asset = new HashMap<>();
   final Map<String, String> aliases = new HashMap<>();
+  final Map<String, Set<String>> captureKeys = new HashMap<>();
+  final Set<String> ambiguousNames = new HashSet<>();
+
+  void registerCapture(String name, String key) {
+    if (name.isEmpty() || ambiguousNames.contains(name)) return;
+    String previous = aliases.putIfAbsent(name, key);
+    if (previous != null && !previous.equals(key)) {
+      aliases.remove(name);
+      Set<String> old = captureKeys.get(previous);
+      if (old != null) old.remove("capture/" + name);
+      ambiguousNames.add(name);
+    } else captureKeys.computeIfAbsent(key, ignored -> new HashSet<>()).add("capture/" + name);
+  }
+
+  String location(LocationBook.State state, String key) {
+    String direct = state.location(key);
+    if (state.assign.containsKey(key)) return direct;
+    Set<String> sites = new HashSet<>();
+    if (!direct.isEmpty()) sites.add(direct);
+    for (String capture : captureKeys.getOrDefault(key, Collections.emptySet())) {
+      String site = state.location(capture);
+      if (!site.isEmpty()) sites.add(site);
+    }
+    if (sites.isEmpty()) return "";
+    return sites.size() == 1 ? sites.iterator().next() : "(conflicting legacy assignments)";
+  }
   final Set<String> originals = new HashSet<>();
   final Map<String, String> originalBleByArchive = new HashMap<>();
   final Set<String> originalNativeKeys = new HashSet<>();
@@ -183,6 +209,19 @@ final class HistoricalSurveys {
       int daylight,
       long watermark)
       throws JSONException {
+    load(db,places,from,until,daylight,watermark,LocationBook.read(db,Long.MAX_VALUE));
+  }
+
+  void load(SQLiteDatabase db, List<ReceiverPlace> places, long from, long until, int daylight,
+            long watermark, LocationBook.State locationState) throws JSONException {
+    Map<String,List<long[]>> cuts=new HashMap<>();
+    for(String assignment:locationState.assign.keySet()){
+      String[] k=assignment.split("/",4);
+      if(k.length!=4 || !k[0].equals("segment") || locationState.assign.get(assignment).isEmpty())continue;
+      try{long start=Long.parseLong(k[2]),end=Long.parseLong(k[3]);
+        if(start<end)cuts.computeIfAbsent("survey/"+k[1],v->new ArrayList<>()).add(new long[]{start,end});}
+      catch(NumberFormatException invalid){continue;}
+    }
     try (Cursor c =
         db.rawQuery(
             "SELECT i.protocol,i.addr,a.id,a.name,i.confidence FROM asset_identity i JOIN asset a"
@@ -228,7 +267,7 @@ final class HistoricalSurveys {
           s.methods.add(RfEvidence.NATIVE);
           s.status = r.optString("state", "unknown");
           s.label = r.optString("survey");
-          if (!s.label.isEmpty()) aliases.put(s.label, s.id);
+          registerCapture(s.label, s.id);
           if ("complete".equals(s.status)) s.completeMethods.add(RfEvidence.NATIVE);
         } else {
           s.methods.add(RfEvidence.BLE);
@@ -299,7 +338,7 @@ final class HistoricalSurveys {
         JSONObject r = new JSONObject(c.getString(1));
         String name = r.optString("survey");
         if (!name.isEmpty()) {
-          aliases.put(name, "survey/" + c.getString(0));
+          registerCapture(name, "survey/" + c.getString(0));
           originals.add(name);
         }
       }
@@ -385,16 +424,22 @@ final class HistoricalSurveys {
         }
         String original = archive ? originalBleByArchive.get(sid) : null;
         if (original != null) key = "survey/" + original;
+        String originalKey = key;
+        List<long[]> ranges=cuts.get(key);
+        if(ranges!=null)for(long[] range:ranges)if(t>=range[0]&&t<range[1]){
+          key="segment/"+key.substring(7)+"/"+range[0]+"/"+range[1];
+          break;
+        }
         Survey s = get(key);
         s.methods.add(src);
         // A native dwell summary of a capture with original beacon rows is supporting evidence
         // only.
         if (summary
-            && key.startsWith("survey/")
+            && originalKey.startsWith("survey/")
             && raw != null
             && originals.contains(raw.optString("survey"))
             && originalNativeKeys.contains(
-                key
+                originalKey
                     + "|"
                     + addr.toUpperCase(Locale.ROOT)
                     + "|"

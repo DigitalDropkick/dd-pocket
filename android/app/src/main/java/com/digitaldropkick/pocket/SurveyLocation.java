@@ -31,7 +31,7 @@ final class SurveyLocation {
   }
 
   private void label() {
-    location.setText("Location · " + (site.isEmpty() ? "Unassigned" : site));
+    location.setText("Location · " + (site.isEmpty() ? "Unassigned" : CanonicalSites.display(site)));
     auto.setVisibility(GPS.equals(site) ? android.view.View.GONE : android.view.View.VISIBLE);
   }
 
@@ -50,39 +50,19 @@ final class SurveyLocation {
                 a.runOnUiThread(
                     () -> {
                       if (a.isFinishing() || a.isDestroyed()) return;
-                      for (String preset : new String[] {"home", "car"})
+                      for (String preset : new String[] {"home", "car", "brightview"})
                         if (!names.contains(preset)) names.add(preset);
                       names.add(0, "Unassigned");
                       names.add(1, "Suggest automatically");
                       names.add(2, GPS);
-                      names.add("Create location");
+
                       new AlertDialog.Builder(a)
                           .setTitle("Collection location")
                           .setItems(
-                              names.toArray(new String[0]),
+                              names.stream().map(CanonicalSites::display).toArray(String[]::new),
                               (d, i) -> {
-                                if (i == names.size() - 1) {
-                                  EditText name = new EditText(a);
-                                  name.setHint("Location name");
-                                  new AlertDialog.Builder(a)
-                                      .setTitle("New collection location")
-                                      .setView(name)
-                                      .setNegativeButton("Cancel", null)
-                                      .setPositiveButton(
-                                          "Use location",
-                                          (dialog, w) -> {
-                                            try {
-                                              site = LocationBook.key(name.getText().toString());
-                                              label();
-                                            } catch (Exception e) {
-                                              RegistryForms.error(a, e.getMessage());
-                                            }
-                                          })
-                                      .show();
-                                } else {
-                                  site = i == 0 ? "" : names.get(i);
-                                  label();
-                                }
+                                site = i == 0 ? "" : names.get(i);
+                                label();
                               })
                           .setNegativeButton("Cancel", null)
                           .show();

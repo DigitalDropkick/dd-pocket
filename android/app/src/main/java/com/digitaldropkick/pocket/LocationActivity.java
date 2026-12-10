@@ -230,11 +230,12 @@ public final class LocationActivity extends Activity {
             + " overlapping-window visits · "
             + base.days.size()
             + " local days");
-    ui.pair(head, "Select location", this::selectPlace, "New location", this::newPlace);
+    ui.button(head,"Select location",false,this::selectPlace);
     if (loc.isEmpty()) return;
     ui.button(head, "Add existing surveys to baseline", true, () -> openCatalog(false));
+    ui.pair(head,"New to this baseline",this::newToSite,"Original references",this::originals);
     ui.button(head, "Automatic GPS matching", false, this::gpsSettings);
-    if ("home".equals(loc))
+    if (!state.canonical && "home".equals(loc))
       ui.button(head, "Consolidate locations into Home", false, this::consolidate);
     ui.pair(
         head, "Find surveys likely taken here", () -> openCatalog(true), "Compare", this::compare);
@@ -293,6 +294,60 @@ public final class LocationActivity extends Activity {
         "Trusted references",
         () -> BaselineManager.open(this));
     ui.button(body, "Refresh from saved observations", false, () -> load(true));
+  }
+
+  void originals() {
+    String site=loc;
+    worker.execute(()->{
+      try {
+        android.database.sqlite.SQLiteDatabase sql=db.getReadableDatabase();
+        JSONObject mapping=CanonicalSites.receipt(sql);
+        StringBuilder out=new StringBuilder();
+        if(mapping!=null){
+          JSONArray aliases=mapping.getJSONArray("originals");
+          for(int i=0;i<aliases.length();i++){
+            JSONObject r=aliases.getJSONObject(i);
+            if(!site.equals(r.optString("destination")))continue;
+            String id=r.getString("id");
+            out.append(r.optString("site")).append(" / ").append(r.optString("name"))
+                .append(" · reference ").append(id).append("\n").append(r.optString("evidence"));
+            for(String table:new String[]{"site_survey","site_expectation","site_edit","site_revision","site_wifi_frequency"})
+              out.append("\n").append(table.replace("site_","")).append(" · ").append(android.database.DatabaseUtils.longForQuery(sql,"SELECT count(*) FROM "+table+" WHERE ref=?",new String[]{id}));
+            try(android.database.Cursor note=sql.rawQuery("SELECT note FROM site_note WHERE ref=?",new String[]{id})){
+              if(note.moveToFirst()&&!note.getString(0).isEmpty())out.append("\nNote · ").append(note.getString(0));
+            }
+            for(String table:new String[]{"site_edit","site_revision"}){
+              try(android.database.Cursor timeline=sql.rawQuery("SELECT t,body FROM "+table+" WHERE ref=? ORDER BY t DESC LIMIT 10",new String[]{id})){
+                while(timeline.moveToNext())out.append("\n").append(when(timeline.getLong(0))).append(" · ")
+                  .append(table.equals("site_edit")?"Membership edit":"Frozen revision").append(" · ").append(timeline.getString(1));
+              }
+            }
+            out.append("\n\n");
+          }
+          out.append(mapping.getJSONArray("unmapped").length()).append(" unassigned original references retained.");
+        }
+        runOnUiThread(()->{if(!isDestroyed())showText("Original reference evidence",out.toString());});
+      }catch(Exception e){runOnUiThread(()->error(e));}
+    });
+  }
+
+  void newToSite() {
+    List<String> keys=new ArrayList<>();
+    Map<String,String> reasons=new HashMap<>();
+    Set<String> elsewhere=new HashSet<>();
+    for(HistoricalSurveys.Survey s:data.surveys.values()){
+      String other=data.location(state,s.id);
+      if(CanonicalSites.KEYS.contains(other)&&!loc.equals(other))elsewhere.addAll(s.identities.keySet());
+    }
+    for(CumulativeSite.Identity x:base.identities.values()){
+      if(CumulativeSite.expected(state,loc).contains(x.id))continue;
+      String why=elsewhere.contains(x.id)?"Known elsewhere":x.visits>1?"Seen here before":"First recorded here";
+      if(!state.notes.getOrDefault("review/"+loc+"/"+x.id,"").isEmpty())why="Reviewed here";
+      reasons.put(x.id,why);keys.add(x.id);
+    }
+    keys.sort((a,b)->Long.compare(base.identities.get(b).last,base.identities.get(a).last));
+    entryList("New to this baseline · exact radio identities",keys,id->reasons.get(id)+" · "+id+
+        " · "+base.identities.get(id).surveys.size()+" surveys",this::device);
   }
 
   void selectPlace() {
@@ -542,7 +597,7 @@ public final class LocationActivity extends Activity {
           row,
           shortInfo(s)
               + "\n"
-              + LocationBook.display(state, state.location(s.id))
+              + LocationBook.display(state, data.location(state,s.id))
               + " · "
               + suggestions.get(s.id));
       ui.button(row, "Survey evidence", false, () -> survey(s));
@@ -552,7 +607,7 @@ public final class LocationActivity extends Activity {
   List<HistoricalSurveys.Survey> matches() {
     ArrayList<HistoricalSurveys.Survey> out = new ArrayList<>();
     for (HistoricalSurveys.Survey s : data.ordered()) {
-      String here = state.location(s.id);
+      String here = data.location(state,s.id);
       if ("Unassigned".equals(assigned) && !here.isEmpty()
           || "This location".equals(assigned) && !loc.equals(here)) continue;
       if (!"All locations".equals(assigned)
@@ -770,9 +825,7 @@ public final class LocationActivity extends Activity {
   }
 
   void survey(HistoricalSurveys.Survey s) {
-    showText(
-        s.title(),
-        when(s.start())
+    String description=when(s.start())
             + " – "
             + when(s.end())
             + "\n"
@@ -794,7 +847,32 @@ public final class LocationActivity extends Activity {
             + (s.gpsDecision.isEmpty() ? "" : "\nGPS contribution · " + s.gpsDecision)
             + (s.snapshot
                 ? "\nSnapshot membership evidence\n" + String.join("\n", s.snapshotIds)
-                : ""));
+                : "");
+    AlertDialog.Builder detail=new AlertDialog.Builder(this).setTitle(s.title()).setMessage(description).setNegativeButton("Close",null);
+    if(s.id.startsWith("survey/") && s.end()>s.start())
+      detail.setPositiveButton("Assign time segment",(dialog,w)->segment(s));
+    detail.show();
+  }
+
+  void segment(HistoricalSurveys.Survey s){
+    LinearLayout f=RegistryForms.form(this);
+    ui.info(f,"Seconds from the start of this survey. The end is exclusive. Original timestamps and other intervals stay intact.");
+    EditText start=new EditText(this),end=new EditText(this);
+    start.setHint("Start offset (seconds)");end.setHint("End offset (seconds)");
+    start.setInputType(2);end.setInputType(2);f.addView(start);f.addView(end);
+    String[] sites={"Home","Car","Brightview"};Spinner pick=spinner(f,"Destination",Arrays.asList(sites),LocationBook.display(state,loc));
+    new AlertDialog.Builder(this).setTitle("Review a time segment").setView(f).setNegativeButton("Cancel",null)
+      .setPositiveButton("Review",(dialog,w)->{try{
+        long left=Long.parseLong(start.getText().toString()),right=Long.parseLong(end.getText().toString());
+        if(left<0||right<=left||right>(s.end()-s.start())/1000+1)throw new IllegalArgumentException("Enter a time range within this survey.");
+        long lo=s.start()+1000*left,hi=Math.min(s.end()+1,s.start()+1000*right);
+        String key="segment/"+s.id.substring(7)+"/"+lo+"/"+hi,site=sites[pick.getSelectedItemPosition()].toLowerCase(Locale.ROOT);
+        LocationBook.checkSegment(state,key,site);
+        new AlertDialog.Builder(this).setTitle("Assign this interval to "+CanonicalSites.display(site)+"?")
+          .setMessage(when(lo)+" – "+when(hi)).setNegativeButton("Cancel",null).setPositiveButton("Assign",(other,index)->{
+             data=null;single("assignment",key,site,"Reviewed survey time segment");
+          }).show();
+      }catch(Exception e){error(e);}}).show();
   }
 
   void review(boolean remove) {
@@ -803,16 +881,16 @@ public final class LocationActivity extends Activity {
     try {
       for (String k : selected) {
         HistoricalSurveys.Survey s = data.surveys.get(k);
-        if (s == null || remove && !loc.equals(state.location(k))) continue;
+        if (s == null || remove && !loc.equals(data.location(state,k))) continue;
         String target = remove ? "" : loc;
-        if (state.location(k).equals(target)) continue;
+        if (data.location(state,k).equals(target)) continue;
         LocationBook.change(edits, state, "assignment", k, target);
         notes
             .append(when(s.start()))
             .append(" · ")
             .append(s.title())
             .append("\n")
-            .append(LocationBook.display(state, state.location(k)))
+            .append(LocationBook.display(state, data.location(state,k)))
             .append(" → ")
             .append(LocationBook.display(state, target))
             .append(" · ")
@@ -1199,6 +1277,28 @@ public final class LocationActivity extends Activity {
     CumulativeSite.Identity x = base.identities.get(id);
     LinearLayout f = RegistryForms.form(this);
     ui.info(f, id);
+    ui.button(f,"Leave unclassified · mark reviewed",false,()->
+        single("note","review/"+loc+"/"+id,"reviewed","Reviewed exact identity at this location"));
+    String[] radio=id.split("\\|",2);
+    if(x!=null && radio.length==2 && !CumulativeSite.expected(state,loc).contains(id))
+      ui.button(f,"Mark expected at "+place(),false,()->new AlertDialog.Builder(this)
+        .setTitle("Expect this exact interface at "+place()+"?")
+        .setMessage(id+"\nFuture observations will use this site expectation.")
+        .setNegativeButton("Cancel",null).setPositiveButton("Mark expected",(dialog,which)->{
+          String site=loc;
+          worker.execute(()->{
+            try{
+              android.database.sqlite.SQLiteDatabase sql=db.getWritableDatabase();
+              long ref=CanonicalSites.receipt(sql).getJSONObject("canonical").getLong(site);
+              JSONArray changes=SiteChanges.diff(SiteChanges.members(sql,ref),Collections.singletonMap(id,x.last),Collections.emptySet());
+              if(changes.length()>0)SiteChanges.apply(sql,ref,changes,false,0);
+              runOnUiThread(()->{if(!isDestroyed()){EnvironmentEngine.get(this).invalidate();load(false);}});
+            }catch(Exception e){runOnUiThread(()->error(e));}
+          });
+        }).show());
+    if(radio.length==2)ui.button(f,"Link to known equipment",false,()->
+        RegistryForms.assign(this,db,worker,radio[0],radio[1],new JSONObject(),()->load(true)));
+
     if (x != null) {
       ui.info(
           f,
@@ -1509,14 +1609,14 @@ public final class LocationActivity extends Activity {
                   0,
                   Long.MAX_VALUE,
                   0,
-                  a.watermark);
+                  a.watermark, a);
               second.load(
                   db.getReadableDatabase(),
                   Collections.emptyList(),
                   0,
                   Long.MAX_VALUE,
                   0,
-                  b.watermark);
+                  b.watermark, b);
               past = new CumulativeSite(first, a, loc, CumulativeSite.members(first, a, loc));
               current = new CumulativeSite(second, b, loc, CumulativeSite.members(second, b, loc));
               note =

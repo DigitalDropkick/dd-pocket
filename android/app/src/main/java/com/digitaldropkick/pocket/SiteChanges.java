@@ -52,6 +52,10 @@ final class SiteChanges {
         if (changes.length() == 0) throw new JSONException("No membership changes selected");
         db.beginTransaction();
         try {
+            long target = CanonicalSites.resolve(CanonicalSites.receipt(db), ref);
+            if (reverse && target != ref)
+                throw new JSONException("The original edit is archived. Review current membership to make a new change.");
+            ref = target;
             if (reverse)
                 try (Cursor c =
                         db.rawQuery(

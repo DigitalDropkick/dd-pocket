@@ -179,7 +179,13 @@ public final class CommandActivity extends Activity {
         }
     }
 
+    @Override public void onRequestPermissionsResult(int code,String[] perms,int[] grants) {
+        super.onRequestPermissionsResult(code,perms,grants);
+        if(code==HomeReceiver.LOCATION) HomeReceiver.permission(this);
+    }
+
     void refresh() {
+        if (!demo && "Home".equals(page)) panel.refreshHomeSurveys();
         controls.results();
         if (busy) return;
         busy = true;

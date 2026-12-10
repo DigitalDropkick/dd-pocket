@@ -141,7 +141,10 @@ final class LegacySiteSurveys {
             sid = doc.optString("session"),
             id = "capture/" + (title.isEmpty() ? doc.getString("evidence") : title);
         if (field) id = "capture/fieldkit-" + doc.getString("evidence");
-        else if (!sid.isEmpty()) id = "survey/" + sid;
+        else if (!sid.isEmpty()) {
+          id = "survey/" + sid;
+          b.registerCapture(title, id);
+        }
         else id = b.aliases.getOrDefault(title, id);
         long t = time(doc.optString("capture"));
         if (t > 0 && (t < from || t >= until)) continue;

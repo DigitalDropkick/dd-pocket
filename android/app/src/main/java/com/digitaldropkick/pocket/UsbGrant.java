@@ -13,5 +13,8 @@ public final class UsbGrant extends BroadcastReceiver {
     }
 
     @Override
-    public void onReceive(Context c, Intent i) {}
+    public void onReceive(Context c, Intent i) {
+        if (HomeReceiver.ACTION.equals(i.getAction()) && i.getData()!=null)
+            HomeReceiver.granted(c,i.getData().getLastPathSegment());
+    }
 }

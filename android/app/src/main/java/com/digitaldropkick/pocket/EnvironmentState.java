@@ -113,7 +113,8 @@ final class EnvironmentState {
                         new String[] {"" + ref})) {
             if (c.moveToFirst()) {
                 String original = c.getString(0);
-                s.site = LiveRegistry.locationGroups(registry).getOrDefault(
+                s.site = CanonicalSites.KEYS.contains(original) && CanonicalSites.display(original).equals(c.getString(1))
+                        ? c.getString(1) : LiveRegistry.locationGroups(registry).getOrDefault(
                         original.trim().toLowerCase(Locale.ROOT), original) + " / " + c.getString(1);
             }
         }
