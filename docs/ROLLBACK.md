@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## Pocket RC4.30 and Sweep 0.2.0
+
+The previous release is Pocket RC4.29 code 42 with Sweep 0.1.1 code 2. Retain their owner-signed Desktop kit, verified private data backup, and production application IDs. Both releases use RF schema 13 and the same Termux backend fingerprint. Preserve the current run and exports. Before installing, verify the new packages against the public signer and reviewed unsigned files and verify an idle, consistent owner backup. For a rollback after installation build checkpoint `40e5062361422b9bc7922fb7dd862913c89e2e44` with recorder code at least 44 and companion code at least 4, update version pins under `release`, sign privately, and update in place. Recheck recording and registry counts. [Acceptance record](validation/lora-survey-start.md)
+
 ## Pocket Sweep and code 42
 
 The physical pre-update checkpoint retains the signed code 40 APK and bundle on the Acer. On the OnePlus, the ordinary Termux user owns the verified online SQLite backup, matching files/preferences archive and previous executables under its private backup directories. The deployed versions are Pocket code 42 and Sweep code 2. New code keeps RF schema 13. Sweep uses a separate app ID and Pocket stores its sequential evidence under its protected files. The owner can stop Sweep and continue using the original Pocket interface. To roll the recorder back after upgrading, build product `60e06e8aba435af8f222af89ac8373358e3a06c4` with a version code higher than the installed 42, sign with the existing owner certificate, install in place when idle and restore its version-matched Termux tools. For the exact pre-upgrade code 40 use the release checkpoint documented below and its matching backend. Retain private survey folders, the SQLite online backup, SAF exports and the installer’s prior executable backup. Verify the counts, signer, backend and managed recovery before resuming.

@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 10 · DDM1 attachment diagnosis
+
+The LE2115 was running owner-signed Pocket RC4.29 code 42. During two owner-confirmed attachments the phone reported host/source and USB data enabled. The only enumerated kernel USB device was the dummy root hub. Android recorded no new USB attachment during either attempt. Four earlier attachments recorded DDM1’s exact `239a:8029` descriptor. No receiver survey was open at the first diagnostic check. The owner reports no exposed OTG settings switch. The observations isolate the failing stage to USB enumeration on these checks. The underlying hardware or controller cause and reception during the trip are undetermined. The RC4.30 hardware permission, reconnect and RF acceptance are still pending. [LoRa checklist](docs/validation/lora-survey-start.md)
+
 ## December 10 · owner-signed Sweep installed
 
 The LE2115 updated in place from Pocket code 40 to **0.6.0-rc4.29 (42)** and installed **Pocket Sweep 0.1.1 (2)** alongside it. Both installed APK hashes matched the verified owner-signed files. The ordinary Termux installer verified 28 current tools and retained all 27 old executables with their prior fingerprint. Android retained the original Pocket install time, the companion signature permission and the persisted read-only report-folder grant.

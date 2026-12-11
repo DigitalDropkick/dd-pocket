@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## December 10 · LoRa survey quick start
+
+Candidate `c105839069be10344e17ee3fe5778a35243a8095` builds Pocket RC4.30 (43) and Sweep 0.2.0 (3). A fresh Git archive reproduced both unsigned APKs. SHA-256 `5034b9a6b31e1e04af24c8946559597da416500b8f741d1b052c6217562a45c4` identifies Pocket. `ae58acde9b193404454c7955b7e135975f6b1d829319cff0b0ba28c9551bf219` identifies Sweep. Both passed package, version, alignment and unsigned-APK verification. The matched backend fingerprint is `7bac666c92b8600e96f95d9792ea64eb490bbde5dc3e194ba9de9b966441c66c`. The new Android flow requires no backend installation or schema migration.
+
+Both quick starts use the same receiver controls. The operator can begin before attachment and cancel, and Android permission is checked on the exact attached device. A missing receiver consumes zero recording time. The established CDC transport, handshake, evidence journal and radio identity check are reused. Android 13 emulator and synthetic protocol tests passed. Current physical acceptance awaits DDM1 enumeration and an owner-signed build. [Field evidence and operator steps](docs/validation/lora-survey-start.md)
+
 ## Pocket Sweep 0.1.1, code 2, and Pocket RC4.29, code 42
 
 Review branch `feature/pocket-sweep` starts at `1f488d5`. Pocket owns the unchanged schema-13 journals and radio locks. The new separately installed, same-signer companion reads actual observations and dispatches operator-approved cycles. Local readiness now covers Home, Advanced beacons, targeted channel holds and new recurring beacon runs. Existing independent peer checks remain available to callers selecting them. Desktop tests cover bounded recovery, source provenance, per-channel timing and checksummed complete survey exports. Both owner-signed packages and the matched backend are installed on the OnePlus. Package identity, historical-data readback and handset recovery readiness passed. The new native capture lifecycle still needs a supervised run. [Operator workflow and receiver matrix](docs/validation/pocket-sweep.md)

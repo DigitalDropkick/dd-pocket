@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## OnePlus USB enumeration before LoRa permission
+
+With the owner-confirmed radio attached, RC4.29 had two physical checks where the OnePlus reported host mode and no external USB descriptor. The same phone’s retained history contained four attachments of the validated DDM1 model. RC4.30 makes this situation observable and keeps the survey pending until permission or timeout. The phone, cable and radio data path still needs a successful enumeration. Current-build USB prompt, handshake, fresh reception and same-radio reconnection remain open physical tests. [Diagnosis](validation/lora-survey-start.md)
+
 ## Sweep acceptance
 
 The companion requires Pocket RC4.29 or later with matching owner signature and Termux tools. If the existing read-only DD-Pocket-Reports grant is missing, native records remain on the phone; the companion labels the gap and supports rebuilding after relinking. A privately staged folder ZIP is a local export. The OnePlus may throttle managed scans or skip Classic discovery on a busy Bluetooth link. Native long custom passes, mixed-receiver screen-off stamina and cross-app enrollment on the owner-signed packages still need field verification. [Workflow](validation/pocket-sweep.md)

@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## LoRa survey acceptance · RC4.30
+
+After owner signing, verify both public signatures, take the existing consistent backup on an idle handset and update Pocket and Sweep in place. Confirm the radio and the same cable enumerate on the Acer, then check the OnePlus. Use a 30-second Pocket Sweep LoRa survey for permission, handshake and one controlled incoming RF packet when DDM1 is visible. Use a longer run for a supervised unplug, reconnect and stop. Verify the original receiver session ID, distinct segments, GPS if enabled, fresh reception and saved export. [Operator procedure](docs/validation/lora-survey-start.md)
+
 ## Next handset acceptance · Sweep
 
 Both signed packages, the verified backup, matching tools, registry readback and previous read-only reports grant are in place. Start a two-channel native sweep locally, observe managed-to-native handoff, cancel and inspect partial files and verified restoration. Then exercise a full 36-minute dwell plan with screen off, an owned advertiser and a controlled DDM1 packet; independently reconcile every child journal with its ZIP. Keep native and LoRa coverage pending until witnessed. [Steps](docs/validation/pocket-sweep.md)
