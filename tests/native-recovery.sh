@@ -4,6 +4,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
+export DD_BEACON_FIXTURE="$repo/tests/e2e/beacon_fixture.py"
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH" DD_FIXTURE="$tmp"
 mkdir -p "$HOME" "$tmp/bin"
 cp "$repo/scripts/monscan" "$repo/scripts/dd-pocket-radio-common" "$repo/scripts/wifiup" "$tmp/bin"
@@ -16,6 +17,7 @@ cat > "$tmp/hardware-fixture" <<'MOCK'
 # The watcher runs the same mock hardware as its collector.
 dd_check_recovery_path(){ [[ ${DD_TEST_HANDSET:-0} == 0 ]] || { echo unexpected >> "$DD_FIXTURE/peer-probes"; return 1; }; }
 sleep(){ if [[ "$1" == 0.1 || ${BASH_SOURCE[0]} == "$0" ]]; then command sleep "$@"; fi; }
+dd_root_capture(){ dd_root "$@"; }
 dd_root(){
     local mode freq
     mode=$(cat "$DD_FIXTURE/mode")
@@ -38,7 +40,7 @@ dd_root(){
         *'dev wlan0 set freq '*) echo "${1##* }" > "$DD_FIXTURE/frequency" ;;
         *'type mgt subtype beacon'*)
             freq=$(cat "$DD_FIXTURE/frequency")
-            echo "12:00:00 $freq MHz -47dBm signal BSSID:02:00:00:00:00:01 Beacon (Fixture) ESS"
+            python3 "$DD_BEACON_FIXTURE" "$freq"
             if [[ "$DD_RESULT" == interrupt ]]; then : > "$DD_FIXTURE/dwelling"; command sleep 0.3; fi
             return 124 ;;
         *) echo "Unexpected hardware query" >&2; return 1 ;;
@@ -98,7 +100,7 @@ done
 [[ -f "$HOME/.local/state/dd-pocket/active-guard" && ! -e "$tmp/peer-probes" ]]
 rm -- "$HOME/.local/state/dd-pocket/active-guard"
 # Exercise the real custom scheduler and independent guard with accelerated RF timing.
-cp "$repo/scripts/dd_beacon_dwell.py" "$repo/scripts/dd_beacon.py" "$tmp/bin/"
+cp "$repo/scripts/dd_beacon_dwell.py" "$repo/scripts/dd_beacon.py" "$repo/scripts/dd_wifi_frames.py" "$tmp/bin/"
 mv "$tmp/bin/dd_beacon_dwell.py" "$tmp/bin/measured-dwell.py"
 cat > "$tmp/bin/dd_beacon_dwell.py" <<'PYDWELL'
 import json, os, subprocess, sys

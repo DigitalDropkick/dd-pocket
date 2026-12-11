@@ -11,6 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'scripts'))
+from dd_beacon import decoded_pcap
 from dd_beacon_dwell import FREQUENCIES, deadline, parse_plan
 
 SU = """#!/usr/bin/env python3
@@ -33,7 +34,10 @@ if os.getenv('STALLED_CAPTURE'):
 if os.getenv('FAIL_CAPTURE'):
     sys.exit(1)
 print('tcpdump: listening on wlan0, synthetic', file=sys.stderr, flush=True)
-print('1700000000.123456 2412 MHz -53dBm signal BSSID:02:00:00:00:00:07 Beacon (Fixture) ESS', flush=True)
+sys.path.insert(0,os.environ['BEACON_FIXTURES'])
+from beacon_fixture import HEADER, frame, record
+sys.stdout.buffer.write(HEADER + record(frame()))
+sys.stdout.buffer.flush()
 while True: time.sleep(.1)
 """
 
@@ -61,7 +65,7 @@ class BeaconDwellTests(unittest.TestCase):
                     folder=root/case
                     folder.mkdir()
                     stop=folder/'stop'
-                    env=os.environ | {'PATH':str(root)+':'+os.environ['PATH'],'DD_HOLD_STOP':str(stop)}
+                    env=os.environ | {'BEACON_FIXTURES':str(Path(__file__).parent),'PATH':str(root)+':'+os.environ['PATH'],'DD_HOLD_STOP':str(stop)}
                     if case=='capture_failed':env['FAIL_CAPTURE']='1'
                     if case=='stalled':env['STALLED_CAPTURE']='1'
                     cancel=case in ('cancelled','stalled')
@@ -82,7 +86,8 @@ class BeaconDwellTests(unittest.TestCase):
                         self.assertLess(result['listening_ms'],6500)
                         log=(folder/'2412.log').read_text()
                         self.assertIn('3 packets dropped by kernel',log)
-                        self.assertIn('Beacon (Fixture)',log)
+                        rows=list(decoded_pcap(folder/'2412.beacons.pcap',2412))
+                        self.assertEqual(rows[0][1]['advertisement']['wps_product']['model_name'],'Bench One')
                     else:self.assertLess(result['listening_ms'],3500)
 
 

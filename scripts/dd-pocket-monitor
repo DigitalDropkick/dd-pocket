@@ -224,7 +224,7 @@ def sweep_originals(sid, folder, actual, state):
         raise ValueError("Invalid native session")
     reports = HOME / "DD-Pocket-Reports"
     reports.mkdir(mode=0o700, parents=True, exist_ok=True)
-    eligible = re.compile(r"(?:coverage\.csv|inventory\.(?:csv|json)|recovery\.json|[0-9]{4}\.(?:log|tune\.txt|dwell\.json))")
+    eligible = re.compile(r"(?:coverage\.csv|inventory\.(?:csv|json)|recovery\.json|[0-9]{4}\.(?:log|tune\.txt|dwell\.json|beacons\.pcap))")
     originals = [("collector.log", folder / "collector.log")]
     if actual is not None:
         originals.extend((p.name, p) for p in sorted(actual.iterdir()) if eligible.fullmatch(p.name))

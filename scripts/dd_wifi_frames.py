@@ -1,5 +1,8 @@
 """Shared classic-PCAP and radiotap metadata readers."""
 import struct
+import functools
+import gzip
+from pathlib import Path
 
 MAGIC = {b"\xd4\xc3\xb2\xa1": ("<", 1000000), b"\xa1\xb2\xc3\xd4": (">", 1000000),
          b"\x4d\x3c\xb2\xa1": ("<", 1000000000), b"\xa1\xb2\x3c\x4d": (">", 1000000000)}
@@ -10,7 +13,7 @@ def read_exact(f, n):
         raise ValueError("Truncated PCAP record")
     return b
 
-def packets(f):
+def pcap_header(f):
     magic = read_exact(f, 4)
     if magic not in MAGIC:
         raise ValueError("Only classic PCAP is supported (not PCAPNG)")
@@ -20,16 +23,40 @@ def packets(f):
         raise ValueError("Expected PCAP v2.4 with IEEE802_11_RADIO link type 127")
     if not 1 <= snaplen <= 16*1024*1024:
         raise ValueError("Unsupported snapshot length")
+    return endian, scale, snaplen
+
+def packets(f):
+    endian, scale, snaplen = pcap_header(f)
+    for _, ts, orig, packet in packet_records(f, (endian, scale, snaplen)):
+        yield ts, orig, packet
+
+
+def packet_records(f, fmt, growing=False):
+    endian, scale, snaplen = fmt
     while True:
-        h = f.read(16)
-        if not h:
+        head = f.read(16)
+        if not head:
             return
-        if len(h) != 16:
+        if len(head) != 16:
+            if growing:
+                return
             raise ValueError("Truncated packet header")
-        sec, sub, incl, orig = struct.unpack(endian+"IIII",h)
+        sec, sub, incl, orig = struct.unpack(endian+"IIII", head)
         if sub >= scale or incl > snaplen or incl > orig:
             raise ValueError("Invalid packet header")
-        yield sec + sub/scale, orig, read_exact(f,incl)
+        data = f.read(incl)
+        if len(data) != incl:
+            if growing:
+                return
+            raise ValueError("Truncated PCAP record")
+        yield head, sec + sub/scale, orig, data
+
+
+def frame_body(packet, offset, original, flags):
+    # A snapshot may include zero to four bytes of a trailing FCS.
+    end = min(len(packet), max(offset, original - 4)) if flags & 0x10 else len(packet)
+    return packet[offset:end], end == (original - 4 if flags & 0x10 else original)
+
 
 def radio(b):
     if len(b) < 8 or b[0] != 0:
@@ -61,6 +88,33 @@ def radio(b):
     return length,meta
 
 
+@functools.lru_cache(maxsize=1)
+def prefix_table():
+    table = {}
+    with gzip.open(Path(__file__).with_name("dd_wifi_prefixes.tsv.gz"), "rt", encoding="utf-8") as entries:
+        for line in entries:
+            prefix, registrant = line.rstrip("\n").split("\t", 1)
+            table[prefix] = registrant
+    return table
+
+
+@functools.lru_cache(maxsize=4096)
+def address_allocation(address):
+    if int(address[:2], 16) & 3:
+        return {"status": "local or group address"}
+    try:
+        table = prefix_table()
+    except (OSError, ValueError, EOFError):
+        return {"status": "registry unavailable"}
+    mac = address.replace(":", "").upper()
+    for width in (9, 7, 6):
+        prefix = mac[:width]
+        if prefix in table:
+            return {"status": "registered prefix", "prefix": prefix,
+                    "bits": 4 * width, "registrant": table[prefix]}
+    return {"status": "no published match in the offline registry"}
+
+
 def authentication_suites(element, oui):
     # RSN/WPA: version, group cipher, pairwise count/list, AKM count/list.
     if len(element) < 10 or element[:2] != b"\x01\x00":
@@ -82,13 +136,63 @@ def authentication_suites(element, oui):
     return methods
 
 
+def product_attributes(chunks, profile):
+    data = b"".join(chunks)
+    keys = {0x1021: "manufacturer", 0x1023: "model_name", 0x1024: "model_number"}
+    pos = 0
+    while pos + 4 <= len(data):
+        kind, length = struct.unpack_from(">HH", data, pos)
+        pos += 4
+        if pos + length > len(data):
+            break
+        value = data[pos:pos+length]
+        pos += length
+        if kind == 0x1054 and length == 8 and value[2:6] == bytes.fromhex("0050f204"):
+            category, subtype = struct.unpack(">H4xH", value)
+            names = {1:"Computer", 2:"Input device", 3:"Printer", 4:"Camera", 5:"Storage",
+                     6:"Network infrastructure", 7:"Display", 8:"Multimedia", 9:"Gaming", 10:"Telephone", 11:"Audio"}
+            specific = {(4, 4):"Security camera", (6, 1):"Access point", (6, 2):"Router",
+                        (6, 4):"Gateway", (6, 5):"Bridge", (7, 1):"Television"}
+            label = specific.get((category, subtype), names.get(category, "Unlisted category"))
+            profile["device_type"] = f"{label} ({category}/{subtype})"
+        if kind in keys and 0 < length <= 64:
+            label = "".join(c for c in value.decode("utf-8", "replace") if c.isprintable()).strip()
+            if label:
+                profile[keys[kind]] = label
+
+
+def remember_advertisement(row, ad, at, kind):
+    """One representative frame and independently dated, explicitly advertised WPS clues."""
+    old = row.get("advertisement")
+    rank = lambda value: (bool(value.get("information_elements_complete")), len(value.get("element_ids", [])))
+    if old is None or (rank(ad), at) >= (rank(old), row.get("advertisement_at_ms", 0)):
+        row.update(advertisement=ad, advertisement_at_ms=at, advertisement_frame=kind)
+    for key, text in ad.get("wps_product", {}).items():
+        evidence = row.setdefault("product_evidence", {}).setdefault(key, [])
+        match = next((e for e in evidence if e["value"] == text), None)
+        if match:
+            match["first_ms"] = min(match["first_ms"], at)
+            match["last_ms"] = max(match["last_ms"], at)
+            match["samples"] += 1
+        elif len(evidence) < 4:
+            evidence.append(dict(value=text, first_ms=at, last_ms=at, frame=kind, samples=1))
+        else:
+            row["additional_product_values"] = row.get("additional_product_values", 0) + 1
+
+
 def advertisement(frame, complete):
     """Only public beacon/probe-response elements. Absence in a prefix proves nothing."""
     if len(frame) < 36:
-        return {"security": "Unknown", "ssid_state": "unavailable", "clues": []}
+        return {"security": "Unknown", "ssid_state": "unavailable", "information_elements_complete": False, "clues": []}
     privacy = bool(frame[34] & 16)
     ssid, state, channels, clues, security = None, "unavailable", {}, [], []
     auth = []
+    phys, rates, profile = set(), set(), {}
+    wps = []
+    interval = int.from_bytes(frame[32:34], "little")
+    country = None
+    dtim_period = None
+    ies = set()
     pos = 36
     while pos + 2 <= len(frame):
         tag, size = frame[pos:pos + 2]
@@ -96,17 +200,37 @@ def advertisement(frame, complete):
         if pos + size > len(frame):
             complete = False
             break
+        ies.add(tag)
         value = frame[pos:pos + size]
         pos += size
         if tag == 0 and size <= 32:
             state = "named" if value.strip(b"\x00") else "hidden"
-            ssid = value.decode("utf-8", "replace") if state == "named" else None
+            ssid = None
+            if state == "named":
+                try:
+                    ssid = value.decode("utf-8")
+                    if not ssid.isprintable(): raise ValueError("Non-printable SSID")
+                except ValueError:
+                    state, ssid = "nontext", None
         elif tag == 3 and size == 1 and value[0]:
             channels["DS Parameter Set"] = value[0]
         elif tag == 61 and size >= 22 and value[0]:
             channels["HT Operation"] = value[0]
-        elif tag == 48 and len(value) >= 2 and value[:2] == b"\x01\x00":
-            security.append("RSN element")
+        elif tag in (1, 50):
+            # Membership selectors are encoded alongside rates.
+            rates.update((x & 127) / 2 for x in value if (x & 127) and x < 248)
+        elif tag == 7 and size >= 3 and all(65 <= x <= 90 for x in value[:2]):
+            country = value[:2].decode("ascii")
+        elif tag == 5 and size >= 4 and value[1]:
+            dtim_period = value[1]
+        elif tag == 45 and size == 26:
+            phys.add("HT (802.11n)")
+        elif tag == 191 and size == 12:
+            phys.add("VHT (802.11ac)")
+        elif tag == 255 and size >= 22 and value[0] == 35:
+            phys.add("HE (802.11ax)")
+        elif tag == 48:
+            security.append("RSN element" if value[:2] == b"\x01\x00" else "Unrecognized RSN element")
             auth.extend(authentication_suites(value, bytes.fromhex("000fac")))
         elif tag == 221 and size >= 4:
             vendor = value[:4].hex()
@@ -115,14 +239,22 @@ def advertisement(frame, complete):
                 auth.extend(authentication_suites(value[4:], bytes.fromhex("0050f2")))
             elif vendor == "0050f204":
                 clues.append("WPS vendor element")
+                wps.append(value[4:])
             elif vendor == "506f9a09":
                 clues.append("Wi-Fi Direct (P2P) vendor element")
     complete = complete and pos == len(frame)
+    # Parse only public product strings. Serial numbers, device UUIDs, opaque vendor
+    # data and all other WPS attributes are outside the identity summary.
+    product_attributes(wps, profile)
     if ssid and ssid.lower().startswith(("tapo_", "tapo-", "direct-")):
         clues.append("SSID prefix suggests setup or Wi-Fi Direct; name only")
     secured = " / ".join(sorted(set(security)))
+    suites = sorted(set(auth))
     return {"ssid": ssid, "ssid_state": state, "channel_evidence": channels,
+            "beacon_interval_tu": interval or None, "country_code": country, "dtim_period": dtim_period,
+            "advertised_phy": sorted(phys), "supported_rates_mbps": sorted(rates),
+            "wps_product": profile, "element_ids": sorted(ies),
             "advertised_primary_channel": next(iter(channels.values())) if len(set(channels.values())) == 1 else None,
             "security": secured or ("Privacy bit set; scheme unknown" if privacy else
                                     "Open advertised" if complete else "Unknown"),
-            "advertised_authentication": sorted(set(auth)), "privacy_bit": privacy, "information_elements_complete": complete, "clues": sorted(set(clues))}
+            "advertised_authentication": suites[:32], "additional_authentication_suites": max(0,len(suites)-32), "privacy_bit": privacy, "information_elements_complete": complete, "clues": sorted(set(clues))}

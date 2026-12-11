@@ -76,6 +76,8 @@ def validate_report(doc):
         raise ValueError("Expected native survey inventory.json")
     coverage = {}
     for c in doc["coverage"]:
+        if c.get("decoder_error") or c.get("partial"):
+            raise ValueError("Partial capture cannot establish baseline coverage")
         f, n, status = c["frequency_mhz"], c["valid_beacons"], c["status"]
         # v0.2 reports retained CSV frequency strings in coverage JSON.
         # Normalize only canonical digit strings, then enforce range/uniqueness.

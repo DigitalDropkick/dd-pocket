@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, os.environ["DD_BEACON_LIB"])
 sys.dont_write_bytecode = True
-from dd_beacon import parse
+from dd_beacon import dwell_rows
+from dd_wifi_frames import remember_advertisement, address_allocation
 
 base = Path.home() / ".local/share/dd-pocket/rf-surveys"
 feed = len(sys.argv)==4 and sys.argv[1]=="--field-channel"
@@ -71,20 +72,25 @@ for channel in coverage:
             if timing.get("frequency_mhz") == freq:
                 channel.update({k:timing[k] for k in ("requested_seconds", "listening_ms") if k in timing})
                 channel["dwell_state"] = timing.get("state", "unknown")
+                if channel["dwell_state"] not in ("complete", "listening"): channel["partial"] = True
         except (OSError, ValueError):
             channel["dwell_state"] = "unknown"
-    if channel["status"] != "attempted":
+    if channel["status"] == "capture_failed" and (folder / f"{freq}.beacons.pcap").is_file():
+        channel["partial"] = True
+    elif channel["status"] != "attempted":
         continue
     file = folder / f"{freq}.log"
-    if not file.is_file():
+    if not file.is_file() and not (folder / f"{freq}.beacons.pcap").is_file():
         channel["status"] = "missing_log"
         continue
-    with file.open(errors="replace") as lines:
-        for line in lines:
-            frame, reason = parse(line, freq)
+    try:
+        for frame, reason in dwell_rows(folder, freq):
             if reason == "other_frequency":
                 channel["other_frequency_frames"] += 1
             if not frame:
+                continue
+            if "rssi" not in frame:
+                channel["beacons_without_rssi"] = channel.get("beacons_without_rssi", 0) + 1
                 continue
             bssid, level = frame["bssid"], frame["rssi"]
             key = (bssid, freq)
@@ -92,20 +98,32 @@ for channel in coverage:
                                             samples=0, signal_sum=0, rssi_min=level, rssi_max=level))
             if frame["ssid"]:
                 d["ssid"] = frame["ssid"]
+            if frame.get("at"):
+                d["first_heard_ms"] = min(d.get("first_heard_ms", frame["at"]), frame["at"])
+                d["last_heard_ms"] = max(d.get("last_heard_ms", 0), frame["at"])
+            if "advertisement" in frame:
+                remember_advertisement(d, frame["advertisement"], frame["at"], frame["frame_kind"])
             d["samples"] += 1
             d["signal_sum"] += level
             d["rssi_min"] = min(d["rssi_min"], level)
             d["rssi_max"] = max(d["rssi_max"], level)
             channel["valid_beacons"] += 1
+    except (ValueError, OSError) as exc:
+        channel["decoder_error"] = str(exc)[:120]
+        channel["partial"] = True
+    if channel.get("beacons_without_rssi"):
+        channel["signal_coverage_note"] = "RSSI inventory counts only measured signal levels. Other received beacons remain in the PCAP and journal."
     channel["status"] = "observed" if channel["valid_beacons"] else "no_verified_beacons"
 rows = list(devices.values())
 for d in rows:
+    d["address_allocation"] = address_allocation(d["bssid"])
     d["rssi_avg"] = round(d.pop("signal_sum") / d["samples"], 1)
 rows.sort(key=lambda d: (-d["rssi_avg"], d["bssid"], d["frequency_mhz"]))
 if feed:
     # Reopening an old log cannot refresh the timestamp of its channel dwell.
     if not coverage: sys.exit(1)
-    source=folder/(sys.argv[3]+".log")
+    source=folder/(sys.argv[3]+".beacons.pcap")
+    if not source.is_file(): source=folder/(sys.argv[3]+".log")
     channel=coverage[0];channel["time"]=source.stat().st_mtime if source.is_file() else (folder/"coverage.csv").stat().st_mtime
     channel["observations"]=[dict(r,ssid=r["ssid"][:64]) for r in rows[:128]]
     channel["total_rows"]=len(rows)
@@ -128,7 +146,7 @@ with (folder / "inventory.json").open("w") as f:
     json.dump({"observations": rows, "coverage": coverage}, f, indent=2, ensure_ascii=True)
     f.write("\n")
 with (folder / "inventory.csv").open("w", newline="") as f:
-    writer = csv.DictWriter(f, fieldnames=fields)
+    writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
     for row in rows:
         safe = dict(row)
@@ -149,5 +167,7 @@ print(f"\nUnique BSSID/frequency pairs: {len(rows)}")
 for c in coverage:
     print(f'{c["frequency_mhz"]} MHz: {c["status"]} ({c["valid_beacons"]} valid beacons)')
 print(f"Reports saved: {folder}")
+if any(c.get("decoder_error") for c in coverage):
+    sys.exit("A capture was incomplete or unreadable. Decodable records and raw bytes were preserved.")
 print("An observation is not proof of a physical device, location, or threat.")
 PY

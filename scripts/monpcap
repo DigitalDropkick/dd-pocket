@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.environ["DD_WIFI_LIB"])
-from dd_wifi_frames import packets, radio
+from dd_wifi_frames import address_allocation, advertisement, frame_body, packets, radio, remember_advertisement
 
 p = argparse.ArgumentParser(description="DD Pocket classic radiotap PCAP diagnostics")
 p.add_argument("files", nargs="*", type=Path)
@@ -37,27 +37,6 @@ MGMT = {0:"association_request",1:"association_response",2:"reassociation_reques
 
 def mac(b):
     return b.hex(":")
-
-def beacon_fields(frame):
-    if len(frame) < 36:
-        return {}
-    interval, cap = struct.unpack_from("<HH",frame,32)
-    result = {"beacon_interval_tu":interval,"privacy_bit":bool(cap & 16)}
-    off=36
-    while off+2 <= len(frame):
-        kind,n = frame[off:off+2]
-        off+=2
-        if off+n > len(frame):
-            break
-        value=frame[off:off+n]
-        off+=n
-        if kind == 0 and n <= 32:
-            result["ssid"] = value.decode("utf-8","replace")
-        elif kind == 48 and n >= 2:
-            result["rsn_ie_observed"] = True
-        elif kind == 221 and value.startswith(b"\x00\x50\xf2\x01"):
-            result["wpa_ie_observed"] = True
-    return result
 
 def fresh():
     return {"frames":0,"types":collections.Counter(),"retry_flagged_data":0,
@@ -93,9 +72,7 @@ def analyze(f,name):
         if rt.get("flags",0)&0x40:
             counts["reported_bad_fcs"]+=1
             continue
-        frame=packet[off:]
-        if rt.get("flags",0)&0x10 and len(packet)==orig:
-            frame=frame[:-4] if len(frame)>=4 else b""
+        frame, complete = frame_body(packet, off, orig, rt.get("flags", 0))
         if len(frame)<2:
             counts["short_header"]+=1
             continue
@@ -139,12 +116,22 @@ def analyze(f,name):
             g["noise_n"]+=1; g["noise_sum"]+=rt["noise"]
         if rt.get("rate",0):
             g["legacy_rates_mbps"][str(rt["rate"]/2)]+=1
-        if typ==0 and sub==8 and mac(frame[10:16])==address:
-            g["beacons"]+=1
-            g["advertised"].update(beacon_fields(frame))
+        if typ==0 and sub in (5,8) and mac(frame[10:16])==address and not fc & 0x4000:
+            if sub==8:
+                g["beacons"]+=1
+            if len(frame)>=36:
+                ad=advertisement(frame, complete)
+                remember_advertisement(g, ad, int(ts*1000), "beacon" if sub==8 else "probe_response")
+                # Keep the existing v1 beacon-only summary for earlier consumers.
+                if sub==8:
+                    legacy = g["advertised"]
+                    legacy.update(beacon_interval_tu=ad["beacon_interval_tu"], privacy_bit=ad["privacy_bit"])
+                    if ad["ssid_state"] != "unavailable": legacy["ssid"] = ad["ssid"] or ""
+                    if "RSN element" in ad["security"]: legacy["rsn_ie_observed"] = True
+                    if "WPA vendor element" in ad["security"]: legacy["wpa_ie_observed"] = True
     rows=[]
     for (address,freq),g in sorted(groups.items(),key=lambda item:(item[0][0],item[0][1] or 0)):
-        rows.append(dict(bssid=address,frequency_mhz=freq,**finish(g)))
+        rows.append(dict(bssid=address,frequency_mhz=freq,address_allocation=address_allocation(address),**finish(g)))
     reason = None
     if not rows:
         reason = "no_usable_frames" if counts["pcap_records"] else "empty_capture"

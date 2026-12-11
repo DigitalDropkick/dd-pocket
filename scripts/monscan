@@ -184,7 +184,12 @@ for freq in "${frequencies[@]}"; do
         publish_channel
         continue
     fi
-    dd_root "$TIMEOUT -s INT -k 3 $dwell $TCP -i wlan0 -tt -n -e -l 'type mgt subtype beacon'" "$((dwell+9))" > "$OUT/$freq.log"
+    if ! python -c 'import shutil,sys; sys.exit(shutil.disk_usage(sys.argv[1]).free < 128*1024*1024)' "$OUT"; then
+        printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"
+        echo "Low storage. Saving completed channels and restoring Wi-Fi." >&2
+        exit 1
+    fi
+    dd_root_capture "$TIMEOUT -s INT -k 3 $dwell $TCP -i wlan0 -nn -s 65535 -U -w - 'type mgt subtype beacon'" "$((dwell+9))" > "$OUT/$freq.beacons.pcap" 2> "$OUT/$freq.log"
     rc=$?
     if (( rc != 0 && rc != 124 )); then
         printf "%s,capture_failed\n" "$freq" >> "$OUT/coverage.csv"

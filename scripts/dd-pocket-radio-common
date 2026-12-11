@@ -10,6 +10,12 @@ dd_root() (
     fi
 )
 
+# Binary capture must keep tcpdump diagnostics out of the packet stream.
+dd_root_capture() (
+    timeout --preserve-status -k 1 "$2" su -c "$1" </dev/null
+)
+
+
 dd_lock() {
     if ! command -v flock >/dev/null; then
         echo "Missing flock. Install util-linux in Termux first." >&2

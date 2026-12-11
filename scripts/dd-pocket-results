@@ -20,6 +20,7 @@ REPORTS = HOME / "DD-Pocket-Reports"
 BIN = Path(__file__).resolve().parent
 LABEL = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
 SURVEY = r"[0-9]{8}-[0-9]{6}(?:-[A-Za-z0-9]+)?"
+BEACON_PCAP = r"[0-9]{4}\.beacons\.pcap"
 NATIVE_FILES = r"(?:wifi-hold\.json|inventory\.(?:csv|json)|coverage\.csv|recovery\.json|[0-9]{4}\.(?:log|tune\.txt|dwell\.json))"
 PROTOCOL = "dd-pocket-advanced-wifi-v1"
 PCAP = "dd-pocket-pcap-metadata-v1"
@@ -290,6 +291,8 @@ def package(entries, warnings, destination, raw):
             sources = []
             if row["kind"] == "beacons":
                 sources = files(path, NATIVE_FILES)
+                if raw:
+                    sources += files(path, BEACON_PCAP)
             elif row["kind"] == "statistics":
                 sources = files(path, r"(report\.json|capture\.log|recovery\.json)")
             elif row["kind"] in ("fieldkit", "reference") or row["kind"] == "capture" and raw:
@@ -320,7 +323,7 @@ def package(entries, warnings, destination, raw):
 
 
 def main(args):
-    if not args or args[0] not in ("catalog", "detail", "bundle", "assign-site"):
+    if not args or args[0] not in ("catalog", "detail", "bundle", "assign-site", "bssid-history"):
         raise ValueError("Choose a supported saved-results action.")
     if not safe(REPORTS):
         raise ValueError("The scoped reports folder is unavailable.")
@@ -359,7 +362,13 @@ def main(args):
                 if imported_result.returncode:
                     raise ValueError("Import failed validation or conflicts with an existing import. Original records were retained.")
             entries, warnings = catalog()
-        if args == ["catalog"] or args[0] == "assign-site" and len(args) == 3:
+        if len(args) == 2 and args[0] == "bssid-history":
+            from dd_beacon import bssid_history
+            folders = [p for p in children(DATA / "rf-surveys")
+                       if safe(p) and p.is_dir() and re.fullmatch(SURVEY, p.name)]
+            captures = [(p, "fieldcaptures/"+row["title"]) for row, p in entries.values() if row["kind"] == "capture"]
+            doc = bssid_history(folders, args[1].lower(), captures)
+        elif args == ["catalog"] or args[0] == "assign-site" and len(args) == 3:
             doc = dict(schema="dd-pocket-result-catalog-v1", items=[row for row, path in entries.values()], warnings=warnings)
         elif len(args) in (2, 3) and args[0] == "detail" and args[1] in entries:
             doc = read_result(*entries[args[1]], scratch, args[2] if len(args) == 3 else None)

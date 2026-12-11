@@ -50,7 +50,7 @@ def deadline(plan):
 # an orphaned privileged capture if the reader or the control channel is damaged.
 CAPTURE = """
 exec 3<&0
-"$1" -i wlan0 -tt -n -e -l 'type mgt subtype beacon' </dev/null 3<&- &
+"$1" -i wlan0 -nn -s 65535 -U -w - 'type mgt subtype beacon' </dev/null 3<&- &
 cap=$!
 (
     IFS= read -r stop <&3
@@ -93,10 +93,10 @@ def listen(folder, frequency, seconds, stop_file=None):
     next_space_check = start
     if os.getppid() != owner:
         return 130
-    # Save only public beacon summaries to the existing log. Diagnostics stay on stderr.
-    with (folder / f'{frequency}.log').open('xb') as log:
+    # Capture bytes enter the private on-disk decoder queue before any interpretation.
+    with (folder / f'{frequency}.log').open('xb') as log, (folder / f'{frequency}.beacons.pcap').open('xb') as raw:
         with subprocess.Popen(['su', '-c', shlex.join(cmd)], stdin=subprocess.PIPE,
-                              stdout=log, stderr=subprocess.PIPE) as proc:
+                              stdout=raw, stderr=subprocess.PIPE) as proc:
             try:
                 with selectors.DefaultSelector() as reader:
                     reader.register(proc.stderr, selectors.EVENT_READ)

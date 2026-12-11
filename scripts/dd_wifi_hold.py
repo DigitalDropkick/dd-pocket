@@ -1,5 +1,6 @@
 """Bounded passive channel hold. Persist transmitter metadata only."""
 import collections
+from io import BytesIO
 import os
 from pathlib import Path
 import re
@@ -12,7 +13,7 @@ import threading
 import time
 
 from dd_beacon import publish
-from dd_wifi_frames import advertisement, packets, radio
+from dd_wifi_frames import address_allocation, advertisement, frame_body, packet_records, pcap_header, radio, remember_advertisement, read_exact
 
 FREQUENCIES = set(range(2412, 2473, 5)) | {5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825}
 DURATIONS = (15, 30, 60, 120, 180, 240)
@@ -30,8 +31,7 @@ def evidence(packet, original, frequency, target):
     flags = rt.get("flags", 0)
     if flags & 0x40 or rt.get("freq") != frequency:
         return None
-    end = len(packet) - 4 if flags & 0x10 and original == len(packet) else len(packet)
-    frame = memoryview(packet)[off:end]
+    frame, complete = frame_body(packet, off, original, flags)
     if len(frame) < 24 or frame[0] & 3:
         return None
     kind, sub, ds = (frame[0] >> 2) & 3, frame[0] >> 4, frame[1] & 3
@@ -41,7 +41,7 @@ def evidence(packet, original, frequency, target):
     info = None
     if kind == 0 and not ds and sub in (5, 8) and tx == a3 and not (frame[1] & 0x40):
         role, cat, ap = "advertising_wifi", ("beacon" if sub == 8 else "probe_response"), tx
-        info = advertisement(bytes(frame), len(packet) == original)
+        info = advertisement(frame, complete)
     elif kind == 0 and not ds and sub == 4:
         role, cat, ap = "client_heard", "probe_request_search_only", ""
     elif kind == 0 and not ds and sub in (0, 2) and a1 == a3 == target and tx != target:
@@ -99,11 +99,13 @@ class Hold:
         row["last_heard_ms"] = max(at, row["last_heard_ms"])
         row["frame_categories"][cat] = 1 + row["frame_categories"].get(cat, 0)
         if info:
-            row["advertisement"] = info
+            row["address_allocation"] = address_allocation(tx)
+            remember_advertisement(row, info, at, cat)
         if level is not None and -127 <= level < 0:
             self.levels[key][level] += 1
         self.last = max(self.last or at, at)
         self.counts["accepted"] += 1
+        return bool(info and tx == self.target)
 
     def snapshot(self):
         rows = [dict(r, median_rssi_dbm=median(self.levels[k]), rssi_samples=sum(self.levels[k].values()))
@@ -118,7 +120,7 @@ class Hold:
 # also bounds a stalled parent. Only tcpdump's PID inside this root shell is signalled.
 CAPTURE = """
 exec 3<&0
-"$1" -i wlan0 -nn -s 1536 -U -w - "$2" </dev/null 3<&- &
+"$1" -i wlan0 -nn -s 65535 -U -w - "$2" </dev/null 3<&- &
 cap=$!
 (IFS= read -r stop <&3; kill -INT "$cap" 2>/dev/null) &
 watch=$!
@@ -149,9 +151,21 @@ def run(folder, target, mhz, seconds):
 
     def read_frames():
         try:
-            for ts, orig, data in packets(proc.stdout):
-                with lock:
-                    hold.observe(ts, orig, data)
+            header = read_exact(proc.stdout, 24)
+            fmt = pcap_header(BytesIO(header))
+            # Never retain client/data frames or probe-response destinations. Archive only
+            # the selected transmitter's broadcast beacons, preserving original record bytes.
+            with (folder / f"{mhz}.beacons.pcap").open("xb") as raw:
+                raw.write(header)
+                for head, ts, orig, data in packet_records(proc.stdout, fmt):
+                    with lock:
+                        selected = hold.observe(ts, orig, data)
+                    if selected:
+                        off, _ = radio(data)
+                        if data[off] == 0x80 and data[off+4:off+10] == b"\xff"*6:
+                            raw.write(head + data)
+                raw.flush()
+                os.fsync(raw.fileno())
         except (OSError, ValueError):
             failure.append("Incomplete or unsupported radiotap PCAP stream")
 
@@ -201,12 +215,14 @@ def run(folder, target, mhz, seconds):
                                           str(Path(__file__).with_name("dd-pocket-radio-common"))],
                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 next_probe = now + 5
+            if failure:
+                reason = "capture_failed"
             if stopped.is_set() or (marker and Path(marker).is_file()):
                 reason = "cancelled"
-            elif not began and now - start >= 8:
+            elif not reason and not began and now - start >= 8:
                 reason = "capture_failed"
                 failure.append("No capture-ready indication")
-            elif began and now - began >= seconds:
+            elif not reason and began and now - began >= seconds:
                 reason = "complete"
             if reason:
                 stop_at = now

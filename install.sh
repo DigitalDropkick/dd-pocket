@@ -21,7 +21,7 @@ esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bin="$PREFIX/bin"
 [[ -d "$bin" && -w "$bin" ]] || { echo "Termux bin directory unavailable." >&2; exit 1; }
-tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py dd_beacon.py dd_beacon_dwell.py dd_wifi_frames.py dd_wifi_hold.py dd_linkcheck.py dd-pocket-monitor dd-pocket-results fieldkit dd-pocket-backend)
+tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py dd_beacon.py dd_beacon_dwell.py dd_wifi_frames.py dd_wifi_prefixes.tsv.gz dd_wifi_hold.py dd_linkcheck.py dd-pocket-monitor dd-pocket-results fieldkit dd-pocket-backend)
 
 echo "DD Pocket — source preflight"
 for name in "${tools[@]}"; do
@@ -33,6 +33,7 @@ for name in "${tools[@]}"; do
     fi
     case "$name" in
         moncollect|monreview|dd-lora|dd-lora-usb|dd_rf_store.py|dd_beacon.py|dd_beacon_dwell.py|dd_wifi_frames.py|dd_wifi_hold.py|dd_linkcheck.py|dd-pocket-monitor|dd-pocket-results) python -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' "$src" ;;
+        dd_wifi_prefixes.tsv.gz) python -c 'import gzip,sys; assert gzip.open(sys.argv[1], "rb").read()' "$src" ;;
         *) bash -n "$src" ;;
     esac
     echo "Syntax OK: $name"
@@ -94,7 +95,9 @@ for name in "${tools[@]}"; do
     else
         printf "%s\n" "$name" >> "$backup/previously-absent.txt"
     fi
-    install -m 0755 -- "$repo/scripts/$name" "$stage/$name"
+    mode=0755
+    [[ "$name" != dd_wifi_prefixes.tsv.gz ]] || mode=0644
+    install -m "$mode" -- "$repo/scripts/$name" "$stage/$name"
 done
 
 for name in "${tools[@]}"; do

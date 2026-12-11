@@ -4,7 +4,7 @@ set -euo pipefail
 
 bin=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 tools=(dd-pocket-radio-common wifiup montest monlab monnet monbt apkinstall apkmenu
-       monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py dd_beacon.py dd_beacon_dwell.py dd_wifi_frames.py dd_wifi_hold.py dd_linkcheck.py dd-pocket-monitor dd-pocket-results fieldkit dd-pocket-backend)
+       monscan monreport moninventory monpcap monobserve monbaseline moncollect monreview dd-lora dd-lora-usb dd_rf_store.py dd_beacon.py dd_beacon_dwell.py dd_wifi_frames.py dd_wifi_prefixes.tsv.gz dd_wifi_hold.py dd_linkcheck.py dd-pocket-monitor dd-pocket-results fieldkit dd-pocket-backend)
 commands=(
     'monobserve --authorized 2412 60'
     'monobserve --authorized 5200 60'
@@ -20,7 +20,7 @@ bundle_id() {
     local mode=$1 name path digest
     for name in "${tools[@]}"; do
         path="$bin/$name"
-        if [[ ! -f "$path" || -L "$path" || ( "$mode" == installed && ! -x "$path" ) ]]; then
+        if [[ ! -f "$path" || -L "$path" || ( "$mode" == installed && "$name" != dd_wifi_prefixes.tsv.gz && ! -x "$path" ) ]]; then
             echo "Missing or unusable DD Pocket utility: $name" >&2
             return 1
         fi

@@ -5,6 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 export HOME="$fixture/home"
+export DD_BEACON_FIXTURE="$here/e2e/beacon_fixture.py"
 export PATH="$fixture/bin:$PATH"
 mkdir -p "$HOME" "$fixture/bin"
 cp "$here/../scripts/monscan" "$fixture/bin/"
@@ -20,12 +21,13 @@ dd_check_recovery_path() {
 }
 dd_pending_health() { :; }
 dd_restore() { [[ "${MOCK_RECOVERY:-ok}" == ok ]]; }
+dd_root_capture() { dd_root "$@"; }
 dd_root() {
     case "$1" in
         *"cmd wifi status") echo "Wifi is disabled" ;;
         *"dev wlan0 info") echo "type monitor" ;;
         *"set freq "*) [[ "${MOCK_TUNE:-ok}" == ok ]] ;;
-        *"type mgt subtype beacon"*) printf '%s\n' "$1" >> "$HOME/dwell-commands"; return 124 ;;
+        *"type mgt subtype beacon"*) printf '%s\n' "$1" >> "$HOME/dwell-commands"; python3 "$DD_BEACON_FIXTURE" 2412; return 124 ;;
         *) : ;;
     esac
 }
