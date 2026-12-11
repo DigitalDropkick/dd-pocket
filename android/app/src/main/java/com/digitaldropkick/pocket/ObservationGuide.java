@@ -38,6 +38,12 @@ final class ObservationGuide {
             case "ssid": return "Advertised Wi-Fi network name. It can be hidden or unavailable.";
             case "bssid": return "Address of the individual Wi-Fi access-point interface.";
             case "capabilities": case "security": return "Capabilities or security modes announced by the access point.";
+            case "advertisement": return "Public information elements decoded from a beacon or an already-transmitted probe response.";
+            case "wps_product": return "Manufacturer, model and device category claimed by the transmitter when provided.";
+            case "address_allocation": return "Offline IEEE address block lookup. Its registered organization is a supplier clue, not a verified product brand.";
+            case "element_ids": return "Numeric information elements present in this frame. The retained original supports later decoders.";
+            case "channel_evidence": case "advertised_primary_channel": return "Primary channel claimed in broadcast elements, independently of the listening frequency.";
+            case "information_elements_complete": return "Whether capture covered the full frame and its element lengths were readable.";
             case "wifi_standard": case "standard": return "Wi-Fi generation reported by the Android scan.";
             case "bonded": return "Android reported an existing saved pairing on this OnePlus when checked.";
             case "connectable": return "Android says this advertisement supports a connection. Pocket only observed it.";

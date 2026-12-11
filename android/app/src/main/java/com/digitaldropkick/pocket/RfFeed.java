@@ -286,6 +286,13 @@ final class RfFeed {
                                                 .put("mhz", ch.getInt("frequency_mhz"))
                                                 .put("survey", survey)
                                                 .put("site", doc.optString("site"))
+                                                .put("ssid_state", r.optJSONObject("advertisement")==null ?
+                                                        (r.optString("ssid").isEmpty()?"unavailable":"named") :
+                                                        r.optJSONObject("advertisement").optString("ssid_state","unavailable"))
+                                                .put("advertisement", r.optJSONObject("advertisement"))
+                                                .put("address_allocation",r.optJSONObject("address_allocation"))
+                                                .put("product_evidence", r.optJSONObject("product_evidence"))
+                                                .put("advertisement_at_ms", r.opt("advertisement_at_ms"))
                                                 .put("min", r.opt("rssi_min"))
                                                 .put("max", r.opt("rssi_max")));
                             }

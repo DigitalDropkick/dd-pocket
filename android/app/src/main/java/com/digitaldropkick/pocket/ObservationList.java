@@ -67,11 +67,18 @@ final class ObservationList {
             TextView title=ui.text(r.title,17,PocketUi.INK,true);card.addView(title);ui.info(card,r.summary);
             TextView details=ui.text(r.detail,14,PocketUi.INK,false);ui.pad(details,0,9,0,0);details.setTextIsSelectable(true);
             card.addView(details);details.setVisibility(View.GONE);
+            LinearLayout actions = ui.column();
+            if (WifiRoles.unicast(r.bssid)) {
+                card.addView(actions);
+                if (!r.inHistory) ui.button(actions,"Analyze BSSID history",false,()->SavedResultsActivity.bssid(ui.app,r.bssid));
+                if (WifiRoles.supported(r.bssid,r.mhz)) ui.button(actions,"Listen on this channel",false,()->WifiRoles.listen(ui.app,r.bssid,r.mhz,0));
+            }
+            actions.setVisibility(View.GONE);
             Runnable toggle=()->{
                 android.view.inputmethod.InputMethodManager ime=ui.app.getSystemService(android.view.inputmethod.InputMethodManager.class);
                 if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);
                 query.clearFocus();
-                boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);
+                boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);actions.setVisibility(open?View.VISIBLE:View.GONE);
                 if(open)details.post(()->details.requestRectangleOnScreen(new android.graphics.Rect(0,0,details.getWidth(),details.getHeight()),true));
                 disclosure.setText(open?"Hide details":"Show details");card.setStateDescription(open?"Expanded":"Collapsed");};
             card.setStateDescription("Collapsed");ui.touch(card,PocketUi.PANEL,PocketUi.LINE,toggle);ui.pad(card,14,10,14,10);

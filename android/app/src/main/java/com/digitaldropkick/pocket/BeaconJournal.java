@@ -98,11 +98,12 @@ final class BeaconJournal {
     }
 
     static JSONObject event(JSONObject f, String sid, String survey, long seq) throws Exception {
-        int mhz = f.getInt("mhz"), rssi = f.getInt("rssi");
+        int mhz = f.getInt("mhz");
+        double rssi = f.optDouble("rssi", Double.NaN);
         if (!sid.equals(f.optString("session"))
                 || !survey.equals(f.optString("survey"))
                 || f.getLong("seq") != seq
-                || !RfEvidence.signal(RfEvidence.NATIVE, rssi)
+                || (f.has("rssi") && !RfEvidence.signal(RfEvidence.NATIVE, rssi))
                 || mhz < 2400
                 || mhz > 7125
                 || f.getLong("log_offset") < 0)
@@ -124,6 +125,16 @@ final class BeaconJournal {
                         .put("raw_ref", survey + "/" + mhz + ".log@" + f.getLong("log_offset"))
                         .put("provenance", "tcpdump beacon / radiotap")
                         .put("address_role", "access point BSSID");
+        if (f.optJSONObject("address_allocation") != null) e.put("address_allocation", f.getJSONObject("address_allocation"));
+        if (f.has("pcap_offset")) {
+            long offset = f.getLong("pcap_offset");
+            if (offset < 24 || offset != f.getLong("log_offset")) throw new IOException("Invalid PCAP offset");
+            e.put("raw_ref", survey + "/" + mhz + ".beacons.pcap@" + offset);
+        }
+        if (f.optJSONObject("advertisement") != null) {
+            JSONObject ad = f.getJSONObject("advertisement");
+            e.put("advertisement", ad).put("ssid_state", ad.optString("ssid_state","unavailable"));
+        } else if (!f.optString("ssid").isEmpty()) e.put("ssid_state","named");
         if (f.has("noise_dbm")) {
             int noise = f.getInt("noise_dbm");
             if (noise >= -160 && noise <= 0) e.put("noise_dbm", noise);

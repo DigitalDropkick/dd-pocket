@@ -82,7 +82,7 @@ def main():
     ui(description="Live tab").click();click("Wi-Fi networks and clients")
     ad=ui(textContains="Synthetic setup AP")
     assert ad.wait(timeout=12);ad.click()
-    assert ui(textContains="Advertised primary channel 149").wait(timeout=4)
+    assert ui(textContains="Advertised primary channel · 149").wait(timeout=4)
     assert ui(textContains="WPS vendor element").wait(timeout=4)
     click("Listen on this channel")
     assert ui(text="Start channel hold").wait(timeout=10)

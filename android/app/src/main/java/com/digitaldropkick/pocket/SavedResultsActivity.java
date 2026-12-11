@@ -51,6 +51,16 @@ public final class SavedResultsActivity extends Activity {
     private boolean working, visible, bulk, openNormal;
     private boolean offerExport, includeClassifications;
 
+    static void bssid(Activity owner, String address) {
+        if (!WifiRoles.unicast(address)) return;
+        owner.startActivity(new Intent(owner, SavedResultsActivity.class).putExtra("history_bssid", address));
+    }
+
+    private void analyzeBssid() {
+        if (ready()) send("bssid-history", selected.optString("id"));
+        else { note="Link the reports folder and verify the matched Termux backend to read saved radio evidence."; draw(); }
+    }
+
     static void exportAll(Activity a) {
         a.startActivity(new Intent(a, SavedResultsActivity.class).putExtra("offer_export", true));
     }
@@ -83,6 +93,11 @@ public final class SavedResultsActivity extends Activity {
         try {
             store = new RetainedResults(this);
             ledger = new RfLedger(this, false);
+            String bssid = getIntent().getStringExtra("history_bssid");
+            if (b == null && bssid != null && WifiRoles.unicast(bssid))
+                selected = new JSONObject().put("kind","bssid-history").put("id",bssid)
+                        .put("title","BSSID history · "+bssid);
+
             if (b != null) {
                 view = b.getString("view", view);
                 site = b.getString("site", site);
@@ -178,6 +193,15 @@ public final class SavedResultsActivity extends Activity {
                         } else if (choice != null) {
                             if (isSession(choice)) openSession();
                             else if (saved != null && Files.isRegularFile(saved)) readDetail(saved);
+                            else if ("bssid-history".equals(choice.optString("kind"))) {
+                                String cachedName=getSharedPreferences("saved-result-library", MODE_PRIVATE)
+                                        .getString("view."+choice.optString("id"),"");
+                                if(!ready() && !cachedName.isEmpty()){
+                                    try { Path f=store.cacheFile(cachedName); if(Files.isRegularFile(f)){note="Previously decoded local evidence.";readDetail(f);return;} }
+                                    catch(IOException ignored) {}
+                                }
+                                analyzeBssid();
+                            }
                             else send("detail", choice.optString("id"));
                         } else if (refresh && ready() && !openLocalInitial()) send("catalog");
                         else openInitial();
@@ -474,6 +498,8 @@ public final class SavedResultsActivity extends Activity {
 
     private static String type(String k) {
         switch (k) {
+            case "bssid-history":
+                return "BSSID evidence history";
             case "beacons":
                 return "Root Wi-Fi beacons";
             case "import":
@@ -595,9 +621,9 @@ public final class SavedResultsActivity extends Activity {
             ui.info(
                     ui.body,
                     view.equals("pcap")
-                            ? "No saved PCAP files or scoped statistics are listed. Beacon-only"
-                                  + " surveys keep text logs and inventory. Open Root Wi-Fi surveys"
-                                  + " to read them."
+                            ? "No standalone PCAP or scoped statistics are listed. Open Root Wi-Fi surveys"
+                                  + " for each sweep’s captured beacons and BSSID history. Earlier text-only surveys"
+                                  + " retain their original summaries."
                             : view.equals("history")
                                     ? "No imported surveys are listed under this exact site. Check"
                                             + " the site picker or open Root Wi-Fi surveys for"
@@ -706,6 +732,15 @@ public final class SavedResultsActivity extends Activity {
         if (model != null) {
             ui.info(ui.body, model.subtitle);
             ui.info(ui.panel(ui.body), model.note);
+        }
+        if ("bssid-history".equals(kind)) {
+            if (!busy()) {
+                ui.button(ui.body, "Decode saved evidence again", true, this::analyzeBssid);
+                if (!ready()) ui.button(ui.body, "Open backend setup", false, this::setup);
+            }
+            if (detailFile != null) ui.button(ui.body,"Save readable JSON",false,()->pick(detailFile,"dd-pocket-bssid-history.json"));
+            if (model != null) new ObservationList(ui, ui.body, model.rows, null);
+            return;
         }
         if (!isSession(selected)) {
             if (model == null && !busy())
@@ -880,6 +915,7 @@ public final class SavedResultsActivity extends Activity {
         } else if (checkSelfPermission(MonitorBridge.PERMISSION)
                 != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {MonitorBridge.PERMISSION}, PERMISSION);
+        else if (selected != null && "bssid-history".equals(selected.optString("kind"))) analyzeBssid();
         else if (selected != null) send("detail", selected.optString("id"));
         else send("catalog");
     }
@@ -956,7 +992,7 @@ public final class SavedResultsActivity extends Activity {
 
     private void confirmBundle() {
         if (busy()) return;
-        boolean captures = "capture".equals(selected.optString("kind"));
+        boolean captures = "capture".equals(selected.optString("kind")) || "beacons".equals(selected.optString("kind"));
         String id = selected.optString("id");
         bulk = false;
         if (!captures) {

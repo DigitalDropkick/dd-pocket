@@ -94,6 +94,7 @@ public final class SweepProvider extends ContentProvider {
                       "measurement_scope",
                       "relay_node"
                     }) if (row.has(key)) brief.put(key, row.get(key));
+                if (RfEvidence.NATIVE.equals(row.optString("src"))) brief.put("beacon_details",WifiRoles.beaconDetails(row));
                 brief.put("key", row.optString("journal_key", row.optString("key")));
                 points.put(brief);
               }

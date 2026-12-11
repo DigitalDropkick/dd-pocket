@@ -103,18 +103,67 @@ final class WifiRoles {
          .append(" · ").append(r.optInt("rssi_samples")).append(" RSSI samples")
          .append("\nFrames ").append(r.optInt("samples")).append(" · ").append(r.optString("frame_categories","{}"));
         if (ad!=null) {
-            b.append("\nSSID ").append(ReportModel.value(ad,"ssid",ad.optString("ssid_state","unavailable")))
-             .append("\nAdvertised primary channel ").append(ReportModel.value(ad,"advertised_primary_channel","unknown"))
-             .append(" · ").append(ad.optString("channel_evidence","{}"))
-             .append("\nAdvertised security ").append(ad.optString("security","Unknown"))
-             .append("\nAdvertised authentication ").append(clues(ad.optJSONArray("advertised_authentication")))
-             .append("\nSetup clues ").append(clues(ad.optJSONArray("clues")))
-             .append("\nJoin permissions and services available after joining are untested.");
+            b.append("\n").append(beaconDetails(r));
         } else {
             b.append("\n").append(r.isNull("bssid")?"Probe request: this transmitter searched. Association is unknown.":
                     "To AP "+r.optString("bssid")+". AP membership requires separate station-list evidence.");
         }
         return b.toString();
+    }
+    static String allocation(JSONObject record) {
+        JSONObject a=record.optJSONObject("address_allocation");
+        if(a==null)return "";
+        if("registered prefix".equals(a.optString("status"))) return "\nIEEE prefix registrant · "+ReportModel.value(a,"registrant","undisclosed")
+                +" (/"+a.optInt("bits")+"). Component supplier or address holder; product identity is unverified.";
+        return "\nIEEE prefix · "+a.optString("status").replace("local or group address","locally administered BSSID; manufacturer lookup is inapplicable");
+    }
+
+    static String beaconDetails(JSONObject row) {
+        JSONObject ad = row.optJSONObject("advertisement");
+        if (ad == null)
+            return "Summary only. This record retained no decoded beacon elements. Reanalyze an original capture or listen again."+allocation(row);
+        boolean complete = ad.optBoolean("information_elements_complete");
+        StringBuilder text = new StringBuilder("Broadcast evidence · ")
+                .append(complete ? "complete element list" : "partial or unspecified element coverage");
+        if (row.has("advertisement_at_ms")) text.append(" · ").append(stamp(row.optLong("advertisement_at_ms")));
+        if (row.has("advertisement_frame")) text.append(" · ").append(row.optString("advertisement_frame").replace('_', ' '));
+        text.append("\nSSID · ").append(ReportModel.value(ad,"ssid",ad.optString("ssid_state","unavailable")))
+            .append("\nAdvertised primary channel · ").append(ReportModel.value(ad,"advertised_primary_channel","unresolved"));
+        JSONObject channels = ad.optJSONObject("channel_evidence");
+        if (channels != null && channels.length()>0) text.append(" · ").append(channels);
+        text.append("\nAdvertised security · ").append(ReportModel.value(ad,"security","unavailable"));
+        for (String[] field : new String[][]{{"advertised_authentication","Authentication"},{"advertised_phy","PHY capabilities"},
+                    {"supported_rates_mbps","Supported legacy rates (Mb/s)"},{"clues","Setup clues"}}) {
+            JSONArray list = ad.optJSONArray(field[0]);
+            if (list != null && list.length() > 0) text.append("\n").append(field[1]).append(" · ").append(clues(list));
+        }
+        if (!ad.isNull("country_code")) text.append("\nAdvertised country · ").append(ad.optString("country_code"));
+        if (!ad.isNull("beacon_interval_tu")) text.append("\nAdvertised interval · ").append(ad.optInt("beacon_interval_tu")).append(" TU (1.024 ms each)");
+        if (!ad.isNull("dtim_period")) text.append("\nDTIM period · ").append(ad.optInt("dtim_period")).append(" beacon intervals");
+        JSONObject product = ad.optJSONObject("wps_product"), history = row.optJSONObject("product_evidence");
+        boolean found=false;
+        for (String[] field : new String[][]{{"manufacturer","Manufacturer"},{"model_name","Model"},{"model_number","Model number"},{"device_type","Device type"}}) {
+            JSONArray variants = history == null ? null : history.optJSONArray(field[0]);
+            if (variants != null && variants.length()>0) {
+                for (int i=0; i<variants.length(); i++) {
+                    JSONObject v=variants.optJSONObject(i);
+                    if (v!=null) text.append("\nWPS ").append(field[1]).append(" · ").append(ReportModel.value(v,"value","unavailable"))
+                        .append(" · ").append(v.optInt("samples")).append(" samples · last ").append(stamp(v.optLong("last_ms")));
+                }
+                found=true;
+            } else if (product != null && !product.isNull(field[0])) {
+                text.append("\nWPS ").append(field[1]).append(" · ").append(ReportModel.value(product,field[0],"unavailable"));
+                found=true;
+            }
+        }
+        if (found) text.append("\nProduct clues are the transmitter’s own WPS claims.");
+        else text.append(complete && ad.has("wps_product") ? "\nNo decodable WPS product description in this frame." : "\nProduct description unresolved with this recording.");
+        text.append(allocation(row));
+        return text.toString();
+    }
+
+    static String discoveryDetails(JSONObject r) {
+        return RfEvidence.NATIVE.equals(r.optString("src")) ? beaconDetails(r) : androidDetails(r);
     }
     static String androidDetails(JSONObject r) {
         JSONObject primary=r.optJSONObject("channel_evidence");
@@ -210,7 +259,7 @@ final class WifiRoles {
                     if(!RfEvidence.WIFI.equals(src)&&!RfEvidence.NATIVE.equals(src))continue;
                     String addr=e.optString("addr");int freq=e.optInt("mhz");long at=e.optLong("at");
                     rows.add(new Item(addr,name("wifi",addr,ReportModel.value(e,"name",addr)),addr+"\n"+
-                        (RfEvidence.WIFI.equals(src)?androidDetails(e):"Quick survey · beacon evidence only. Advertised security and primary channel unavailable.")+
+                        discoveryDetails(e)+
                         "\nObserved "+stamp(at)+" · "+ReportModel.value(e,"class","source-reported")+" · RSSI "+ReportModel.value(e,"rssi","unknown"),
                         src+" · "+channel(freq)+" · "+age(at),freq,at));
                     rows.get(rows.size()-1).center=center80(e);
@@ -239,6 +288,7 @@ final class WifiRoles {
     }
     private void detail(Item item) {
         AlertDialog.Builder d=new AlertDialog.Builder(owner).setTitle(item.title).setMessage(item.body).setNegativeButton("Back",null);
+        if(tab==0) d.setNeutralButton("Analyze BSSID history",(a,w)->SavedResultsActivity.bssid(owner,item.addr));
         if(tab==0) d.setPositiveButton("Listen on this channel",(a,w)->listen(owner,item.addr,item.freq,item.center));
         d.show();
     }

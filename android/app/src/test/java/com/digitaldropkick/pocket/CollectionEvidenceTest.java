@@ -37,6 +37,29 @@ public class CollectionEvidenceTest {
     }
 
     @Test
+    public void fullBeaconEvidenceSurvivesJournalAndSavedHistory() throws Exception {
+        JSONObject ad = new JSONObject().put("ssid_state","hidden")
+                .put("wps_product",new JSONObject().put("manufacturer","Bench Works").put("model_name","Beacon One"))
+                .put("security","RSN element").put("information_elements_complete",true);
+        JSONObject f=frame().put("advertisement",ad).put("pcap_offset",70).put("ssid","");
+        f.remove("rssi");
+        JSONObject e=BeaconJournal.event(f,ID,SURVEY,1);
+        assertFalse(e.has("rssi"));
+        assertEquals(SURVEY+"/2412.beacons.pcap@70",e.getString("raw_ref"));
+        assertEquals("Hidden SSID",WifiFamily.ssid(e));
+        assertTrue(WifiRoles.discoveryDetails(e).contains("WPS Model · Beacon One"));
+        assertTrue(WifiRoles.discoveryDetails(BeaconJournal.event(frame(),ID,SURVEY,1)).contains("Summary only"));
+        JSONObject history=new JSONObject().put("schema","dd-pocket-bssid-history-v1").put("bssid",e.get("addr"))
+                .put("evidence",new JSONArray().put(new JSONObject().put("source",SURVEY+"/2412.beacons.pcap")
+                    .put("samples",1).put("advertisement",ad).put("frequency_mhz",2412)));
+        ReportModel m=ReportModel.from(history);
+        assertEquals("BSSID evidence history",m.title);
+        assertTrue(m.rows.get(0).inHistory);
+        assertEquals(e.getString("addr"),m.rows.get(0).bssid);
+        assertThrows(Exception.class,()->BeaconJournal.event(f.put("pcap_offset",100),ID,SURVEY,1));
+    }
+
+    @Test
     public void concurrentAndroidSubscribersShareMeasurementKey() throws Exception {
         JSONObject e =
                 RfEvidence.event(

@@ -181,8 +181,8 @@ final class RetainedResults {
                                 title,
                                 ReportModel.RECORD,
                                 c.getString(0) + measured + " · " + new Date(c.getLong(2)),
-                                ReportModel.fields(o),
-                                1));
+                                (RfEvidence.NATIVE.equals(o.optString("src"))?WifiRoles.beaconDetails(o)+"\n":"")+ReportModel.fields(o),
+                                1).transmitter("wifi".equals(AssetRegistry.protocol(o.optString("src"))) ? o.optString("addr") : "",o.optInt("mhz"),false));
             }
         }
         return model;

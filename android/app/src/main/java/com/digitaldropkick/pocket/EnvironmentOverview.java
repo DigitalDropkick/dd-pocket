@@ -196,6 +196,10 @@ final class EnvironmentOverview {
                     body.append("\nTuned frequency · ")
                             .append(receipt.optInt("frequency_mhz"))
                             .append(" MHz");
+                if (receipt.has("pending_capture_bytes"))
+                    body.append("\nBeacon decoder queue · ").append(receipt.optLong("pending_capture_bytes")).append(" bytes pending");
+                if (receipt.optJSONObject("decoder_errors")!=null && receipt.optJSONObject("decoder_errors").length()>0)
+                    body.append("\nDecode limitations · ").append(receipt.optJSONObject("decoder_errors"));
                 JSONObject drops = receipt.optJSONObject("drops_by_mhz");
                 body.append("\nChannel dwells complete · ")
                         .append(receipt.optString("completed_channels", "unreported"))

@@ -509,21 +509,22 @@ public final class SweepActivity extends Activity {
   }
 
   private void point(JSONObject o) {
+    boolean wifi = o.optString("src").endsWith("Wi-Fi");
+    java.util.List<String> actions = new java.util.ArrayList<>(java.util.Arrays.asList(
+            o.optString("src") + " · " + o.optString("addr") + "\n" + when(o.optLong("at"))
+                + (o.has("beacon_details") ? "\n" + o.optString("beacon_details") : ""),
+            "All readings for this transmitter", "Explain the original fields", "Enroll exact interface", "Add to site baseline"));
+    if (wifi) actions.add("Analyze BSSID history");
     new AlertDialog.Builder(this)
         .setTitle(pointLabel(o))
         .setItems(
-            new String[] {
-              o.optString("src") + " · " + o.optString("addr") + "\n" + when(o.optLong("at")),
-              "All readings for this transmitter",
-              "Explain the original fields",
-              "Enroll exact interface",
-              "Add to site baseline"
-            },
+            actions.toArray(new String[0]),
             (d, n) -> {
               if (n == 0 || n == 2) action("fields", o);
               if (n == 1) change("Readings", o.optString("src"), "", o.optString("addr"));
               if (n == 3) action("enroll", o);
               if (n == 4) action("baseline", o);
+              if (n == 5) action("bssid-history", o);
             })
         .show();
   }
@@ -536,6 +537,8 @@ public final class SweepActivity extends Activity {
                   env.optString("src", env.optString("kind")) + " · " + when(env.optLong("t")))
               .setMessage(env.toString(2))
               .setNegativeButton("Close", null);
+      if (row.optString("src").endsWith("Wi-Fi"))
+        b.setNeutralButton("Analyze BSSID history", (d,w)->action("bssid-history",row));
       if (env.has("src")) b.setPositiveButton("Field meanings", (d, w) -> action("fields", row));
       b.show();
     } catch (JSONException e) {

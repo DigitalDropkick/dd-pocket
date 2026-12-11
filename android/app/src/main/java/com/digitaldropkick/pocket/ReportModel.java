@@ -13,6 +13,12 @@ final class ReportModel {
     static final class Row {
         final String title, category, summary, detail;
         final long samples;
+        String bssid = "";
+        int mhz;
+        boolean inHistory;
+        Row transmitter(String address,int frequency,boolean history) {
+            bssid = address; mhz = frequency; inHistory=history; return this;
+        }
         Row(String title,String category,String summary,String detail,long samples){
             this.title=title;this.category=category;this.summary=summary;this.detail=detail;this.samples=samples;
         }
@@ -45,6 +51,7 @@ final class ReportModel {
     static boolean active(String state){return Arrays.asList("waiting","awaiting_operator","observing","restoring").contains(state);}
     static String kind(JSONObject j){
         switch(j.optString("schema")){
+            case "dd-pocket-bssid-history-v1":return "BSSID evidence history";
             case ROOT_SURVEY:return "Root Wi-Fi survey"; case FROZEN:return "Frozen reference"; case FIELDKIT:return "FieldKit Wi-Fi";
             case SITE:return "Site review"; case HEALTH:return "Wi-Fi recovery"; case SESSION:return "Wi-Fi session";
             case BASELINE:return "Baseline comparison"; case PCAP:return "PCAP statistics";
@@ -71,9 +78,12 @@ final class ReportModel {
         String label=labeledSource?value(o,"operator_label",""):"", name=value(o,"ssid",""), addr=value(o,"bssid","Address unavailable");
         String category=!label.isEmpty()?KNOWN:!name.isEmpty()?PARTIAL:UNKNOWN;
         String freq=value(o,"frequency_mhz","?")+" MHz", samples=value(o,"samples","unknown")+" samples";
-        return new Row(!label.isEmpty()?label:!name.isEmpty()?name:addr,category,freq+" · "+samples,
-            "BSSID  "+addr+"\nAdvertised SSID  "+(name.isEmpty()?"unreported":name)+"\n"+signal(o)+
-            (label.isEmpty()?"":"\nLabel source  Operator’s site inventory"),o.optLong("samples",0));
+        JSONObject ad=o.optJSONObject("advertisement");
+        String ssid=name.isEmpty()?(ad==null?"unreported":value(ad,"ssid_state","unreported")):name;
+        String measured=o.has("rssi_avg")?signal(o):"Receiver RSSI unavailable";
+        return new Row(!label.isEmpty()?label:!name.isEmpty()?name:addr,category,freq+" · "+samples+(o.has("rssi_avg")?"":" · no RSSI"),
+            "BSSID  "+addr+"\nAdvertised SSID  "+ssid+"\n"+measured+"\n"+WifiRoles.beaconDetails(o)+
+            (label.isEmpty()?"":"\nLabel source  Operator’s site inventory"),o.optLong("samples",0)).transmitter(addr,o.optInt("frequency_mhz"),false);
     }
     static String signal(JSONObject o){return "RSSI min / mean / max  "+value(o,"rssi_min","?")+" / "+
         value(o,"rssi_avg","?")+" / "+value(o,"rssi_max","?")+" dBm";}
@@ -125,7 +135,57 @@ final class ReportModel {
     }
     static ReportModel from(JSONObject j)throws Exception{
         ReportModel m=new ReportModel();m.title=kind(j);m.subtitle=timestamp(stamp(j));String schema=j.optString("schema");
-        if(ble(schema)){
+        if ("dd-pocket-bssid-history-v1".equals(schema)) {
+            m.title="BSSID evidence history"; m.subtitle=j.getString("bssid");
+            JSONArray rows=array(j,"evidence"); long n=0;
+            java.util.Set<String> surveys=new java.util.HashSet<>();
+            for(int i=0;i<rows.length();i++) {
+                JSONObject row=rows.getJSONObject(i); String source=row.getString("source");
+                surveys.add(source.startsWith("fieldcaptures/")||"imported_inventory".equals(row.optString("source_kind"))?source:source.split("/",2)[0]);
+                n+=row.optLong("samples");
+                String evidence=WifiRoles.beaconDetails(row);
+                if(row.optJSONObject("advertisement")==null && !row.optString("ssid").isEmpty()) evidence+="\nRecorded SSID · "+value(row,"ssid","unavailable");
+                if(row.has("survey_captured")) evidence+="\nSurvey time · "+value(row,"survey_captured","unknown")+" local";
+                JSONObject load=row.optJSONObject("ap_reported_load");
+                if(load!=null) evidence+=String.format(Locale.getDefault(),
+                    "\nAP-reported station count · %d–%d\nAP-reported channel utilization · %.1f–%.1f%% · %d load reports",
+                    load.optInt("stations_min"),load.optInt("stations_max"),100.0*load.optInt("utilization_255_min")/255,
+                    100.0*load.optInt("utilization_255_max")/255,load.optInt("samples"));
+                if (row.optJSONObject("element_counts")!=null) evidence+="\nElement ID → frames containing it · "+row.optJSONObject("element_counts");
+                JSONObject variants=row.optJSONObject("broadcast_clues");
+                if(variants!=null){
+                    for(String field:new String[]{"ssid","security","primary_channel","authentication","phy","country","setup","security_details","vendor_element_prefixes","extension_ids"}){
+                        JSONObject values=variants.optJSONObject(field); if(values==null)continue;
+                        for(Iterator<String> it=values.keys(); it.hasNext();) {
+                            String val=it.next(); JSONObject evidenceRow=values.optJSONObject(val);
+                            evidence+="\n"+human(field)+" · "+val+" · "+evidenceRow.optInt("samples")+" frames · last "+WifiRoles.stamp(evidenceRow.optLong("last_ms"));
+                        }
+                    }
+                }
+                if(row.optBoolean("clue_view_limited")) evidence+="\nVariant display limit reached. The original capture is retained.";
+                if (row.has("rssi_avg")) evidence+="\n"+signal(row);
+                if (row.has("median_rssi_dbm")) evidence+="\nTransmitter median · "+value(row,"median_rssi_dbm","unknown")+" dBm";
+                if (row.has("first_heard_ms")) evidence+="\nFirst heard · "+WifiRoles.stamp(row.optLong("first_heard_ms"));
+                if (row.has("last_heard_ms")) evidence+="\nLast heard · "+WifiRoles.stamp(row.optLong("last_heard_ms"));
+                m.rows.add(new Row(source,RECORD,human(value(row,"source_kind",""))+" · "+row.optInt("frequency_mhz")+" MHz · "+row.optLong("samples")+" samples",evidence,row.optLong("samples")).transmitter(m.subtitle,row.optInt("frequency_mhz"),true));
+            }
+            java.util.LinkedHashSet<String> products=new java.util.LinkedHashSet<>();
+            for(int i=0;i<rows.length();i++){
+                JSONObject product=rows.getJSONObject(i).optJSONObject("product_evidence");
+                if(product==null)continue;
+                for(String key:new String[]{"manufacturer","model_name","model_number","device_type"}){
+                    JSONArray variants=product.optJSONArray(key);
+                    for(int k=0;variants!=null&&k<variants.length();k++){
+                        JSONObject v=variants.optJSONObject(k);
+                        if(v!=null)products.add(key.replace('_',' ')+" · "+value(v,"value","unavailable"));
+                    }
+                }
+            }
+            m.note=(products.isEmpty()?"":"Self-reported WPS clues\n"+String.join("\n",products)+"\n\n")+n+" exact-address samples across "+surveys.size()+" survey or capture sources. Rechecked "+j.optLong("raw_frames_checked")+" capture records in "+j.optInt("captures_checked")+" files. Source summaries cover earlier captures. Identity and ownership require independent confirmation.";
+            m.note+=WifiRoles.allocation(j);
+            int gaps=j.optInt("limitations_count");
+            if (gaps>0) m.note+="\nPartial evidence · "+gaps+" source issues. "+array(j,"issues");
+        }else if(ble(schema)){
             BleArchive.Summary s=new BleArchive.Summary(j);
             m.subtitle=human(s.outcome)+" · "+m.subtitle;String summary=s.text();m.note=summary.substring(summary.indexOf('\n')+1);
             if(j.has("requested_seconds"))m.note+="\nRequested "+value(j,"requested_seconds","?")+" s · elapsed "+(j.isNull("elapsed_ms")?"unknown":j.optLong("elapsed_ms")/1000+" s");
@@ -144,7 +204,7 @@ final class ReportModel {
                     String role="advertising_wifi".equals(r.optString("role"))?"Advertising Wi-Fi":"Client heard";
                     m.rows.add(new Row(role+" · "+value(r,"transmitter","unavailable"),RECORD,
                         r.optInt("samples")+" frames · median RSSI "+value(r,"median_rssi_dbm","unavailable"),
-                        WifiRoles.radioDetails(r,hold.optInt("listening_frequency_mhz")),r.optInt("samples")));
+                        WifiRoles.radioDetails(r,hold.optInt("listening_frequency_mhz")),r.optInt("samples")).transmitter("advertising_wifi".equals(r.optString("role"))?r.optString("transmitter"):"",hold.optInt("listening_frequency_mhz"),false));
                 }
             }else if(inv!=null){ReportModel inventory=from(inv);m.rows.addAll(inventory.rows);m.note="Beacon survey · advertising Wi-Fi only. Client transmissions were outside this survey’s scope.\n"+inventory.note;}
             else m.note="No finalized inventory.";
@@ -183,6 +243,9 @@ final class ReportModel {
             for(int i=0;i<frequencies.length();i++)total+=frequencies.getJSONObject(i).optLong("valid_beacons");
             m.note=verified+"/"+frequencies.length()+" frequencies with verified beacons · "+total+" valid beacons · "+obs.length()+" AP/frequency observations";
             for(int i=0;i<obs.length();i++)m.rows.add(wifi(obs.getJSONObject(i),false));
+            JSONArray unmeasured=array(j,"identity_only_observations");
+            if(unmeasured.length()>0)m.note+="\n"+unmeasured.length()+" AP/frequency rows have frames without a signal-strength reading.";
+            for(int i=0;i<unmeasured.length();i++)m.rows.add(wifi(unmeasured.getJSONObject(i),false));
         }else if(schema.equals(PCAP)){
             JSONArray captures=j.getJSONArray("captures");m.note=captures.length()+" scoped captures. Counts describe captured frames.";
             if(captures.length()==0)m.note+=" Insufficient observations.";
@@ -198,7 +261,7 @@ final class ReportModel {
                     m.rows.add(new Row(advertised.isEmpty()?value(a,"bssid","Address unavailable"):advertised,advertised.isEmpty()?UNKNOWN:PARTIAL,
                         value(a,"frequency_mhz","?")+" MHz · "+value(a,"frames","?")+" frames · "+value(a,"rssi_avg_dbm","?")+" dBm BSSID-group mean",
                         "BSSID  "+value(a,"bssid","unknown")+"\nAll sampled transmitters on this BSSID · RSSI min / mean / max  "+value(a,"rssi_min","?")+" / "+value(a,"rssi_avg_dbm","?")+" / "+value(a,"rssi_max","?")+" dBm\n"+
-                        "Reported mean noise  "+value(a,"reported_noise_avg_dbm","?")+" dBm\nRetry flags on captured data  "+value(a,"observed_data_retry_pct","?")+"%\n"+fields(a),a.optLong("frames",0)));}
+                        "Reported mean noise  "+value(a,"reported_noise_avg_dbm","?")+" dBm\nRetry flags on captured data  "+value(a,"observed_data_retry_pct","?")+"%\n"+(a.has("advertisement")?WifiRoles.beaconDetails(a)+"\n":"")+fields(a),a.optLong("frames",0)).transmitter(a.optString("bssid"),a.optInt("frequency_mhz"),false));}
                 JSONArray bins=array(c,"ten_second_bins");
                 for(int b=0;b<bins.length();b++){JSONObject bin=bins.getJSONObject(b);
                     m.rows.add(new Row("10-second activity",RECORD,value(bin,"frames","?")+" frames", "UTC start  "+java.time.Instant.ofEpochSecond(bin.optLong("start_epoch")),bin.optLong("frames")));}

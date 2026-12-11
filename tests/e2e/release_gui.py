@@ -45,6 +45,7 @@ for path,args in [
     ("tests/e2e/guided_home.py",[apk]),
     ("tests/e2e/guided_home_comparison.py",[apk]),
     ("tests/wifi_roles_emulator.py",[apk,"--stations-only"]),
+    ("tests/e2e/beacon_details_emulator.py",[apk]),
 ]:
     print("RUN",path,flush=True)
     subprocess.run([sys.executable,str(ROOT/path),*map(str,args)],cwd=ROOT,check=True,timeout=720 if path.endswith("field_usability_emulator.py") else 430)

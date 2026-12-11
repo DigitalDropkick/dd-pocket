@@ -352,6 +352,7 @@ final class LiveDetails {
         boolean wifi = "wifi".equals(p);
         LinearLayout body = RegistryForms.form(owner);
         JSONObject measured = data.reading.latest == null ? row : data.reading.latest;
+        boolean nativeBeacon = RfEvidence.NATIVE.equals(measured.optString("src"));
         String name = wifi ? WifiFamily.ssid(measured) : measured.optString("name");
         if (name.isEmpty() || "BLE advertisement".equals(name)) name = "Name unavailable";
         String title =
@@ -368,6 +369,10 @@ final class LiveDetails {
                         ? data.claim.optString("confidence")
                         : data.mark != null ? "familiar" : "unclassified";
         RegistryForms.text(body, row.optString("src") + " · " + rank + "\n" + addr);
+        if (wifi) {
+            RegistryForms.text(body, WifiRoles.discoveryDetails(measured));
+            action(body, "Analyze BSSID history", () -> SavedResultsActivity.bssid(owner, addr));
+        }
         if (row.has("review_status") && "unclassified".equals(rank))
             RegistryForms.text(body, row.optString("review_status")
                     + (IdentityReview.isNew(row) ? " · No earlier saved measurement of this exact identity before this visit. An address can rotate." : ""));
@@ -531,12 +536,11 @@ final class LiveDetails {
                 () -> ObservationGuide.show(owner, measured));
         if (wifi) {
             action(body, "Listen on this channel", () -> WifiRoles.listen(owner, addr, measured.optInt("mhz"), WifiRoles.center80(measured)));
-            RegistryForms.text(body, WifiRoles.androidDetails(measured));
         }
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
-        proof.append("\nManufacturer clues · ")
+        if (!nativeBeacon) proof.append("\nManufacturer clues · ")
                 .append(
                         data.reading.companies.isEmpty()
                                 ? "Unavailable"
@@ -554,7 +558,7 @@ final class LiveDetails {
                                         ? "Bonded"
                                         : "No saved bond reported");
         }
-        if (wifi) {
+        if (wifi && !nativeBeacon) {
             proof.append("\nChannel · ")
                     .append(
                             measured.optInt("channel") > 0

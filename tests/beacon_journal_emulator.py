@@ -16,6 +16,8 @@ from asset_registry_emulator import wait_for
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from dd_beacon import BeaconStream
+sys.path.insert(0, str(Path(__file__).resolve().parent/"e2e"))
+from beacon_fixture import HEADER, frame, record
 
 
 def main():
@@ -53,27 +55,31 @@ def main():
         survey=root/"20260201-120000-FIXTURE"
         survey.mkdir()
         sid=secrets.token_hex(16)
-        source=survey/"2412.log"
+        source=survey/"2412.beacons.pcap"
+        source.write_bytes(HEADER)
         stream=BeaconStream(root,sid,"quick",2)
         where="sid='"+sid+"' AND category='beacon'"
         count=lambda:int(sql("SELECT count(*) FROM observation WHERE "+where))
         def append(n):
-            with source.open("a") as out:
+            with source.open("ab") as out:
+                start=time.time_ns()//1000-n
                 for i in range(n):
-                    out.write(f"{time.time():.6f} 2412 MHz {-68+i%4}dBm signal -95dBm noise BSSID:02:00:5e:00:53:07 Beacon (DD-ENGINE-FIXTURE) ESS\n")
+                    sec,sub=divmod(start+i,1_000_000)
+                    out.write(record(frame(addr=bytes.fromhex("02005e005307"), name=b"DD-ENGINE-FIXTURE",
+                                           signal=-68+i%4),sec=sec,sub=sub))
             stream.poll(survey,True)
             publish(Path(stream.file.name))
             publish(root/"beacon-stream.json")
         append(21)
-        ui(description="Live tab").click()
-        click("Environmental overview")
+        click("Open overview")
         wait_for(lambda: count()==21)
         # The receiver section is below the site card on a compact screen.
         ui(scrollable=True).scroll.to(textContains="Receiver activity")
         label = ui(textMatches=r"(?s)Native Wi-Fi\s+1 ·.*2412 MHz.*")
         assert label.wait(timeout=15), "Receiver row must show the measured AP and tuned frequency"
         print("21 measured beacons on the running overview before terminal receipt.",flush=True)
-        click("Signal radar")
+        ui(description="Home tab").click()
+        ui(description="Live tab").click()
         append(1057)
         wait_for(lambda: count()==1078)
         assert ui(descriptionContains="DD-ENGINE-FIXTURE").wait(timeout=8) or ui(textContains="DD-ENGINE-FIXTURE").exists
@@ -92,6 +98,7 @@ def main():
         original=[json.loads(s) for s in Path(stream.file.name).read_text().splitlines()]
         assert [(e["at"],e["rssi"]) for e in actual]==[(e["at"],e["rssi"]) for e in original]
         assert len({e["raw_ref"] for e in actual})==1080
+        assert all(".beacons.pcap@" in e["raw_ref"] and e["advertisement"]["wps_product"]["model_name"]=="Bench One" for e in actual)
         assert sql("PRAGMA integrity_check")=="ok"
         print("1080 source lines survived a 512-row ingestion boundary, repeated watermark and app restart, with matching timestamps, RSSI and unique raw offsets.",flush=True)
         mesh=secrets.token_hex(16)
@@ -135,7 +142,7 @@ def main():
             manifest=json.loads(z.read("manifest.json"))
             assert manifest["records"]==len(records)==int(sql("SELECT count(*) FROM observation"))
             assert manifest["included_private_fields"]==[]
-            assert "DD-ENGINE-FIXTURE" not in str(records) and "02:00:5E:" not in str(records).upper()
+            assert "DD-ENGINE-FIXTURE" not in str(records) and "02:00:5E:" not in str(records).upper() and "Bench Works" not in str(records)
             for line in z.read("SHA256SUMS").decode().splitlines():
                 sha,name=line.split("  ",1)
                 assert hashlib.sha256(z.read(name)).hexdigest()==sha

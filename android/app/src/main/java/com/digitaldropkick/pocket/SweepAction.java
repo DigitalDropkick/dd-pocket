@@ -132,6 +132,7 @@ public final class SweepAction extends Activity {
         }
       case "baseline":
       case "enroll":
+      case "bssid-history":
       case "fields":
         identity(action);
         break;
@@ -459,6 +460,9 @@ public final class SweepAction extends Activity {
                   if (isFinishing()) return;
                   if ("baseline".equals(mode)) {
                     BaselineManager.open(this, row);
+                    finish();
+                  } else if ("bssid-history".equals(mode) && "wifi".equals(AssetRegistry.protocol(src))) {
+                    SavedResultsActivity.bssid(this,row.optString("addr"));
                     finish();
                   } else if ("fields".equals(mode)) {
                     ObservationGuide.show(this, row, this::finish);
