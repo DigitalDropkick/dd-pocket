@@ -56,6 +56,7 @@ public final class SweepProvider extends ContentProvider {
                     .put("native_active", RoundNative.busy(c))
                     .put("report_folder", FieldDashboard.linkedTree(c) != null)
                     .put("root_requested", p.getBoolean("root", false))
+                    .put("lora_quick_start", true)
                     .put("product", BuildConfig.VERSION_NAME);
             EnvironmentState s = EnvironmentEngine.get(c).latest;
             JSONArray points = new JSONArray();

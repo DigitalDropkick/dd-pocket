@@ -5,7 +5,6 @@ import android.app.*;
 import android.bluetooth.*;
 import android.content.*;
 import android.content.pm.PackageManager;
-import android.hardware.usb.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -76,7 +75,7 @@ final class FieldPanel {
             LinearLayout quick=u.card();
             u.label(quick,"Field surveys",20,RfPlot.TEXT);
             Spinner receiverDuration=spinner(quick,"LoRa + GPS duration",HomeReceiver.LABELS,a.pref.getInt("receiver-duration",2));
-            u.actions(quick,"Start LoRa + GPS",()->{HomeReceiver.start(a,receiverDuration.getSelectedItemPosition());refreshHomeSurveys();},
+            u.actions(quick,"Start LoRa + GPS",()->{LoRaSurveyActivity.open(a,true,receiverDuration.getSelectedItemPosition(),true);},
                     "Stop and save LoRa",()->{
                         JSONObject s=a.session();
                         if(s!=null && s.isNull("ended")) a.startService(new Intent(a,ReceiverService.class).setAction("stop").putExtra("sid",s.optString("id")));
@@ -423,112 +422,46 @@ final class FieldPanel {
         return s;
     }
 
-    void grant(UsbDevice d) {
-        UsbManager usb = a.getSystemService(UsbManager.class);
-        if (d == null || usb.hasPermission(d)) return;
-        PendingIntent pi =
-                PendingIntent.getBroadcast(
-                        a,
-                        d.getDeviceId(),
-                        new Intent(a, UsbGrant.class)
-                                .setAction("com.digitaldropkick.pocket.USB_PERMISSION"),
-                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        usb.requestPermission(d, pi);
-    }
-
     void receiver(boolean gpsOnly) {
         if (a.demo) {
             a.controls.legacyLora();
             return;
         }
+        if (!gpsOnly) {
+            LoRaSurveyActivity.open(a, false, -1, true);
+            return;
+        }
         JSONObject current = a.session();
-        if (current != null
-                && current.isNull("ended")
-                && RfEvidence.recent(
-                        RfEvidence.ms(current, "heartbeat"), System.currentTimeMillis(), 30000)) {
+        if (current != null && current.isNull("ended") && RfEvidence.recent(
+                RfEvidence.ms(current, "heartbeat"), System.currentTimeMillis(), 30000)) {
             a.go("LoRa survey");
             a.notice("A receiver survey is active. Its controls are here.");
             return;
         }
-        LinearLayout v = form();
-        List<UsbDevice> devices = ReceiverService.radios(a.getSystemService(UsbManager.class));
-        String[] names = new String[Math.max(1, devices.size())];
-        for (int k = 0; k < devices.size(); k++)
-            names[k] = "DDM1 · Android USB device " + devices.get(k).getDeviceId();
-        if (devices.isEmpty()) names[0] = "Wait for supported DDM1";
-        Spinner radio = gpsOnly ? null : spinner(v, "Receiver", names, 0);
-        String[] lengths = {
-            "30 seconds", "2 minutes", "5 minutes", "15 minutes", "30 minutes", "1 hour"
-        };
-        int[] sec = {30, 120, 300, 900, 1800, 3600};
-        Spinner duration =
-                spinner(v, "Bounded duration", lengths, a.pref.getInt("receiver-duration", 2));
-        EditText antenna = new EditText(a);
-        antenna.setSingleLine();
-        antenna.setContentDescription("Antenna label");
-        antenna.setText(a.pref.getString("receiver-antenna", "mobile"));
-        if (!gpsOnly) {
-            a.ui.label(v, "Antenna / setup label", 14, RfPlot.DIM);
-            v.addView(antenna);
-        }
-        CheckBox gps = new CheckBox(a);
-        gps.setText("Record this receiver’s GPS");
-        gps.setChecked(gpsOnly);
-        gps.setEnabled(!gpsOnly);
-        v.addView(gps);
-        new AlertDialog.Builder(a)
-                .setTitle(gpsOnly ? "Independent GPS survey" : "New LoRa survey")
-                .setView(RegistryForms.scroll(a, v))
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(
-                        "Start survey",
-                        (d, w) -> {
-                            String label = antenna.getText().toString().trim();
-                            if (!label.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,39}")) {
-                                a.notice(
-                                        "Use a 1–40 character antenna label with letters, digits,"
-                                                + " hyphens or underscores.");
-                                return;
-                            }
-                            if (gps.isChecked()
-                                    && !perms(
-                                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                                            Manifest.permission.ACCESS_FINE_LOCATION)) return;
-                            UsbDevice selected =
-                                    radio == null || devices.isEmpty()
-                                            ? null
-                                            : devices.get(radio.getSelectedItemPosition());
-                            int n = duration.getSelectedItemPosition();
-                            a.pref.edit()
-                                    .putInt("receiver-duration", n)
-                                    .putString("receiver-antenna", label)
-                                    .apply();
-                            try {
-                                grant(selected);
-                                a.startForegroundService(
-                                        new Intent(a, ReceiverService.class)
-                                                .setAction("start")
-                                                .putExtra("radio", !gpsOnly)
-                                                .putExtra("gps", gps.isChecked())
-                                                .putExtra("seconds", sec[n])
-                                                .putExtra("antenna", label)
-                                                .putExtra(
-                                                        "device",
-                                                        selected == null
-                                                                ? -1
-                                                                : selected.getDeviceId()));
-                                a.go("LoRa survey");
-                                if (!gpsOnly) MeshWorkspace.open(a);
-                            } catch (RuntimeException e) {
-                                a.notice("Android declined the receiver or USB grant.");
-                            }
-                        })
-                .show();
+        LinearLayout form = form();
+        Spinner duration = spinner(form, "Bounded duration", HomeReceiver.LABELS, a.pref.getInt("receiver-duration", 2));
+        a.ui.label(form, "Record this receiver’s GPS", 14, RfPlot.DIM);
+        new AlertDialog.Builder(a).setTitle("Independent GPS survey").setView(form)
+                .setNegativeButton("Cancel", null).setPositiveButton("Start survey", (d, w) -> {
+                    if (!perms(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) return;
+                    int n = duration.getSelectedItemPosition();
+                    a.pref.edit().putInt("receiver-duration", n).apply();
+                    try {
+                        a.startForegroundService(new Intent(a, ReceiverService.class).setAction("start")
+                                .putExtra("radio", false).putExtra("gps", true).putExtra("seconds", HomeReceiver.SECONDS[n])
+                                .putExtra("antenna", a.pref.getString("receiver-antenna", "mobile")).putExtra("device", -1));
+                        a.go("LoRa survey");
+                    } catch (RuntimeException e) { a.notice("Android declined the GPS survey start."); }
+                }).show();
     }
 
     void receiverAction(String op, JSONObject s) {
         if (!s.optBoolean("native")) {
             a.controls.command(op, s.optString("id"));
+            return;
+        }
+        if (op.equals("authorize")) {
+            LoRaSurveyActivity.reconnect(a, s.optString("id"));
             return;
         }
         new AlertDialog.Builder(a)
@@ -541,19 +474,6 @@ final class FieldPanel {
                                     new Intent(a, ReceiverService.class)
                                             .setAction(op)
                                             .putExtra("sid", s.optString("id"));
-                            if (op.equals("authorize")) {
-                                List<UsbDevice> devices =
-                                        ReceiverService.radios(
-                                                a.getSystemService(UsbManager.class));
-                                if (devices.size() != 1) {
-                                    a.notice(
-                                            "Attach exactly one supported receiver to renew its"
-                                                    + " grant.");
-                                    return;
-                                }
-                                grant(devices.get(0));
-                                i.putExtra("device", devices.get(0).getDeviceId());
-                            }
                             a.startService(i);
                         })
                 .show();

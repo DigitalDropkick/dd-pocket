@@ -52,7 +52,8 @@ def run(old,new):
         assert sql(f'select count(*) from site_survey where ref={h}')=='3'
         assert sql("select count(*) from site_reference")=='9'
     ui(description='Home tab').click(timeout=10);tap('Start LoRa + GPS')
-    assert ui(textContains='Attach the supported USB radio').wait(timeout=10)
+    assert ui(textContains='Android sees no external USB device').wait(timeout=10)
+    tap('Cancel USB request');ui.press('back');assert ui(description='Home tab').wait(timeout=10)
     tap('Start Root Wi-Fi survey');assert ui(text='Start an authorized passive Wi-Fi survey?').wait(timeout=6);tap('Cancel')
     tap('Locations / Baselines');assert ui(text='Select location').wait(timeout=30);tap('Select location');tap('Home')
     assert ui(textMatches='(?i)^Measurements · 615$').wait(timeout=25) or ui(scrollable=True).scroll.to(textMatches='(?i)^Measurements · 615$')

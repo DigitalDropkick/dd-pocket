@@ -1,97 +1,156 @@
 package com.digitaldropkick.pocket;
 
-import android.Manifest;
-import android.app.PendingIntent;
 import android.content.*;
-import android.content.pm.PackageManager;
-import android.hardware.usb.*;
-import android.net.Uri;
+import android.hardware.usb.UsbDevice;
 import android.os.SystemClock;
-import java.util.*;
+import java.util.UUID;
 import org.json.JSONObject;
 
-/** The grant continues one explicit Home request, including through an Activity recreation. */
+/** One explicit survey or reconnect request, shared by Home, receiver tools and Pocket Sweep. */
 final class HomeReceiver {
-    static final int LOCATION = 684;
-    static final String[] LABELS={"30 seconds","2 minutes","5 minutes","15 minutes","30 minutes","1 hour"};
-    static final int[] SECONDS={30,120,300,900,1800,3600};
-    static final String ACTION="com.digitaldropkick.pocket.HOME_RECEIVER_GRANT";
-    static SharedPreferences prefs(Context c){return c.getSharedPreferences("home-receiver",0);}
-    static boolean pending(SharedPreferences p){
-        long age=SystemClock.elapsedRealtime()-p.getLong("elapsed",-1);
-        long wall=System.currentTimeMillis()-p.getLong("wall",0);
-        return p.contains("token") && age>=0 && age<120000 && wall>=0 && wall<120000;
+  static final String[] LABELS = {
+    "30 seconds", "2 minutes", "5 minutes", "15 minutes", "30 minutes", "1 hour"
+  };
+  static final int[] SECONDS = {30, 120, 300, 900, 1800, 3600};
+  static final String ACTION = "com.digitaldropkick.pocket.SURVEY_USB_GRANT";
+  static final long WAIT_MS = 120_000;
+
+  static SharedPreferences prefs(Context c) {
+    return c.getSharedPreferences("home-receiver", 0);
+  }
+
+  static boolean inWindow(long elapsed, long wall) {
+    return elapsed >= 0 && elapsed < WAIT_MS && wall >= 0 && wall < WAIT_MS;
+  }
+
+  static boolean pending(SharedPreferences p) {
+    return p.contains("request")
+        && inWindow(
+            SystemClock.elapsedRealtime() - p.getLong("elapsed", -1),
+            System.currentTimeMillis() - p.getLong("wall", 0));
+  }
+
+  static boolean dispatching(SharedPreferences p) {
+    long age = SystemClock.elapsedRealtime() - p.getLong("dispatchElapsed", -10000);
+    return age >= 0 && age < 8000 && !p.getString("dispatch", "").isEmpty();
+  }
+
+  static void begin(Context c, int preset, String antenna, boolean gps, String session) {
+    SharedPreferences p = prefs(c);
+    if (pending(p) || dispatching(p)) return;
+    p.edit()
+        .remove("attempt")
+        .remove("dispatch")
+        .remove("token")
+        .remove("note")
+        .remove("chosen")
+        .putInt("device", -1)
+        .putString("request", UUID.randomUUID().toString())
+        .putString("sid", session)
+        .putString("antenna", antenna)
+        .putBoolean("gps", gps)
+        .putInt("seconds", SECONDS[preset])
+        .putLong("elapsed", SystemClock.elapsedRealtime())
+        .putLong("wall", System.currentTimeMillis())
+        .commit();
+  }
+
+  static void finish(Context c, String note) {
+    prefs(c)
+        .edit()
+        .remove("request")
+        .remove("attempt")
+        .remove("token")
+        .putString("note", note)
+        .commit();
+  }
+
+  static void forgetAttachment(SharedPreferences p) {
+    p.edit().remove("attempt").putInt("device", -1).commit();
+  }
+
+  static void ask(Context c, ReceiverUsb usb, UsbDevice device) {
+    SharedPreferences p = prefs(c);
+    String attempt = UUID.randomUUID().toString();
+    if (!p.edit().putString("attempt", attempt).putInt("device", device.getDeviceId()).commit())
+      return;
+    try {
+      UsbGrant.request(c, usb.manager, device, ACTION, attempt);
+    } catch (RuntimeException failure) {
+      finish(c, "Android could not open USB permission. Recheck USB and try again.");
     }
-    static void finish(Context c,String note){
-        prefs(c).edit().remove("token").putString("note",note).commit();
+  }
+
+  static void granted(Context c, String attempt) {
+    SharedPreferences p = prefs(c);
+    if (!pending(p) || attempt == null || !attempt.equals(p.getString("attempt", ""))) return;
+    ReceiverUsb usb = new ReceiverUsb(c);
+    UsbDevice d = usb.find(p.getInt("device", -1));
+    if (d == null) {
+      if (p.getBoolean("chosen", false))
+        finish(c, "Selected receiver disconnected. Start again to choose a radio.");
+      else forgetAttachment(p);
+    } else if (!usb.hasGrant(d))
+      finish(c, "USB access declined. Tap Start or Reconnect to ask again.");
+    // Only the visible, resumed survey screen dispatches after checking the actual grant again.
+  }
+
+  static void dispatch(Context c, UsbDevice device) {
+    SharedPreferences p = prefs(c);
+    if (!pending(p)) return;
+    String token = p.getString("request", ""), sid = p.getString("sid", "");
+    Intent i = new Intent(c, ReceiverService.class).putExtra("device", device.getDeviceId());
+    if (sid.isEmpty())
+      i.setAction("start")
+          .putExtra("radio", true)
+          .putExtra("gps", p.getBoolean("gps", false))
+          .putExtra("seconds", p.getInt("seconds", 0))
+          .putExtra("antenna", p.getString("antenna", "mobile"))
+          .putExtra("home_request", token);
+    else i.setAction("authorize").putExtra("sid", sid);
+    if (!p.edit()
+        .remove("request")
+        .remove("attempt")
+        .putString("dispatch", token)
+        .putLong("dispatchElapsed", SystemClock.elapsedRealtime())
+        .putString("note", "Opening USB receiver · waiting for handshake")
+        .commit()) return;
+    try {
+      c.startForegroundService(i);
+    } catch (RuntimeException ex) {
+      p.edit()
+          .remove("dispatch")
+          .putString("note", "Android declined the start. Return to the survey and retry.")
+          .commit();
     }
-    static void start(CommandActivity a,int preset){
-        if(preset<0 || preset>=SECONDS.length) return;
-        SharedPreferences p=prefs(a);
-        if(pending(p))return;
-        if ("Opening USB receiver · waiting for handshake".equals(p.getString("note","")) && System.currentTimeMillis()-p.getLong("dispatched",0)<8000)return;
-        JSONObject current=a.session();
-        if(current!=null && current.isNull("ended")){a.notice("Receiver already running. Use Stop and save.");return;}
-        a.pref.edit().putInt("receiver-duration",preset).apply();
-        UsbManager usb=a.getSystemService(UsbManager.class);
-        List<UsbDevice> devices=ReceiverService.radios(usb);
-        if(devices.size()!=1){finish(a,devices.isEmpty()?"Attach the supported USB radio, then tap Start.":"More than one receiver is attached. Select one in advanced controls.");return;}
-        String token=UUID.randomUUID().toString(),antenna=a.pref.getString("receiver-antenna","mobile");
-        UsbDevice radio=devices.get(0);
-        if(!p.edit().putString("token",token).putString("antenna",antenna)
-                .putInt("device",radio.getDeviceId()).putInt("seconds",SECONDS[preset])
-                .putLong("elapsed",SystemClock.elapsedRealtime()).putLong("wall",System.currentTimeMillis())
-                .putString("note","Preparing receiver").commit())return;
-        if(a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
-            a.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},LOCATION);
-            return;
-        }
-        permission(a);
+  }
+
+  static String status(Context c, JSONObject s) {
+    SharedPreferences p = prefs(c);
+    if (pending(p))
+      return p.contains("attempt")
+          ? "Waiting for Android USB permission"
+          : "Waiting for a USB receiver";
+    if (s == null) return p.getString("note", "Ready to start a LoRa survey");
+    JSONObject h = s.optJSONObject("usb_health"), n = h == null ? null : h.optJSONObject("counts");
+    int fixes = n == null ? 0 : n.optInt("gps_fixes"),
+        fresh = n == null ? 0 : n.optInt("packet_fresh");
+    String text =
+        (s.isNull("ended") ? "Current survey · " : "Last saved survey · ")
+            + s.optString("state", "unknown")
+            + " · "
+            + fresh
+            + " fresh RF packets · "
+            + fixes
+            + " GPS fixes";
+    if (s.isNull("ended") && "listening".equals(s.optString("state"))) {
+      JSONObject last = h == null ? null : h.optJSONObject("last");
+      long heard = last == null ? 0 : RfEvidence.ms(last, "fresh_rf");
+      long now = System.currentTimeMillis();
+      if (fresh == 0) text += " · waiting for first fresh reception";
+      else if (heard > 0 && heard <= now)
+        text += " · last fresh RF " + (now - heard) / 1000 + " s ago";
     }
-    static void permission(Context c){
-        SharedPreferences p=prefs(c);
-        if(!pending(p))return;
-        if(c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
-            finish(c,"GPS permission declined. Allow precise location and retry.");return;
-        }
-        UsbManager usb=c.getSystemService(UsbManager.class);
-        UsbDevice radio=selected(usb,p);
-        if(radio==null){finish(c,"USB radio disconnected. Reconnect and retry.");return;}
-        String token=p.getString("token","");
-        if(usb.hasPermission(radio)){granted(c,token);return;}
-        Intent i=new Intent(c,UsbGrant.class).setAction(ACTION).setData(new Uri.Builder()
-                .scheme("dd-pocket-home").authority("usb").appendPath(token).build());
-        p.edit().putString("note","Waiting for USB permission").apply();
-        try{usb.requestPermission(radio,PendingIntent.getBroadcast(c,0,i,PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_IMMUTABLE));}
-        catch(RuntimeException ex){finish(c,"Android could not request USB access. Reconnect and retry.");}
-    }
-    private static UsbDevice selected(UsbManager m,SharedPreferences p){
-        for(UsbDevice d:ReceiverService.radios(m)) if(d.getDeviceId()==p.getInt("device",-1))return d;
-        return null;
-    }
-    static synchronized void granted(Context c,String token){
-        SharedPreferences p=prefs(c);
-        if(!pending(p)||token==null||!token.equals(p.getString("token","")))return;
-        UsbManager usb=c.getSystemService(UsbManager.class);UsbDevice d=selected(usb,p);
-        if(d==null||!usb.hasPermission(d)){finish(c,"USB permission declined or radio disconnected. Tap Start to retry.");return;}
-        Intent start=new Intent(c,ReceiverService.class).setAction("start").putExtra("radio",true).putExtra("gps",true)
-                .putExtra("device",d.getDeviceId()).putExtra("seconds",p.getInt("seconds",0))
-                .putExtra("antenna",p.getString("antenna","mobile")).putExtra("home_request",token);
-        p.edit().putLong("dispatched",System.currentTimeMillis()).apply();
-        finish(c,"Opening USB receiver · waiting for handshake");
-        try{c.startForegroundService(start);}catch(RuntimeException ex){finish(c,"Android declined the start. Return to Home and retry.");}
-    }
-    static String status(Context c,JSONObject s){
-        SharedPreferences p=prefs(c);
-        if(p.contains("token"))return pending(p)?p.getString("note","Waiting for permission"):"Start request expired. Tap Start to retry.";
-        if(s==null)return p.getString("note","Ready to start a receiver survey");
-        String note=p.getString("note","");
-        if(s.isNull("ended")||note.isEmpty()||RfEvidence.ms(s,"ended")>=p.getLong("wall",0)){
-            JSONObject h=s.optJSONObject("usb_health"), n=h==null?null:h.optJSONObject("counts");
-            int fixes=n==null?0:n.optInt("gps_fixes"),fresh=n==null?0:n.optInt("packet_fresh");
-            return "USB · "+s.optString("state","unknown")+"  ·  GPS "+fixes+" fixes  ·  "+fresh+" fresh RF packets"
-                    +(s.isNull("ended")&&fresh==0?"\nWaiting for first fresh reception":"");
-        }
-        return note;
-    }
+    return text;
+  }
 }

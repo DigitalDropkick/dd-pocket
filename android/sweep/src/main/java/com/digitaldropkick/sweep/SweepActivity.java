@@ -163,6 +163,11 @@ public final class SweepActivity extends Activity {
     control = button(controls, "Start collection", this::toggle, true);
     control.setEnabled(false);
     button(controls, "Settings", () -> action("settings", null), false);
+    button(pageView, "LoRa survey", () -> {
+      if (state.optBoolean("lora_quick_start")) action("lora", null);
+      else if (!canRead) alert("Recorder access", "Waiting for DD Pocket. Check that both apps are installed with the same owner certificate.");
+      else alert("Update DD Pocket", "LoRa quick start requires DD Pocket RC4.30 or later.");
+    }, false);
     tabs = strip(pageView);
     for (String p : new String[] {"Live", "Readings", "Saved", "Baselines"})
       button(
@@ -213,7 +218,7 @@ public final class SweepActivity extends Activity {
     } catch (RuntimeException e) {
       alert(
           "Recorder access",
-          "Install Pocket RC4.29 and Sweep signed with the same owner certificate.");
+          "Install Pocket and Sweep signed with the same owner certificate.");
     }
   }
 

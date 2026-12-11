@@ -14,13 +14,9 @@ sign_one() {
     [[ $sum =~ ^[0-9a-f]{64}$ ]]
     if [[ -f $out ]]; then
         bash ./verify-apk.sh signed "$out" "$pin" "$code" "$in"
-    elif [[ $package == com.digitaldropkick.pocket.internal && -f ../DD-Pocket-Sweep-Owner-Kit/$out ]]; then
-        bash ./verify-apk.sh signed "../DD-Pocket-Sweep-Owner-Kit/$out" "$pin" "$code" "$in"
-        cp -n -- "../DD-Pocket-Sweep-Owner-Kit/$out" "$out"
-        bash ./verify-apk.sh signed "$out" "$pin" "$code" "$in"
     else
         bash ./sign-local.sh "$in" "$sum" "$pin" "$out"
     fi
 }
-sign_one DD-Pocket-0.6.0-rc4.29 42 com.digitaldropkick.pocket.internal
-sign_one Pocket-Sweep-0.1.1 2 com.digitaldropkick.pocket.sweep
+sign_one DD-Pocket-0.6.0-rc4.30 43 com.digitaldropkick.pocket.internal
+sign_one Pocket-Sweep-0.2.0 3 com.digitaldropkick.pocket.sweep

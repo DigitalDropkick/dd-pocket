@@ -64,7 +64,7 @@ final class RoundControls {
         boolean preferRoot=p.getBoolean("root",ReceiverPlace.selected(a)!=null);
         CheckBox gps=choice(f,"Record receiver GPS",preferRoot || p.getBoolean("roundGps",false));
         UsbManager manager=a.getSystemService(UsbManager.class);
-        List<UsbDevice> radios=manager==null?Collections.emptyList():ReceiverService.radios(manager);
+        List<UsbDevice> radios=new ArrayList<>(new ReceiverUsb(a).radios);
         List<String> choices=new ArrayList<>();choices.add("Off");
         for(UsbDevice usb:radios)choices.add("USB receiver "+usb.getDeviceId()+(manager.hasPermission(usb)?" · authorized":" · needs permission"));
         if(radios.isEmpty())choices.add("Requested · no USB receiver attached");
@@ -129,18 +129,27 @@ final class RoundControls {
             if(!radios.isEmpty() && deviceChoice>radios.size()){radio.performClick();return;}
             boolean usbRequested=deviceChoice>0;
             UsbDevice selected=usbRequested && !radios.isEmpty()?radios.get(deviceChoice-1):null;
-            if(usbRequested && radios.isEmpty() && !ReceiverService.radios(manager).isEmpty()){
-                RegistryForms.error(a,"A receiver was attached. Reopen cycle settings to select it.");return;
-            }
-            if(selected!=null && !ReceiverService.radios(manager).contains(selected)){
-                RegistryForms.error(a,"The selected USB receiver was disconnected. Reopen the cycle settings to refresh receivers.");return;
+            if(usbRequested){
+                ReceiverUsb live=new ReceiverUsb(a);
+                if(selected!=null) selected=live.find(selected.getDeviceId());
+                if(selected==null && radios.isEmpty() && live.radios.size()==1)selected=live.radios.get(0);
+                if(selected==null && (!radios.isEmpty() || live.radios.size()>1)){
+                    radios.clear();radios.addAll(live.radios);
+                    choices.clear();choices.add("Off");
+                    for(UsbDevice device:radios)choices.add("USB receiver "+device.getDeviceId());
+                    if(radios.isEmpty())choices.add("Requested · no USB receiver attached");
+                    radio.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,choices));
+                    radio.setSelection(0);
+                    presetStatus.setText(live.status()+" Review the LoRa receiver selection, then start the cycle.");
+                    return;
+                }
             }
             if(selected!=null && !manager.hasPermission(selected)){
                 try {
                     UsbGrant.request(a,manager,selected);
                     presetStatus.setText("Approve Android’s USB prompt, then tap Start cycle again.");
                 } catch(RuntimeException unavailable) {
-                    presetStatus.setText("USB receiver unavailable. Reopen the cycle after attaching the radio.");
+                    presetStatus.setText("Android could not request USB access. Recheck the receiver and tap Start cycle again.");
                 }
                 return;
             }

@@ -117,7 +117,7 @@ public final class ReceiverService extends Service {
         ArrayList<UsbDevice> list = new ArrayList<>();
         if (manager != null)
             for (UsbDevice d : manager.getDeviceList().values())
-                if (d.getVendorId() == VID && d.getProductId() == PID) list.add(d);
+                if (ReceiverUsb.supported(d.getVendorId(), d.getProductId())) list.add(d);
         list.sort(Comparator.comparingInt(UsbDevice::getDeviceId));
         return list;
     }
@@ -152,7 +152,8 @@ public final class ReceiverService extends Service {
                 PendingIntent.getActivity(
                         this,
                         0,
-                        new Intent(this, CommandActivity.class),
+                        new Intent(this, session != null && session.optBoolean("radio", true)
+                                ? LoRaSurveyActivity.class : CommandActivity.class),
                         PendingIntent.FLAG_IMMUTABLE);
         Notification n =
                 new Notification.Builder(this, CHANNEL)

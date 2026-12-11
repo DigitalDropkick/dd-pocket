@@ -80,10 +80,7 @@ public final class MeshWorkspace extends Activity {
                         live,
                         "Start LoRa survey",
                         false,
-                        () ->
-                                startActivity(
-                                        new Intent(this, CommandActivity.class)
-                                                .putExtra("mesh_controls", true)));
+                        () -> LoRaSurveyActivity.open(this, false, -1, true));
         recordingPanel = new RecordingPanel(this, ui.body, false);
         ui.section(ui.body, "Packet history");
         LinearLayout controls = ui.panel(ui.body);

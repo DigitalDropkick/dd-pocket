@@ -115,20 +115,12 @@ def run(apk, pictures):
     open_workspace()
     click("Start LoRa survey")
     click("Start survey")
-    wait_for(lambda: ui(textContains="Native USB ·").exists)
-    assert ui(textContains="0 packet deliveries").exists
-    assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL") == "1"
-    assert ui(textContains="Waiting for a measured incoming RF packet").exists
-    shell("input","keyevent","KEYCODE_BACK")
-    # The live service can refresh this page while Android is returning from the sweep.
-    for attempt in range(3):
-        click("Stop survey")
-        if ui(text="stop receiver survey?").wait(timeout=4):
-            break
-    assert ui(text="stop receiver survey?").exists
-    ui(resourceId="android:id/button1").click(timeout=5)
-    wait_for(lambda:sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL") == "0")
-    print("The normal start form opened the live sweep. A real Android foreground service stayed active with no USB radio and stopped from its GUI.",flush=True)
+    assert ui(textContains="Android sees no external USB device").wait(timeout=8)
+    assert ui(textContains="Waiting for a USB receiver").wait(timeout=8)
+    assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL") == "0"
+    click("Cancel USB request")
+    assert ui(text="USB request canceled.").wait(timeout=6)
+    print("The mesh workspace opened the receiver controls, waited for real USB and canceled without creating an empty recording.",flush=True)
     shell("am","force-stop",pkg)
     launch()
     assert ui(description="Inventory tab").wait(timeout=12)

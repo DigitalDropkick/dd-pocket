@@ -91,13 +91,13 @@ jobs:
           product=$DD_POCKET_PRODUCT_COMMIT
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 42
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 43
           printf '%s\n' "source_commit=$GITHUB_SHA" "product_commit=$product" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
           sha256sum "$apk" > SHA256SUMS
           cd "$GITHUB_WORKSPACE/android/sweep/build/outputs/apk/release"
           apk=sweep-release-unsigned.apk
-          DD_POCKET_SIGN_PACKAGE=com.digitaldropkick.pocket.sweep ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 2
+          DD_POCKET_SIGN_PACKAGE=com.digitaldropkick.pocket.sweep ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 3
           sha256sum "$apk" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
@@ -197,4 +197,5 @@ jobs:
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/migration.py "$RUNNER_TEMP/identity-checkpoint/android/app/build/outputs/apk/debug/app-debug.apk" android/app/build/outputs/apk/debug/app-debug.apk 13
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/release_gui.py android/app/build/outputs/apk/debug/app-debug.apk
           adb -s "$ANDROID_SERIAL" install -r android/sweep/build/outputs/apk/debug/sweep-debug.apk
+          "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/lora_quick_start.py
           "$RUNNER_TEMP/ddp-ui/bin/python" tests/e2e/sweep_gui.py

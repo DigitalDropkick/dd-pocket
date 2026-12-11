@@ -593,14 +593,14 @@ features:
   - id: "usb"
     profile: "mesh"
     purpose: "Discover DDM1, grant USB, own one CDC session and verify handshake and firmware"
-    entry_points: ["Home → LoRa USB → Start survey"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshWire.java"]
-    automated: ["tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py"]
-    emulator: "pass · tests/mesh_camera_inventory_emulator.py · December 6 Acer synthetic run"
-    physical: "Signed RC4.16 DDM1 permission and CDC handshake opened a listening segment, 131 frames and 25353 bytes."
-    evidence: ["docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
+    entry_points: ["Pocket Home → Start LoRa + GPS", "Pocket Sweep → LoRa survey", "LoRa intelligence → Survey controls"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/LoRaSurveyActivity.java","android/app/src/main/java/com/digitaldropkick/pocket/ReceiverUsb.java","android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java","android/app/src/main/java/com/digitaldropkick/pocket/UsbGrant.java","android/app/src/main/java/com/digitaldropkick/pocket/MeshWire.java"]
+    automated: ["tests/e2e/lora_quick_start.py","android/app/src/test/java/com/digitaldropkick/pocket/ReceiverUsbTest.java","tests/field_lora.py","tests/mesh_wire_fixtures.py","tests/mesh_camera_inventory_emulator.py"]
+    emulator: "partial · API 33 ran both quick starts, recheck, rotation, cancellation, background return and the real two-minute timeout. No physical USB device is available on the AVD."
+    physical: "partial · signed RC4.16 previously opened CDC and received 131 frames. RC4.29 reports no attached DDM1 during the owner’s two reconnections. RC4.30 awaits an owner-signed handset acceptance."
+    evidence: ["docs/validation/lora-survey-start.md","docs/rc4/live-mesh-camera.md","docs/ENGINEERING_LOG.md","DEVICE.md"]
     limitations: "Acceptance covers only the steps and build recorded in evidence. Full signed-candidate repeat is outstanding."
-    status: "hardware-pass"
+    status: "partial"
   - id: "session"
     profile: "mesh"
     purpose: "Bound survey with antenna label, pause, resume, stop and save; retain logical session across disconnect"

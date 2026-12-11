@@ -179,11 +179,6 @@ public final class CommandActivity extends Activity {
         }
     }
 
-    @Override public void onRequestPermissionsResult(int code,String[] perms,int[] grants) {
-        super.onRequestPermissionsResult(code,perms,grants);
-        if(code==HomeReceiver.LOCATION) HomeReceiver.permission(this);
-    }
-
     void refresh() {
         if (!demo && "Home".equals(page)) panel.refreshHomeSurveys();
         controls.results();
@@ -941,7 +936,7 @@ public final class CommandActivity extends Activity {
             if (Arrays.asList("awaiting_usb", "disconnected").contains(s.optString("state")))
                 ui.actions(
                         c,
-                        "Request USB grant",
+                        "Reconnect receiver",
                         () -> panel.receiverAction("authorize", s),
                         null,
                         null);

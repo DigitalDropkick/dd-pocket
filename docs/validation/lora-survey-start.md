@@ -1,0 +1,22 @@
+# Starting a LoRa survey with DDM1
+
+Pocket Sweep has a **LoRa survey** button below Start collection. Pocket Home has **Start LoRa + GPS** beside the duration selector. Either button opens the same Pocket receiver controls and starts a two-minute wait for a supported radio. The survey duration begins when Android grants access and Pocket starts its recorder. The LoRa workspace also opens these controls for setting a duration or antenna label and choosing GPS before starting.
+
+1. Power DDM1 and connect it to the OnePlus USB data port. The app also handles attachment after tapping the shortcut. The receiver screen shows what Android currently enumerates. Use **Recheck USB** at any time.
+2. Tap **Allow** on Android’s USB request when it appears. For optional receiver GPS, allow precise location or switch off **Record receiver GPS** and retry. If more than one supported radio is attached, choose one. The receiver asks for its configuration handshake and reports **listening** only after matching the response and radio identity.
+3. Watch the fresh RF count. An idle radio can remain listening with zero fresh packets. Open **Live readings and history** for the existing packet charts. **Stop and save** seals the standalone survey. A receiver owned by a collection cycle links its status to that cycle and leaves stop control with its owner.
+4. If DDM1 drops out during a survey, use **Reconnect receiver** and approve access to the new USB attachment. Pocket keeps the original run ID and checks the radio’s node identity at handshake. The original session deadline still applies. The receiver notification reopens its controls while LoRa is recording.
+
+The documented receiver USB descriptor is `239a:8029`. A different descriptor stays visible for diagnosis. Devices with matching interfaces but an unvalidated product ID are ineligible for this CDC driver. An empty Android host list means the app has no USB device to present to the permission dialog. Phone USB power and a port reporting host mode are useful diagnostic evidence. Neither establishes that USB data enumeration succeeded. There is no root or Termux prerequisite for this survey. [Android USB host documentation](https://developer.android.com/develop/connectivity/usb/host)
+
+## Field diagnosis on the installed predecessor
+
+The owner reported repeated reattachments during a trip. Source review reproduced three distinct UX problems. Home discarded a start made before enumeration. The old LoRa form kept the device list from when it opened, and allowed a timed receiver run to begin without a USB grant or an attached device. In Pocket Sweep an Android grant for an all-interface cycle required another Start tap. The previous picker in the mixed cycle also required reopening the form after hotplug. The single-radio shortcut, the all-interface cycle and the passive awareness listener retain distinct collection choices.
+
+On December 10 the owner connected DDM1 twice with the OnePlus on RC4.29 code 42. Read-only Tailscale diagnostics found the handset change from USB device/sink to host/source. USB data was enabled. The kernel listed only its dummy root hub (`1d6b:0002`), the Android host manager had no attached peripheral and its connection history did not grow. Four earlier attachments in that history had DDM1’s expected descriptor. This establishes the field failure before application permission on these checks. The radio, cable, port and phone host-controller path still require isolation. The vendor OTG switch read zero on this build, while the port reported host. The owner has no exposed OTG menu. This reading does not establish the cause. No phone USB role or setting was changed remotely.
+
+## Controlled physical acceptance
+
+- Use the same DDM1 and individual cable on the Acer as a reference. `lsusb -d 239a:8029` checks the descriptor without claiming the radio. Compare with Pocket’s fresh USB status after reconnecting to the OnePlus.
+- With the owner-signed update, start a short survey from Home or Sweep. Observe Android consent, **listening**, and one fresh incoming packet from a second owned radio. Compare the fresh count with the live chart. Cached and locally generated packets retain their existing classifications.
+- During a longer bounded run unplug the receiver, reconnect it, and approve again. Check the same session ID and an additional USB segment. Stop and save, then reopen the original survey. Record any gap or insufficient reception. A physical Android permission/handshake on the new build remains open until witnessed.

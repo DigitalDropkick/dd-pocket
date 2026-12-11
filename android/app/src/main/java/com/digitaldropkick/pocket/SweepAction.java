@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.hardware.usb.*;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.widget.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -19,11 +20,78 @@ public final class SweepAction extends Activity {
   private SharedPreferences settings;
   private boolean starting;
   private int radioId = -1;
+  private int awaitingUsb = -1;
+  private long grantDeadline;
+  private String attempt = "";
+  private SharedPreferences consent;
+
+  private void clearGrant() {
+    awaitingUsb = -1;
+    if (attempt.equals(consent.getString("pending", "")))
+      consent.edit().remove("pending").remove("returned").apply();
+    attempt = "";
+  }
+
+  private void waiting() {
+    PocketUi ui = new PocketUi(this, "USB permission", this::finish);
+    ui.info(
+        ui.body,
+        "Waiting for Android to allow the selected LoRa receiver. The collection settings will"
+            + " resume here.");
+    ui.button(ui.body, "Cancel request", false, this::finish);
+  }
+
+  private boolean visible;
+  private final Runnable checkGrant = this::checkGrant;
+
+  private void checkGrant() {
+    if (!visible || awaitingUsb < 0) return;
+    ReceiverUsb usb = new ReceiverUsb(this);
+    UsbDevice device = usb.find(awaitingUsb);
+    if (SystemClock.elapsedRealtime() >= grantDeadline
+        || !attempt.equals(consent.getString("pending", ""))) {
+      clearGrant();
+      message("USB request ended. Tap Start collection to retry.");
+    } else if (device != null && usb.hasGrant(device)) {
+      clearGrant();
+      prepare();
+    } else if (device == null || attempt.equals(consent.getString("returned", ""))) {
+      clearGrant();
+      message(
+          device == null
+              ? usb.status()
+              : "USB access was not granted. Tap Start collection to retry.");
+    } else getWindow().getDecorView().postDelayed(checkGrant, 400);
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    visible = true;
+    checkGrant();
+  }
+
+  @Override
+  protected void onPause() {
+    visible = false;
+    getWindow().getDecorView().removeCallbacks(checkGrant);
+    super.onPause();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putInt("awaitingUsb", awaitingUsb);
+    state.putLong("grantDeadline", grantDeadline);
+    state.putInt("radioId", radioId);
+    state.putString("attempt", attempt);
+  }
 
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
     settings = getSharedPreferences("sweep-options", 0);
+    consent = getSharedPreferences("sweep-usb-consent", 0);
     ledger = new RfLedger(this, false);
     String action = getIntent().getStringExtra("operation");
     if (action == null) {
@@ -31,9 +99,20 @@ public final class SweepAction extends Activity {
       return;
     }
     switch (action) {
+      case "lora":
+        LoRaSurveyActivity.open(this, true, -1, true);
+        finish();
+        break;
       case "start":
         starting = true;
-        permissions();
+        if (state != null) {
+          awaitingUsb = state.getInt("awaitingUsb", -1);
+          grantDeadline = state.getLong("grantDeadline", 0);
+          radioId = state.getInt("radioId", -1);
+          attempt = state.getString("attempt", "");
+        }
+        if (awaitingUsb < 0) permissions();
+        else waiting();
         break;
       case "settings":
         options();
@@ -262,9 +341,12 @@ public final class SweepAction extends Activity {
               + " restore.");
       return;
     }
-    UsbManager manager = getSystemService(UsbManager.class);
-    List<UsbDevice> devices =
-        manager == null ? Collections.emptyList() : ReceiverService.radios(manager);
+    ReceiverUsb usb = new ReceiverUsb(this);
+    List<UsbDevice> devices = usb.radios;
+    if (settings.getBoolean("usb", true) && radioId >= 0 && usb.find(radioId) == null) {
+      message("Selected receiver disconnected. " + usb.status());
+      return;
+    }
     if (settings.getBoolean("usb", true) && devices.size() > 1 && radioId < 0) {
       String[] names =
           devices.stream()
@@ -286,9 +368,19 @@ public final class SweepAction extends Activity {
     if (settings.getBoolean("usb", true))
       for (UsbDevice device : devices)
         if (devices.size() == 1 || device.getDeviceId() == radioId) selected = device;
-    if (selected != null && !manager.hasPermission(selected)) {
-      UsbGrant.request(this, manager, selected);
-      message("Approve the Android USB prompt, then tap Start collection again.");
+    if (selected != null && !usb.hasGrant(selected)) {
+      radioId = awaitingUsb = selected.getDeviceId();
+      grantDeadline = SystemClock.elapsedRealtime() + HomeReceiver.WAIT_MS;
+      attempt = UUID.randomUUID().toString();
+      consent.edit().putString("pending", attempt).remove("returned").apply();
+      waiting();
+      try {
+        UsbGrant.request(this, usb.manager, selected, UsbGrant.CYCLE, attempt);
+        getWindow().getDecorView().postDelayed(checkGrant, 400);
+      } catch (RuntimeException failure) {
+        clearGrant();
+        message("Android could not request USB permission. " + new ReceiverUsb(this).status());
+      }
       return;
     }
     Intent request =
@@ -388,6 +480,7 @@ public final class SweepAction extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (isFinishing() && awaitingUsb >= 0) clearGrant();
     worker.execute(ledger::close);
     worker.shutdown();
     super.onDestroy();
