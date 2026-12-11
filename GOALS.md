@@ -1,5 +1,9 @@
 # DD Pocket goals
 
+## Passive Wi-Fi evidence
+
+Let the operator move from a live BSSID reading to a retained original frame, examine its public fields and unknown bytes, and add a later targeted listen to the same address history. Keep transmitter claims, receiver measurements, prefix registration and operator-verified ownership independently attributable. [Operator workflow](docs/validation/passive-bssid-evidence.md)
+
 ## Current operator goal
 
 One Home baseline across all verified source references, one Home action per field recorder, and read-only Pocket evidence inside the existing private MeshDeck Observatory.

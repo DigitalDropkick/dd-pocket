@@ -1,5 +1,9 @@
 # DD Pocket field acceptance
 
+## RC4.31 owner acceptance
+
+Complete the current run and its recovery. Owner-sign the two reproducible APKs, install them in place with a verified backup and the matched Termux tools. Start a short sweep on an owned AP, drill into a live and a saved BSSID, and verify an original frame against the exported PCAP. Repeat on a targeted channel hold, reopen the cumulative history and check a cancellation and recovery. Record the actual driver fields and recurring undecoded elements before expanding interpretation. [Test procedure](docs/validation/passive-bssid-evidence.md)
+
 ## LoRa survey acceptance · RC4.30
 
 Both owner-signed updates, backup and physical missing-device/recheck/cancel check are complete. Confirm the radio and the same cable enumerate on the Acer, then check the OnePlus. Use a 30-second Pocket Sweep LoRa survey for permission, handshake and one controlled incoming RF packet when DDM1 is visible. Use a longer run for a supervised unplug, reconnect and stop. Verify the original receiver session ID, distinct segments, GPS if enabled, fresh reception and saved export. [Operator procedure](docs/validation/lora-survey-start.md)

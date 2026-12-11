@@ -1207,6 +1207,18 @@ features:
     limitations: "Each stage waits for positive operator confirmation. Reception gaps, quiet radios, cached results and randomized advertising identities limit identification. Alert delivery follows system settings."
     status: "partial"
 
+  - id: wifi.passive-bssid-evidence
+    profile: native
+    purpose: "Retain broadcast beacon frames and decode their public clues live and across exact-BSSID history."
+    entry_points: ["Home → Root Wi-Fi survey", "Live → Wi-Fi networks and clients → Advertising Wi-Fi", "Evidence → Root Wi-Fi surveys → Analyze BSSID history", "Sweep → Radar or Readings"]
+    implementation: ["scripts/dd_wifi_frames.py","scripts/dd_wifi_prefixes.tsv.gz","scripts/dd_beacon.py","scripts/dd_beacon_dwell.py","scripts/dd_wifi_hold.py","scripts/monreport","scripts/monpcap","scripts/dd-pocket-results","android/app/src/main/java/com/digitaldropkick/pocket/BeaconJournal.java","android/app/src/main/java/com/digitaldropkick/pocket/WifiRoles.java"]
+    automated: ["tests/e2e/test_beacon_context.py","tests/e2e/test_beacon_dwell.py","tests/beacon_journal_emulator.py","tests/e2e/beacon_details_emulator.py","android/app/src/test/java/com/digitaldropkick/pocket/CollectionEvidenceTest.java"]
+    emulator: "pass · API 33 synthetic beacons live, saved history, original-frame inspector, channel-hold form and restart"
+    physical: "pending · an existing operator-started survey uses the preceding installation"
+    evidence: ["docs/validation/passive-bssid-evidence.md","DEVICE.md"]
+    limitations: "A beacon may omit product claims and a prefix identifies the registrant. Previous text-only surveys retain only their original fields."
+    status: partial
+
   - id: wifi.transmitter-roles
     profile: native
     purpose: "Distinguish advertising radios, directly heard clients and timestamped access-point station records on an authorized channel."

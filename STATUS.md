@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## December 11 · RC4.31 passive beacon evidence
+
+Pocket code 44 and Sweep 0.2.1 code 4, product `44a1f35415c48dc699d0244cfa89d05318a492d4`. Native sweeps retain public beacon bytes before live decoding. Saved BSSID history combines original frames, targeted listens, archived PCAPs and retained legacy measurements. The original-frame inspector explains available fields, displays unknown bytes and supports paged review. A new matched backend is required (`bf8dc93dd188d81f2db373604a6d9489381450b0885881f7cf5ac4915a21f2bb`). Schema 13, signing identities and the existing radio recovery paths are preserved.
+
+Both unsigned APKs reproduced byte for byte from an independent clean source archive. Pocket SHA-256 is `fa7367793b1a80a825ad4ce6dd73eb32fde1b62e919358edba4e50235f17a253`. Sweep SHA-256 is `1e2a2933d1d38ee36f785aa0a97fd76c7505ba5bf99a56147cb5acd218c554ca`. The owner kit includes a host-verified Termux install archive with SHA-256 `5638d852921b258649da9fae0339e1cdc5a8f4e65e28198b3f750861dadcf3f8`. Physical acceptance and owner installation are pending. [Workflow and validation](docs/validation/passive-bssid-evidence.md)
+
 ## December 10 · LoRa survey quick start
 
 Candidate `c105839069be10344e17ee3fe5778a35243a8095` builds Pocket RC4.30 (43) and Sweep 0.2.0 (3). A fresh Git archive reproduced both unsigned APKs. SHA-256 `5034b9a6b31e1e04af24c8946559597da416500b8f741d1b052c6217562a45c4` identifies Pocket. `ae58acde9b193404454c7955b7e135975f6b1d829319cff0b0ba28c9551bf219` identifies Sweep. Both passed package, version, alignment and unsigned-APK verification. The matched backend fingerprint is `7bac666c92b8600e96f95d9792ea64eb490bbde5dc3e194ba9de9b966441c66c`. The new Android flow requires no backend installation or schema migration.

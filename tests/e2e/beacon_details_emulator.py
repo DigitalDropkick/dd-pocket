@@ -76,7 +76,8 @@ def main():
     assert ui(textContains="IE 250 · Unrecognized element").wait(timeout=6)
     assert ui(textContains="7b4e").exists and ui(textContains="Frame SHA-256").exists
     ui.press("back")
-    if not ui(textMatches="(?i)Listen on this channel").exists:
+    listen=ui(textMatches="(?i)Listen on this channel")
+    if not listen.wait(timeout=.5) and not ui(scrollable=True).scroll.to(textMatches="(?i)Listen on this channel"):
         tap(folder.name+"/2412.beacons.pcap")
     tap("Listen on this channel")
     assert ui(text="Start channel hold").wait(timeout=8)

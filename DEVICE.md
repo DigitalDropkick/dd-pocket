@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 11 · Passive beacon candidate
+
+RC4.31 has not undergone OnePlus physical acceptance. The owner reported a two-minute-per-channel root survey on the preceding installation. No hardware operation was performed for this release. Finish or stop the earlier run locally, wait for its managed recovery and preserve it. After signing, use an idle OnePlus with a verified private backup to check actual radiotap fields, saved frame bytes, targeted hold, cold readback, partial capture, managed restoration and export integrity. Record any vendor-specific elements that need new documented decoders. [Handset acceptance](docs/validation/passive-bssid-evidence.md)
+
 ## December 10 · RC4.30 installed and LoRa quick start exercised
 
 An idle preflight found zero open field or receiver recordings and no active native guard. A new SQLite online backup passed integrity checks on the OnePlus. Its private files and preferences archive matched a second read. Pocket RC4.30 code 43 and Sweep 0.2.0 code 3 matched the owner’s signing identity and reviewed unsigned contents. Their installed APK digests matched the signed files (`96e8433d03af87967d51c4da82f4b1d9b37bb05bedcd9f38a3f321b869f31f5c` and `efd844eb0067a8a190fc0eae956f0744a7aa186e732dd744e93022f290ba545f` respectively). Both original installation times, schema 13 and matching backend were verified. Before opening the UI, all 26 table counts matched the backup. A second comparison matched every original row by key and every field against the verified backup. All 1,290,157 original rows matched, including 610,851 observations. SQLite integrity passed.

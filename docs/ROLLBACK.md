@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.31 passive evidence
+
+Earlier RC4.30 checkpoint `e87bfde48fbd5f19240ee2367484908df77c56af`, product `c105839069be10344e17ee3fe5778a35243a8095`, Pocket code 43, Sweep code 3, schema 13, backend `7bac666c92b8600e96f95d9792ea64eb490bbde5dc3e194ba9de9b966441c66c`. Keep the full private backup and previous signed kit. To return after installing code 44/4, rebuild the earlier product with codes at least 45/5, update both verifier pins and sign privately with the same identity. Apply the earlier matched backend with the normal installer when the instrument is idle. Keep every original PCAP and new survey for later reanalysis. [Verification and operator procedure](validation/passive-bssid-evidence.md)
+
 ## Pocket RC4.30 and Sweep 0.2.0
 
 The previous release is Pocket RC4.29 code 42 with Sweep 0.1.1 code 2. Retain their owner-signed Desktop kit, verified private data backup, and production application IDs. Both releases use RF schema 13 and the same Termux backend fingerprint. Preserve the current run and exports. Before installing, verify the new packages against the public signer and reviewed unsigned files and verify an idle, consistent owner backup. For a rollback after installation build checkpoint `40e5062361422b9bc7922fb7dd862913c89e2e44` with recorder code at least 44 and companion code at least 4, update version pins under `release`, sign privately, and update in place. Recheck recording and registry counts. [Acceptance record](validation/lora-survey-start.md)

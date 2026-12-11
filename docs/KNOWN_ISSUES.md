@@ -1,5 +1,9 @@
 # Known issues and validation limits
 
+## Beacon field and hardware coverage
+
+An earlier text-only sweep can retain an SSID, frequency and signal while lacking the bytes needed to recover a product or security element. New RC4.31 captures preserve the original beacon; actual OnePlus driver field availability, sustained storage growth and recovery under load remain physical acceptance items. Vendor-defined bytes can have undocumented meanings. A supplied prefix or self-reported product string requires separate confirmation before registry enrollment. [Evidence limits](validation/passive-bssid-evidence.md)
+
 ## OnePlus USB enumeration before LoRa permission
 
 With the owner-confirmed radio attached, RC4.29 had two physical checks where the OnePlus reported host mode and no external USB descriptor. The same phone’s retained history contained four attachments of the validated DDM1 model. RC4.30 makes this situation observable and keeps the survey pending until permission or timeout. The phone, cable and radio data path still needs a successful enumeration. Current-build USB prompt, handshake, fresh reception and same-radio reconnection remain open physical tests. [Diagnosis](validation/lora-survey-start.md)

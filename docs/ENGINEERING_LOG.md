@@ -1,5 +1,12 @@
 # Engineering log
 
+## December 11 · Retained Wi-Fi beacon evidence
+
+The earlier root sweep stored tcpdump’s one-line summary and the saved AP row lacked a route back to original bytes. A passive channel hold and an offline radiotap reader already existed. Product commits `bef2bad` and `c5ef7d9` added original beacon PCAPs, live byte-offset cursors and a second exact-BSSID decode across saved sources. `73a4ec5` integrated the history and supervised follow-up into both existing applications. `44a1f35415c48dc699d0244cfa89d05318a492d4` added a paged, read-only frame inspector with per-frame digests, interpreted fields and original bytes for opaque, repeated and truncated elements. The frame reader only accepts a generated capture key, an exact BSSID and a numeric byte cursor. The matching Termux tool identifier is `bf8dc93dd188d81f2db373604a6d9489381450b0885881f7cf5ac4915a21f2bb`.
+
+The 137 Android unit tests and 37 Python discovery tests passed. The advanced Wi-Fi and saved-results suites each passed 9 tests, native streaming passed 7, and simulated recovery passed cancellation, process death and failed association/IP checks. Android lint completed with 302 Pocket warnings and 16 Sweep warnings. The API 33 emulator opened a saved hidden BSSID, displayed its model clue, read an original frame's unknown bytes and SHA-256, and opened the supervised channel hold. A separate live emulator test reconciled all 1,080 raw offsets after restart and verified the sanitized export. All radio input for these tests was synthetic. The OnePlus was left available for the owner's survey. [Acceptance and evidence limits](validation/passive-bssid-evidence.md) · [Candidate hashes](../STATUS.md)
+
+
 ## December 10 · LoRa survey entry and consent
 
 Product `c105839069be10344e17ee3fe5778a35243a8095` extends the receiver after checkpoint `40e5062361422b9bc7922fb7dd862913c89e2e44`. Home and Sweep now share a bounded attach-and-grant flow. Detection, USB permission, verified handshake and fresh RF have separate states. The all-interface Sweep continues its reviewed configuration after USB permission. On the Acer the 136 Android unit tests passed, including three new USB regressions. All 28 Python discovery tests and the SQLite online backup check passed. Lint reported zero errors and 302 Pocket warnings and 16 Sweep warnings. The Meshtastic SDK 2.7.11 independently checked the wire fixtures and synthetic transport including fragmentation, reconnect and changed-radio rejection. The clean second build matched both unsigned APKs byte for byte.
