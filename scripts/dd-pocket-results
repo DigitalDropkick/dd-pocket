@@ -323,7 +323,7 @@ def package(entries, warnings, destination, raw):
 
 
 def main(args):
-    if not args or args[0] not in ("catalog", "detail", "bundle", "assign-site", "bssid-history"):
+    if not args or args[0] not in ("catalog", "detail", "bundle", "assign-site", "bssid-history", "bssid-frames"):
         raise ValueError("Choose a supported saved-results action.")
     if not safe(REPORTS):
         raise ValueError("The scoped reports folder is unavailable.")
@@ -386,6 +386,20 @@ def main(args):
             for warning in warnings:
                 doc["issues"].append(dict(source="catalog", detail=warning))
                 doc["limitations_count"] += 1
+        elif len(args) == 3 and args[0] == "bssid-frames":
+            from dd_beacon import capture_key, frame_page
+            ref = re.fullmatch(r"([0-9a-f]{32})@([0-9]{1,16})", args[2])
+            if not ref:
+                raise ValueError("Choose a saved frame position.")
+            available = [(p, "fieldcaptures/"+row["title"], None) for row, p in entries.values() if row["kind"]=="capture"]
+            for row, folder in entries.values():
+                if row["kind"]=="beacons":
+                    available.extend((p, folder.name+"/"+p.name, int(p.name[:4])) for p in files(folder, BEACON_PCAP))
+            selected = next((entry for entry in available if capture_key(entry[1]) == ref[1]), None)
+            if selected is None:
+                raise ValueError("The saved capture is no longer available.")
+            path, name, freq = selected
+            doc = frame_page(path, name, args[1].lower(), freq, int(ref[2]))
         elif args == ["catalog"] or args[0] == "assign-site" and len(args) == 3:
             doc = dict(schema="dd-pocket-result-catalog-v1", items=[row for row, path in entries.values()], warnings=warnings)
         elif len(args) in (2, 3) and args[0] == "detail" and args[1] in entries:

@@ -36,7 +36,7 @@ public final class MonitorBridge extends BroadcastReceiver {
         "catalog",
         "detail",
         "bundle",
-        "assign-site", "bssid-history"
+        "assign-site", "bssid-history", "bssid-frames"
     };
 
     static SharedPreferences prefs(Context context) {
@@ -60,7 +60,7 @@ public final class MonitorBridge extends BroadcastReceiver {
 
     static long timeout(String action) {
         if (action.equals("bundle") || action.equals("bssid-history")) return 900000;
-        if (action.equals("detail")) return 120000;
+        if (action.equals("detail") || action.equals("bssid-frames")) return 120000;
         return action.equals("start") ? 540000 : action.equals("restore") ? 120000 : 50000;
     }
 
@@ -102,7 +102,7 @@ public final class MonitorBridge extends BroadcastReceiver {
         else {
             argv = new String[args.length + 3];
             argv[0] =
-                    Arrays.asList("catalog", "detail", "bundle", "assign-site", "bssid-history").contains(action)
+                    Arrays.asList("catalog", "detail", "bundle", "assign-site", "bssid-history", "bssid-frames").contains(action)
                             ? "results"
                             : "monitor";
             argv[1] = BuildConfig.BACKEND_ID;

@@ -87,6 +87,56 @@ def decoded_pcap(path, frequency, start=0, growing=False, target=None):
             pos = end
 
 
+def capture_key(source):
+    import hashlib
+    return hashlib.sha256(source.encode()).hexdigest()[:32]
+
+
+def frame_page(path, source, address, frequency, cursor):
+    """Enumerate every matched public AP advertisement in bounded reads of the original."""
+    from dd_wifi_frames import inspect_frame
+    if (not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", address)
+            or int(address[:2], 16) & 1 or address == "00:00:00:00:00:00"):
+        raise ValueError("Select one unicast BSSID.")
+    if cursor != 0 and cursor < 24:
+        raise ValueError("Invalid frame cursor.")
+    radio_addr = bytes.fromhex(address.replace(":", ""))
+    result = dict(schema="dd-pocket-beacon-fields-v1", bssid=address, source=source,
+                  capture_key=capture_key(source), start_offset=cursor, records_checked=0, frames=[])
+    with path.open("rb") as inp:
+        fmt = pcap_header(inp)
+        extent = os.fstat(inp.fileno()).st_size
+        position = max(24, cursor)
+        if position > extent:
+            raise ValueError("Capture size changed. Reopen its BSSID history.")
+        inp.seek(position)
+        try:
+            for _, stamp, original, packet in packet_records(inp, fmt):
+                end = inp.tell()
+                result["records_checked"] += 1
+                off = int.from_bytes(packet[2:4], "little")
+                if packet[off+10:off+16] == radio_addr and packet[off:off+1] in (b"\x80",b"\x50"):
+                    try:
+                        _, rx = radio(packet)
+                    except ValueError:
+                        rx = {}
+                    heard = frequency if frequency is not None else rx.get("freq")
+                    row, _ = beacon_record(stamp, original, packet, heard, responses=frequency is None)
+                    if row:
+                        if len(packet) > 65535:
+                            result["issue"] = "This record exceeds the 65,535-byte instrument inspection limit. Its original remains available."
+                            break
+                        result["frames"].append(inspect_frame(packet, original, row, position, rx))
+                position = end
+                if len(result["frames"]) >= 8 or result["records_checked"] >= 4096:
+                    break
+        except (OSError, ValueError) as exc:
+            result["issue"] = str(exc)[:160]
+        if position < extent and "issue" not in result:
+            result["next_offset"] = position
+    return result
+
+
 def bssid_history(surveys, address, captures=()):
     """One exact advertising interface, with one independently sourced row per dwell."""
     from dd_wifi_frames import remember_advertisement
@@ -176,7 +226,7 @@ def bssid_history(surveys, address, captures=()):
             freq = int(path.name[:4])
             result["captures_checked"] += 1
             source = folder.name+"/"+path.name
-            summary = dict(source=source, frequency_mhz=freq, samples=0, source_kind="raw_beacons",
+            summary = dict(source=source, frequency_mhz=freq, samples=0, source_kind="raw_beacons", capture_key=capture_key(source),
                            element_counts={}, ssid_states={}, signal_samples=0)
             levels = collections.Counter()
             try:
@@ -184,6 +234,7 @@ def bssid_history(surveys, address, captures=()):
                     result["raw_frames_checked"] += 1
                     if not row or row["bssid"] != address:
                         continue
+                    summary.setdefault("first_frame_offset", row["pcap_offset"])
                     ad, at = row["advertisement"], row["at"]
                     summary["samples"] += 1
                     preserve_clues(summary, row)
@@ -258,7 +309,9 @@ def bssid_history(surveys, address, captures=()):
             with path.open("rb") as stream:
                 fmt = pcap_header(stream)
                 result["captures_checked"] += 1
+                next_position = stream.tell()
                 for _, ts, orig, pkt in packet_records(stream, fmt):
+                    position, next_position = next_position, stream.tell()
                     result["raw_frames_checked"] += 1
                     off = int.from_bytes(pkt[2:4], "little")
                     if pkt[off+10:off+16] != target or pkt[off:off+1] not in (b"\x80", b"\x50"):
@@ -271,7 +324,7 @@ def bssid_history(surveys, address, captures=()):
                     row, _ = beacon_record(ts, orig, pkt, freq, responses=True, archival=True)
                     if not row: continue
                     group = groups.setdefault(freq, dict(source=name, frequency_mhz=freq, samples=0,
-                                              source_kind="archived_pcap", frame_categories={}))
+                                              source_kind="archived_pcap", capture_key=capture_key(name), first_frame_offset=position, frame_categories={}))
                     group["samples"] += 1
                     preserve_clues(group, row)
                     at, kind = row["at"], row["frame_kind"]

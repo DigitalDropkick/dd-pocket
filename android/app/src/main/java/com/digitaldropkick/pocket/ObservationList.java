@@ -70,6 +70,8 @@ final class ObservationList {
             LinearLayout actions = ui.column();
             if (WifiRoles.unicast(r.bssid)) {
                 card.addView(actions);
+                if (r.captureKey.matches("[0-9a-f]{32}"))
+                    ui.button(actions,"Inspect original frames",false,()->SavedResultsActivity.frames(ui.app,r.bssid,r.captureKey,r.offset));
                 if (!r.inHistory) ui.button(actions,"Analyze BSSID history",false,()->SavedResultsActivity.bssid(ui.app,r.bssid));
                 if (WifiRoles.supported(r.bssid,r.mhz)) ui.button(actions,"Listen on this channel",false,()->WifiRoles.listen(ui.app,r.bssid,r.mhz,0));
             }

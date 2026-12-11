@@ -80,6 +80,42 @@ class BeaconContext(unittest.TestCase):
         self.assertNotIn("rssi_avg", row)
         self.assertEqual(saved["coverage"][0]["valid_beacons"], 0)
 
+    def test_frame_inspector_paging_scope_and_byte_reconciliation(self):
+        from dd_beacon import frame_page
+        extra = ie(250,bytes.fromhex("01ac77"))+ie(250,b"")+ie(255,b"\x7f")+ie(221,bytes.fromhex("0001027f"))
+        packet = frame(name=b"",extra=extra,flags=16)+b"ABCD"
+        raw = HEADER + record(frame(kind=8)) + record(frame(addr=bytes.fromhex("020000000003")))
+        self.raw.write_bytes(raw + record(packet)*10)
+        source = self.folder.name+"/"+self.raw.name
+        history = bssid_history([self.folder],ADDR)["evidence"][0]
+        args = [sys.executable,self.bins/"dd-pocket-results","bssid-frames",ADDR]
+        def read(offset):
+            receipt=json.loads(self.tool(*args,history["capture_key"]+"@"+str(offset)).stdout)
+            return json.loads((self.home/"DD-Pocket-Reports"/receipt["file"]).read_bytes())
+        first, start = read(history["first_frame_offset"]), len(raw)
+        self.assertEqual((first["frames"][0]["offset"], first["records_checked"]), (start,8))
+        last = read(first["next_offset"])
+        self.assertEqual((len(last["frames"]), last["records_checked"]), (2,2))
+        self.assertNotIn("next_offset", last)
+        self.assertEqual(frame_page(self.raw,source,ADDR,2412,0)["records_checked"],10)
+        for f in first["frames"]+last["frames"]:
+            self.assertEqual(f["initial_radiotap_fields"],[1,3,5,6])
+            original = bytes.fromhex(f["radiotap_hex"]+f["header_hex"])
+            for field in f["fields"]:
+                self.assertEqual(field["offset"],len(original))
+                original += bytes((field["id"],field["declared_bytes"])) + bytes.fromhex(field["value_hex"])
+            original += bytes.fromhex(f["trailer_hex"])
+            self.assertEqual(original,packet)
+            self.assertEqual(hashlib.sha256(original).hexdigest(), f["sha256"])
+            self.assertEqual([x["value_hex"] for x in f["fields"] if x["id"]==250],["01ac77",""])
+        self.raw.write_bytes(HEADER+record(frame(extra=b"\xdd\x09\x02")))
+        truncated=read(0)["frames"][0]
+        self.assertFalse(truncated["fields"][-1]["complete"])
+        self.assertEqual(truncated["fields"][-1]["value_hex"],"02")
+        for bad in ("../../etc/passwd@0", history["capture_key"]+"@-5",history["capture_key"]+"@12"):
+            attempt=subprocess.run([*args,bad],env=self.env,capture_output=True)
+            self.assertNotEqual(attempt.returncode,0)
+
     def test_unfinalized_legacy_survey_preserves_original_scope(self):
         (self.folder/"2412.log").write_text(f"1700000000.123 2412 MHz -51dBm signal BSSID:{ADDR} Beacon (Bench) ESS\n")
         item, = bssid_history([self.folder],ADDR)["evidence"]

@@ -13,7 +13,8 @@ final class ReportModel {
     static final class Row {
         final String title, category, summary, detail;
         final long samples;
-        String bssid = "";
+        String bssid = "", captureKey = "";
+        long offset;
         int mhz;
         boolean inHistory;
         Row transmitter(String address,int frequency,boolean history) {
@@ -24,6 +25,7 @@ final class ReportModel {
         }
         boolean matches(String term){return (title+" "+summary+" "+detail+" "+category).toLowerCase(Locale.ROOT).contains(term);}
     }
+    long nextFrameOffset = -1;
     final List<Row> rows=new ArrayList<>();
     String title, subtitle="", note="";
     static String value(JSONObject o,String key,String fallback){
@@ -52,6 +54,7 @@ final class ReportModel {
     static String kind(JSONObject j){
         switch(j.optString("schema")){
             case "dd-pocket-bssid-history-v1":return "BSSID evidence history";
+            case "dd-pocket-beacon-fields-v1":return "Beacon field inspector";
             case ROOT_SURVEY:return "Root Wi-Fi survey"; case FROZEN:return "Frozen reference"; case FIELDKIT:return "FieldKit Wi-Fi";
             case SITE:return "Site review"; case HEALTH:return "Wi-Fi recovery"; case SESSION:return "Wi-Fi session";
             case BASELINE:return "Baseline comparison"; case PCAP:return "PCAP statistics";
@@ -167,7 +170,11 @@ final class ReportModel {
                 if (row.has("median_rssi_dbm")) evidence+="\nTransmitter median · "+value(row,"median_rssi_dbm","unknown")+" dBm";
                 if (row.has("first_heard_ms")) evidence+="\nFirst heard · "+WifiRoles.stamp(row.optLong("first_heard_ms"));
                 if (row.has("last_heard_ms")) evidence+="\nLast heard · "+WifiRoles.stamp(row.optLong("last_heard_ms"));
-                m.rows.add(new Row(source,RECORD,human(value(row,"source_kind",""))+" · "+row.optInt("frequency_mhz")+" MHz · "+row.optLong("samples")+" samples",evidence,row.optLong("samples")).transmitter(m.subtitle,row.optInt("frequency_mhz"),true));
+                String frequency = row.isNull("frequency_mhz") ? "frequency unavailable" : row.optInt("frequency_mhz")+" MHz";
+                Row finding=new Row(source,RECORD,human(value(row,"source_kind",""))+" · "+frequency+" · "+row.optLong("samples")+" samples",evidence,row.optLong("samples")).transmitter(m.subtitle,row.optInt("frequency_mhz"),true);
+                finding.captureKey=row.optString("capture_key");
+                finding.offset=row.optLong("first_frame_offset",0);
+                m.rows.add(finding);
             }
             java.util.LinkedHashSet<String> products=new java.util.LinkedHashSet<>();
             for(int i=0;i<rows.length();i++){
@@ -185,6 +192,44 @@ final class ReportModel {
             m.note+=WifiRoles.allocation(j);
             int gaps=j.optInt("limitations_count");
             if (gaps>0) m.note+="\nPartial evidence · "+gaps+" source issues. "+array(j,"issues");
+        }else if("dd-pocket-beacon-fields-v1".equals(schema)){
+            m.subtitle=value(j,"bssid","")+" · "+value(j,"source","");
+            JSONArray frames=array(j,"frames");
+            m.nextFrameOffset=j.optLong("next_offset",-1);
+            m.note=frames.length()+" matching advertisements on this page · "+j.optInt("records_checked")+" capture records examined.";
+            if (m.nextFrameOffset<0) m.note+=j.has("issue")?"\nPartial read · "+value(j,"issue","Read error"):" End of capture.";
+            m.note+="\nOffsets are byte positions in the capture. Each field includes its recorded bytes. Unresolved fields keep their original value.";
+            for(int i=0;i<frames.length();i++){
+                JSONObject frame=frames.getJSONObject(i), rx=frame.getJSONObject("receiver");
+                StringBuilder evidence=new StringBuilder("Original capture offset · "+frame.getLong("offset"));
+                evidence.append("\nCaptured / original bytes · ").append(frame.optInt("stored_bytes")).append(" / ").append(frame.optInt("original_bytes"));
+                evidence.append("\nReceiver frequency · ").append(value(rx,"freq","unavailable")).append(rx.has("freq")?" MHz":"");
+                for(String[] item:new String[][]{{"signal","RSSI","dBm"},{"noise","Noise","dBm"},{"legacy_rate_mbps","Reported legacy rate","Mb/s"},{"tsft","Receiver clock","µs"}})
+                    if(rx.has(item[0])) evidence.append("\n").append(item[1]).append(" · ").append(value(rx,item[0],"")).append(" ").append(item[2]);
+                if(rx.has("flags"))evidence.append("\nRadio flags · ").append(String.format(Locale.ROOT,"0x%02x",rx.optInt("flags")));
+                evidence.append("\nRadiotap presence words (hex) · ").append(array(frame,"radiotap_words"))
+                    .append("\nPresent field indexes, first word · ").append(array(frame,"initial_radiotap_fields"));
+                evidence.append("\nTransmitter clock · ").append(frame.optLong("transmitter_clock_us")).append(" µs")
+                    .append("\nSequence / fragment · ").append(frame.optInt("sequence")).append(" / ").append(frame.optInt("fragment"))
+                    .append("\nBeacon interval · ").append(frame.optInt("interval_tu")).append(" TU")
+                    .append("\nCapability flags (wire hex) · ").append(frame.optString("capability_bits"))
+                    .append("\nReceiver header (hex) · ").append(frame.optString("radiotap_hex"))
+                    .append("\nManagement header and fixed fields (hex) · ").append(frame.optString("header_hex"));
+                JSONArray fields=array(frame,"fields");
+                for(int n=0;n<fields.length();n++){
+                    JSONObject f=fields.getJSONObject(n);
+                    evidence.append("\n\nIE ").append(f.optInt("id")).append(" · ").append(value(f,"label","Unrecognized"))
+                        .append(" · byte ").append(f.optInt("offset")).append(" · ").append(value(f,"declared_bytes","unknown")).append(" bytes");
+                    if(!f.optBoolean("complete"))evidence.append(" · truncated");
+                    if(f.has("meaning"))evidence.append("\n").append(value(f,"meaning",""));
+                    evidence.append("\nHex · ").append(f.optString("value_hex").isEmpty()?"(empty)":f.optString("value_hex"));
+                }
+                if(!frame.optString("trailer_hex").isEmpty())evidence.append("\nCaptured trailer (hex) · ").append(frame.optString("trailer_hex"));
+                evidence.append("\nFrame SHA-256 · ").append(frame.optString("sha256"));
+                m.rows.add(new Row("Frame at byte "+frame.getLong("offset"),frame.optBoolean("element_list_complete")?RECORD:LIMIT,
+                        WifiRoles.stamp(frame.optLong("at"))+" · "+human(value(frame,"frame_kind","advertisement"))+" · "+fields.length()+" elements",
+                        evidence.toString(),1));
+            }
         }else if(ble(schema)){
             BleArchive.Summary s=new BleArchive.Summary(j);
             m.subtitle=human(s.outcome)+" · "+m.subtitle;String summary=s.text();m.note=summary.substring(summary.indexOf('\n')+1);

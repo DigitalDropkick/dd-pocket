@@ -136,6 +136,83 @@ def authentication_suites(element, oui):
     return methods
 
 
+# Common information-element names. Unrecognized IDs retain their original tag,
+# length and contents and can be interpreted by a future decoder.
+ELEMENT_NAMES = {0:"Network name (SSID)", 1:"Supported rates", 3:"DS primary channel",
+                 5:"Traffic indication map (TIM)", 7:"Country", 11:"BSS load",
+                 32:"Power constraint", 35:"Transmit power control report", 37:"Channel switch announcement",
+                 42:"ERP information", 45:"HT capabilities", 48:"RSN security", 50:"Extended supported rates",
+                 54:"Mobility domain", 59:"Supported operating classes", 60:"Extended channel switch",
+                 61:"HT operation", 70:"Radio measurement capabilities", 71:"Multiple BSSID",
+                 74:"Overlapping BSS scan parameters", 107:"Interworking", 108:"Advertisement protocol",
+                 111:"Roaming consortium", 127:"Extended capabilities", 191:"VHT capabilities",
+                 192:"VHT operation", 195:"Transmit power envelope", 201:"Reduced neighbor report",
+                 221:"Vendor-specific", 255:"Extension"}
+
+
+def inspect_frame(packet, original, row, offset, rx):
+    """Explain the bytes of a single eligible AP management frame, including unknown elements."""
+    import hashlib
+    rt_size = int.from_bytes(packet[2:4], "little")
+    frame, complete = frame_body(packet, rt_size, original, rx.get("flags", 0))
+    ad = row["advertisement"]
+    fields = []
+    pos = 36
+    while pos < len(frame):
+        start = pos
+        tag = frame[pos]
+        declared = frame[pos+1] if pos+1 < len(frame) else None
+        pos = min(len(frame), pos + 2)
+        data = frame[pos:pos+(declared or 0)]
+        pos += len(data)
+        detail = {"id":tag, "label":ELEMENT_NAMES.get(tag, "Unrecognized element"),
+                  "offset":rt_size+start, "declared_bytes":declared, "value_hex":data.hex(),
+                  "complete":declared is not None and len(data)==declared}
+        if tag == 0:
+            detail["meaning"] = ad.get("ssid") or ad["ssid_state"]
+        elif tag == 3 and len(data)==1:
+            detail["meaning"] = "Advertised primary channel " + str(data[0])
+        elif tag in (1,50):
+            rates = [(octet & 127)/2 for octet in data if (octet & 127) and octet < 248]
+            detail["meaning"] = ", ".join(str(rate) for rate in rates) + " Mb/s" if rates else "Membership selectors or unspecified rates"
+        elif tag == 5 and len(data)>=4:
+            detail["meaning"] = f"DTIM count {data[0]}, period {data[1]} beacon intervals"
+        elif tag == 11 and len(data)==5:
+            detail["meaning"] = f"AP reports {int.from_bytes(data[:2], 'little')} stations and utilization {data[2]}/255"
+        elif tag == 48:
+            detail["meaning"] = "; ".join([ad["security"], *ad["advertised_authentication"]])
+        elif tag == 221 and len(data)>=3:
+            detail["meaning"] = {b"\x00\x50\xf2\x04":"WPS vendor advertisement",
+                                 b"\x50\x6f\x9a\x09":"Wi-Fi Direct advertisement"}.get(data[:4],
+                                 "Vendor element prefix "+data[:4].hex(":")+"; internal meaning unresolved")
+        elif tag == 255 and data:
+            detail["meaning"] = "Extension ID " + str(data[0])
+        fields.append(detail)
+    omitted = max(0, original-len(packet))
+    words = []
+    pointer = 4
+    while pointer + 4 <= rt_size:
+        bits = int.from_bytes(packet[pointer:pointer+4], "little")
+        words.append(f"{bits:08x}")
+        pointer += 4
+        if not bits & 0x80000000:
+            break
+    standard_first = int(words[0],16)
+    presence = [bit for bit in range(31) if standard_first & (1<<bit)]
+    receive = {k:rx[k] for k in ("flags","tsft","freq","signal","noise") if k in rx}
+    if "rate" in rx:
+        receive["legacy_rate_mbps"] = rx["rate"]/2
+    return dict(offset=offset, at=row["at"], frame_kind=row["frame_kind"], bssid=row["bssid"],
+                stored_bytes=len(packet), original_bytes=original, missing_bytes=omitted,
+                sha256=hashlib.sha256(packet).hexdigest(), receiver=receive, radiotap_words=words,
+                initial_radiotap_fields=presence, radiotap_hex=packet[:rt_size].hex(),
+                header_hex=frame[:36].hex(), transmitter_clock_us=int.from_bytes(frame[24:32],"little"),
+                sequence=int.from_bytes(frame[22:24],"little")>>4, fragment=int.from_bytes(frame[22:24],"little")&15,
+                interval_tu=int.from_bytes(frame[32:34],"little"), capability_bits=frame[34:36].hex(),
+                element_list_complete=complete and ad["information_elements_complete"],
+                fields=fields, trailer_hex=packet[rt_size+len(frame):].hex())
+
+
 def archival_elements(frame):
     """Additional public fields decoded from an original AP advertisement on a history read."""
     vendors, extensions, protection = set(), set(), set()

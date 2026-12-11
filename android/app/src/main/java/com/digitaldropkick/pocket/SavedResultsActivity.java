@@ -56,8 +56,19 @@ public final class SavedResultsActivity extends Activity {
         owner.startActivity(new Intent(owner, SavedResultsActivity.class).putExtra("history_bssid", address));
     }
 
+    static void frames(Activity owner, String address, String key, long offset) {
+        if(!WifiRoles.unicast(address) || !key.matches("[0-9a-f]{32}") || offset<0) return;
+        owner.startActivity(new Intent(owner,SavedResultsActivity.class).putExtra("frame_bssid",address)
+                .putExtra("capture_key",key).putExtra("frame_offset",offset));
+    }
+
+    private boolean framePage() {return selected!=null && "bssid-frames".equals(selected.optString("kind"));}
+
     private void analyzeBssid() {
-        if (ready()) send("bssid-history", selected.optString("id"));
+        if (ready()) {
+            if (framePage()) send("bssid-frames",selected.optString("address"),selected.optString("cursor"));
+            else send("bssid-history", selected.optString("id"));
+        }
         else { note="Link the reports folder and verify the matched Termux backend to read saved radio evidence."; draw(); }
     }
 
@@ -98,6 +109,15 @@ public final class SavedResultsActivity extends Activity {
                 selected = new JSONObject().put("kind","bssid-history").put("id",bssid)
                         .put("title","BSSID history · "+bssid);
 
+            if(b==null && getIntent().hasExtra("frame_bssid")){
+                String address=getIntent().getStringExtra("frame_bssid"), key=getIntent().getStringExtra("capture_key");
+                long offset=getIntent().getLongExtra("frame_offset",-1);
+                if(WifiRoles.unicast(address) && key!=null && key.matches("[0-9a-f]{32}") && offset>=0){
+                    String cursor=key+"@"+offset;
+                    selected=new JSONObject().put("kind","bssid-frames").put("id",address+"/"+cursor)
+                            .put("address",address).put("key",key).put("cursor",cursor).put("title","Beacon field inspector");
+                }
+            }
             if (b != null) {
                 view = b.getString("view", view);
                 site = b.getString("site", site);
@@ -193,7 +213,7 @@ public final class SavedResultsActivity extends Activity {
                         } else if (choice != null) {
                             if (isSession(choice)) openSession();
                             else if (saved != null && Files.isRegularFile(saved)) readDetail(saved);
-                            else if ("bssid-history".equals(choice.optString("kind"))) {
+                            else if ("bssid-history".equals(choice.optString("kind")) || framePage()) {
                                 String cachedName=getSharedPreferences("saved-result-library", MODE_PRIVATE)
                                         .getString("view."+choice.optString("id"),"");
                                 if(!ready() && !cachedName.isEmpty()){
@@ -477,7 +497,7 @@ public final class SavedResultsActivity extends Activity {
     }
 
     private void back() {
-        if (selected == null) {
+        if (selected == null || getIntent().hasExtra("frame_bssid") || getIntent().hasExtra("history_bssid")) {
             finish();
             return;
         }
@@ -733,6 +753,17 @@ public final class SavedResultsActivity extends Activity {
             ui.info(ui.body, model.subtitle);
             ui.info(ui.panel(ui.body), model.note);
         }
+        if (framePage()) {
+            if(!busy()){
+                if(model==null)ui.button(ui.body,"Read captured frames",true,this::analyzeBssid);
+                if(!ready())ui.button(ui.body,"Open backend setup",false,this::setup);
+                if(model!=null && model.nextFrameOffset>=0)
+                    ui.button(ui.body,"Next captured frames",true,()->frames(this,selected.optString("address"),selected.optString("key"),model.nextFrameOffset));
+            }
+            if(detailFile!=null)ui.button(ui.body,"Save this private field report",false,()->pick(detailFile,"dd-pocket-beacon-fields.json"));
+            if(model!=null)new ObservationList(ui,ui.body,model.rows,null);
+            return;
+        }
         if ("bssid-history".equals(kind)) {
             if (!busy()) {
                 ui.button(ui.body, "Decode saved evidence again", true, this::analyzeBssid);
@@ -915,7 +946,7 @@ public final class SavedResultsActivity extends Activity {
         } else if (checkSelfPermission(MonitorBridge.PERMISSION)
                 != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {MonitorBridge.PERMISSION}, PERMISSION);
-        else if (selected != null && "bssid-history".equals(selected.optString("kind"))) analyzeBssid();
+        else if (selected != null && (framePage() || "bssid-history".equals(selected.optString("kind")))) analyzeBssid();
         else if (selected != null) send("detail", selected.optString("id"));
         else send("catalog");
     }
