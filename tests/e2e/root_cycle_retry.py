@@ -117,7 +117,10 @@ def run(apk):
     ui(description="Centre latitude").set_text("1")
     ui(description="Centre longitude").set_text("1")
     ui(description="Centre uncertainty in metres").set_text("7")
-    tap("Save place")
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        ui.press("back")
+    ui(resourceId="android:id/button1", textMatches="(?i)^Save place$").click(timeout=6)
+    assert ui(text="Define receiver place").wait_gone(timeout=8), "Place editor did not save"
     box = ui(text="Include guarded root Wi-Fi beacons each cycle")
     ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
     if not box.info["checked"]:
