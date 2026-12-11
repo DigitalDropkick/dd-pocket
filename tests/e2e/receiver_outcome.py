@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql, tap
+from live_radar_emulator import enable_live_ui, launch, pkg, shell, sql
 
 
 def run():
@@ -23,13 +23,12 @@ def run():
         shell("am","force-stop",pkg)
         launch()
         assert ui(description="Home tab").wait(timeout=8)
-        for _ in range(3):
-            if ui(text="All saved results").exists:
-                break
-            assert ui(description="Home tab").exists
-            tap("Saved results", scroll=True)
-            if ui(text="All saved results").wait(timeout=3):
-                break
+        saved = ui(text="Saved results", clickable=True)
+        if not saved.exists:
+            ui(scrollable=True).scroll.to(text="Saved results", clickable=True)
+        assert saved.wait(timeout=6)
+        # Activate the current accessible control; stale absolute bounds can hit Equipment map.
+        saved.click(timeout=8)
         assert ui(text="All saved results").wait(timeout=8)
         published = ui(textMatches="(?is).*USB / GPS.*partial.*")
         if not published.exists:
