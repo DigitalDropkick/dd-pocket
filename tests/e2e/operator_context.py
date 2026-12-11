@@ -127,6 +127,10 @@ def run(apk):
 
     shell("am", "force-stop", pkg)
     launch()
+    home = ui(description="Home tab")
+    assert home.wait(timeout=20), "Launcher did not finish opening Pocket Home"
+    home.click()
+    assert ui(textMatches="(?i)^Field surveys$").wait(timeout=12), "Home controls did not render"
     tap("Operator context")
     tap("Show candidate associations")
     control(textContains=candidate["address"]).click()

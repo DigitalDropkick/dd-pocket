@@ -28,7 +28,18 @@ def run():
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
     launch()
-    assert ui(textMatches="(?is).*sequence [1-9][0-9]*.*").wait(timeout=20), "Warm Home projection missing"
+    def verify_home_summary():
+        assert ui(description="Home tab").wait(timeout=15), "Launcher did not reach Pocket Home"
+        overview = {"textMatches": "(?is)^Environmental overview$"}
+        scroll = ui(scrollable=True, className="android.widget.ScrollView")
+        if not ui(**overview).exists:
+            assert scroll.scroll.to(**overview, max_swipes=8), "Home overview could not be reached"
+        summary = {"textMatches": "(?is).*sequence [1-9][0-9]*.*"}
+        if not ui(**summary).wait(timeout=2):
+            scroll.scroll.to(**summary, max_swipes=8)
+        assert ui(**summary).wait(timeout=20), "Warm Home projection missing"
+
+    verify_home_summary()
     count = sql("SELECT count(*) FROM observation")
     last_reading = None
     for visit in range(2):
@@ -84,7 +95,7 @@ def run():
         back.click(timeout=6)
         last_reading = observed
         tap("Home tab")
-        assert ui(textMatches="(?is).*sequence [1-9][0-9]*.*").wait(timeout=10)
+        verify_home_summary()
     assert sql("SELECT count(*) FROM observation") == count, "Temporary monitoring wrote durable records"
     print("Two warm Home → Live visits rendered framework Wi-Fi measurements; the durable journal stayed unchanged.")
 

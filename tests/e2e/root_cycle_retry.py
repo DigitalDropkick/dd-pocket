@@ -1,6 +1,7 @@
 """Exercise the real foreground cycle with an unsatisfied GPS gate on an isolated Android 13 AVD."""
 from pathlib import Path
 import re
+from subprocess import CalledProcessError
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -10,7 +11,17 @@ from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
 
 
 def preferences():
-    root = ET.fromstring(shell("run-as", pkg, "cat", "shared_prefs/nearby-rounds.xml"))
+    # SharedPreferences can briefly have only its backup, or a partial new XML,
+    # while the foreground service commits its stop receipt.
+    deadline = time.monotonic() + 3
+    while True:
+        try:
+            root = ET.fromstring(shell("run-as", pkg, "cat", "shared_prefs/nearby-rounds.xml"))
+            break
+        except (ET.ParseError, CalledProcessError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.1)
     return {item.get("name"): item.get("value", item.text or "") for item in root}
 
 
