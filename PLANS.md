@@ -2,7 +2,7 @@
 
 ## LoRa survey acceptance · RC4.30
 
-After owner signing, verify both public signatures, take the existing consistent backup on an idle handset and update Pocket and Sweep in place. Confirm the radio and the same cable enumerate on the Acer, then check the OnePlus. Use a 30-second Pocket Sweep LoRa survey for permission, handshake and one controlled incoming RF packet when DDM1 is visible. Use a longer run for a supervised unplug, reconnect and stop. Verify the original receiver session ID, distinct segments, GPS if enabled, fresh reception and saved export. [Operator procedure](docs/validation/lora-survey-start.md)
+Both owner-signed updates, backup and physical missing-device/recheck/cancel check are complete. Confirm the radio and the same cable enumerate on the Acer, then check the OnePlus. Use a 30-second Pocket Sweep LoRa survey for permission, handshake and one controlled incoming RF packet when DDM1 is visible. Use a longer run for a supervised unplug, reconnect and stop. Verify the original receiver session ID, distinct segments, GPS if enabled, fresh reception and saved export. [Operator procedure](docs/validation/lora-survey-start.md)
 
 ## Next handset acceptance · Sweep
 

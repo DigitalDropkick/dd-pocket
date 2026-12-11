@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 10 · RC4.30 installed and LoRa quick start exercised
+
+An idle preflight found zero open field or receiver recordings and no active native guard. A new SQLite online backup passed integrity checks on the OnePlus. Its private files and preferences archive matched a second read. Pocket RC4.30 code 43 and Sweep 0.2.0 code 3 matched the owner’s signing identity and reviewed unsigned contents. Their installed APK digests matched the signed files (`96e8433d03af87967d51c4da82f4b1d9b37bb05bedcd9f38a3f321b869f31f5c` and `efd844eb0067a8a190fc0eae956f0744a7aa186e732dd744e93022f290ba545f` respectively). Both original installation times, schema 13 and matching backend were verified. Before opening the UI, all 26 table counts matched the backup. A second comparison matched every original row by key and every field against the verified backup. All 1,290,157 original rows matched, including 610,851 observations. SQLite integrity passed.
+
+Through the companion launcher the operator control opened the real Pocket survey on the LE2115. It showed the two-minute wait and Android’s empty external-device list. **Recheck USB** queried the current list, and **Cancel USB request** ended the wait with zero new or open receiver runs. The physical receiver has yet to appear for the new build. The owner has the screen.
+
 ## December 10 · DDM1 attachment diagnosis
 
 The LE2115 was running owner-signed Pocket RC4.29 code 42. During two owner-confirmed attachments the phone reported host/source and USB data enabled. The only enumerated kernel USB device was the dummy root hub. Android recorded no new USB attachment during either attempt. Four earlier attachments recorded DDM1’s exact `239a:8029` descriptor. No receiver survey was open at the first diagnostic check. The owner reports no exposed OTG settings switch. The observations isolate the failing stage to USB enumeration on these checks. The underlying hardware or controller cause and reception during the trip are undetermined. The RC4.30 hardware permission, reconnect and RF acceptance are still pending. [LoRa checklist](docs/validation/lora-survey-start.md)
