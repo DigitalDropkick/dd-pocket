@@ -58,18 +58,27 @@ def run(apk):
             assert option.exists, "Home replaced the duration picker during a health refresh"
         option.click(timeout=3)
 
+    def enter_dwell(label, seconds):
+        field = ui(description=label)
+        if not field.wait(timeout=1):
+            ui(scrollable=True, className="android.widget.ScrollView").scroll.to(description=label)
+        field.set_text(seconds)
+        assert field.get_text() == seconds
+        if "mInputShown=true" in shell("dumpsys", "input_method"):
+            ui.press("back")
+
     choose("Root Wi-Fi listening time", "Custom · set time per channel")
     tap("Start Root Wi-Fi survey")
     assert ui(text="Custom channel listening time").wait(timeout=5)
     assert ui(textContains="36 min of listening across 12 channels").wait(timeout=5)
-    ui(description="Seconds for all channels").set_text("0")
+    enter_dwell("Seconds for all channels", "0")
     tap("Apply to all channels")
     assert ui(text="Select at least one channel.").wait(timeout=5)
-    ui(description="Ch 1 · 2412 MHz").set_text("185")
+    enter_dwell("Ch 1 · 2412 MHz", "185")
     assert ui(textContains="3 min 5 s of listening across 1 channel").wait(timeout=5)
-    ui(description="Seconds for all channels").set_text("180")
+    enter_dwell("Seconds for all channels", "180")
     tap("Apply to all channels")
-    ui(description="Ch 1 · 2412 MHz").set_text("0")
+    enter_dwell("Ch 1 · 2412 MHz", "0")
     assert ui(textContains="33 min of listening across 11 channels").wait(timeout=5)
     tap("Review sweep")
     assert ui(textContains="33 min of listening across 11 channels").wait(timeout=3)
