@@ -2,7 +2,7 @@
 
 ## Next handset acceptance · Sweep
 
-Back up when idle and sign the two artifacts in the Acer owner kit. Verify the existing Pocket registry and SAF report grant after the in-place update and install the version-matched tools. Start a two-channel native sweep locally, observe managed-to-native handoff, cancel and inspect partial files and verified restoration. Then exercise a full 36-minute dwell plan with screen off, an owned advertiser and a controlled DDM1 packet; independently reconcile every child journal with its ZIP. Keep native and LoRa coverage pending until witnessed. [Steps](docs/validation/pocket-sweep.md)
+Both signed packages, the verified backup, matching tools, registry readback and previous read-only reports grant are in place. Start a two-channel native sweep locally, observe managed-to-native handoff, cancel and inspect partial files and verified restoration. Then exercise a full 36-minute dwell plan with screen off, an owned advertiser and a controlled DDM1 packet; independently reconcile every child journal with its ZIP. Keep native and LoRa coverage pending until witnessed. [Steps](docs/validation/pocket-sweep.md)
 
 ## RC4.28.4 custom channel acceptance
 

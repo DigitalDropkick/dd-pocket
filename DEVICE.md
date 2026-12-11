@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 10 · owner-signed Sweep installed
+
+The LE2115 updated in place from Pocket code 40 to **0.6.0-rc4.29 (42)** and installed **Pocket Sweep 0.1.1 (2)** alongside it. Both installed APK hashes matched the verified owner-signed files. The ordinary Termux installer verified 28 current tools and retained all 27 old executables with their prior fingerprint. Android retained the original Pocket install time, the companion signature permission and the persisted read-only report-folder grant.
+
+An earlier native survey had timed out waiting for association and a global IP. Its guard correctly blocked another survey. During this install the driver was managed, the prior watchdog had exited, and both association and IP had returned. The installed `wifiup` produced a new successful receipt and cleared the guard. The historical failed receipt retained its original hash. The new backend's handset preflight verified all four recovery stages and local watchdog prerequisites. This check did not enter monitor mode or verify an internet endpoint.
+
+Before the update the SQLite online backup passed integrity checking, and the protected files and preferences archive matched a second read. After the update, an independent comparison against the backup matched every original value and key in all 26 application tables, including 610,851 observation rows. All 1,288,871 original rows matched. The launcher resolved successfully on the installed phone. The operator-present screen check and a newly recorded native dwell, cancellation and export remain distinct acceptance cases.
+
 ## December 10 · hardware capability check for Sweep
 
 The actual LE2115 reported Pocket Internal 0.6.0-rc4.28.3 code 40, backend `f330ff2f631e02d42248522dda66e82d8f123c2cf79ffecdd827745fa57a9b2b`, driver mode 0 and available local handset restoration. The last phone-only dual-15 receipt recorded a successful 180-second **planned** survey and restored driver, Wi-Fi enablement, association and IP. A separate prior cycle recorded a native slot that had not started before stop. No radio state was changed for this inspection. Read-only PHY enumeration reported 11 enabled/3 disabled entries at 2.4 GHz, 24/4 at 5 GHz and 0/60 at 6 GHz. Enabled entries are driver capabilities, not proof of capture or authorization on every channel. PackageManager reported BLE, Classic, NFC, Wi-Fi Direct/Passpoint, telephony, GPS and USB host; no Aware, RTT or UWB feature was advertised. The new release awaits owner-signed physical tests. [Receiver details](docs/validation/pocket-sweep.md)
