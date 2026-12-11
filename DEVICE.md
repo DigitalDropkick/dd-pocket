@@ -1,8 +1,12 @@
 # OnePlus 9 device record
 
-## December 11 · Passive beacon candidate
+## December 11 · Owner-signed RC4.31 on the OnePlus 9
 
-RC4.31 has not undergone OnePlus physical acceptance. The owner reported a two-minute-per-channel root survey on the preceding installation. No hardware operation was performed for this release. Finish or stop the earlier run locally, wait for its managed recovery and preserve it. After signing, use an idle OnePlus with a verified private backup to check actual radiotap fields, saved frame bytes, targeted hold, cold readback, partial capture, managed restoration and export integrity. Record any vendor-specific elements that need new documented decoders. [Handset acceptance](docs/validation/passive-bssid-evidence.md)
+The LE2115 was idle and back on managed Wi-Fi after the owner's preceding survey. The update used the existing Termux installation workflow over a verified USB tether. Pocket RC4.31 code 44 and Sweep 0.2.1 code 4 both retained their original installation dates. The installed APKs matched the owner-signed files byte for byte. Pocket SHA-256 was `0f640f3e0171cbc99bf44b1d0e81602aa137f960d3273723b48cb21dd33fdc99`. Sweep SHA-256 was `465c9f09bdbaabf568023c9b0264ae7b7d89155ffd5011c6c41ae2f93edd0a0a`. The version-matched Termux backend reported `bf8dc93dd188d81f2db373604a6d9489381450b0885881f7cf5ac4915a21f2bb`.
+
+Before installation a private, on-device SQLite online backup passed integrity checks. Pocket's private files and preferences archive matched a second read. Sweep had no files in those backup categories. Before opening the new applications, all 1,422,441 prior rows in 26 application tables matched the backup by key and field, including 676,068 observations. The schema stayed at 13.
+
+An eight-channel 5 GHz sweep and a cancelled targeted hold both produced original beacon PCAPs. Pocket displayed native measurements during the sweep, reopened the AP's cumulative history and displayed a real saved frame. After a cold restart, the inspector reopened and every one of the 1,009 new Android observation rows matched its previous contents. Managed Wi-Fi, association and IP recovered after each run. The original recovery peer configuration was restored byte for byte, and the local gateway answered over managed Wi-Fi. The owner has the screen. [Measurements and physical test limits](docs/validation/passive-bssid-evidence.md#handset-acceptance)
 
 ## December 10 · RC4.30 installed and LoRa quick start exercised
 

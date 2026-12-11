@@ -2,7 +2,7 @@
 
 ## Beacon field and hardware coverage
 
-An earlier text-only sweep can retain an SSID, frequency and signal while lacking the bytes needed to recover a product or security element. New RC4.31 captures preserve the original beacon; actual OnePlus driver field availability, sustained storage growth and recovery under load remain physical acceptance items. Vendor-defined bytes can have undocumented meanings. A supplied prefix or self-reported product string requires separate confirmation before registry enrollment. [Evidence limits](validation/passive-bssid-evidence.md)
+Earlier text-only sweeps can retain an SSID, frequency and signal while lacking the original product or security elements. RC4.31 saved the receiver header and full beacon bytes in the tested OnePlus sweep and targeted hold. The inspector interprets the measured signal, noise, receiver frequency and other fields. The sampled antenna index and vendor namespace are available in the raw receiver header and have no separate on-screen labels yet. The selected AP advertised security and radio capabilities and supplied no WPS product string in its 40 sweep beacons. Sustained storage growth and recovery under long-duration load remain unverified. Manufacturer prefix registration and product claims require separate ownership evidence. [Evidence limits](validation/passive-bssid-evidence.md)
 
 ## OnePlus USB enumeration before LoRa permission
 

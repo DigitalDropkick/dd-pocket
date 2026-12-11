@@ -1,8 +1,8 @@
 # DD Pocket field acceptance
 
-## RC4.31 owner acceptance
+## RC4.31 follow-up
 
-Complete the current run and its recovery. Owner-sign the two reproducible APKs, install them in place with a verified backup and the matched Termux tools. Start a short sweep on an owned AP, drill into a live and a saved BSSID, and verify an original frame against the exported PCAP. Repeat on a targeted channel hold, reopen the cumulative history and check a cancellation and recovery. Record the actual driver fields and recurring undecoded elements before expanding interpretation. [Test procedure](docs/validation/passive-bssid-evidence.md)
+The signed-build short sweep, targeted listen, cancellation, recovery, original-frame inspection, export and cold readback passed on the OnePlus. The next radio acceptance is a long screen-off dwell plan across both bands, measuring storage growth, journal lag and recovery. The sampled receiver header exposed an antenna index and a vendor namespace that currently appear as presence bits and raw bytes. Add named envelope fields and independent decoder fixtures before interpreting any proprietary content. [Physical evidence and scope](docs/validation/passive-bssid-evidence.md#handset-acceptance)
 
 ## LoRa survey acceptance · RC4.30
 

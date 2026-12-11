@@ -1214,10 +1214,10 @@ features:
     implementation: ["scripts/dd_wifi_frames.py","scripts/dd_wifi_prefixes.tsv.gz","scripts/dd_beacon.py","scripts/dd_beacon_dwell.py","scripts/dd_wifi_hold.py","scripts/monreport","scripts/monpcap","scripts/dd-pocket-results","android/app/src/main/java/com/digitaldropkick/pocket/BeaconJournal.java","android/app/src/main/java/com/digitaldropkick/pocket/WifiRoles.java"]
     automated: ["tests/e2e/test_beacon_context.py","tests/e2e/test_beacon_dwell.py","tests/beacon_journal_emulator.py","tests/e2e/beacon_details_emulator.py","android/app/src/test/java/com/digitaldropkick/pocket/CollectionEvidenceTest.java"]
     emulator: "pass · API 33 synthetic beacons live, saved history, original-frame inspector, channel-hold form and restart"
-    physical: "pending · an existing operator-started survey uses the preceding installation"
+    physical: "Signed RC4.31 on LE2115 · physical live reception and saved-frame inspection passed on 5 GHz, including a cancelled hold, original exports and cold readback"
     evidence: ["docs/validation/passive-bssid-evidence.md","DEVICE.md"]
-    limitations: "A beacon may omit product claims and a prefix identifies the registrant. Previous text-only surveys retain only their original fields."
-    status: partial
+    limitations: "Hardware acceptance covered short 5 GHz runs. Long screen-off mixed-band capture and the Sweep launcher path remain open. Receiver vendor bytes and antenna metadata are retained. A transmitter may omit product claims. Earlier text-only surveys retain only their original fields."
+    status: hardware-pass
 
   - id: wifi.transmitter-roles
     profile: native

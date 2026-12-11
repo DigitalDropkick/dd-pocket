@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 11 · Signed beacon decoder field acceptance
+
+Installed the signed artifacts and verified the original database against its online backup. During a bounded sweep, the matching backend and the signed Android application generated 1,009 records from the same received beacons with matching raw offsets, timestamps, addresses, signal and advertising information. The remaining 90 captured frames carried the driver's bad-FCS flag. A cancelled exact-BSSID hold retained its partial capture, and both runs restored the connected managed state. Pocket's saved-results screen opened the cumulative history and rendered an original frame. Independent Wireshark decoding and the checksummed archives verified the underlying bytes. The release artifacts and schema are unchanged from product `44a1f35415c48dc699d0244cfa89d05318a492d4`. [Physical measurements](validation/passive-bssid-evidence.md#handset-acceptance) · [Installed package hashes](../DEVICE.md)
+
+The post-install development checks passed 11 beacon-context and dwell tests, 9 saved-results tests and 9 advanced Wi-Fi tests. The feature catalog validated all 106 workflows. These host-side checks are separate from the handset results above.
+
 ## December 11 · Retained Wi-Fi beacon evidence
 
 The earlier root sweep stored tcpdump’s one-line summary and the saved AP row lacked a route back to original bytes. A passive channel hold and an offline radiotap reader already existed. Product commits `bef2bad` and `c5ef7d9` added original beacon PCAPs, live byte-offset cursors and a second exact-BSSID decode across saved sources. `73a4ec5` integrated the history and supervised follow-up into both existing applications. `44a1f35415c48dc699d0244cfa89d05318a492d4` added a paged, read-only frame inspector with per-frame digests, interpreted fields and original bytes for opaque, repeated and truncated elements. The frame reader only accepts a generated capture key, an exact BSSID and a numeric byte cursor. The matching Termux tool identifier is `bf8dc93dd188d81f2db373604a6d9489381450b0885881f7cf5ac4915a21f2bb`.
