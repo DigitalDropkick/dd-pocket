@@ -69,6 +69,24 @@ class BeaconContext(unittest.TestCase):
         ad = beacon_record(1,len(truncated)+2,truncated,2412)[0]["advertisement"]
         self.assertTrue(ad["information_elements_complete"])
 
+    def test_beacon_without_receiver_signal_remains_selectable(self):
+        rt = struct.pack("<BBHIHH",0,0,12,8,2412,0)
+        self.raw.write_bytes(HEADER + record(rt + frame()[16:]))
+        self.tool("bash", self.bins/"monreport", self.folder)
+        saved = json.loads((self.folder/"inventory.json").read_bytes())
+        self.assertEqual(saved["observations"], [])
+        row, = saved["identity_only_observations"]
+        self.assertEqual((row["bssid"], row["samples"], row["advertisement"]["ssid"]), (ADDR,1,"Fixture"))
+        self.assertNotIn("rssi_avg", row)
+        self.assertEqual(saved["coverage"][0]["valid_beacons"], 0)
+
+    def test_unfinalized_legacy_survey_preserves_original_scope(self):
+        (self.folder/"2412.log").write_text(f"1700000000.123 2412 MHz -51dBm signal BSSID:{ADDR} Beacon (Bench) ESS\n")
+        item, = bssid_history([self.folder],ADDR)["evidence"]
+        self.assertEqual((item["source_kind"],item["first_heard_ms"],item["ssid"],item["rssi_avg"]),
+                         ("legacy_text",1700000000123,"Bench",-51))
+        self.assertNotIn("product_evidence",item)
+
     def test_growing_queue_and_failed_tail(self):
         p = record(frame(name=b""))
         stream = BeaconStream(self.home/"reports", "a"*32,"quick",2)
@@ -90,12 +108,12 @@ class BeaconContext(unittest.TestCase):
         self.assertEqual(stream.status["drops_by_mhz"],{"2412":3})
 
     def test_reanalysis_history_and_export(self):
-        p1 = record(frame(name=b""), sub=1000)
+        p1 = record(frame(name=b"",extra=bytes.fromhex("0b050200803000")), sub=1000)
         p2 = record(frame(name=b"",wps=False),sub=2000)
         second = self.folder.parent/"20260102-010000-Test"
         second.mkdir()
         other = frame(addr=bytes.fromhex("020000000002"))
-        self.raw.write_bytes(HEADER+p1+p2+record(other))
+        self.raw.write_bytes(HEADER+p1+p2*100+record(other))
         (second/"2412.beacons.pcap").write_bytes(HEADER+record(frame(model=b"Bench Two")))
         for f in (self.folder,second):
             (f/"coverage.csv").write_text("frequency_mhz,status\n2412,attempted\n")
@@ -109,16 +127,22 @@ class BeaconContext(unittest.TestCase):
         receipt=json.loads(self.tool(sys.executable,self.bins/"dd-pocket-results","bssid-history",ADDR).stdout)
         reports=self.home/"DD-Pocket-Reports"
         doc=json.loads((reports/receipt["file"]).read_bytes())
-        self.assertEqual((doc["captures_checked"],doc["raw_frames_checked"],doc["limitations_count"]),(2,4,0))
-        self.assertEqual(sum(r["samples"] for r in doc["evidence"]),4)
+        self.assertEqual((doc["captures_checked"],doc["raw_frames_checked"],doc["limitations_count"]),(2,103,0))
+        self.assertEqual(sum(r["samples"] for r in doc["evidence"]),103)
         choices=[r["product_evidence"]["model_name"][0]["value"] for r in doc["evidence"] if "product_evidence" in r]
         self.assertEqual(choices,["Bench One","Bench Two"])
+        original = next(r for r in doc["evidence"] if "ap_reported_load" in r)
+        self.assertEqual((original["ap_reported_load"]["stations_min"], original["ap_reported_load"]["utilization_255_max"]), (2,128))
+        self.assertEqual(original["broadcast_clues"]["security_details"]["Pairwise cipher CCMP-128"]["samples"],101)
+        self.assertIn("Protected management frames not advertised as capable", original["broadcast_clues"]["security_details"])
+        self.assertIn("50:6f:9a:09",original["broadcast_clues"]["vendor_element_prefixes"])
+        self.assertIn("35",original["broadcast_clues"]["extension_ids"])
         self.assertTrue(any(r["source_kind"]=="saved_summary" for r in doc["evidence"]))
         self.assertEqual(checksum,hashlib.sha256(self.raw.read_bytes()).digest())
         pc=self.home/"analysis.json"
         self.tool("bash",self.bins/"monpcap","--bssid",ADDR,"--json-out",pc,self.raw)
         ap=json.loads(pc.read_bytes())["captures"][0]["access_points"][0]
-        self.assertEqual((ap["frames"],ap["product_evidence"]["model_name"][0]["samples"]),(2,1))
+        self.assertEqual((ap["frames"],ap["product_evidence"]["model_name"][0]["samples"]),(101,1))
         rawid=hashlib.sha256(("beacons\0"+self.folder.name).encode()).hexdigest()[:32]
         for mode,want in (("metadata",False),("originals",True)):
             rec=json.loads(self.tool(sys.executable,self.bins/"dd-pocket-results","bundle",rawid,mode).stdout)

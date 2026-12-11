@@ -101,6 +101,9 @@ class Hold:
         if info:
             row["address_allocation"] = address_allocation(tx)
             remember_advertisement(row, info, at, cat)
+            if cat == "probe_response" and tx == self.target:
+                response = row.setdefault("probe_response_evidence", {})
+                remember_advertisement(response, info, at, cat)
         if level is not None and -127 <= level < 0:
             self.levels[key][level] += 1
         self.last = max(self.last or at, at)

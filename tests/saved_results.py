@@ -85,6 +85,10 @@ class SavedResults(unittest.TestCase):
         detail = self.read("detail", item["id"])
         self.assertEqual(detail["inventory"]["coverage"][0]["valid_beacons"], 1)
         self.assertEqual(detail["recovery"], {})
+        history = self.read("bssid-history", "02:00:00:00:00:01")
+        self.assertEqual(sum(row["samples"] for row in history["evidence"]), 4)
+        retained, = [row for row in history["evidence"] if row["source_kind"] == "imported_inventory"]
+        self.assertEqual((retained["source"], retained["ssid"]), ("inventory/survey-1", "Bench"))
 
     def test_metadata_only_hold_reopens_and_exports_after_cancellation(self):
         d=self.survey(6)

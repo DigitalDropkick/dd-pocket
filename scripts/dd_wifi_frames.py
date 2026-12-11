@@ -136,6 +136,49 @@ def authentication_suites(element, oui):
     return methods
 
 
+def archival_elements(frame):
+    """Additional public fields decoded from an original AP advertisement on a history read."""
+    vendors, extensions, protection = set(), set(), set()
+    load = None
+    pos = 36
+    ciphers = {0:"use group", 1:"WEP-40", 2:"TKIP", 4:"CCMP-128", 5:"WEP-104",
+               6:"BIP-CMAC-128", 8:"GCMP-128", 9:"GCMP-256", 10:"CCMP-256"}
+    def cipher(selector):
+        if selector[:3] == b"\x00\x0f\xac" and selector[3] in ciphers:
+            return ciphers[selector[3]]
+        return selector.hex(":")
+    while pos + 2 <= len(frame):
+        tag, size = frame[pos:pos+2]
+        pos += 2
+        if pos + size > len(frame):
+            break
+        value = frame[pos:pos+size]
+        pos += size
+        if tag == 11 and size == 5:
+            load = {"stations": int.from_bytes(value[:2], "little"), "utilization_255": value[2]}
+        elif tag == 221 and size >= 3:
+            vendors.add(value[:4].hex(":"))
+        elif tag == 255 and size:
+            extensions.add(value[0])
+        elif tag == 48 and size >= 8 and value[:2] == b"\x01\x00":
+            protection.add("Group cipher " + cipher(value[2:6]))
+            pair_end = 8 + 4 * int.from_bytes(value[6:8], "little")
+            if pair_end > size:
+                continue
+            for off in range(8, pair_end, 4):
+                protection.add("Pairwise cipher " + cipher(value[off:off+4]))
+            if pair_end + 2 > size:
+                continue
+            cap = pair_end + 2 + 4 * int.from_bytes(value[pair_end:pair_end+2], "little")
+            if cap + 2 <= size:
+                bits = (int.from_bytes(value[cap:cap+2], "little") >> 6) & 3
+                protection.add("Protected management frames " +
+                               ("not advertised as capable", "inconsistent required/capable bits",
+                                "capable", "required")[bits])
+    return {"vendor_element_prefixes": sorted(vendors), "extension_ids": sorted(extensions),
+            "security_details": sorted(protection), "ap_load": load}
+
+
 def product_attributes(chunks, profile):
     data = b"".join(chunks)
     keys = {0x1021: "manufacturer", 0x1023: "model_name", 0x1024: "model_number"}

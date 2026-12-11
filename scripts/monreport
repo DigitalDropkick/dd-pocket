@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Parse saved beacon text locally; no radio changes or root required.
+# Decode persisted public beacons and legacy summaries locally; no radio changes or root required.
 set -euo pipefail
 umask 077
 DD_BEACON_LIB="$(dirname -- "${BASH_SOURCE[0]}")" exec python - "$@" <<'PY'
@@ -60,6 +60,7 @@ with (folder / "coverage.csv").open(newline="") as f:
 if feed:
     coverage=[c for c in coverage if c["frequency_mhz"]==sys.argv[3]]
 devices = {}
+no_signal = {}
 for channel in coverage:
     freq = int(channel["frequency_mhz"])
     channel["frequency_mhz"] = freq
@@ -89,13 +90,10 @@ for channel in coverage:
                 channel["other_frequency_frames"] += 1
             if not frame:
                 continue
-            if "rssi" not in frame:
-                channel["beacons_without_rssi"] = channel.get("beacons_without_rssi", 0) + 1
-                continue
-            bssid, level = frame["bssid"], frame["rssi"]
-            key = (bssid, freq)
-            d = devices.setdefault(key, dict(bssid=bssid, frequency_mhz=freq, ssid=frame["ssid"],
-                                            samples=0, signal_sum=0, rssi_min=level, rssi_max=level))
+            bssid = frame["bssid"]
+            level = frame.get("rssi")
+            group = no_signal if level is None else devices
+            d = group.setdefault((bssid, freq), dict(bssid=bssid, frequency_mhz=freq, ssid=frame["ssid"], samples=0))
             if frame["ssid"]:
                 d["ssid"] = frame["ssid"]
             if frame.get("at"):
@@ -104,16 +102,22 @@ for channel in coverage:
             if "advertisement" in frame:
                 remember_advertisement(d, frame["advertisement"], frame["at"], frame["frame_kind"])
             d["samples"] += 1
-            d["signal_sum"] += level
-            d["rssi_min"] = min(d["rssi_min"], level)
-            d["rssi_max"] = max(d["rssi_max"], level)
+            if level is None:
+                channel["beacons_without_rssi"] = channel.get("beacons_without_rssi", 0) + 1
+                continue
+            d["signal_sum"] = d.get("signal_sum", 0) + level
+            d["rssi_min"] = min(d.get("rssi_min", level), level)
+            d["rssi_max"] = max(d.get("rssi_max", level), level)
             channel["valid_beacons"] += 1
     except (ValueError, OSError) as exc:
         channel["decoder_error"] = str(exc)[:120]
         channel["partial"] = True
     if channel.get("beacons_without_rssi"):
-        channel["signal_coverage_note"] = "RSSI inventory counts only measured signal levels. Other received beacons remain in the PCAP and journal."
+        channel["signal_coverage_note"] = "RSSI inventory counts only measured signal levels. Beacons without a signal measurement are listed separately."
     channel["status"] = "observed" if channel["valid_beacons"] else "no_verified_beacons"
+unmeasured = list(no_signal.values())
+for d in unmeasured:
+    d["address_allocation"] = address_allocation(d["bssid"])
 rows = list(devices.values())
 for d in rows:
     d["address_allocation"] = address_allocation(d["bssid"])
@@ -140,10 +144,10 @@ if feed:
     sys.exit(0)
 fields = ["bssid", "ssid", "frequency_mhz", "samples", "rssi_min", "rssi_max", "rssi_avg"]
 if preview:
-    print(json.dumps({"observations": rows, "coverage": coverage}, ensure_ascii=True))
+    print(json.dumps({"observations": rows, "identity_only_observations": unmeasured, "coverage": coverage}, ensure_ascii=True))
     sys.exit(0)
 with (folder / "inventory.json").open("w") as f:
-    json.dump({"observations": rows, "coverage": coverage}, f, indent=2, ensure_ascii=True)
+    json.dump({"observations": rows, "identity_only_observations": unmeasured, "coverage": coverage}, f, indent=2, ensure_ascii=True)
     f.write("\n")
 with (folder / "inventory.csv").open("w", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")

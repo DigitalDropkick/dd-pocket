@@ -37,7 +37,7 @@ def parse(line, frequency):
 
 
 
-def beacon_record(ts, original, packet, frequency, responses=False):
+def beacon_record(ts, original, packet, frequency, responses=False, archival=False):
     try:
         offset, rt = radio(packet)
     except ValueError:
@@ -56,6 +56,9 @@ def beacon_record(ts, original, packet, frequency, responses=False):
     level = rt.get("signal")
     row = dict(bssid=frame[10:16].hex(":"), ssid=ad["ssid"] or "", mhz=frequency,
                at=round(ts*1_000_000)//1000, advertisement=ad, frame_kind="beacon" if frame[0]==0x80 else "probe_response")
+    if archival:
+        from dd_wifi_frames import archival_elements
+        row["archive_details"] = archival_elements(frame)
     row["address_allocation"] = address_allocation(row["bssid"])
     if level is not None and -127 <= level <= 0:
         row["rssi"] = level
@@ -76,7 +79,7 @@ def decoded_pcap(path, frequency, start=0, growing=False, target=None):
             if target is not None and (len(pkt) < 8 or pkt[0] != 0 or pkt[mac_header+10:mac_header+16] != target):
                 row, reason = None, "other_transmitter"
             else:
-                row, reason = beacon_record(ts, orig, pkt, frequency)
+                row, reason = beacon_record(ts, orig, pkt, frequency, archival=target is not None)
             end = f.tell()
             if row:
                 row["pcap_offset"] = pos
@@ -109,6 +112,17 @@ def bssid_history(surveys, address, captures=()):
             "authentication": ad.get("advertised_authentication", []), "phy": ad.get("advertised_phy", []),
             "country": [ad["country_code"]] if ad.get("country_code") else [], "setup": ad.get("clues", [])
         }
+        extra = row["archive_details"]
+        for field in ("vendor_element_prefixes", "extension_ids", "security_details"):
+            collections_of_facts[field] = extra[field]
+        if extra["ap_load"] is not None:
+            load = summary.setdefault("ap_reported_load", {"samples": 0})
+            load["samples"] += 1
+            for key, val in extra["ap_load"].items():
+                load[key+"_min"] = min(load.get(key+"_min", val), val)
+                load[key+"_max"] = max(load.get(key+"_max", val), val)
+            load["first_ms"] = min(load.get("first_ms", row["at"]), row["at"])
+            load["last_ms"] = max(load.get("last_ms", row["at"]), row["at"])
         variants = summary.setdefault("broadcast_clues", {})
         for field, values in collections_of_facts.items():
             if not values: continue
@@ -122,6 +136,36 @@ def bssid_history(surveys, address, captures=()):
                 entry["first_ms"] = min(entry["first_ms"], row["at"])
                 entry["last_ms"] = max(entry["last_ms"], row["at"])
                 entry["samples"] += 1
+
+    def read_legacy(folder, raw_freqs, summarized):
+        for log in sorted(folder.glob("[0-9][0-9][0-9][0-9].log")):
+            freq = int(log.stem)
+            if log.is_symlink() or not log.is_file() or freq in raw_freqs or freq in summarized:
+                continue
+            row = dict(source=folder.name+"/"+log.name, source_kind="legacy_text",
+                       frequency_mhz=freq, samples=0)
+            signal_sum = 0
+            try:
+                with log.open(errors="replace") as lines:
+                    for line in lines:
+                        item, _ = parse(line, freq)
+                        if not item or item["bssid"] != address:
+                            continue
+                        row["samples"] += 1
+                        if item["ssid"]:
+                            row["ssid"] = item["ssid"]
+                        at, level = item.get("at"), item["rssi"]
+                        if at is not None:
+                            row["first_heard_ms"] = min(row.get("first_heard_ms", at), at)
+                            row["last_heard_ms"] = max(row.get("last_heard_ms", at), at)
+                        row["rssi_min"] = min(row.get("rssi_min", level), level)
+                        row["rssi_max"] = max(row.get("rssi_max", level), level)
+                        signal_sum += level
+            except OSError as exc:
+                issue(row["source"], str(exc)[:120])
+            if row["samples"]:
+                row["rssi_avg"] = round(signal_sum / row["samples"], 1)
+                result["evidence"].append(row)
 
     target = bytes.fromhex(address.replace(":", ""))
     for folder in surveys:
@@ -168,11 +212,13 @@ def bssid_history(surveys, address, captures=()):
         elif inventory.is_file() and not inventory.is_symlink():
             saved, is_hold = inventory, False
         else:
+            read_legacy(folder, raw_freqs, set())
             continue
+        summarized = set()
         try:
             with saved.open() as inp:
                 doc = json.load(inp)
-            rows = doc["observations"]
+            rows = doc["observations"] + doc.get("identity_only_observations", [])
             result["summary_surveys_checked"] += 1
             for row in rows:
                 if is_hold:
@@ -188,18 +234,24 @@ def bssid_history(surveys, address, captures=()):
                             if row.get("advertisement_frame") == "probe_response":
                                 for key in ("advertisement", "advertisement_at_ms", "advertisement_frame"):
                                     if key in row: item[key] = row[key]
-                            if row.get("product_evidence"):
-                                item["product_evidence"] = row["product_evidence"]
+                            response = row.get("probe_response_evidence", {})
+                            item.update(response)
+                            if not response and item.get("advertisement", {}).get("wps_product"):
+                                # Only this explicitly identified response can establish its claims.
+                                remember_advertisement(item, item["advertisement"], item["advertisement_at_ms"], "probe_response")
                             result["evidence"].append(item)
                         continue
                 else:
                     if row["bssid"].lower() != address: continue
                     freq = row["frequency_mhz"]
                     if freq in raw_freqs: continue
+                summarized.add(freq)
                 result["evidence"].append(dict(row, source=folder.name+"/"+saved.name, frequency_mhz=freq,
                                                source_kind="hold_summary" if is_hold else "saved_summary"))
         except (KeyError, TypeError, AttributeError, OSError, ValueError) as exc:
             issue(folder.name+"/"+saved.name, str(exc)[:120])
+        if not is_hold:
+            read_legacy(folder, raw_freqs, summarized)
     for path, name in captures:
         groups = {}
         try:
@@ -216,7 +268,7 @@ def bssid_history(surveys, address, captures=()):
                     except ValueError:
                         continue
                     freq = rt.get("freq")
-                    row, _ = beacon_record(ts, orig, pkt, freq, responses=True)
+                    row, _ = beacon_record(ts, orig, pkt, freq, responses=True, archival=True)
                     if not row: continue
                     group = groups.setdefault(freq, dict(source=name, frequency_mhz=freq, samples=0,
                                               source_kind="archived_pcap", frame_categories={}))

@@ -239,7 +239,7 @@ def read_result(row, path, scratch, compare=None):
                                         stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL, timeout=60)
             if parsed.returncode == 0:
                 result["inventory"] = json.loads(preview.read_text())
-                result["limitation"] = "Partial survey. This view was reconstructed from retained beacon logs. Final collection status is unverified."
+                result["limitation"] = "Partial survey. This view was reconstructed from the retained beacon capture or legacy text. Final collection status is unverified."
     result["recovery"] = load_json(path / "recovery.json") if path and ordinary(path / "recovery.json") else {}
     return result
 
@@ -367,7 +367,25 @@ def main(args):
             folders = [p for p in children(DATA / "rf-surveys")
                        if safe(p) and p.is_dir() and re.fullmatch(SURVEY, p.name)]
             captures = [(p, "fieldcaptures/"+row["title"]) for row, p in entries.values() if row["kind"] == "capture"]
-            doc = bssid_history(folders, args[1].lower(), captures)
+            address = args[1].lower()
+            doc = bssid_history(folders, address, captures)
+            # Catalog marks an unlinked SQLite survey as an import only when its
+            # original folder is gone. Reading it here cannot recount a raw dwell.
+            retained = [row for row, _ in entries.values() if row["kind"] == "import"]
+            if retained:
+                with contextlib.closing(db_open()) as db:
+                    db.execute("BEGIN")
+                    for row in retained:
+                        doc["summary_surveys_checked"] += 1
+                        rows = db.execute("""SELECT frequency AS frequency_mhz, bssid, ssid, samples,
+                            rssi_min, rssi_avg, rssi_max FROM observations
+                            WHERE survey_id=? AND bssid=? ORDER BY frequency""", (row["survey_id"], address))
+                        for measurement in rows:
+                            doc["evidence"].append(dict(measurement, source="inventory/survey-"+str(row["survey_id"]),
+                                source_kind="imported_inventory", survey_captured=row["captured"]))
+            for warning in warnings:
+                doc["issues"].append(dict(source="catalog", detail=warning))
+                doc["limitations_count"] += 1
         elif args == ["catalog"] or args[0] == "assign-site" and len(args) == 3:
             doc = dict(schema="dd-pocket-result-catalog-v1", items=[row for row, path in entries.values()], warnings=warnings)
         elif len(args) in (2, 3) and args[0] == "detail" and args[1] in entries:
