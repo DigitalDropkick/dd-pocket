@@ -33,6 +33,13 @@ def run(apk):
     for permission in ("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "BLUETOOTH_SCAN",
                        "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS"):
         shell("pm", "grant", pkg, "android.permission." + permission)
+    # Text entry can otherwise trigger AOSP Keyboard's unrelated contacts prompt.
+    # Keep contacts denied in the disposable Android 13 test environment.
+    keyboard = shell("settings", "get", "secure", "default_input_method").split("/")[0]
+    if keyboard == "com.android.inputmethod.latin":
+        shell("pm", "revoke", "--user", "0", keyboard, "android.permission.READ_CONTACTS")
+        shell("pm", "set-permission-flags", "--user", "0", keyboard,
+              "android.permission.READ_CONTACTS", "user-fixed")
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
     launch()
