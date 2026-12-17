@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 17 · RC4.34 Sweep recovery
+
+Reproduced the stale Start Collection error through Sweep 4 on the LE2115 with Pocket 47. USB debugging provided local access. Owner-signed Pocket 49 retained the original install date, schema 13, 1,550,293 rows across 26 application tables and both prior survey ZIP digests. Start now reaches authorization. The exact interrupted session returned verified restoration and cleared the saved reservation. Canceled before collection. Handset preflight passed with no guard. [Evidence and limits](docs/validation/sweep-recovery.md).
+
 ## December 17 · RC4.33 and DDM1 enrollment
 
 On code 45, the OnePlus presented Android's USB chooser. The owner chose Always for DD Pocket Internal. Android granted the current USB device and launched LoRa survey. A manual GPS-off setup run verified DDM1, processed 73 frames, recorded a USB reply and stopped by operator request at 18 seconds. No RF packets arrived in that short run. The app stored the verified profile. The earlier Termux session contributed all 13 packet records to Android's observation ledger.

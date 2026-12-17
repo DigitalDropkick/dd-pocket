@@ -1268,12 +1268,12 @@ features:
     status: partial
   - id: "field.pocket-sweep"
     profile: "field"
-    purpose: "Run operator-started continuous multi-receiver collection through the same Pocket journal and browse, classify and export complete session records."
-    entry_points: ["Pocket Sweep → Start collection", "Settings → Set seconds per channel", "Live → reading → Enroll exact interface or Add to site baseline", "Saved → Export complete ZIP"]
-    implementation: ["android/sweep/build.gradle","android/sweep/src/main/AndroidManifest.xml","android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java","android/sweep/src/main/java/com/digitaldropkick/sweep/SignalScope.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSaveJob.java","release/sign-sweep-kit.sh"]
-    automated: ["tests/e2e/sweep_gui.py","tests/e2e/test_sweep_backend.py","android/app/src/test/java/com/digitaldropkick/pocket/SweepTimingTest.java"]
-    emulator: "pass · Android 13 debug packages, signature gate, recording, radar, original fields, paging, export verification and cold readback; synthetic BLE records."
-    physical: "partial · owner-signed code 42 and companion code 2 installed, matching backend and local recovery preflight verified, all previous database fields matched; new receiver cycles, screen-off and export on this pair remain pending."
-    evidence: ["docs/validation/pocket-sweep.md","DEVICE.md"]
+    purpose: "Record a single pass or continuous cycles, recover prior Wi-Fi session status and automatically archive readings in Pocket."
+    entry_points: ["Pocket Sweep → Start collection", "Settings → Set seconds per channel", "Live → reading → Enroll exact interface or Add to site baseline", "Saved → Export complete ZIP", "Settings → Repeat until stopped", "Continue without LoRa"]
+    implementation: ["android/sweep/build.gradle","android/sweep/src/main/AndroidManifest.xml","android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java","android/sweep/src/main/java/com/digitaldropkick/sweep/SignalScope.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSaveJob.java","release/sign-sweep-kit.sh", "android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["tests/e2e/sweep_gui.py","tests/e2e/test_sweep_backend.py","android/app/src/test/java/com/digitaldropkick/pocket/SweepTimingTest.java", "tests/e2e/sweep_recovery_gui.py"]
+    emulator: "pass · Android 13, matching and unrelated recovery receipts, 43-minute schedule selection, repeat, stop and save, ZIP digests, cold readback and higher-code rollback."
+    physical: "partial · signed RC4.34 code 49 with Sweep code 4. Reproduced on 47. Verified exact recovery lookup, idle start confirmation, readiness and unchanged data on 49. Live multi-radio pass pending."
+    evidence: ["docs/validation/pocket-sweep.md","DEVICE.md", "docs/validation/sweep-recovery.md"]
     limitations: "A matched signed Pocket owns the hardware; native live rows and originals require the specific read-only reports grant. Relative RSSI and receiver positions cannot establish transmitter range or bearing."
     status: partial

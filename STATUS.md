@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 17 · RC4.34 installed
+
+[OnePlus verification and operating notes](docs/validation/sweep-recovery.md). Pocket Internal 49 and the existing Sweep 4 now default to one automatic pass. The interrupted December 11 survey no longer blocks Start. Full multi-radio field acceptance remains open.
+
 ## December 17 · RC4.33 installed
 
 Owner-signed code 47 on the OnePlus preserves the enrolled DDM1 profile, Android USB choice, code 4 Sweep and existing Termux backend. It permits reuse of the same USB address after charging. [Field and recovery checks](docs/validation/lora-survey-start.md)

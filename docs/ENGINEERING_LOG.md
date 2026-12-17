@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 17 · Sweep after low battery
+
+Workflow `field.pocket-sweep`. The December 11 low-battery stop left a reservation through five subsequent boots. The original receipt was present on the phone. The Android gate blocked even independent receivers. RC4.34 checks the matching receipt and defers Wi-Fi until safe. [Reproduction, scheduling, installation, tests and rollback](validation/sweep-recovery.md).
+
 ## December 17 · Reused USB address
 
 Workflow `usb`. Multiple physical connections on the same boot reused the same Android USB address after charging. Code 45 remembered a boot and device pair indefinitely, so a later connection could be discarded. Code 47 at `ce7ecc6775849c38ffd70434d826fc0b5592a76f` suppresses duplicate delivery for only one second in process. The verified serial, radio identity and active session remain independent checks. Unit tests cover both sides of the time boundary, the same address later, a changed ID and clock reset. [Validation](validation/lora-survey-start.md)
