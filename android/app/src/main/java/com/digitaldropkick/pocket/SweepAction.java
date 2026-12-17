@@ -19,6 +19,7 @@ public final class SweepAction extends Activity {
   private RfLedger ledger;
   private SharedPreferences settings;
   private boolean starting;
+  private boolean skipUsb;
   private int radioId = -1;
   private int awaitingUsb = -1;
   private long grantDeadline;
@@ -51,16 +52,16 @@ public final class SweepAction extends Activity {
     if (SystemClock.elapsedRealtime() >= grantDeadline
         || !attempt.equals(consent.getString("pending", ""))) {
       clearGrant();
-      message("USB request ended. Tap Start collection to retry.");
+      withoutUsb("The USB request timed out.");
     } else if (device != null && usb.hasGrant(device)) {
       clearGrant();
       prepare();
     } else if (device == null || attempt.equals(consent.getString("returned", ""))) {
       clearGrant();
-      message(
+      withoutUsb(
           device == null
               ? usb.status()
-              : "USB access was not granted. Tap Start collection to retry.");
+              : "USB access was not granted.");
     } else getWindow().getDecorView().postDelayed(checkGrant, 400);
   }
 
@@ -82,6 +83,7 @@ public final class SweepAction extends Activity {
   protected void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
     state.putInt("awaitingUsb", awaitingUsb);
+    state.putBoolean("skipUsb", skipUsb);
     state.putLong("grantDeadline", grantDeadline);
     state.putInt("radioId", radioId);
     state.putString("attempt", attempt);
@@ -107,6 +109,7 @@ public final class SweepAction extends Activity {
         starting = true;
         if (state != null) {
           awaitingUsb = state.getInt("awaitingUsb", -1);
+          skipUsb = state.getBoolean("skipUsb", false);
           grantDeadline = state.getLong("grantDeadline", 0);
           radioId = state.getInt("radioId", -1);
           attempt = state.getString("attempt", "");
@@ -232,6 +235,19 @@ public final class SweepAction extends Activity {
         .show();
   }
 
+  private void withoutUsb(String reason) {
+    new AlertDialog.Builder(this)
+        .setTitle("LoRa unavailable")
+        .setMessage(reason + " You can still use the other receivers for this survey.")
+        .setPositiveButton("Continue without LoRa", (d, w) -> {
+          skipUsb = true;
+          prepare();
+        })
+        .setNegativeButton("Cancel", (d, w) -> finish())
+        .setOnCancelListener(d -> finish())
+        .show();
+  }
+
   private void permissions() {
     List<String> needed = new ArrayList<>();
     for (String p :
@@ -301,6 +317,9 @@ public final class SweepAction extends Activity {
     CheckBox usb =
         choice(
             f, "LoRa when an authorized USB radio is attached", settings.getBoolean("usb", true));
+    CheckBox repeat =
+        choice(f, "Repeat until stopped", settings.getBoolean("repeat", false));
+    RegistryForms.text(f, "By default, one full cycle saves automatically in Pocket and Sweep.");
     new AlertDialog.Builder(this)
         .setTitle("Receiver settings")
         .setView(RegistryForms.scroll(this, f))
@@ -312,6 +331,7 @@ public final class SweepAction extends Activity {
                   .putBoolean("root", root.isChecked())
                   .putBoolean("gps", gps.isChecked())
                   .putBoolean("usb", usb.isChecked())
+                  .putBoolean("repeat", repeat.isChecked())
                   .putBoolean("classic", classic.isChecked())
                   .putString("location", location.token())
                   .apply();
@@ -336,19 +356,16 @@ public final class SweepAction extends Activity {
       return;
     }
     boolean root = settings.getBoolean("root", true);
-    if (root && RoundNative.busy(this)) {
-      message(
-          "Managed Wi-Fi recovery is still pending. Open Pocket → Advanced Wi-Fi → Stop and"
-              + " restore.");
-      return;
-    }
+    boolean repeat = settings.getBoolean("repeat", false);
+    new RoundNative(this).refreshForSweep(root);
     ReceiverUsb usb = new ReceiverUsb(this);
     List<UsbDevice> devices = usb.radios;
-    if (settings.getBoolean("usb", true) && radioId >= 0 && usb.find(radioId) == null) {
-      message("Selected receiver disconnected. " + usb.status());
+    boolean wantUsb = settings.getBoolean("usb", true) && !skipUsb;
+    if (wantUsb && radioId >= 0 && usb.find(radioId) == null) {
+      withoutUsb("Selected receiver disconnected. " + usb.status());
       return;
     }
-    if (settings.getBoolean("usb", true) && devices.size() > 1 && radioId < 0) {
+    if (wantUsb && devices.size() > 1 && radioId < 0) {
       String[] names =
           devices.stream()
               .map(d -> "USB " + d.getDeviceId() + " · " + d.getProductName())
@@ -366,7 +383,7 @@ public final class SweepAction extends Activity {
       return;
     }
     UsbDevice selected = null;
-    if (settings.getBoolean("usb", true))
+    if (wantUsb)
       for (UsbDevice device : devices)
         if (devices.size() == 1 || device.getDeviceId() == radioId) selected = device;
     if (selected != null && !usb.hasGrant(selected)) {
@@ -380,7 +397,7 @@ public final class SweepAction extends Activity {
         getWindow().getDecorView().postDelayed(checkGrant, 400);
       } catch (RuntimeException failure) {
         clearGrant();
-        message("Android could not request USB permission. " + new ReceiverUsb(this).status());
+        withoutUsb("Android could not request USB permission. " + new ReceiverUsb(this).status());
       }
       return;
     }
@@ -390,6 +407,7 @@ public final class SweepAction extends Activity {
             .putExtra("cycle", 10)
             .putExtra("minutes", 0)
             .putExtra("sweep", true)
+            .putExtra("onePass", !repeat)
             .putExtra("root", root)
             .putExtra("localRoot", root)
             .putExtra("rootProfile", profile())
@@ -422,15 +440,22 @@ public final class SweepAction extends Activity {
                 + "Native originals will stay in Termux. Link DD-Pocket-Reports in Pocket"
                 + " integration to display them here and include them in your ZIP."
             : "";
+    int minutes = RoundNative.cycleMinutes(10, profile());
+    String schedule = repeat
+        ? "Repeat every " + minutes + " min until stopped. Stop and save creates the ZIP."
+        : "One " + minutes + " min pass. Pocket saves the readings and builds the ZIP automatically.";
+    String queue = RoundNative.busy(this)
+        ? "\n\nPocket checks the previous Wi-Fi recovery first. Other receivers can start"
+            + " while Wi-Fi waits for verification and a safe time slot."
+        : "";
     new AlertDialog.Builder(this)
-        .setTitle("Start offline Wi-Fi listening here?")
+        .setTitle("Start collection?")
         .setMessage(
-            description()
-                + " per pass. A new cycle starts every "
-                + RoundNative.cycleMinutes(10, profile())
-                + " minutes. Managed Wi-Fi pauses during each native slot. The local watchdog"
-                + " restores its starting state. The schedule runs until stopped or a safety limit"
-                + " intervenes."
+            schedule + queue + "\n\nRoot Wi-Fi · " + description()
+                + ". Managed Wi-Fi pauses during the slot. The local watchdog restores its"
+                + " starting state."
+                + (settings.getBoolean("classic", true)
+                    ? " Bluetooth Classic runs last if Bluetooth is free." : "")
                 + extra)
         .setPositiveButton("Start authorized collection", (d, w) -> go.run())
         .setNegativeButton("Cancel", (d, w) -> finish())

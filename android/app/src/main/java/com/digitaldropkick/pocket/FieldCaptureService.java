@@ -168,7 +168,11 @@ public final class FieldCaptureService extends Service {
         String op = i == null ? "" : i.getAction();
         int seconds = i == null ? 0 : i.getIntExtra("seconds", 0);
         if ("observe".equals(op)||Rounds.ACTION.equals(op))locationChoice=i.getStringExtra("locationChoice");
-        if (Rounds.ACTION.equals(op)) startRounds(i,null);
+        if (Rounds.ACTION.equals(op)) {
+            if (roundOwnsReceivers() && !Rounds.active(this)) advanceRounds(SystemClock.elapsedRealtime(),
+                    registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
+            startRounds(i,null);
+        }
         if(HomeTrial.START.equals(op) || HomeTrial.PAUSE.equals(op) || HomeTrial.ABORT.equals(op))homeTrial.command(i);
         if ((Rounds.STOP.equals(op) && (!i.hasExtra("sweepStop") || (round.getBoolean("sweep", false) && round.getString("id","").equals(i.getStringExtra("sweepStop"))))) || "stopAndroid".equals(op)) finishRounds("Stopped and saved");
         if ("stopAndroid".equals(op)) {
@@ -232,12 +236,16 @@ public final class FieldCaptureService extends Service {
             round.edit().putString("outcome","Root cycle blocked · choose a supported listening time").apply();
             return;
         }
-        if (useRoot && (RoundNative.busy(this) || !localRoot && (ReceiverPlace.read(this,i.getStringExtra("rootSite")==null?"":i.getStringExtra("rootSite"))==null || !i.getBooleanExtra("gps",false)))) {
+        boolean sweep=i.getBooleanExtra("sweep",false) && guided==null;
+        if (sweep) {
+            nativeSlot.reconcileIdle();
+            if (i.getBooleanExtra("onePass",false)) total=cycle;
+        }
+        if (useRoot && ((!sweep && RoundNative.busy(this)) || !localRoot && (ReceiverPlace.read(this,i.getStringExtra("rootSite")==null?"":i.getStringExtra("rootSite"))==null || !i.getBooleanExtra("gps",false)))) {
             round.edit().putString("outcome","Root cycle blocked · verify previous recovery and select an authorized receiver place with GPS").apply();
             return;
         }
         String id=guided==null?UUID.randomUUID().toString():guided.optString("owner");
-        boolean sweep=i.getBooleanExtra("sweep",false) && guided==null;
         if (sweep && useRoot && (!i.getBooleanExtra("localRoot",false) || i.getBooleanExtra("cyclePan",false))) {
             round.edit().putString("outcome","Sweep requires local Wi-Fi recovery").apply();return;
         }
@@ -256,6 +264,7 @@ public final class FieldCaptureService extends Service {
                 .putString("rootProfile",useRoot?profile:round.getString("rootProfile",BeaconPlan.QUICK.id))
                 .putBoolean("cyclePan",useRoot && i.getBooleanExtra("cyclePan",false)).remove("nativePanIndex")
                 .putString("locationChoice",locationChoice).putString("rootSite",i.getStringExtra("rootSite")).putLong("nativeIndex",-1)
+                .putString("priorNative",sweep ? round.getString("nativeId","") : "").remove("recoveryRetryAt")
                 .putLong("nativePreIndex",-1).putLong("nativeStatusIndex",-1).remove("nativeProblem").remove("nativeRetryAt")
                 .putBoolean("wantCycleUsb",useRadio || usbUnavailable).putBoolean("roundRadio",useRadio)
                 .putBoolean("roundGps",i.getBooleanExtra("gps",false))
@@ -263,7 +272,7 @@ public final class FieldCaptureService extends Service {
                 .putLong("usbNext",0).putLong("boot",boot()).putInt("phase",-1)
                 .putBoolean("classic",i.getBooleanExtra("classic",false)).putBoolean("receiver",receiver)
                 .putBoolean("gap",usbUnavailable).putBoolean("wifiStarted",false).putString("outcome","")
-                .putString("stage","Starting recorders").putString("usbNote",usbUnavailable?"USB LoRa unavailable at setup · no supported receiver attached":"").apply();
+                .putString("stage","Starting recorders").putString("usbNote",usbUnavailable?"USB LoRa unavailable at setup · check receiver and USB access":"").apply();
         if (!RoundNative.busy(this))round.edit().remove("nativeOp").putString("nativeNote",useRoot?"Waiting for scheduled native slot":"Native monitoring off").apply();
         if (receiver) {
             int seconds=(int)Math.min(3600,(length+999)/1000);
@@ -279,10 +288,13 @@ public final class FieldCaptureService extends Service {
         String id=round.getString("id","");
         if (id.isEmpty()) return;
         boolean usb=round.getBoolean("receiver",false);
-        if(round.getBoolean("root",false))nativeSlot.cancel();
+        if(nativeSlot.waitingForRecovery()) {
+            round.edit().putBoolean("gap",true).apply();
+        } else if(round.getBoolean("root",false))nativeSlot.cancel();
         String outcome=reason+(round.getBoolean("gap",false) ? " · partial coverage" : "");
         boolean wasGuided=guidedRound();
         round.edit().remove("id").putLong("wallEnd",System.currentTimeMillis()).putString("outcome",outcome).apply();
+        nativeSlot.reconcileIdle();
         for (String src : new ArrayList<>(runs.keySet()))
             end(src,reason.startsWith("Completed") ? "complete" : reason.startsWith("Stopped") ? "stopped" : "interrupted");
         if(round.getBoolean("sweep",false)) SweepSessions.ended(this,id,outcome);
@@ -313,7 +325,8 @@ public final class FieldCaptureService extends Service {
             end=start+((now-start)/period+1)*period;
             round.edit().putLong("end",end).putBoolean("wifiStarted",false).putInt("phase",-1).apply();
         }
-        if(continuous && round.getBoolean("receiver",false) && now>=round.getLong("usbNext",Long.MAX_VALUE)){
+        // ReceiverService leases are capped at an hour. Custom single passes can be longer.
+        if((continuous || round.getBoolean("sweep",false)) && round.getBoolean("receiver",false) && now>=round.getLong("usbNext",Long.MAX_VALUE)){
             int seconds=(int)Math.min(3600,Math.max(0,(end-now)/1000));
             if(seconds>=15) {
                 Intent selection=new Intent().putExtra("device",round.getInt("roundDevice",-1))
@@ -324,7 +337,9 @@ public final class FieldCaptureService extends Service {
             }
             round.edit().putLong("usbNext",seconds>=15 ? now+seconds*1000L+2500 : end+2500).apply();
         }
-        if(round.getBoolean("root",false)){
+        if(nativeSlot.waitingForRecovery()){
+            nativeSlot.checkRecovery(now);
+        } else if(round.getBoolean("root",false)){
             String before=round.getString("nativeId","");
             String owner=round.getString("id","");
             String fail=nativeSlot.tick(now);
@@ -353,7 +368,7 @@ public final class FieldCaptureService extends Service {
             boolean safe=false;
             try { safe=PhoneBluetooth.panClear(this,adapter) && !adapter.isDiscovering(); }
             catch (RuntimeException ignored) { /* A missing permission also blocks inquiry. */ }
-            if (!safe || !runs.containsKey(RfEvidence.BLE)) {
+            if (!safe || (!round.getBoolean("sweep",false) && !runs.containsKey(RfEvidence.BLE))) {
                 round.edit().putBoolean("gap",true).putString("stage","Classic skipped · Bluetooth busy or unavailable").apply();
                 return;
             }
@@ -651,8 +666,9 @@ public final class FieldCaptureService extends Service {
         });
         wifiDiscovery.open();
         long now=SystemClock.elapsedRealtime();
-        if (roundOwnsReceivers()) nextWifiScan=now+15000;
-        updateWifi(slot, now, !roundOwnsReceivers());
+        boolean defer = roundOwnsReceivers() && !round.getBoolean("sweep",false);
+        nextWifiScan = defer ? now+15000 : now;
+        updateWifi(slot, now, !defer);
     }
 
     void updateWifi(Slot slot, long now, boolean first) {

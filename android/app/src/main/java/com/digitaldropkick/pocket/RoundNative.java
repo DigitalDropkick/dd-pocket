@@ -7,7 +7,7 @@ import java.util.*;
 import org.json.*;
 
 /**
- * One guarded, metadata-only two-channel slot per round. All execution stays with MonitorBridge.
+ * One guarded beacon slot per round. All execution stays with MonitorBridge.
  */
 final class RoundNative {
   static final long SLOT_OFFSET = 90_000L;
@@ -43,6 +43,84 @@ final class RoundNative {
         && id.equals(r.optString("id"))
         && proof != null
         && "verified".equals(proof.optString("outcome"));
+  }
+
+  static boolean verified(String action, JSONObject result, String id, long began) {
+    if (id.isEmpty()) return false;
+    if ("restore".equals(action)) return began > 0 && manualAfter(result, began);
+    if (Arrays.asList("checking", "starting", "listening", "stop_requested", "restoring")
+        .contains(result.optString("state"))) return false;
+    return ("start".equals(action) || "session".equals(action) || "stop".equals(action))
+        && recovered(result, id);
+  }
+
+  // Recheck durable results too. A callback can arrive before finishRounds clears the run,
+  // or the process can stop between saving the receipt and releasing the reservation.
+  private boolean releaseVerified() {
+    String id = p.getString("nativeId", "");
+    if (id.isEmpty()) return false;
+    for (String action : new String[] {"start", "session", "stop", "restore"}) {
+      if (verified(action, MonitorBridge.result(bridge, action), id,
+          p.getLong("nativeBegan", Long.MAX_VALUE))) {
+        releaseReservation();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private void releaseReservation() {
+    p.edit().remove("nativeId").remove("nativeOp").remove("nativeRequest")
+        .remove("priorNative").remove("recoveryRetryAt").remove("stopSent").apply();
+  }
+
+  void reconcileIdle() {
+    if (p.getString("id", "").isEmpty() && releaseVerified())
+      note("Managed Wi-Fi recovery verified · cycle stopped", false);
+  }
+
+  void refreshForSweep(boolean root) {
+    if (!p.getString("id", "").isEmpty()) return;
+    reconcileIdle();
+    if (root && busy(context)) requestRecoveryStatus();
+  }
+
+  private boolean requestRecoveryStatus() {
+    if (MonitorBridge.pending(bridge, "session")) return true;
+    String id = p.getString("nativeId", "");
+    if (!id.matches("[0-9a-f]{32}")) return false;
+    try {
+      MonitorBridge.send(context, "session", id);
+      return true;
+    } catch (RuntimeException unavailable) {
+      return false;
+    }
+  }
+
+  boolean waitingForRecovery() {
+    String id = p.getString("priorNative", "");
+    return !id.isEmpty() && id.equals(p.getString("nativeId", ""));
+  }
+
+  // A prior session is never a child of this Sweep. Only read its status. In particular,
+  // do not stop it, republish its observations or resume a previous start request.
+  void checkRecovery(long now) {
+    if (!waitingForRecovery()) return;
+    boolean root = p.getBoolean("root", false);
+    if (releaseVerified()) {
+      note(root ? "Wi-Fi restored · native slot queued" : "Wi-Fi restored · managed scans ready", false);
+      return;
+    }
+    long retry = p.getLong("recoveryRetryAt", 0);
+    if (now < retry && retry - now <= RETRY_MS) return;
+    p.edit().putLong("recoveryRetryAt", now + RETRY_MS).apply();
+    String status = "Wi-Fi paused · checking previous recovery every 15 s";
+    if (!root) {
+      status = "Wi-Fi paused · check previous recovery in Advanced Wi-Fi";
+    } else if (!requestRecoveryStatus()) {
+      status = "Wi-Fi paused · check Termux access and recovery in Advanced Wi-Fi";
+    }
+    note(status + " · other receivers continue", false);
   }
 
   static String outcome(JSONObject r) {
@@ -363,6 +441,11 @@ final class RoundNative {
         note("Managed Wi-Fi recovery verified · stopped cycle", true);
         return "";
       }
+      if (p.getBoolean("sweep", false)) {
+        p.edit().putString("priorNative", id).remove("recoveryRetryAt").apply();
+        note("Checking interrupted Wi-Fi session · other receivers continue", true);
+        return "";
+      }
       return "Native capture suspended · verify restoration in Advanced Wi-Fi";
     }
     if (!p.getBoolean("root", false) || !Rounds.active(context)) return "";
@@ -420,17 +503,20 @@ final class RoundNative {
     SharedPreferences p = Rounds.prefs(c);
     String id = p.getString("nativeId", "");
     if (id.isEmpty() || !p.getString("id", "").isEmpty()) return;
-    boolean own = ("start".equals(action) || "session".equals(action)) && recovered(receipt, id);
-    boolean manual =
-        "restore".equals(action) && manualAfter(receipt, p.getLong("nativeBegan", Long.MAX_VALUE));
-    if (own || manual) {
-      p.edit().remove("nativeId").remove("nativeOp").remove("stopSent").apply();
-      new RoundNative(c).note("Managed Wi-Fi recovery verified · cycle stopped", false);
+    if (verified(action, receipt, id, p.getLong("nativeBegan", Long.MAX_VALUE))) {
+      RoundNative slot = new RoundNative(c);
+      slot.releaseReservation();
+      slot.note("Managed Wi-Fi recovery verified · cycle stopped", false);
     }
   }
 
   private String recoverOrStop(String id, String reason) {
     cancel();
+    if (p.getBoolean("sweep", false) && !id.isEmpty()) {
+      p.edit().putString("priorNative", id).remove("recoveryRetryAt").apply();
+      note(reason + " · Wi-Fi paused for recovery · other receivers continue", true);
+      return "";
+    }
     note(
         reason + " · automatic cycles suspended. Open Advanced Wi-Fi to verify restoration.", true);
     return reason;
