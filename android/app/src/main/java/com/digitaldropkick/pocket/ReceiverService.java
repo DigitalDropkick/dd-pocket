@@ -37,9 +37,10 @@ public final class ReceiverService extends Service {
     MeshWire.Framer frames;
     byte[] buffer = new byte[64];
     final SecureRandom random = new SecureRandom();
-    long deadline, nextOpen, nextHeartbeat, nextPublish, nextAttachCheck, segmentStarted, nonce;
+    long deadline, nextOpen, handshakeStarted, nextPublish, nextAttachCheck, segmentStarted, nonce;
+    final UsbLiveness health = new UsbLiveness();
     int selected = -1, deviceId = -1, fastErrors;
-    String candidateNode = "", candidateFirmware = "";
+    String candidateNode = "", candidateFirmware = "", openedFingerprint = "";
     boolean paused, quitting, controlClaimed, dataClaimed;
     private boolean temporary, startedForSurvey;
     private long volatileSeq;
@@ -218,6 +219,11 @@ public final class ReceiverService extends Service {
             // A cycle that never acquired the radio cannot stop an independent temporary owner.
             return;
         }
+        boolean automatic = i != null && i.getBooleanExtra("automatic", false);
+        if (temporary && (automatic || "attachment".equals(op))) {
+            stopSelf();
+            return;
+        }
         if (temporary) {
             if ("start".equals(op) && !roundOwner.isEmpty() && !i.getBooleanExtra("radio",true)){
                 Rounds.prefs(this).edit().putBoolean("gap",true)
@@ -251,6 +257,16 @@ public final class ReceiverService extends Service {
             }
         }
         if ("start".equals(op) && session == null) {
+            if (automatic) {
+                ReceiverUsb host = new ReceiverUsb(this);
+                UsbDevice attached = host.find(i.getIntExtra("device", -1));
+                if (host.radios.size() != 1 || !host.hasGrant(attached)
+                        || !RememberedRadio.matches(this, attached) || Rounds.active(this)
+                        || HomeReceiver.pending(HomeReceiver.prefs(this))) {
+                    stopSelf();
+                    return;
+                }
+            }
             int length = i.getIntExtra("seconds", 0);
             String label = i.getStringExtra("antenna");
             if (length < 15
@@ -283,13 +299,14 @@ public final class ReceiverService extends Service {
                             .put("deadline_elapsed", deadline)
                             .put("state", "opening")
                             .put("selected", selected);
+            if (automatic) session.put("automatic", true).put("expected_node", RememberedRadio.node(this));
             if (i.hasExtra("home_request")) session.put("home_request",i.getStringExtra("home_request"));
             if (!roundOwner.isEmpty()) {
                 session.put("round_owner",roundOwner);
                 CycleCoverage.link(db,roundOwner,session.getString("id"),"USB / GPS");
             }
             loadCounters();
-            state("opening", "Operator started receiver survey");
+            state("opening", automatic ? "Remembered USB radio attached" : "Operator started receiver survey");
             beginInputs();
         } else if (session != null && "stopRound".equals(op) && !roundOwner.isEmpty()
                 && roundOwner.equals(session.optString("round_owner"))) {
@@ -468,7 +485,8 @@ public final class ReceiverService extends Service {
         for (UsbDevice v : found) if (v.getDeviceId() == selected) d = v;
         if (d == null
                 && found.size() == 1
-                && (selected < 0 || !session.optString("node").isEmpty())) d = found.get(0);
+                && (selected < 0 || session.optBoolean("automatic")
+                        || !session.optString("node").isEmpty())) d = found.get(0);
         if (d == null || !usb.hasPermission(d)) {
             state(
                     session.optInt("segments") > 0 ? "disconnected" : "awaiting_usb",
@@ -477,6 +495,14 @@ public final class ReceiverService extends Service {
                             : "Android USB permission required");
             return;
         }
+        if (session.optBoolean("automatic")
+                && (found.size() != 1 || !RememberedRadio.matches(this, d)
+                        || !session.optString("expected_node").equals(RememberedRadio.node(this)))) {
+            finish("wrong_radio", "Automatic survey canceled · check remembered USB radio");
+            return;
+        }
+        if (!temporary && !session.has("round_owner") && !session.optBoolean("automatic"))
+            openedFingerprint = RememberedRadio.fingerprint(d);
         control = null;
         data = null;
         input = null;
@@ -511,6 +537,7 @@ public final class ReceiverService extends Service {
         fastErrors = 0;
         deviceId = d.getDeviceId();
         nonce = 1 + random.nextInt(1_000_000_000);
+        handshakeStarted = mono();
         segmentStarted = System.currentTimeMillis();
         write(new byte[] {(byte) 0x94, (byte) 0x94, (byte) 0x94, (byte) 0x94});
         write(MeshWire.control(3, (int) nonce));
@@ -524,6 +551,8 @@ public final class ReceiverService extends Service {
     }
 
     private void releaseLink() {
+        RememberedRadio.verified("", "");
+        openedFingerprint = "";
         if (link != null) {
             try {
                 if ("listening".equals(session.optString("state"))) write(MeshWire.control(4, 1));
@@ -553,6 +582,12 @@ public final class ReceiverService extends Service {
         }
         count("frames", 1);
         last.put("frame", now());
+        if (f.queueStatus && "listening".equals(session.optString("state"))
+                && health.queueStatus(mono())) {
+            count("usb_replies", 1);
+            last.put("usb_reply", now());
+            session.put("detail", "Radio verified · USB responding");
+        }
         if (f.kind == 4) {
             count("node_info_frames", 1);
             if (!temporary && f.cachedNode != null) {
@@ -565,22 +600,25 @@ public final class ReceiverService extends Service {
         if (f.kind == 8) {
             throw new IOException("Radio reported restart");
         }
-        if (f.kind == 3 && f.node > 0) candidateNode = String.format(Locale.ROOT, "!%08x", f.node);
+        if (f.kind == 3 && f.node > 0 && f.node <= 0xffffffffL) candidateNode = String.format(Locale.ROOT, "!%08x", f.node);
         if (f.kind == 13 && !f.firmware.isEmpty()) candidateFirmware = f.firmware;
         if (f.kind == 7
                 && f.nonce == nonce
                 && session.optString("state").equals("handshake")
                 && !candidateNode.isEmpty()) {
-            if (!session.optString("node").isEmpty()
-                    && !session.getString("node").equals(candidateNode)) {
-                finish("wrong_radio", "Radio identity changed after interruption");
+            String expected = session.optString("node", session.optString("expected_node"));
+            if (!RememberedRadio.acceptsNode(expected, candidateNode)) {
+                finish("wrong_radio", "Receiver identity did not match · check the connected radio");
                 return;
             }
             session.put("node", candidateNode)
                     .put("firmware", candidateFirmware)
                     .put("segments", session.optInt("segments") + 1);
+            if (!temporary && !session.optBoolean("automatic") && !session.has("round_owner"))
+                RememberedRadio.verified(session.getString("id"), openedFingerprint);
+            last.remove("usb_reply");
             state("listening", "Configuration nonce and radio identity verified");
-            nextHeartbeat = 0;
+            health.connected(mono());
             for (JSONObject n : incomingNodes.values()) cacheNode(n);
             incomingNodes.clear();
             for (JSONObject row : early) packet(row, 0);
@@ -657,12 +695,22 @@ public final class ReceiverService extends Service {
             return;
         }
         if ("handshake".equals(session.optString("state"))
-                && System.currentTimeMillis() - segmentStarted > 60000)
+                && mono() - handshakeStarted > 60000)
             throw new IOException("Handshake timed out");
-        if ("listening".equals(session.optString("state")) && mono() >= nextHeartbeat) {
-            write(MeshWire.control(7, 0));
-            count("client_heartbeats", 1);
-            nextHeartbeat = mono() + 300000;
+        if ("listening".equals(session.optString("state"))) {
+            switch (health.poll(mono())) {
+                case SEND:
+                    // Empty heartbeat only. Nonce 1 would request an over-air node broadcast.
+                    write(MeshWire.control(7, 0));
+                    count("client_heartbeats", 1);
+                    session.put("detail", "Checking USB response…");
+                    break;
+                case REOPEN:
+                    count("usb_timeouts", 1);
+                    throw new IOException("Two USB checks unanswered · reopening receiver");
+                default:
+                    break;
+            }
         }
         long began = mono();
         int n = link.bulkTransfer(input, buffer, buffer.length, 220);
@@ -674,7 +722,7 @@ public final class ReceiverService extends Service {
                     buffer,
                     n,
                     raw -> {
-                        if (!quitting) frame(raw);
+                        if (!quitting && link != null) frame(raw);
                     });
         } else {
             count("empty_reads", 1);

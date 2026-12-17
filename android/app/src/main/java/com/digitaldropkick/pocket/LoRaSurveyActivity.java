@@ -37,7 +37,8 @@ public final class LoRaSurveyActivity extends Activity {
   private RfLedger db;
   private SharedPreferences request, options;
   private TextView port, outcome;
-  private Button start, stop, choose;
+  private Button start, stop, choose, remember;
+  private int attachment = -1;
   private Spinner duration;
   private EditText antenna;
   private CheckBox gps;
@@ -58,6 +59,7 @@ public final class LoRaSurveyActivity extends Activity {
   public void onCreate(Bundle saved) {
     super.onCreate(saved);
     db = new RfLedger(this, false);
+    attachment = saved == null ? getIntent().getIntExtra("attachment", -1) : saved.getInt("attachment", -1);
     request = HomeReceiver.prefs(this);
     options = getSharedPreferences("command-center", 0);
     autoStart =
@@ -98,6 +100,11 @@ public final class LoRaSurveyActivity extends Activity {
             saved != null
                 ? saved.getString("antenna")
                 : options.getString("receiver-antenna", "mobile"));
+    ui.section(ui.body, "Automatic USB surveys");
+    ui.info(ui.body, "Connect one radio and start a survey. While listening, remember it here. "
+        + "Choose DD Pocket and Always in Android’s USB dialog if offered. "
+        + "Reconnecting resumes the same survey. A new attachment while idle starts 10 minutes without GPS.");
+    remember = ui.button(ui.body, "Remember radio", false, this::rememberRadio);
     ui.button(ui.body, "Live readings and history", false, () -> MeshWorkspace.open(this));
     ui.button(
         ui.body,
@@ -114,6 +121,7 @@ public final class LoRaSurveyActivity extends Activity {
     b.putBoolean("askingLocation", askingLocation);
     b.putString("antenna", antenna.getText().toString());
     b.putBoolean("autoStart", autoStart);
+    b.putInt("attachment", attachment);
   }
 
   private void loadRun() {
@@ -143,6 +151,7 @@ public final class LoRaSurveyActivity extends Activity {
                 latest = receipt;
                 readError = failure;
                 checkedRun = failure.isEmpty();
+                if (checkedRun && attachment >= 0) handleAttachment();
                 if (checkedRun && autoStart) {
                   autoStart = false;
                   String requestedSession = getIntent().getStringExtra("reconnect");
@@ -153,6 +162,40 @@ public final class LoRaSurveyActivity extends Activity {
                 } else update();
               });
         });
+  }
+
+  private void rememberRadio() {
+    boolean ok = !RememberedRadio.node(this).isEmpty() ? RememberedRadio.forget(this)
+        : radioRun() && RememberedRadio.enroll(this, latest);
+    if (!ok) Toast.makeText(this, "A live verified radio with a USB serial is required. Retry while listening.",
+        Toast.LENGTH_LONG).show();
+    update();
+  }
+
+  private void handleAttachment() {
+    int id = attachment;
+    attachment = -1;
+    ReceiverUsb usb = new ReceiverUsb(this);
+    UsbDevice d = usb.find(id);
+    if (usb.radios.size() != 1 || !usb.hasGrant(d) || !RememberedRadio.consume(this, id)
+        || HomeReceiver.pending(request) || HomeReceiver.dispatching(request)) return;
+    // Existing surveys already re-enumerate. Wake a stopped service only for its own unexpired run.
+    Intent service = new Intent(this, ReceiverService.class);
+    if (active()) {
+      if (!radioRun() || latest.optBoolean("paused")) return;
+      service.setAction("attachment").putExtra("gps", latest.optInt("gps") == 1);
+    } else {
+      if (Rounds.active(this) || MeshPulse.temporarySweep(System.currentTimeMillis()) != null
+          || !RememberedRadio.matches(this, d)) return;
+      service.setAction("start").putExtra("device", id).putExtra("radio", true)
+          .putExtra("gps", false).putExtra("seconds", RememberedRadio.SECONDS)
+          .putExtra("antenna", "mobile").putExtra("automatic", true);
+    }
+    try {
+      startForegroundService(service);
+    } catch (RuntimeException rejected) {
+      Toast.makeText(this, "USB detected. Tap Start or Reconnect to retry.", Toast.LENGTH_LONG).show();
+    }
   }
 
   private boolean active() {
@@ -227,7 +270,16 @@ public final class LoRaSurveyActivity extends Activity {
   private void update() {
     if (!visible) return;
     ReceiverUsb usb = new ReceiverUsb(this);
-    port.setText(usb.status());
+    String pinned = RememberedRadio.node(this);
+    boolean canRemember = checkedRun && radioRun() && !cycleOwner()
+        && "listening".equals(latest.optString("state")) && !latest.optBoolean("automatic");
+    remember.setEnabled(!pinned.isEmpty() || canRemember);
+    remember.setText(!pinned.isEmpty() ? "Forget " + pinned + " · disable auto-start"
+        : canRemember ? "Remember " + latest.optString("node") + " for auto-start"
+        : "Start listening to remember a radio");
+    String connection = usb.status();
+    if (!pinned.isEmpty()) connection += "\nAuto-start · " + pinned + " · 10 min · GPS off";
+    port.setText(connection);
     if (request.contains("request") && !HomeReceiver.pending(request))
       HomeReceiver.finish(this, "USB wait expired. Tap Start or Reconnect to try again.");
     boolean pending = HomeReceiver.pending(request);

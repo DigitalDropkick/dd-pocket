@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 239a:8029, the supported DDM1 CDC device -->
+    <usb-device vendor-id="9114" product-id="32809" />
+</resources>

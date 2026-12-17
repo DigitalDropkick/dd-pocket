@@ -119,6 +119,7 @@ final class MeshWire {
     static final class Frame {
         int kind;
         long node, nonce;
+        boolean queueStatus;
         String firmware = "";
         JSONObject packet, cachedNode;
     }
@@ -132,7 +133,11 @@ final class MeshWire {
             result.kind = f.number;
             if (f.number == 7 && f.wire == 0) result.nonce = f.value;
             if (f.wire != 2) continue;
-            if (f.number == 2) result.packet = packet(f.bytes);
+            if (f.number == 11) {
+                // A normal client heartbeat returns FromRadio.queueStatus on DDM1.
+                while (f.bytes.hasRemaining()) new Field(f.bytes);
+                result.queueStatus = true;
+            } else if (f.number == 2) result.packet = packet(f.bytes);
             else if (f.number == 4) {
                 JSONObject node = new JSONObject();
                 while (f.bytes.hasRemaining()) {

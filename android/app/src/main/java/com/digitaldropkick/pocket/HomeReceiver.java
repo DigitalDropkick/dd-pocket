@@ -9,9 +9,9 @@ import org.json.JSONObject;
 /** One explicit survey or reconnect request, shared by Home, receiver tools and Pocket Sweep. */
 final class HomeReceiver {
   static final String[] LABELS = {
-    "30 seconds", "2 minutes", "5 minutes", "15 minutes", "30 minutes", "1 hour"
+    "30 seconds", "2 minutes", "5 minutes", "15 minutes", "30 minutes", "1 hour", "10 minutes"
   };
-  static final int[] SECONDS = {30, 120, 300, 900, 1800, 3600};
+  static final int[] SECONDS = {30, 120, 300, 900, 1800, 3600, 600};
   static final String ACTION = "com.digitaldropkick.pocket.SURVEY_USB_GRANT";
   static final long WAIT_MS = 120_000;
 
@@ -145,8 +145,12 @@ final class HomeReceiver {
             + " GPS fixes";
     if (s.isNull("ended") && "listening".equals(s.optString("state"))) {
       JSONObject last = h == null ? null : h.optJSONObject("last");
+      long replied = last == null ? 0 : RfEvidence.ms(last, "usb_reply");
       long heard = last == null ? 0 : RfEvidence.ms(last, "fresh_rf");
       long now = System.currentTimeMillis();
+      if (replied > 0 && replied <= now)
+        text += " · last USB reply " + (now - replied) / 1000 + " s ago";
+      if (s.optInt("segments") > 1) text += " · USB segment " + s.optInt("segments");
       if (fresh == 0) text += " · waiting for first fresh reception";
       else if (heard > 0 && heard <= now)
         text += " · last fresh RF " + (now - heard) / 1000 + " s ago";

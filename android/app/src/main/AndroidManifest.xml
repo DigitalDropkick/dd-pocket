@@ -52,6 +52,15 @@
         <activity android:name=".EquipmentMapActivity" android:exported="false" />
         <activity android:name=".LocationActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
         <activity android:name=".BaselineManager" android:exported="false" />
+        <activity android:name=".RadioAttachedActivity" android:exported="true"
+            android:permission="android.permission.MANAGE_USB" android:noHistory="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/receiver_usb" />
+        </activity>
         <activity android:name=".LoRaSurveyActivity" android:exported="false" />
         <activity android:name=".MeshWorkspace" android:exported="false" />
         <activity android:name=".AwarenessActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false" />
