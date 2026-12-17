@@ -3,7 +3,6 @@ package com.digitaldropkick.pocket;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.usb.UsbDevice;
-import android.provider.Settings;
 import android.util.Base64;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -67,11 +66,15 @@ final class RememberedRadio {
     return p.edit().putString("node", node).putString("fingerprint", candidate).commit();
   }
 
-  static boolean consume(Context c, int id) {
-    int boot = Settings.Global.getInt(c.getContentResolver(), "boot_count", -1);
-    if (boot < 0) return false;
-    String key = boot + "/" + id;
-    SharedPreferences p = prefs(c);
-    return !key.equals(p.getString("lastAttach", "")) && p.edit().putString("lastAttach", key).commit();
+  // The OnePlus restarts its host controller after charging. The next real attachment
+  // can therefore have exactly the same bus address, device ID and boot count.
+  private static int lastId = -1;
+  private static long lastNotice;
+
+  static synchronized boolean consume(int id, long now) {
+    if (id == lastId && now >= lastNotice && now - lastNotice < 1000) return false;
+    lastId = id;
+    lastNotice = now;
+    return true;
   }
 }

@@ -177,7 +177,7 @@ public final class LoRaSurveyActivity extends Activity {
     attachment = -1;
     ReceiverUsb usb = new ReceiverUsb(this);
     UsbDevice d = usb.find(id);
-    if (usb.radios.size() != 1 || !usb.hasGrant(d) || !RememberedRadio.consume(this, id)
+    if (usb.radios.size() != 1 || !usb.hasGrant(d) || !RememberedRadio.consume(id, SystemClock.elapsedRealtime())
         || HomeReceiver.pending(request) || HomeReceiver.dispatching(request)) return;
     // Existing surveys already re-enumerate. Wake a stopped service only for its own unexpired run.
     Intent service = new Intent(this, ReceiverService.class);

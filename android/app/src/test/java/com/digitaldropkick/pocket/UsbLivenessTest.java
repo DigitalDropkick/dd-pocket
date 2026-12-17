@@ -77,4 +77,16 @@ public class UsbLivenessTest {
     assertEquals(HomeReceiver.LABELS.length, HomeReceiver.SECONDS.length);
     assertEquals(RememberedRadio.SECONDS, HomeReceiver.SECONDS[6]);
   }
+
+  @Test
+  public void sameBusAddressAfterChargingCountsAsANewAttachment() {
+    int device = 2002;
+    assertTrue(RememberedRadio.consume(device, 20_000));
+    assertFalse(RememberedRadio.consume(device, 20_001));
+    assertFalse(RememberedRadio.consume(device, 20_999));
+    assertTrue(RememberedRadio.consume(device, 21_000));
+    assertTrue(RememberedRadio.consume(device, 120_000));
+    assertTrue(RememberedRadio.consume(device + 1, 120_001));
+    assertTrue(RememberedRadio.consume(device + 1, 25));
+  }
 }
