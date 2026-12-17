@@ -6,6 +6,22 @@ Use the setup steps below. If another app opens by default on the OnePlus, use *
 
 Code 47 source `ce7ecc6775849c38ffd70434d826fc0b5592a76f`. The same Gradle, catalog and emulator commands below passed again with 144 JVM tests, zero lint errors and 302 warnings. The separate clean build reproduced the unsigned SHA-256 `fad8e9dbabb827c527fbd85c41a9985cf554012c3642a30df8c9daa19ad6b065`. The disposable API 33 emulator verified retained survey and receipt digests after upgrading from code 46 to 47 and installing recovery code 48. SQLite quick check passed. The unsigned recovery SHA-256 is `b93e85e757e13d7bb68a608b48dd6be52480be2cebca3db91b3121b28421af6b`. [Actual OnePlus results](../../DEVICE.md)
 
+### Reproducing the installed APK from GitHub
+
+The published commits use the project's GitHub no-reply identity. Their file trees match the original build commits. Gradle embeds the product commit in the APK, so use the original identifier when reproducing a specific build.
+
+| Pocket version | GitHub source commit | Embedded product identifier |
+| --- | --- | --- |
+| RC4.33 (47) | `32c73cc4bb8a3dc29f31bb0d7d2a530ccb80f691` | `ce7ecc6775849c38ffd70434d826fc0b5592a76f` |
+| RC4.32 (45) | `dcf65afa9d8c997be6e892289e11670535802b27` | `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc` |
+
+For RC4.33, run the following in the published source's `android` directory with Gradle 8.9 and JDK 17. Compare the unsigned digest with the value above before signing privately.
+
+```sh
+DD_POCKET_PRODUCT_COMMIT=ce7ecc6775849c38ffd70434d826fc0b5592a76f gradle :app:assembleRelease :app:testDebugUnitTest
+sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
 ## RC4.32 · USB attachment and automatic refresh
 
 1. In the local DDM1 Meshtastic settings, enable **Security → Serial Console** and save. Use a data cable. Finish any Termux or other USB session first.
