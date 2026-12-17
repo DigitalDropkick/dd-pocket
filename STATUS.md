@@ -1,8 +1,8 @@
 # DD Pocket release status
 
-## December 17 · RC4.32 USB candidate
+## December 17 · RC4.32 installed
 
-Pocket code 45 at `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc` adds an opt-in ten-minute USB survey for one remembered receiver and local link recovery. Two unsigned builds matched. The installed code 44, Sweep 0.2.1, Termux tools and schema 13 stay in place pending private signing. [Setup, validation and rollback](docs/validation/lora-survey-start.md)
+Pocket code 45 at `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc` adds an opt-in ten-minute USB survey for one remembered receiver and local link recovery. Two unsigned builds matched. Owner-signed code 45 replaced 44 on the OnePlus with the original records verified. Sweep 0.2.1, Termux tools and schema 13 remain unchanged. [Setup, validation and rollback](docs/validation/lora-survey-start.md)
 
 ## December 11 · RC4.31 passive beacon evidence
 

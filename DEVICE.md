@@ -1,10 +1,16 @@
 # OnePlus 9 device record
 
-## December 17 · Physical DDM1 and separate Android candidate
+## December 17 · Owner-signed RC4.32 installed
+
+Pocket 0.6.0-rc4.32 (45) installed over 44 with the same application ID, certificate and original installation time. Source `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc`. The signed APK SHA-256 `628af35b45fa3ec253f351f9d20222263c0b83e44db9200cb83950457a6f77a0` matched the verified input, staged file and installed readback. Sweep code 4 and the Termux backend remain unchanged.
+
+Both collectors were idle. The phone verified its SQLite online backup and private files and preferences archive. After installation, all 1,523,814 existing rows matched field for field across 26 tables, including 718,857 observations. Schema 13 is unchanged. Android registered Pocket as a USB handler. Meshtastic was the existing USB default. Clearing that preference left the Meshtastic app-link settings unchanged. The cold Pocket launch reached Field surveys.
+
+## December 17 · Physical DDM1 and Termux
 
 OnePlus 9 LE2115, installed Pocket RC4.31 (44), Sweep 0.2.1 (4). The attached DDM1 with firmware 2.7.26.54e0d8d enumerated as 239a:8029. After temporarily enabling Serial Console and granting Termux USB access, the existing Pocket Termux recorder ran one 600-second LoRa survey with GPS off. It verified the receiver 1.42 seconds into the 600.19-second window. One segment, two fresh RF events, eleven local packets, three status frames, two client heartbeats, zero USB or decode errors. The final receipt was complete. All 16 event records, the summary and link counters agreed with the on-phone JSONL export. The Meshtastic Security screen showed Serial Console off after saving the original setting again.
 
-This established physical reception through Termux. The new native code 45 needs its own owner-signed installation, Android approval and supervised attachment, interruption and reconnect. Leave current records intact. [Procedure](docs/validation/lora-survey-start.md)
+This established physical reception through Termux. Native Android acceptance is a separate test. [Procedure](docs/validation/lora-survey-start.md)
 
 ## December 11 · Owner-signed RC4.31 on the OnePlus 9
 
