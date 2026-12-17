@@ -1,8 +1,8 @@
 # DD Pocket release status
 
-## December 17 · Sweep 0.3.0 installed
+## December 17 · Pocket Internal RC4.35 and Sweep 0.3.0 installed
 
-Sweep code 5 opens full beacon frames, original journal readings and address-specific analysis. Pocket Internal 49 still needs a matched Termux publication fix for future raw files. [Viewer checks and limitations](docs/validation/sweep-beacons.md)
+Sweep 5 opens broadcast beacon frames, complete journal readings and address-specific analysis. Pocket 51 and its matched Termux utility repair automatic ZIP attachments on the OnePlus. Isolated automatic save and real-file replay passed. The next live survey is still pending. [Viewer checks and limitations](docs/validation/sweep-beacons.md)
 
 ## December 17 · RC4.34 installed
 

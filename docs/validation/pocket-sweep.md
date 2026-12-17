@@ -1,6 +1,6 @@
 # Pocket Sweep field guide
 
-Pocket Sweep 0.3.0 is a second launcher and application ID for the OnePlus 9. Pocket Internal RC4.34 code 49 owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
+Pocket Sweep 0.3.0 is a second launcher and application ID for the OnePlus 9. Pocket Internal RC4.35 code 51 owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
 
 ## Collect and inspect
 

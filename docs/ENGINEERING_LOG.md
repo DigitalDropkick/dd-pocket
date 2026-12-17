@@ -2,7 +2,7 @@
 
 ## December 17 · Full beacon inspection
 
-Workflow `field.pocket-sweep`. Sweep 5 reads sealed archives in private storage and checks selected frames against the journal. A missing Termux Python hard-link operation explained missing attachments on this OnePlus. [Viewer checks and limitations](validation/sweep-beacons.md)
+Workflow `field.pocket-sweep`. Sweep 5 reads sealed archives in private storage and checks selected frames against the journal. Termux Python omitted the hard-link API. RC4.35 uses the adjacent coreutils binary when needed. Tests cover exact PCAP retention and refusal to overwrite earlier archives. [Viewer checks and limitations](validation/sweep-beacons.md)
 
 ## December 17 · Sweep after low battery
 

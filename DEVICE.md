@@ -1,6 +1,9 @@
 # OnePlus 9 device record
 
-## December 17 · Sweep 5 on LE2115
+## December 17 · Pocket 51 and Sweep 5 on LE2115
+
+Owner-signed RC4.35 and the matched Termux monitor are installed. The updated publisher verified all 12 retained files in isolation and passed simulated end-of-session publication on the phone. The three saved ZIPs and all 1,639,861 prior rows across 26 tables matched after the update. A new live survey has yet to exercise automatic attachment.
+
 
 Updated Sweep in place after the pass saved. The owner-signed APK matched readback. Verified 42,210 broadcast beacons in the newest ZIP and 24,299 in a separate recovered copy. The first survey has a journal only. All three original ZIP hashes matched after browsing. [Viewer checks and limitations](docs/validation/sweep-beacons.md)
 
