@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 17 · RC4.32 USB candidate
+
+Pocket code 45 at `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc` adds an opt-in ten-minute USB survey for one remembered receiver and local link recovery. Two unsigned builds matched. The installed code 44, Sweep 0.2.1, Termux tools and schema 13 stay in place pending private signing. [Setup, validation and rollback](docs/validation/lora-survey-start.md)
+
 ## December 11 · RC4.31 passive beacon evidence
 
 Pocket code 44 and Sweep 0.2.1 code 4, product `44a1f35415c48dc699d0244cfa89d05318a492d4`. Native sweeps retain public beacon bytes before live decoding. Saved BSSID history combines original frames, targeted listens, archived PCAPs and retained legacy measurements. The original-frame inspector explains available fields, displays unknown bytes and supports paged review. A new matched backend is required (`bf8dc93dd188d81f2db373604a6d9489381450b0885881f7cf5ac4915a21f2bb`). Schema 13, signing identities and the existing radio recovery paths are preserved.

@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 17 · Physical DDM1 and separate Android candidate
+
+OnePlus 9 LE2115, installed Pocket RC4.31 (44), Sweep 0.2.1 (4). The attached DDM1 with firmware 2.7.26.54e0d8d enumerated as 239a:8029. After temporarily enabling Serial Console and granting Termux USB access, the existing Pocket Termux recorder ran one 600-second LoRa survey with GPS off. It verified the receiver 1.42 seconds into the 600.19-second window. One segment, two fresh RF events, eleven local packets, three status frames, two client heartbeats, zero USB or decode errors. The final receipt was complete. All 16 event records, the summary and link counters agreed with the on-phone JSONL export. The Meshtastic Security screen showed Serial Console off after saving the original setting again.
+
+This established physical reception through Termux. The new native code 45 needs its own owner-signed installation, Android approval and supervised attachment, interruption and reconnect. Leave current records intact. [Procedure](docs/validation/lora-survey-start.md)
+
 ## December 11 · Owner-signed RC4.31 on the OnePlus 9
 
 The LE2115 was idle and back on managed Wi-Fi after the owner's preceding survey. The update used the existing Termux installation workflow over a verified USB tether. Pocket RC4.31 code 44 and Sweep 0.2.1 code 4 both retained their original installation dates. The installed APKs matched the owner-signed files byte for byte. Pocket SHA-256 was `0f640f3e0171cbc99bf44b1d0e81602aa137f960d3273723b48cb21dd33fdc99`. Sweep SHA-256 was `465c9f09bdbaabf568023c9b0264ae7b7d89155ffd5011c6c41ae2f93edd0a0a`. The version-matched Termux backend reported `bf8dc93dd188d81f2db373604a6d9489381450b0885881f7cf5ac4915a21f2bb`.

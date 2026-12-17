@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.32 USB candidate
+
+To disable future starts, use **Forget** in LoRa survey controls and clear the Android USB default for Pocket if desired. For a code rollback the Acer owner kit includes unsigned recovery code 46, built from checkpoint `e69b5af1994192c1fb8f090bdf9132846d0cefbb` with the earlier product logic and raised version. Use `./sign.sh recovery` privately. With an idle recorder and a verified private backup, install the verified same-signer update in place. Keep the existing schema-13 journal, code-4 Sweep and matching Termux tools. Never uninstall or clear data. Future upgrades after recovery must exceed code 46. [Evidence](validation/lora-survey-start.md)
+
 ## RC4.31 passive evidence
 
 Earlier RC4.30 checkpoint `e87bfde48fbd5f19240ee2367484908df77c56af`, product `c105839069be10344e17ee3fe5778a35243a8095`, Pocket code 43, Sweep code 3, schema 13, backend `7bac666c92b8600e96f95d9792ea64eb490bbde5dc3e194ba9de9b966441c66c`. Keep the full private backup and previous signed kit. To return after installing code 44/4, rebuild the earlier product with codes at least 45/5, update both verifier pins and sign privately with the same identity. Apply the earlier matched backend with the normal installer when the instrument is idle. Keep every original PCAP and new survey for later reanalysis. [Verification and operator procedure](validation/passive-bssid-evidence.md)

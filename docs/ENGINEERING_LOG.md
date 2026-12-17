@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 17 · USB attachment and link recovery
+
+USB workflow at `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc`. Prior code 44 detected changed devices on the open form. It had no cold USB launch path. Its client heartbeat checked writes only, so timed-out reads could leave a silent transport labeled listening. The original Android 13 Sweep form waited and canceled without creating a run. Physical Termux reception required turning on DDM1 Serial Console and granting access separately.
+
+Added a system USB entry point, one explicitly enrolled radio, the ten-minute preset, queue-status checks and a bounded reopen through the existing transport. The control screen distinguishes USB replies from RF. The journal keeps the original deadline and segment count. Normal USB host consent still applies. No new Android permission requested. [Reproduction, field evidence, tests and remaining cases](validation/lora-survey-start.md)
+
 ## December 11 · Signed beacon decoder field acceptance
 
 Installed the signed artifacts and verified the original database against its online backup. During a bounded sweep, the matching backend and the signed Android application generated 1,009 records from the same received beacons with matching raw offsets, timestamps, addresses, signal and advertising information. The remaining 90 captured frames carried the driver's bad-FCS flag. A cancelled exact-BSSID hold retained its partial capture, and both runs restored the connected managed state. Pocket's saved-results screen opened the cumulative history and rendered an original frame. Independent Wireshark decoding and the checksummed archives verified the underlying bytes. The release artifacts and schema are unchanged from product `44a1f35415c48dc699d0244cfa89d05318a492d4`. [Physical measurements](validation/passive-bssid-evidence.md#handset-acceptance) · [Installed package hashes](../DEVICE.md)
