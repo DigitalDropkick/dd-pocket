@@ -524,9 +524,19 @@ public final class SweepActivity extends Activity {
               if (n == 1) change("Readings", o.optString("src"), "", o.optString("addr"));
               if (n == 3) action("enroll", o);
               if (n == 4) action("baseline", o);
-              if (n == 5) action("bssid-history", o);
+              if (n == 5) analyze(o, "");
             })
         .show();
+  }
+
+  private void analyze(JSONObject row, String survey) {
+    startActivity(new Intent(this, BeaconActivity.class)
+        .putExtra("folder", survey)
+        .putExtra("address", row.optString("addr"))
+        .putExtra("source", row.optString("src"))
+        .putExtra("key", row.optString("key"))
+        .putExtra("session", row.optString("session"))
+        .putExtra("ref", row.optString("raw_ref")));
   }
 
   private void detail(JSONObject env, JSONObject row) {
@@ -538,7 +548,7 @@ public final class SweepActivity extends Activity {
               .setMessage(env.toString(2))
               .setNegativeButton("Close", null);
       if (row.optString("src").endsWith("Wi-Fi"))
-        b.setNeutralButton("Analyze BSSID history", (d,w)->action("bssid-history",row));
+        b.setNeutralButton("Analyze BSSID history", (d,w)->analyze(row, folder));
       if (env.has("src")) b.setPositiveButton("Field meanings", (d, w) -> action("fields", row));
       b.show();
     } catch (JSONException e) {
@@ -595,6 +605,7 @@ public final class SweepActivity extends Activity {
     String[] items =
         saved
             ? new String[] {
+              "View full beacon capture",
               "Browse readings",
               "Export complete ZIP",
               "Coverage and integrity",
@@ -606,11 +617,16 @@ public final class SweepActivity extends Activity {
         .setItems(
             items,
             (d, n) -> {
-              if (n == 0) {
+              if (saved && n == 0) {
+                startActivity(new Intent(this, BeaconActivity.class)
+                    .putExtra("folder", f).putExtra("sha256", m.optString("sha256")));
+                return;
+              }
+              if (n == (saved ? 1 : 0)) {
                 change("Readings", "All", f, "");
                 return;
               }
-              if (saved && n == 1) {
+              if (saved && n == 2) {
                 pendingFile = f;
                 pendingSha = m.optString("sha256");
                 startActivityForResult(
@@ -621,7 +637,7 @@ public final class SweepActivity extends Activity {
                     42);
                 return;
               }
-              if (n == (saved ? 2 : 1)) {
+              if (n == (saved ? 3 : 1)) {
                 try {
                   alert("Survey evidence", m.toString(2));
                 } catch (JSONException ignored) {

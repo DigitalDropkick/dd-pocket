@@ -2,6 +2,7 @@
     <uses-permission android:name="${pocket}.permission.SWEEP"/>
     <queries><package android:name="${pocket}"/></queries>
     <application android:allowBackup="false" android:label="Pocket Sweep" android:icon="@drawable/sweep" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".BeaconActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".SweepActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
