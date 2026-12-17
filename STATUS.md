@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 17 · RC4.33 installed
+
+Owner-signed code 47 on the OnePlus preserves the enrolled DDM1 profile, Android USB choice, code 4 Sweep and existing Termux backend. It permits reuse of the same USB address after charging. [Field and recovery checks](docs/validation/lora-survey-start.md)
+
 ## December 17 · RC4.32 installed
 
 Pocket code 45 at `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc` adds an opt-in ten-minute USB survey for one remembered receiver and local link recovery. Two unsigned builds matched. Owner-signed code 45 replaced 44 on the OnePlus with the original records verified. Sweep 0.2.1, Termux tools and schema 13 remain unchanged. [Setup, validation and rollback](docs/validation/lora-survey-start.md)

@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 17 · RC4.33 and DDM1 enrollment
+
+On code 45, the OnePlus presented Android's USB chooser. The owner chose Always for DD Pocket Internal. Android granted the current USB device and launched LoRa survey. A manual GPS-off setup run verified DDM1, processed 73 frames, recorded a USB reply and stopped by operator request at 18 seconds. No RF packets arrived in that short run. The app stored the verified profile. The earlier Termux session contributed all 13 packet records to Android's observation ledger.
+
+The same USB bus address appeared again after power changes. Code 47 corrects the address reuse logic. Following the owner's private signature, the candidate, transfer and installed APK matched at SHA-256 `14bf58678e3e6979491076d3c2a22ecd8d735a27ae8bdcfdf94b644227ee4a3f`. SQLite integrity and the separate file backup passed before updating. Install time, profile, USB handler, backend and schema 13 were preserved. After installation every prior value matched across 26 tables and 1,523,856 rows, including 718,870 observations.
+
+With the OnePlus on power and the radio disconnected, the owner attached DDM1 after charging. Android reused the previous USB address. Pocket automatically started a standalone 600-second survey with GPS off. The live journal reported the correct receiver, one segment, six local heartbeats and six observed status responses, no USB timeouts and no USB interruptions. The setup test was explicitly stopped and saved after 236 seconds. Android never reported a mid-survey detach during this test. Recovery after an actual cable pull and the silent-link timeout still need handset acceptance.
+
 ## December 17 · Owner-signed RC4.32 installed
 
 Pocket 0.6.0-rc4.32 (45) installed over 44 with the same application ID, certificate and original installation time. Source `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc`. The signed APK SHA-256 `628af35b45fa3ec253f351f9d20222263c0b83e44db9200cb83950457a6f77a0` matched the verified input, staged file and installed readback. Sweep code 4 and the Termux backend remain unchanged.

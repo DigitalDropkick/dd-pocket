@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.33 USB address fix
+
+Use **Forget** in LoRa survey controls to disable auto-start. The Acer kit `~/Desktop/DD-Pocket-USB-RC4.33` includes an unsigned return to the RC4.31 logic at code 48. Use `./sign.sh recovery` privately, check the backup and install the verified same-signer replacement while idle. Keep the Termux backend and Sweep intact. Never uninstall. Upgrades after recovery must exceed code 48.
+
 ## RC4.32 USB candidate
 
 To disable future starts, use **Forget** in LoRa survey controls and clear the Android USB default for Pocket if desired. For a code rollback the Acer owner kit includes unsigned recovery code 46, built from checkpoint `e69b5af1994192c1fb8f090bdf9132846d0cefbb` with the earlier product logic and raised version. Use `./sign.sh recovery` privately. With an idle recorder and a verified private backup, install the verified same-signer update in place. Keep the existing schema-13 journal, code-4 Sweep and matching Termux tools. Never uninstall or clear data. Future upgrades after recovery must exceed code 46. [Evidence](validation/lora-survey-start.md)

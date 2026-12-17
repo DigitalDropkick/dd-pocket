@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 17 · Reused USB address
+
+Workflow `usb`. Multiple physical connections on the same boot reused the same Android USB address after charging. Code 45 remembered a boot and device pair indefinitely, so a later connection could be discarded. Code 47 at `ce7ecc6775849c38ffd70434d826fc0b5592a76f` suppresses duplicate delivery for only one second in process. The verified serial, radio identity and active session remain independent checks. Unit tests cover both sides of the time boundary, the same address later, a changed ID and clock reset. [Validation](validation/lora-survey-start.md)
+
 ## December 17 · USB attachment and link recovery
 
 USB workflow at `3f87204dfdba62eaac8f61dec8cf9034f1ed87bc`. Prior code 44 detected changed devices on the open form. It had no cold USB launch path. Its client heartbeat checked writes only, so timed-out reads could leave a silent transport labeled listening. The original Android 13 Sweep form waited and canceled without creating a run. Physical Termux reception required turning on DDM1 Serial Console and granting access separately.
