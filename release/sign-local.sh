@@ -8,7 +8,7 @@ if (( $# != 4 )); then
 fi
 unsigned=$1 expected=$2 cert=$3 dest=$4
 case "${DD_POCKET_SIGN_PACKAGE:-com.digitaldropkick.pocket.internal}" in
-    com.digitaldropkick.pocket.internal) code=49 ;;
+    com.digitaldropkick.pocket.internal) code=51 ;;
     com.digitaldropkick.pocket.sweep) code=5 ;;
     *) echo 'Unsupported application identity' >&2; exit 2 ;;
 esac

@@ -247,7 +247,16 @@ def sweep_originals(sid, folder, actual, state):
         tmp.flush()
         os.fsync(tmp.fileno())
         # A linked file is complete or absent even when Termux is interrupted.
-        os.link(tmp.name, reports / ("beacons-" + sid + ".zip"))
+        dest = reports / ("beacons-" + sid + ".zip")
+        if hasattr(os, "link"):
+            os.link(tmp.name, dest)
+        else:
+            # Termux Python may omit os.link. Use its sibling coreutils binary
+            # with the same no-replace semantics, even for a directory target.
+            link = subprocess.run([str(BIN / "ln"), "-T", "--", tmp.name, str(dest)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if link.returncode:
+                raise OSError("Cannot publish native ZIP without replacing existing files")
 
 
 def run_session(sid, profile, site="", *, handset=False, sweep=False, handset_hold=False):
