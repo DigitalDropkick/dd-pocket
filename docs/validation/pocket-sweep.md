@@ -1,6 +1,6 @@
 # Pocket Sweep field guide
 
-Pocket Sweep 0.2.1 is a second launcher and application ID for the OnePlus 9. Pocket Internal RC4.34 code 49 owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
+Pocket Sweep 0.3.0 is a second launcher and application ID for the OnePlus 9. Pocket Internal RC4.34 code 49 owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
 
 ## Collect and inspect
 
@@ -10,6 +10,7 @@ Pocket Sweep 0.2.1 is a second launcher and application ID for the OnePlus 9. Po
 4. Tap a point → **All readings for this transmitter** to browse original observations. **Explain the original fields → Original JSON** shows the saved callback and field definitions. **Readings** supports paging beyond the first screen, source tabs, GPS fixes and receiver events. **Receiver health and coverage** exposes source status, backlog, projection generation and report-folder access.
 5. For a home baseline, select a point → **Enroll exact interface** → choose or create your physical asset → verify the evidence and save. Then choose that point → **Add to site baseline** → select Home and review the change. Repeat for each independently verified interface. **Baselines** opens the existing manager, including review and reversal. Site presence, a recurring address and a change in RSSI are separate from verified ownership.
 6. After the pass ends, open **Saved → Survey-000001** (or a later number). You can also use **Stop and save** to finish early. Pocket already holds your journal and ZIP. To make a second copy, tap **Export complete ZIP**. Android’s document picker lets you choose the local destination. Sweep reopens it and verifies SHA-256. OnePlus originals stay in protected storage. An interrupted export can be retried. Tap **Coverage and integrity** for the counts, gaps and checksum. If a report folder was unavailable, link it in Pocket Integration, then **Rebuild from originals**.
+7. Open **Saved → a survey → View full beacon capture** for the original frame list, information elements and raw bytes. For one address use **Browse readings → Native Wi-Fi → a reading → Analyze BSSID history**. **Journal** shows the complete saved records even when no PCAP survives. [Viewer, recovery copies and limits](sweep-beacons.md).
 
 ## Receiver coverage on the dedicated LE2115
 

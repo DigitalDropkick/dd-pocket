@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## December 17 · Sweep 5 on LE2115
+
+Updated Sweep in place after the pass saved. The owner-signed APK matched readback. Verified 42,210 broadcast beacons in the newest ZIP and 24,299 in a separate recovered copy. The first survey has a journal only. All three original ZIP hashes matched after browsing. [Viewer checks and limitations](docs/validation/sweep-beacons.md)
+
 ## December 17 · RC4.34 Sweep recovery
 
 Reproduced the stale Start Collection error through Sweep 4 on the LE2115 with Pocket 47. USB debugging provided local access. Owner-signed Pocket 49 retained the original install date, schema 13, 1,550,293 rows across 26 application tables and both prior survey ZIP digests. Start now reaches authorization. The exact interrupted session returned verified restoration and cleared the saved reservation. Canceled before collection. Handset preflight passed with no guard. [Evidence and limits](docs/validation/sweep-recovery.md).

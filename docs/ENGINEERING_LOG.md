@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 17 · Full beacon inspection
+
+Workflow `field.pocket-sweep`. Sweep 5 reads sealed archives in private storage and checks selected frames against the journal. A missing Termux Python hard-link operation explained missing attachments on this OnePlus. [Viewer checks and limitations](validation/sweep-beacons.md)
+
 ## December 17 · Sweep after low battery
 
 Workflow `field.pocket-sweep`. The December 11 low-battery stop left a reservation through five subsequent boots. The original receipt was present on the phone. The Android gate blocked even independent receivers. RC4.34 checks the matching receipt and defers Wi-Fi until safe. [Reproduction, scheduling, installation, tests and rollback](validation/sweep-recovery.md).
