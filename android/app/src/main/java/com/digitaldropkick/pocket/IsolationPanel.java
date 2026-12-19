@@ -80,7 +80,15 @@ final class IsolationPanel {
                 while(c.moveToNext()) {
                     Isolation.Series s=data.computeIfAbsent(c.getString(0),k->new Isolation.Series());
                     s.add(c.getLong(1),c.getDouble(2));
-                    // FORMAT
+                    JSONObject meta=new JSONObject(c.getString(3)).optJSONObject("metadata");
+                    JSONArray companies=meta==null?null:meta.optJSONArray("companies");
+                    for(int j=0;companies!=null && j<companies.length();j++){
+                        JSONObject company=companies.optJSONObject(j);
+                        if(company==null || company.optInt("id")!=76) continue;
+                        String hex=company.optString("hex","");
+                        if(hex.length()>=4 && hex.matches("[a-fA-F0-9]+"))
+                            s.formats.add(hex.substring(0,hex.startsWith("0719")&&hex.length()>=10?10:4));
+                    }
                 }
             }
             String report=test==null?"":Isolation.report(data,test,System.currentTimeMillis());
@@ -98,7 +106,7 @@ final class IsolationPanel {
             CheckBox c=new CheckBox(owner); c.setText(a+" · "+data.get(a).points.size()+" timestamps");
             c.setOnCheckedChangeListener((v,on)->{if(on)refs.add(a);else refs.remove(a);});box.addView(c);
         }
-        // COMPARE
+        button(box,"Compare two raw addresses",()->compare(null));
         AlertDialog d=dialog("Isolation · saved samples only",box);
         start.setOnClickListener(v->{
             List<String> items=new ArrayList<>();
@@ -165,8 +173,50 @@ final class IsolationPanel {
     }
     private void results(JSONObject test,String report){
         LinearLayout box=RegistryForms.form(owner);
-        // REVIEW
+        button(box,"Compare two raw addresses",()->compare(test));
         RegistryForms.text(box,report).setTextIsSelectable(true);
         dialog("Isolation · saved phases",box);
+    }
+    private void compare(JSONObject test){
+        if(data.size()<2){RegistryForms.error(owner,"Need two saved addresses.");return;}
+        LinearLayout box=RegistryForms.form(owner);
+        String[] addresses=data.keySet().toArray(new String[0]);
+        Spinner[] input={new Spinner(owner),new Spinner(owner)};
+        for(int i=0;i<2;i++){
+            input[i].setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,addresses));
+            input[i].setSelection(i);box.addView(input[i]);
+        }
+        EditText time=RegistryForms.input(box,"Optional pre-move cutoff HH:mm:ss on run date","");
+        button(box,"Compare",()->{
+            String a=(String)input[0].getSelectedItem(),b=(String)input[1].getSelectedItem();
+            if(a.equals(b)){RegistryForms.error(owner,"Select different addresses.");return;}
+            String cutoff=time.getText().toString().trim();
+            String key="comparison/v1/"+sid+"/"+(a.compareTo(b)<0?a+"/"+b:b+"/"+a);
+            background(()->{
+                JSONArray marks=test==null?null:test.optJSONArray("marks");
+                long end=marks!=null && marks.length()>1?marks.optJSONObject(1).optLong("at"):0;
+                if(!cutoff.isEmpty()){
+                    java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+                    end=java.time.Instant.ofEpochMilli(data.get(a).points.firstKey()).atZone(zone)
+                            .toLocalDate().atTime(java.time.LocalTime.parse(cutoff)).atZone(zone).toInstant().toEpochMilli();
+                }
+                String text=SignalComparison.compare(data.get(a),data.get(b),marks,end);
+                boolean saved;
+                try(Cursor c=ledger.getReadableDatabase().rawQuery("SELECT 1 FROM receipt WHERE name=?",new String[]{key})){saved=c.moveToFirst();}
+                show(()->{
+                    LinearLayout result=RegistryForms.form(owner);
+                    RegistryForms.text(result,a+" / "+b+"\n"+text+"\nReview applies only to this pair in this survey.");
+                    AlertDialog d=dialog("Pair evidence",result);
+                    button(result,saved?"Undo verified relationship":"I verified these streams are related",()->{
+                        d.dismiss();
+                        background(()->{
+                            if(saved)ledger.getWritableDatabase().delete("receipt","name=?",new String[]{key});
+                            else ledger.receipt(key,new JSONObject().put("verified",true).put("at",System.currentTimeMillis()));
+                        });
+                    });
+                });
+            });
+        });
+        dialog("Pair comparison · local time",box);
     }
 }
