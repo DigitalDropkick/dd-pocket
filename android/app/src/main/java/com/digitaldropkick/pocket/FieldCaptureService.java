@@ -289,13 +289,18 @@ public final class FieldCaptureService extends Service {
         int interval=sweep && total==0 && i.getBooleanExtra("classic",false) ? i.getIntExtra("classicMinutes",0):0;
         if(Rotation.choice(Rotation.CLASSIC,interval)==0)interval=0;
         if(Rotation.choice(Rotation.GROUPS,groupSize)==0)groupSize=0;
-        if(groupSize>0)cycle=Rotation.cycleMinutes(profile,groupSize);
+        int requestedCycle = 0;
+        if (sweep && total == 0) {
+            requestedCycle = Rotation.selected(i.getIntExtra("repeatCycle",20));
+            cycle = Rotation.repeatMinutes(useRoot, profile, groupSize, requestedCycle);
+        }
         long start=guided==null?now:guided.optLong("start_elapsed",now);
         long length=guided==null?(total==0?cycle:total)*Rounds.MINUTE:guided.optLong("planned_ms");
         boolean usbUnavailable=i.getBooleanExtra("usbUnavailable",false);
         boolean useRadio=i.getBooleanExtra("radio",false);
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
+                .putInt("requestedCycle",requestedCycle)
                 .putInt("groupSize",groupSize).putInt("nextGroup",0).remove("managedUntil").remove("lastRecoveredIndex")
                 .putInt("classicMinutes",interval).putLong("nextInquiry",start+interval*Rounds.MINUTE)
                 .putBoolean("guided",guided!=null).putLong("guidedHeartbeat",start)

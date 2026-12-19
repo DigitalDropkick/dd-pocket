@@ -50,3 +50,14 @@ These six suites passed 41 tests in isolated JUnit 4.13.2 on JDK 17 with SDK 35 
 On a disposable API 33 emulator with both debug apps and no Termux, run `ANDROID_SERIAL=emulator-<port> python3 tests/e2e/sweep_recovery_gui.py` using the existing uiautomator2 environment. It checks default and whole-pass group settings, stale and interrupted recovery, one saved summary per BLE lease, a synthetic missing pause followed by a duplicate retry, and ZIP member hashes. This fixture force-stops only the debug apps and seeds synthetic preferences.
 
 For physical validation use one stationary receiver and known reference broadcasters. Keep Classic off. Compare equal BLE intervals with the display on and off, then the existing authorized mixed schedule. Record filter errors, actual listener time, callbacks, committed rows, largest gaps and charging or thermal state. Repeat in reverse order if results differ. Neither a quiet interval nor one mixed run diagnoses interference.
+
+## Repeat duration
+
+**Sweep → Settings → Repeat until stopped → Repeating recording cycle** offers 20, 40 and
+60 minutes. These choices set recording boundaries only. The default for newly started
+repeated Sweeps is 20 minutes. Previous radio choices and one-pass durations are unchanged.
+Each full channel dwell still needs a separately verified recovery path. A larger lease uses
+the next safe option or the minimum safe duration for an unusually long single group. Check
+the effective cycle shown in settings and confirmation. The archive records both requested
+and effective minutes. Every enabled Classic inquiry still pauses BLE and requires Bluetooth
+to be free. The two-minute interval remains optional.

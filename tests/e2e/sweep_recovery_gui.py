@@ -38,7 +38,7 @@ def main():
                 ET.SubElement(doc, "string", name=key).text = value
             else:
                 kind = ("boolean" if isinstance(value, bool) else
-                        "int" if key == "groupSize" else "long")
+                        "int" if key in ("groupSize","repeatCycle") else "long")
                 ET.SubElement(doc, kind, name=key, value=str(value).lower())
         adb("shell", "run-as", PKG, "sh", "-c",
             shlex.quote("cat > shared_prefs/" + name + ".xml"), data=ET.tostring(doc))
@@ -48,8 +48,11 @@ def main():
         return {n.get("name"): n.get("value", n.text) for n in root}
 
     prior_pause = None
-    # Repeat defaults to three channels. An explicit zero preserves whole-pass timing.
-    for matching, grouped, minutes in ((False, True, 15), (False, False, 43), (True, False, 43)):
+    # Default grouped repeat, longer selection, oversized whole plan and unchanged one-pass.
+    for matching, grouped, request, minutes in (
+            (False, True, 0, 20), (False, True, 40, 40),
+            (False, False, 20, 60), (True, False, 0, 43)):
+
         for pkg in (SWEEP, PKG):
             shell("am", "force-stop", pkg)
         shell("run-as", PKG, "mkdir", "-p", "shared_prefs")
@@ -61,6 +64,8 @@ def main():
             preferences("rf-runtime", {pending: json.dumps(event)}, append=True)
         options = {"root": True, "gps": False, "usb": False,
                    "repeat": not matching, "plan": "custom" + "-180" * 12}
+        if request:
+            options["repeatCycle"] = request
         if not matching and not grouped:
             options["groupSize"] = 0
         preferences("sweep-options", options)

@@ -6,6 +6,22 @@ import java.util.Arrays;
 final class Rotation {
     static final int[] GROUPS={0,1,3,6};
     static final int[] CLASSIC={0,1,2,5};
+    static final int[] REPEAT_MINUTES={20,40,60};
+
+    static int selected(int requested) {
+        return REPEAT_MINUTES[choice(REPEAT_MINUTES, requested)];
+    }
+
+    /** The recorder can roll between groups. Never shorten an individual native lease. */
+    static int repeatMinutes(boolean root, String profile, int groupSize, int requested) {
+        int selected = selected(requested);
+        if (!root) return selected;
+        int required = cycleMinutes(profile, groupSize);
+        for (int minutes : REPEAT_MINUTES)
+            if (minutes >= selected && minutes >= required) return minutes;
+        // Preserve a longer custom whole-plan lease and disclose it before dispatch.
+        return required;
+    }
 
     static int choice(int[] choices,int value){
         for(int i=0;i<choices.length;i++)if(choices[i]==value)return i;

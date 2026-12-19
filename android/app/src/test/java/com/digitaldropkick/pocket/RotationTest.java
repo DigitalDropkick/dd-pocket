@@ -35,6 +35,23 @@ public class RotationTest {
         assertEquals(19,Rotation.cycleMinutes(profile,0));
     }
 
+    @Test public void evenlySpacedRecordingChoicesNeverOverrideSafety(){
+        String minute = "custom"+"-60".repeat(12);
+        assertArrayEquals(new int[]{20,40,60},Rotation.REPEAT_MINUTES);
+        for (int choice : Rotation.REPEAT_MINUTES) {
+            assertEquals(choice,Rotation.repeatMinutes(false,null,0,choice));
+            assertEquals(choice,Rotation.repeatMinutes(true,minute,3,choice));
+            assertEquals(choice,Rotation.repeatMinutes(true,minute,0,choice));
+        }
+        assertEquals(20,Rotation.selected(-1));
+        assertEquals(60,Rotation.repeatMinutes(true,CustomBeaconPlan.DEFAULT,0,20));
+        assertEquals(20,Rotation.repeatMinutes(true,CustomBeaconPlan.DEFAULT,3,20));
+        String longest = "custom"+"-600".repeat(12);
+        assertTrue(Rotation.repeatMinutes(true,longest,0,60)*60000L >=
+                RoundNative.reserve(longest)+60000L);
+        assertEquals(43,Rotation.cycleMinutes(CustomBeaconPlan.DEFAULT,0));
+    }
+
     @Test public void skipsDisabledChannelsAndWraps(){
         String profile="custom-0-7-0-8-9-0-0-0-10-0-0-0";
         assertEquals("custom-0-7-0-8-9-0-0-0-0-0-0-0",Rotation.group(profile,3,0));

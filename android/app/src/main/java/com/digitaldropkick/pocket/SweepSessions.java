@@ -90,6 +90,7 @@ final class SweepSessions {
             .put("classic_interval_minutes",p.getInt("classicMinutes",0))
             .put("native_group_size",p.getInt("groupSize",0))
             .put("cycle_minutes", p.getInt("cycle", 10))
+            .put("requested_repeat_minutes", p.getInt("requestedCycle", 0))
             .put("root_requested", p.getBoolean("root", false))
             .put("usb_status", p.getString("usbNote", ""))
             .put("gps_requested", p.getBoolean("roundGps", false))

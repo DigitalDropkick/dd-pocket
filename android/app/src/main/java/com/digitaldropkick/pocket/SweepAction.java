@@ -319,7 +319,12 @@ public final class SweepAction extends Activity {
             f, "LoRa when an authorized USB radio is attached", settings.getBoolean("usb", true));
     CheckBox repeat =
         choice(f, "Repeat until stopped", settings.getBoolean("repeat", false));
-    RegistryForms.text(f,"Repeating scans only · keep each selected dwell intact. Managed Wi-Fi gets at least one minute after verified recovery. The next group waits if it cannot finish safely.");
+    RegistryForms.text(f,"Recording cycle when repeating");
+    Spinner cycle = RegistryForms.options(f, "Repeating recording cycle",
+            "20 minutes", "40 minutes", "60 minutes");
+    cycle.setSelection(Rotation.choice(Rotation.REPEAT_MINUTES, settings.getInt("repeatCycle",20)));
+    TextView budget = RegistryForms.text(f,"");
+    RegistryForms.text(f,"Each selected channel keeps its full dwell. Groups allow at least one managed Wi-Fi minute after verified recovery. Rotation continues across recording cycles.");
     RegistryForms.text(f,"Root channels per group");
     Spinner groups = RegistryForms.options(f,"Custom root channels per group",
             "Whole plan","1 channel","3 channels","6 channels");
@@ -329,7 +334,37 @@ public final class SweepAction extends Activity {
     Spinner inquiry = RegistryForms.options(f,"Classic inquiry when Bluetooth is free",
             "Last 30 seconds only","Every minute","Every 2 minutes","Every 5 minutes");
     inquiry.setSelection(Rotation.choice(Rotation.CLASSIC,settings.getInt("classicMinutes",2)));
-    RegistryForms.text(f, "By default, one full cycle saves automatically in Pocket and Sweep.");
+    Runnable describe = () -> {
+      boolean repeats = repeat.isChecked();
+      boolean grouped = repeats && root.isChecked() && profile().startsWith("custom-");
+      cycle.setEnabled(repeats);
+      groups.setEnabled(grouped);
+      inquiry.setEnabled(repeats && classic.isChecked());
+      int requested = Rotation.REPEAT_MINUTES[Math.max(0,cycle.getSelectedItemPosition())];
+      int batch = grouped ? Rotation.GROUPS[Math.max(0,groups.getSelectedItemPosition())] : 0;
+      int effective = repeats ? Rotation.repeatMinutes(root.isChecked(),profile(),batch,requested)
+          : root.isChecked() ? Rotation.cycleMinutes(profile(),0) : 10;
+      budget.setText((repeats ? "Repeat · " : "Single pass · ") + effective + " min"
+          + (repeats && effective != requested ? " · longer cycle required for selected dwell and recovery" : "")
+          + (root.isChecked() ? "\n"+SweepBudget.describe(profile(),batch) : ""));
+    };
+    AdapterView.OnItemSelectedListener changed = new AdapterView.OnItemSelectedListener() {
+      public void onItemSelected(AdapterView<?> v, android.view.View row, int index, long id) {
+        describe.run();
+      }
+      public void onNothingSelected(AdapterView<?> v) {}
+    };
+    cycle.setOnItemSelectedListener(changed);
+    groups.setOnItemSelectedListener(changed);
+    for (CheckBox option : new CheckBox[]{repeat,classic,root})
+      option.setOnCheckedChangeListener((v,checked)->describe.run());
+    plan.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence v,int a,int b,int c) {}
+      public void onTextChanged(CharSequence v,int a,int b,int c) {}
+      public void afterTextChanged(android.text.Editable text) { describe.run(); }
+    });
+    describe.run();
+    RegistryForms.text(f, "Repeat keeps recording until Stop and save or a safety stop. A single pass saves automatically.");
     new AlertDialog.Builder(this)
         .setTitle("Receiver settings")
         .setView(RegistryForms.scroll(this, f))
@@ -342,6 +377,7 @@ public final class SweepAction extends Activity {
                   .putBoolean("gps", gps.isChecked())
                   .putBoolean("usb", usb.isChecked())
                   .putBoolean("repeat", repeat.isChecked())
+                  .putInt("repeatCycle",Rotation.REPEAT_MINUTES[cycle.getSelectedItemPosition()])
                   .putInt("groupSize",Rotation.GROUPS[groups.getSelectedItemPosition()])
                   .putInt("classicMinutes",Rotation.CLASSIC[inquiry.getSelectedItemPosition()])
                   .putBoolean("classic", classic.isChecked())
@@ -415,10 +451,12 @@ public final class SweepAction extends Activity {
     }
     int groupSize=repeat && root && profile().startsWith("custom-") ? settings.getInt("groupSize",3) : 0;
     int classicMinutes=repeat && settings.getBoolean("classic",false) ? settings.getInt("classicMinutes",2) : 0;
+    int selectedCycle = Rotation.selected(settings.getInt("repeatCycle",20));
     Intent request =
         new Intent(this, FieldCaptureService.class)
             .setAction(Rounds.ACTION)
             .putExtra("cycle", 10)
+            .putExtra("repeatCycle", selectedCycle)
             .putExtra("minutes", 0)
             .putExtra("sweep", true)
             .putExtra("onePass", !repeat)
@@ -455,9 +493,11 @@ public final class SweepAction extends Activity {
                 + "Native originals will stay in Termux. Link DD-Pocket-Reports in Pocket"
                 + " integration to display them here and include them in your ZIP."
             : "";
-    int minutes = Rotation.cycleMinutes(profile(),groupSize);
+    int minutes = repeat ? Rotation.repeatMinutes(true,profile(),groupSize,selectedCycle)
+            : Rotation.cycleMinutes(profile(),0);
     String schedule = repeat
         ? "Repeat until stopped · "+minutes+" min recording cycles. Stop and save creates the ZIP."
+          +(minutes!=selectedCycle?"\nExtended from "+selectedCycle+" min to keep the complete dwell and recovery window.":"")
           +(groupSize>0?"\nRotate in groups of up to "+groupSize+" channels. Allow at least one managed Wi-Fi minute after each recovery. A pass may span cycles.":"")
         : "One " + minutes + " min pass. Pocket saves the readings and builds the ZIP automatically.";
     String queue = RoundNative.busy(this)
