@@ -112,11 +112,18 @@ final class IsolationPanel {
             List<String> items=new ArrayList<>();
             for(String item:labels.getText().toString().split(","))if(!item.trim().isEmpty())items.add(item.trim());
             long now=System.currentTimeMillis();
-            if(items.isEmpty() || until-now<120000L*(1+items.size()) || data.values().stream().noneMatch(s->RfEvidence.recent(s.points.lastKey(),now,RfEvidence.FRESH))) {
+            if(items.isEmpty() || until-now<120000L*(1+items.size())) {
                 RegistryForms.error(owner,"Need fresh saved BLE and enough time. Start a 15-minute recording or extend and reopen.");return;
             }
             d.dismiss();
             background(()->{
+                try(Cursor c=ledger.getReadableDatabase().rawQuery(
+                        "SELECT max(t) FROM observation WHERE sid=? AND src=? AND category='advertisement' AND signal IS NOT NULL",
+                        new String[]{sid,RfEvidence.BLE})){
+                    if(!c.moveToFirst() || !RfEvidence.recent(c.getLong(0),now,RfEvidence.FRESH)){
+                        RegistryForms.error(owner,"No fresh saved BLE. Check the recorder and reopen.");return;
+                    }
+                }
                 JSONObject test=new JSONObject().put("id",UUID.randomUUID().toString()).put("session",sid)
                     .put("started",now).put("items",new JSONArray(items)).put("references",new JSONArray(refs))
                     .put("marks",new JSONArray()).put("step",0);

@@ -19,6 +19,7 @@ final class RecordingPanel {
         final boolean receiver;
         final long expires, last;
         int duration;
+        String saved;
         final String health;
 
         Run(
@@ -103,7 +104,19 @@ final class RecordingPanel {
                                             start + length * 1000L,
                                             sample,
                                             condition));
-                    dest.get(dest.size()-1).duration=(int)length;
+                    Run run=dest.get(dest.size()-1);
+                    run.duration=(int)length;
+                    run.saved=stamp(sample);
+                    if(receiver && source.equals("LoRa USB + GPS")){
+                        long packet=0,fix=0;
+                        try(Cursor events=db.rawQuery("SELECT kind,max(t) FROM session_event WHERE sid=? AND kind IN ('packet','fix') GROUP BY kind",new String[]{id})) {
+                            while(events.moveToNext()) {
+                                if("packet".equals(events.getString(0)))packet=events.getLong(1);
+                                else fix=events.getLong(1);
+                            }
+                        }
+                        run.saved="USB "+stamp(packet)+" · GPS "+stamp(fix);
+                    }
                 }
             }
         }
@@ -161,6 +174,11 @@ final class RecordingPanel {
         return b;
     }
 
+    private static String stamp(long time){
+        return time>0?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
+                java.text.DateFormat.MEDIUM).format(new Date(time)):"none in this run";
+    }
+
     private List<Run> eligible = new ArrayList<>();
 
     private void extend() {
@@ -206,7 +224,7 @@ final class RecordingPanel {
                     && !Rounds.active(owner) && Coverage.extension(r.expires,state.generated,r.duration)>0)
                 eligible.add(r);
             text.add("RECORDER · "+r.source+" · "+r.health+" · "+Coverage.remaining(r.expires,state.generated)
-                    +(r.last>0 ? " · saved "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(new Date(r.last)) : " · no saved sample"));
+                    +" · saved "+r.saved);
         }
         extend.setVisibility(eligible.isEmpty()?View.GONE:View.VISIBLE);
         if (!status.nativeState.isEmpty()) text.add("Native Wi-Fi · " + status.nativeState);
@@ -220,7 +238,7 @@ final class RecordingPanel {
             text.add("RECORDING ENDED · Last result · " + r.source + " · " + ReportModel.human(r.outcome));
             Set<String> seen=new HashSet<>();
             for(Run done:status.finished) if(seen.add(done.source))
-                text.add(done.source+" · last saved "+(done.last==0?"none in last run":java.text.DateFormat.getDateTimeInstance().format(new Date(done.last))));
+                text.add(done.source+" · last saved "+done.saved);
         }
         String next = String.join("\n", text);
         if (!next.contentEquals(label.getText())) label.setText(next);
