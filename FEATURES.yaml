@@ -1310,3 +1310,14 @@ features:
     physical: "pending · owner signature and controlled handset validation"
     limitations: "Classification cannot authenticate the sender. Truncated and earlier metadata-only records provide less evidence."
     status: "partial"
+  - id: field.receiver-coverage
+    profile: field
+    purpose: "Distinguish runtime capability, permissions, active intervals, queued writes, measured age and recovery state."
+    entry_points: ["Live → Receiver coverage", "Saved results → Receiver coverage", "Sweep → Start collection"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverCoverage.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverRuntime.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverEvidence.java", "android/app/src/main/java/com/digitaldropkick/pocket/BleWindow.java", "android/app/src/main/java/com/digitaldropkick/pocket/CaptureMetrics.java", "android/app/src/main/java/com/digitaldropkick/pocket/CoverageOutbox.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepBudget.java", "android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/ManagedWifi.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java", "android/app/src/main/java/com/digitaldropkick/pocket/MonitorBridge.java", "android/app/src/main/java/com/digitaldropkick/pocket/PanRecoveryService.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/CaptureReliabilityTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/ReceiverCoverageTest.java", "tests/e2e/sweep_recovery_gui.py"]
+    evidence: ["docs/validation/radio-capture.md"]
+    emulator: "partial · API 35 compilation, JUnit timing and recovery, API 33 recorder and expiry tests."
+    physical: "pending · owner signature and controlled handset validation"
+    limitations: "A scheduled opportunity alone cannot verify RF reception. The controller does not report upstream losses. Native recovery needs an independent management link."
+    status: "partial"

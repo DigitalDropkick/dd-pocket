@@ -106,6 +106,7 @@ final class HomeTrialController {
         }
         long elapsed = SystemClock.elapsedRealtime(), wall = System.currentTimeMillis();
         JSONObject seg = HomeTrial.confirm(t, wall, elapsed, service.boot());
+        seg.put("classic", command.getBooleanExtra("classic", false));
         HomeTrial.save(service, t);
         service.getSystemService(NotificationManager.class).cancel(ALERT);
         service.startGuidedRound(seg);

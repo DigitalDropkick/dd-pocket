@@ -48,7 +48,8 @@ final class RoundNative {
   static boolean verified(String action, JSONObject result, String id, long began) {
     if (id.isEmpty()) return false;
     if ("restore".equals(action)) return began > 0 && manualAfter(result, began);
-    if (Arrays.asList("checking", "starting", "listening", "stop_requested", "restoring")
+    // Only terminal states emitted by dd-pocket-monitor can release the radio.
+    if (!Arrays.asList("complete", "partial", "cancelled", "interrupted", "insufficient_observations")
         .contains(result.optString("state"))) return false;
     return ("start".equals(action) || "session".equals(action) || "stop".equals(action))
         && recovered(result, id);
@@ -56,27 +57,38 @@ final class RoundNative {
 
   // Recheck durable results too. A callback can arrive before finishRounds clears the run,
   // or the process can stop between saving the receipt and releasing the reservation.
-  private boolean releaseVerified() {
+  private JSONObject recoveryReceipt() {
     String id = p.getString("nativeId", "");
-    if (id.isEmpty()) return false;
+    if (id.isEmpty()) return null;
     for (String action : new String[] {"start", "session", "stop", "restore"}) {
-      if (verified(action, MonitorBridge.result(bridge, action), id,
-          p.getLong("nativeBegan", Long.MAX_VALUE))) {
-        releaseReservation();
-        return true;
-      }
+      JSONObject result = MonitorBridge.result(bridge, action);
+      if (verified(action, result, id, p.getLong("nativeBegan", Long.MAX_VALUE))) return result;
     }
-    return false;
+    return null;
+  }
+
+  static boolean owns(String run, String reservedBy) {
+    return !run.isEmpty() && run.equals(reservedBy);
+  }
+
+  private boolean owned() {
+    return owns(p.getString("id", ""), p.getString("nativeOwner", ""));
+  }
+
+  private SharedPreferences.Editor releaseEdit() {
+    return p.edit().remove("nativeId").remove("nativeOwner").remove("nativeOp").remove("nativeRequest")
+        .remove("priorNative").remove("recoveryRetryAt").remove("stopSent");
   }
 
   private void releaseReservation() {
-    p.edit().remove("nativeId").remove("nativeOp").remove("nativeRequest")
-        .remove("priorNative").remove("recoveryRetryAt").remove("stopSent").apply();
+    releaseEdit().apply();
   }
 
   void reconcileIdle() {
-    if (p.getString("id", "").isEmpty() && releaseVerified())
+    if (p.getString("id", "").isEmpty() && recoveryReceipt() != null) {
+      releaseReservation();
       note("Managed Wi-Fi recovery verified · cycle stopped", false);
+    }
   }
 
   void refreshForSweep(boolean root) {
@@ -107,8 +119,9 @@ final class RoundNative {
   void checkRecovery(long now) {
     if (!waitingForRecovery()) return;
     boolean root = p.getBoolean("root", false);
-    if (releaseVerified()) {
-      note(root ? "Wi-Fi restored · native slot queued" : "Wi-Fi restored · managed scans ready", false);
+    JSONObject receipt = recoveryReceipt();
+    if (receipt != null) {
+      settle(receipt, now);
       return;
     }
     long retry = p.getLong("recoveryRetryAt", 0);
@@ -155,22 +168,48 @@ final class RoundNative {
         p.getInt("nextGroup",0));
   }
 
-  private void completedGroup(JSONObject receipt, long now, long index, long remaining) {
-    int size=p.getInt("groupSize",0);
-    String state=receipt.optString("state");
-    if(size<=0 || !("complete".equals(state) || "insufficient_observations".equals(state))) return;
+  static boolean completedGroup(String state) {
+    return "complete".equals(state) || "insufficient_observations".equals(state);
+  }
+
+  // A late receipt follows the same ownership, rotation and managed-window rules as a reply.
+  private void settle(JSONObject receipt, long now) {
+    String id = p.getString("nativeId", "");
+    boolean own = owned();
+    boolean evidence = own && verified("session", receipt, id, 0);
+    boolean saved = true;
+    if (evidence && p.getBoolean("sweep",false)) {
+      try { SweepSessions.nativeReceipt(context, id, receipt); }
+      catch (RuntimeException failure) { saved = false; }
+    }
+    String state = receipt.optString("state");
+    String detail = !own ? "Previous Wi-Fi recovery verified"
+        : evidence ? outcome(receipt) : "Operator restoration verified · capture partial";
+    if (!saved) detail += " · could not save the native receipt";
+    boolean gap = own && (!saved || !evidence || !"complete".equals(state));
+    int size = p.getInt("groupSize",0);
+    SharedPreferences.Editor edit = releaseEdit();
+    if (size > 0) {
+      edit.putLong("managedUntil", now + ManagedWifi.SURVEY_INTERVAL);
+      detail += " · managed Wi-Fi window of at least 60 s";
+      if (evidence && completedGroup(state)) advanceGroup(edit, now, size);
+    }
+    edit.apply();
+    note(detail, gap);
+  }
+
+  private void advanceGroup(SharedPreferences.Editor edit, long now, int size) {
+    long period = p.getInt("cycle", 10) * Rounds.MINUTE;
+    long index = (now - p.getLong("start", now)) / period;
+    long remaining = p.getLong("end", now) - now + (rolling() ? period : 0);
     int next=p.getInt("nextGroup",0)+1;
     String profile=Rotation.group(p.getString("rootProfile","quick"),size,next);
-    SharedPreferences.Editor edit=p.edit().putInt("nextGroup",next)
-        .putLong("managedUntil",now+ManagedWifi.SURVEY_INTERVAL);
+    edit.putInt("nextGroup",next);
     // Allow another independent, preflighted dispatch only while its full guard fits.
     if(Rotation.fitsNext(remaining,reserve(profile))) {
       edit.putLong("lastRecoveredIndex",index);
       edit.putLong("nativeIndex",index-1).putLong("nativePreIndex",-1);
     }
-    edit.apply();
-    note(outcome(receipt)+" · managed Wi-Fi window · next group after at least 60 s",
-        !"complete".equals(state));
   }
 
   private boolean window(long elapsed, long period, long target, long consumed, long remaining) {
@@ -306,6 +345,10 @@ final class RoundNative {
       idle();
       return;
     }
+    if (!owned()) {
+      note("Previous Wi-Fi survey still owns recovery · status checks only", true);
+      return;
+    }
     if (!p.getBoolean("stopSent", false)) {
       try {
         MonitorBridge.send(context, "stop", id);
@@ -351,17 +394,11 @@ final class RoundNative {
       idle();
       try {
         if ("start".equals(op) || "session".equals(op)) {
-          if (recovered(r, id) && "start".equals(op) && p.getBoolean("sweep",false))
-            SweepSessions.nativeReceipt(context,id,r);
-          if (!recovered(r, id))
+          if (!verified(op, r, id, p.getLong("nativeBegan", Long.MAX_VALUE)))
             return recoverOrStop(
                 id, "Recovery unverified · " + r.optString("state", "receipt unavailable"));
-          p.edit().remove("nativeId").remove("stopSent").apply();
-          note(outcome(r), !"complete".equals(r.optString("state")));
-          if (local()) {
-            if ("start".equals(op)) completedGroup(r,now,index,remaining);
-            return "";
-          }
+          settle(r, now);
+          if (local()) return "";
           try {
             checkLink(id);
           } catch (RuntimeException e) {
@@ -449,6 +486,7 @@ final class RoundNative {
           // Save ownership before delivery. An interrupted dispatch must not authorize a repeat.
           if (!p.edit()
               .putString("nativeId", next)
+              .putString("nativeOwner", p.getString("id", ""))
               .putLong("nativeIndex", index)
               .putLong("nativeBegan", System.currentTimeMillis())
               .putBoolean("stopSent", false)
@@ -469,17 +507,9 @@ final class RoundNative {
       return "";
     }
     if (!id.isEmpty()) {
-      // A manually verified emergency restoration also releases a suspended scheduler.
-      JSONObject manual = MonitorBridge.result(bridge, "restore");
-      if (manualAfter(manual, p.getLong("nativeBegan", Long.MAX_VALUE))) {
-        p.edit().remove("nativeId").remove("stopSent").apply();
-        note("Operator restoration verified · prior capture partial", true);
-        return "";
-      }
-      if (recovered(MonitorBridge.result(bridge, "start"), id)
-          || recovered(MonitorBridge.result(bridge, "session"), id)) {
-        p.edit().remove("nativeId").remove("stopSent").apply();
-        note("Managed Wi-Fi recovery verified · stopped cycle", true);
+      JSONObject receipt = recoveryReceipt();
+      if (receipt != null) {
+        settle(receipt, now);
         return "";
       }
       if (p.getBoolean("sweep", false)) {
@@ -537,11 +567,12 @@ final class RoundNative {
 
   static boolean manualAfter(JSONObject manual, long began) {
     JSONObject recovery = manual.optJSONObject("recovery");
-    if (!manual.optBoolean("restored")
+    if (began <= 0 || !manual.optBoolean("restored")
         || recovery == null
         || !"verified".equals(recovery.optString("outcome"))) return false;
     try {
-      return java.time.Instant.parse(recovery.getString("ended_utc")).toEpochMilli() >= began;
+      long ended = java.time.Instant.parse(recovery.getString("ended_utc")).toEpochMilli();
+      return ended >= began && ended <= System.currentTimeMillis();
     } catch (Exception incomplete) {
       return false;
     }

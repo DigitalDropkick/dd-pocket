@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Arrays;
@@ -38,6 +39,29 @@ public final class MonitorBridge extends BroadcastReceiver {
         "bundle",
         "assign-site", "bssid-history", "bssid-frames"
     };
+
+    // A selected historical session can change while a command is in flight. Bind the actual
+    // peer-mode start to this process's held request. Local handset operations need no PAN.
+    static final class PanReservation {
+        final String session;
+        final Object token;
+
+        PanReservation(String[] args, JSONObject inspect, Object token) {
+            JSONArray pair = inspect.optJSONArray("configured");
+            session = args.length >= 2 && args[0].matches("[a-f0-9]{32}")
+                    && BeaconPlan.fromId(args[1]) != null && inspect.optBoolean("peer_verified")
+                    && pair != null && pair.optString(0).matches("bt-pan|bnep[0-9]+") ? args[0] : "";
+            this.token = token;
+        }
+
+        boolean releases(String action, String requested, JSONObject result, Object current) {
+            return token != null && token == current && !session.isEmpty() && session.equals(requested)
+                    && "peer".equals(result.optString("recovery_mode"))
+                    && RoundNative.verified(action, result, session, 0);
+        }
+    }
+
+    private static PanReservation pan;
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
@@ -121,6 +145,8 @@ public final class MonitorBridge extends BroadcastReceiver {
         command.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", receipt);
         SharedPreferences.Editor pending = p.edit();
         if ("start".equals(action)) pending.putString("start-profile",args.length > 1 ? args[1] : "");
+        if (args.length > 0 && Arrays.asList("start", "session", "stop").contains(action))
+            pending.putString("requested-session." + action, args[0]);
         pending.putString("id." + action, id)
                 .putLong("at." + action, SystemClock.elapsedRealtime())
                 .remove("result." + action)
@@ -128,9 +154,11 @@ public final class MonitorBridge extends BroadcastReceiver {
         try {
             if (context.startService(command) == null)
                 throw new IllegalStateException("Install or open Termux on the phone.");
+            if ("start".equals(action))
+                pan = new PanReservation(args, result(p, "inspect"), PanRecoveryService.holdToken());
         } catch (RuntimeException failure) {
             receipt.cancel();
-            p.edit().remove("id." + action).apply();
+            p.edit().remove("id." + action).remove("requested-session." + action).apply();
             throw new IllegalStateException(
                     "Android could not reach Termux. Open the installed Termux app and check its"
                             + " command permission.");
@@ -179,16 +207,13 @@ public final class MonitorBridge extends BroadcastReceiver {
             } catch (Exception ignored) {
             }
         }
-        if ("start".equals(action)) {
-            JSONObject recovery = result.optJSONObject("recovery");
-            if (recovery != null && "verified".equals(recovery.optString("outcome"))) {
-                PanRecoveryService.release(
-                        "Bluetooth recovery request released after verified managed Wi-Fi"
-                            + " recovery.");
-            }
+        if (pan != null && pan.releases(action, p.getString("requested-session." + action, ""),
+                result, PanRecoveryService.holdToken())) {
+            pan = null;
+            PanRecoveryService.release("Bluetooth recovery request released after verified managed Wi-Fi recovery.");
         }
         p.edit()
-                .remove("id." + action)
+                .remove("id." + action).remove("requested-session." + action)
                 .putString("completed_id." + action, id)
                 .putString("result." + action, result.toString())
                 .putLong("done." + action, SystemClock.elapsedRealtime())

@@ -312,7 +312,7 @@ public final class SweepAction extends Activity {
         choice(
             f,
             "Bluetooth Classic inquiry when Bluetooth is free",
-            settings.getBoolean("classic", true));
+            settings.getBoolean("classic", false));
     CheckBox gps = choice(f, "Receiver GPS fixes", settings.getBoolean("gps", true));
     CheckBox usb =
         choice(
@@ -324,6 +324,7 @@ public final class SweepAction extends Activity {
     Spinner groups = RegistryForms.options(f,"Custom root channels per group",
             "Whole plan","1 channel","3 channels","6 channels");
     groups.setSelection(Rotation.choice(Rotation.GROUPS,settings.getInt("groupSize",3)));
+    RegistryForms.text(f, "Optional Classic discovery transmits inquiries and pauses BLE. Leave it off for continuous BLE listening.");
     RegistryForms.text(f,"Classic inquiry interval");
     Spinner inquiry = RegistryForms.options(f,"Classic inquiry when Bluetooth is free",
             "Last 30 seconds only","Every minute","Every 2 minutes","Every 5 minutes");
@@ -413,7 +414,7 @@ public final class SweepAction extends Activity {
       return;
     }
     int groupSize=repeat && root && profile().startsWith("custom-") ? settings.getInt("groupSize",3) : 0;
-    int classicMinutes=repeat && settings.getBoolean("classic",true) ? settings.getInt("classicMinutes",2) : 0;
+    int classicMinutes=repeat && settings.getBoolean("classic",false) ? settings.getInt("classicMinutes",2) : 0;
     Intent request =
         new Intent(this, FieldCaptureService.class)
             .setAction(Rounds.ACTION)
@@ -426,7 +427,7 @@ public final class SweepAction extends Activity {
             .putExtra("localRoot", root)
             .putExtra("rootProfile", profile())
             .putExtra("locationChoice", settings.getString("location", ""))
-            .putExtra("classic", settings.getBoolean("classic", true))
+            .putExtra("classic", settings.getBoolean("classic", false))
             .putExtra("gps", settings.getBoolean("gps", true))
             .putExtra("usbUnavailable", settings.getBoolean("usb", true) && selected == null)
             .putExtra("device", selected == null ? -1 : selected.getDeviceId())
@@ -466,10 +467,10 @@ public final class SweepAction extends Activity {
     new AlertDialog.Builder(this)
         .setTitle("Start collection?")
         .setMessage(
-            schedule + queue + "\n\nRoot Wi-Fi · " + description()
+            schedule + "\n" + SweepBudget.describe(profile(), groupSize) + queue + "\n\nRoot Wi-Fi · " + description()
                 + ". Managed Wi-Fi pauses during the slot. The local watchdog restores its"
                 + " starting state."
-                + (settings.getBoolean("classic", true)
+                + (settings.getBoolean("classic", false)
                     ? (classicMinutes>0?" Classic every "+classicMinutes+" min when free. BLE resumes after inquiry.":" Bluetooth Classic runs last if Bluetooth is free.") : "")
                 + extra)
         .setPositiveButton("Start authorized collection", (d, w) -> go.run())

@@ -297,23 +297,31 @@ public final class HomeTrialActivity extends Activity {
           .show();
       return;
     }
+    CheckBox classic = new CheckBox(this);
+    classic.setText("Include an active Bluetooth Classic inquiry in the last 30 seconds of this segment. This pauses BLE.");
     new AlertDialog.Builder(this)
+        .setView(classic)
         .setTitle("Confirm " + HomeTrial.NAMES[t.optInt("stage")])
         .setMessage(
             HomeTrial.INSTRUCTIONS[t.optInt("stage")]
                 + "\n\n"
                 + "Confirm Home Wi-Fi is independent of the iPhone. Phone sound, vibration and Do"
                 + " Not Disturb settings control stage alerts.")
-        .setPositiveButton("States confirmed", (d, i) -> operation(t, HomeTrial.START))
+        .setPositiveButton("States confirmed", (d, i) -> operation(t, HomeTrial.START, classic.isChecked()))
         .setNegativeButton("Wait", null)
         .show();
   }
 
   private void operation(JSONObject t, String action) {
+    operation(t, action, false);
+  }
+
+  private void operation(JSONObject t, String action, boolean classic) {
     try {
       startForegroundService(
           new Intent(this, FieldCaptureService.class)
               .setAction(action)
+              .putExtra("classic", classic)
               .putExtra("trial", t.getString("id"))
               .putExtra("step", t.getInt("stage"))
               .putExtra("revision", t.getJSONArray("segments").length()));

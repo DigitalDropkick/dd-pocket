@@ -1,0 +1,52 @@
+# Receiver coverage and recovery
+
+## Reading the status
+
+Open **Receiver coverage** in Live. Tap a source to inspect it. Refresh reads an updated snapshot on a worker. Android feature declarations, permission grants and requested settings describe different conditions. The view never starts a collector, changes the native guard or requests permission. A saved recorder must match both the current session and a recent receipt before the view reports its latest save as current. The source card lists up to six recent intervals.
+
+The native monitor distinguishes backend frequency, latest saved beacon, per-channel reported dwell and known capture drops. Unknown hardware or over-air losses remain unknown. For twelve channels at 60 seconds in groups of three, 720 seconds of dwell, three 60-second managed gaps and the 10-second initial eligibility delay already require at least 15 min 10 s. The scheduling budget is 28 min 10 s after substituting the existing per-group deadline and safety reserves for dwell. Preflights, retries, holds and actual restoration can extend the pass. A 15-minute recording cycle can end before all channels are covered.
+
+USB LoRa is an external receiver. Its own packet counts stay separate from normalized rows and the station. A USB heartbeat does not establish a current GNSS fix. The view shows fix time, accuracy and any mock marker without coordinates. The optional **Read cached cell counts once** action requires existing precise-location access and Location enabled. On the supported Android targets [TelephonyManager returns cached infrastructure data](https://developer.android.com/reference/android/telephony/TelephonyManager#getAllCellInfo()) without a refresh request. Only registration counts and [modem cache age](https://developer.android.com/reference/android/telephony/CellInfo#getTimestampMillis()) are shown. No cell identifiers are displayed, saved or exported. NFC, Wi-Fi discovery and UWB checks report system features only.
+
+## What the recorder measures
+
+Pocket keeps one small receipt per source at `capture/v1/<source>` in the existing receipt table. A closed Android run also carries a `capture_summary` session event. The nested `capture` object uses version 1. No schema migration or change to historical rows is required. Existing records without these counters retain unknown timing.
+
+| Evidence | Interpretation |
+| --- | --- |
+| `started_ms`, `updated_ms`, `state`, `detail`, `mode`, `filter_status`, `next_ms` | Wall-clock milliseconds, last observed condition, requested settings and next scheduled check where known. The display treats receipts older than 15 seconds or from the future as historical. |
+| `intervals`, `active_ms` | Each interval contains start and end in wall milliseconds and duration on the boot clock. An open end is null. Registration or owned inquiry time includes quiet periods and possible Android suspension. RF airtime is unknown. Up to 64 closed intervals plus the current one are shown. Totals include older intervals counted by `omitted_intervals`. |
+| `callbacks`, `filtered_callbacks`, `last_callback_ms` | Android BLE results by registration, managed scan completion broadcasts or owned Classic responses. Completion can contain zero fresh readings. |
+| `accepted`, `inserted`, `cached`, `duplicates`, `rejected`, `failed` | Fresh candidates, fresh inserts after commit, separate cache candidates, detected repeats, excluded callbacks and failed fresh writes. Phone adapter records stay separate. Existing `write_health` includes all submitted journal rows. |
+| `last_measured_ms`, `committed_measurement_ms`, `last_commit_ms` | Newest accepted and committed measurement times, then wall time after the SQLite transaction returned. |
+| `last_commit_lag_ms`, `max_commit_lag_ms`, `commit_lag_total_ms`, `commit_lag_count` | Monotonic callback-to-commit delays for inserted fresh observations. A missing delay is −1. Divide total by count only if count is positive. |
+| `queue_peak`, `rf_loss`, `interrupted` | Peak queued batches, unknown upstream packet loss and interruption flag. The writer closes reception at eight queued batches and drains accepted rows. After a service restart, new counters cover only the resumed interval. |
+
+Android [documents suspension of unfiltered BLE scans](https://developer.android.com/reference/android/bluetooth/le/BluetoothLeScanner) with the display off. The second Android 13 registration requests AD types 01, 02, 03, 06, 07, 08, 09, 16, 20, 21 and FF. That list omits 04, 05, 19, 2A and 2B. Another field can still trigger delivery of a combined record. The list stays unchanged pending matched known-broadcaster trials. A request alone cannot establish controller acceptance. Errors appear separately.
+
+[ScanResult measurement time](https://developer.android.com/reference/android/bluetooth/le/ScanResult#getTimestampNanos()) gates each scanner generation. A delayed result from either registration can arrive after a display change. The last 2,048 decoded address and nanosecond tick pairs suppress exact repeats before listener and journal delivery. The existing per-session journal key still protects older repeats. A wall-clock jump of at least two seconds is flagged in the observation. Screen state refers to callback time. Samples from expired generations cannot enter a later run.
+
+## Guard and pause behavior
+
+Bluetooth Classic is active discovery. New Sweep settings and each guided segment require explicit selection. Previously saved choices remain in effect. Inquiry still requires the existing connection and PAN guards. BLE pauses and resumptions receive separate interval records. Failed interval writes retain a stable receipt ID for retry after one second, at closing and on service startup. The outbox holds up to 64 pending state changes and never stores radio observations. An overflow uses a direct journal attempt and records a gap on failure. A crash before asynchronous preference storage or a persistent storage failure can still lose an event.
+
+Managed Wi-Fi reads pause while a native recovery reservation is held. Readings measured before resumption are cache evidence. A matching terminal session and verified recovery, or a newer verified operator restoration, releases the reservation. A prior run can only be checked. A late receipt from the current run follows the same guarded group rules as a timely reply. Completed listening with or without beacons can advance a group. Partial, cancelled and interrupted receipts release a verified reservation without advancing the group. Grouped runs keep at least 60 seconds for managed Wi-Fi after recovery.
+
+A peer-mode Bluetooth recovery hold is bound to the actual in-process request and its survey ID. Only a matching terminal start, session or stop response with verified recovery can release that request automatically. A later hold, local handset operation or unrelated peer is independent. The existing operator release and deadline still apply.
+
+## Repeatable checks
+
+Run the focused suites from `android` with the established offline Gradle environment.
+
+```sh
+gradle --offline :app:testDebugUnitTest \
+  --tests '*CaptureReliabilityTest' --tests '*ReceiverCoverageTest' \
+  --tests '*NearbyCycleTest' --tests '*RotationTest' \
+  --tests '*ManagedWifiTest' --tests '*SweepTimingTest'
+```
+
+These six suites passed 41 tests in isolated JUnit 4.13.2 on JDK 17 with SDK 35 and the existing debug dependencies. They cover time gates, duplicate handling, bounded counters, cache separation, stale status, interrupted intervals, terminal states and scheduling.
+
+On a disposable API 33 emulator with both debug apps and no Termux, run `ANDROID_SERIAL=emulator-<port> python3 tests/e2e/sweep_recovery_gui.py` using the existing uiautomator2 environment. It checks default and whole-pass group settings, stale and interrupted recovery, one saved summary per BLE lease, a synthetic missing pause followed by a duplicate retry, and ZIP member hashes. This fixture force-stops only the debug apps and seeds synthetic preferences.
+
+For physical validation use one stationary receiver and known reference broadcasters. Keep Classic off. Compare equal BLE intervals with the display on and off, then the existing authorized mixed schedule. Record filter errors, actual listener time, callbacks, committed rows, largest gaps and charging or thermal state. Repeat in reverse order if results differ. Neither a quiet interval nor one mixed run diagnoses interference.

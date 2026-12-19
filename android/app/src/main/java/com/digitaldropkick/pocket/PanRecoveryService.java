@@ -34,6 +34,7 @@ public final class PanRecoveryService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback callback;
+    private Object requestToken;
     private Network network;
     private long deadline;
     private boolean ipv4;
@@ -41,6 +42,8 @@ public final class PanRecoveryService extends Service {
     private final Runnable onDeadline = () -> end("Bluetooth recovery request reached its time limit.");
 
     static boolean held() { return current != null && current.callback != null; }
+    // This opaque identity cannot retain the service or be reused by a replacement request.
+    static Object holdToken() { return held() ? current.requestToken : null; }
     static boolean hasIpv4() { return held() && current.ipv4; }
     static String status() { return status; }
 
@@ -103,6 +106,7 @@ public final class PanRecoveryService extends Service {
             end("The requesting coverage cycle ended.");return START_NOT_STICKY;
         }
         deadline = SystemClock.elapsedRealtime() + MAX_MS;
+        requestToken = new Object();
         callback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network found) {
                 if (callback != this) return;

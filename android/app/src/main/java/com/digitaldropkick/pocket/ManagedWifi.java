@@ -38,7 +38,10 @@ final class ManagedWifi {
     private String throttle = "Throttle status unavailable";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, Long> latest = new HashMap<>();
-    private boolean registered, cooling;
+    private boolean registered, cooling, paused;
+    private Runnable completion;
+    boolean registered() { return registered; }
+    void onCompletion(Runnable listener) { completion = listener; }
     private long openedUs, requestUs, lastBroadcastWall, lastMeasurement, latestCache;
     private int cached, delivered;
     private String status = "Waiting for Android Wi-Fi";
@@ -84,6 +87,20 @@ final class ManagedWifi {
         return wifi.isWifiEnabled() ? "" : "Wi-Fi is off. Enable it in Android settings.";
     }
 
+    // Keep the receiver registered but never read, request or count scans during a native lease.
+    boolean pause(boolean value) {
+        if (paused == value) return false;
+        paused = value;
+        requestUs = 0;
+        cooling = false;
+        handler.removeCallbacks(timeout);
+        if (!paused) {
+            openedUs = SystemClock.elapsedRealtimeNanos() / 1000;
+            status = "Managed Wi-Fi resumed. Waiting for a fresh result.";
+        }
+        return true;
+    }
+
     void open() {
         if (registered) return;
         openedUs = SystemClock.elapsedRealtimeNanos() / 1000;
@@ -104,13 +121,13 @@ final class ManagedWifi {
             /* Android can restrict this diagnostic. */
         }
         status = "Listening for platform scans.";
-        read(false);
+        if (!paused) read(false);
     }
 
     @SuppressLint("MissingPermission")
     void request() {
         String why = prerequisite();
-        if (!registered || !why.isEmpty()) {
+        if (paused || !registered || !why.isEmpty()) {
             if (!why.isEmpty()) status = why;
             return;
         }
@@ -146,7 +163,7 @@ final class ManagedWifi {
             new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context c, Intent intent) {
-                    if (!registered) return;
+                    if (paused || !registered) return;
                     if (WifiManager.WIFI_STATE_CHANGED_ACTION.equals(intent.getAction())) {
                         status = prerequisite();
                         if (status.isEmpty())
@@ -157,6 +174,7 @@ final class ManagedWifi {
                         return;
                     boolean updated =
                             intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false);
+                    if (completion != null) completion.run();
                     requestUs = 0;
                     cooling = false;
                     handler.removeCallbacks(timeout);
@@ -216,6 +234,9 @@ final class ManagedWifi {
                                         kind,
                                         r.level,
                                         1)
+                                .put("timestamp_source", "Android ScanResult.timestamp")
+                                .put("read_ms", now)
+                                .put("callback_ms", updated ? lastBroadcastWall : null)
                                 .put("mhz", r.frequency)
                                 .put("channel_width", r.channelWidth)
                                 .put("center_freq0_mhz", r.centerFreq0)
@@ -247,6 +268,7 @@ final class ManagedWifi {
     }
 
     String health() {
+        if (paused) return "Managed scans paused for native capture and restoration";
         String why = prerequisite();
         if (cooling) {
             long remaining = nextRequest - SystemClock.elapsedRealtime();
@@ -280,6 +302,7 @@ final class ManagedWifi {
     void close() {
         if (registered) app.unregisterReceiver(receiver);
         registered = false;
+        completion = null;
         handler.removeCallbacks(timeout);
         requestUs = 0;
     }

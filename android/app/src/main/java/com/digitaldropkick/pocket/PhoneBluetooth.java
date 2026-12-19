@@ -72,6 +72,7 @@ final class PhoneBluetooth {
         receiver =
                 new BroadcastReceiver() {
                     public void onReceive(Context c, Intent i) {
+                        if (service.phone != PhoneBluetooth.this) return;
                         try {
                             String action = i.getAction();
                             if (action == null) return;
@@ -86,6 +87,8 @@ final class PhoneBluetooth {
                             }
                             if (BluetoothDevice.ACTION_FOUND.equals(action)) {
                                 if (!ownsDiscovery || d == null) return;
+                                long received = System.currentTimeMillis();
+                                service.classicResponse(PhoneBluetooth.this, received);
                                 short signal =
                                         i.getShortExtra(
                                                 BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE);
@@ -95,11 +98,13 @@ final class PhoneBluetooth {
                                                         UUID.randomUUID().toString(),
                                                         addr,
                                                         "Classic discovery response",
-                                                        System.currentTimeMillis(),
+                                                        received,
                                                         "classic_response",
                                                         signal,
                                                         1)
-                                                .put("session", sid));
+                                                .put("session", sid)
+                                                .put("timestamp_source", "Android ACTION_FOUND receipt")
+                                                .put("callback_ms", received));
                                 return;
                             }
                             String event = action.substring(action.lastIndexOf('.') + 1);
@@ -159,7 +164,7 @@ final class PhoneBluetooth {
         } catch (SecurityException unavailable) {
             local("adapter", "Local profile inventory unavailable", new JSONObject());
         }
-        if (classic) {
+        if (classic && service.phone == this) {
             if (!panClear(service, adapter) || adapter.isDiscovering())
                 throw new IllegalStateException("Bluetooth connection or discovery in use");
             ownsDiscovery = adapter.startDiscovery();
@@ -169,6 +174,7 @@ final class PhoneBluetooth {
     }
 
     private void local(String addr, String name, JSONObject extra) throws JSONException {
+        if (service.phone != this) return; // A full writer queue can end the lease during startup.
         service.record(
                 RfEvidence.event(
                                 PHONE,

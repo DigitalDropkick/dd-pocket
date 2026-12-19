@@ -19,6 +19,7 @@ final class RecordingPanel {
         final boolean receiver;
         final long expires, last;
         int duration;
+        long ended;
         String saved;
         final String health;
 
@@ -106,6 +107,7 @@ final class RecordingPanel {
                                             condition));
                     Run run=dest.get(dest.size()-1);
                     run.duration=(int)length;
+                    run.ended=c.getLong(5);
                     run.saved=stamp(sample);
                     if(receiver && source.equals("LoRa USB + GPS")){
                         long packet=0,fix=0;
@@ -196,7 +198,15 @@ final class RecordingPanel {
     String summary(long now) {
         List<String> lines = new ArrayList<>();
         for(Run r:status.active) lines.add(r.source+" · "+Coverage.remaining(r.expires,now));
-        return lines.isEmpty() ? "Live · temporary only" : "RECORDER · "+String.join(" / ",lines);
+        if (!lines.isEmpty()) return "RECORDER · " + String.join(" / ", lines);
+        if (!status.nativeState.isEmpty()) return "Native Wi-Fi · " + status.nativeState;
+        if (!status.finished.isEmpty()) {
+            Run done = status.finished.get(0);
+            if (RfEvidence.recent(done.ended, now, 120000))
+                return "RECORDING ENDED · " + done.source + " · " + ReportModel.human(done.outcome)
+                        + "\nLive · temporary only";
+        }
+        return "Live · temporary only";
     }
 
     void update(EnvironmentState state) {

@@ -1,0 +1,171 @@
+package com.digitaldropkick.pocket;
+
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import java.util.ArrayDeque;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Per-lease listener, callback and storage evidence. Only counters and operating state live here.
+ * Active time measures a registered listener or owned inquiry, never guaranteed RF airtime.
+ */
+final class CaptureMetrics {
+    static final String PREFIX = "capture/v1/";
+    private static final int LIMIT = 64;
+    private final String source, sid;
+    private final long started;
+    private final ArrayDeque<long[]> intervals = new ArrayDeque<>();
+    private long openTick = -1, openWall, activeMillis, lastCallback, lastMeasured;
+    private long lastCommit, lastSaved, lag = -1, maxLag = -1, callbacks, accepted, inserted;
+    private long duplicates, rejected, failed, cached, filtered, queuePeak, omitted, next;
+    private long lagCount, lagSum;
+    private String mode = "pending", filter = "", state = "starting", detail = "";
+    private boolean interrupted;
+
+    CaptureMetrics(String source, String sid, long started) {
+        this.source = source;
+        this.sid = sid;
+        this.started = started;
+    }
+
+    synchronized void mode(String value, String filterStatus) {
+        mode = value;
+        filter = filterStatus;
+    }
+
+    synchronized void filter(String value) {
+        filter = value;
+    }
+
+    synchronized void interrupted() {
+        interrupted = true;
+    }
+
+    synchronized void transition(String condition, String reason, boolean listening,
+                                 long wall, long elapsed, long nextElapsed) {
+        state = condition;
+        detail = reason;
+        next = nextElapsed > elapsed ? wall + (nextElapsed - elapsed) : 0;
+        if (listening && openTick < 0) {
+            openWall = wall;
+            openTick = elapsed;
+        } else if (!listening && openTick >= 0) {
+            long duration = Math.max(0, elapsed - openTick);
+            if (intervals.size() >= LIMIT) {
+                intervals.removeFirst();
+                omitted++;
+            }
+            intervals.add(new long[]{openWall, wall, duration});
+            activeMillis += duration;
+            openTick = -1;
+        }
+    }
+
+    synchronized void callback(long wall, boolean background) {
+        lastCallback = wall;
+        callbacks++;
+        if (background) filtered++;
+    }
+
+    synchronized void reject(boolean duplicate) {
+        if (duplicate) duplicates++;
+        else rejected++;
+    }
+
+    synchronized void accept(long measured, boolean cache) {
+        if (cache) cached++;
+        else {
+            accepted++;
+            lastMeasured = Math.max(lastMeasured, measured);
+        }
+    }
+
+    synchronized void queue(int depth) {
+        queuePeak = Math.max(queuePeak, depth);
+    }
+
+    synchronized void fail() {
+        failed++;
+    }
+
+    // A timestamp assigned inside db.add() cannot establish that endTransaction succeeded.
+    synchronized void committed(long measured, long commitWall, long commitTick, long callbackTick) {
+        inserted++;
+        lastCommit = commitWall;
+        lastSaved = Math.max(lastSaved, measured);
+        lag = callbackTick >= 0 && commitTick >= callbackTick ? commitTick - callbackTick : -1;
+        if (lag >= 0) {
+            maxLag = Math.max(maxLag, lag);
+            lagSum += lag;
+            lagCount++;
+        }
+    }
+
+    synchronized JSONObject snapshot(long wall, long elapsed) throws JSONException {
+        JSONArray spans = new JSONArray();
+        for (long[] part : intervals)
+            spans.put(new JSONArray().put(part[0]).put(part[1]).put(part[2]));
+        long duration = openTick >= 0 ? Math.max(0, elapsed - openTick) : 0;
+        if (openTick >= 0)
+            spans.put(new JSONArray().put(openWall).put(JSONObject.NULL).put(duration));
+        return new JSONObject()
+                .put("version", 1).put("source", source).put("session", sid)
+                .put("state", state).put("detail", detail).put("mode", mode)
+                .put("filter_status", filter).put("started_ms", started).put("updated_ms", wall)
+                .put("listener_registered", openTick >= 0).put("active_ms", activeMillis + duration)
+                .put("intervals", spans).put("omitted_intervals", omitted)
+                .put("interrupted", interrupted).put("next_ms", next)
+                .put("last_callback_ms", lastCallback).put("last_measured_ms", lastMeasured)
+                .put("last_commit_ms", lastCommit).put("committed_measurement_ms", lastSaved)
+                .put("last_commit_lag_ms", lag).put("max_commit_lag_ms", maxLag)
+                .put("commit_lag_count", lagCount).put("commit_lag_total_ms", lagSum)
+                .put("callbacks", callbacks).put("filtered_callbacks", filtered)
+                .put("accepted", accepted).put("inserted", inserted)
+                .put("duplicates", duplicates).put("rejected", rejected).put("failed", failed)
+                .put("cached", cached).put("queue_peak", queuePeak).put("rf_loss", "unknown");
+    }
+
+    static JSONObject latest(SQLiteDatabase db, String source) {
+        try (Cursor c = db.rawQuery("SELECT row FROM receipt WHERE name=?",
+                new String[]{PREFIX + source})) {
+            if (c.moveToFirst()) return new JSONObject(c.getString(0));
+        } catch (JSONException | RuntimeException unavailable) {
+            // Reading historical diagnostics must never stop the operator's workspace.
+        }
+        return new JSONObject();
+    }
+
+    private static String age(long then, long now) {
+        return then <= 0 ? "none" : then > now ? "clock changed" : (now - then) / 1000L + " s ago";
+    }
+
+    static String describe(JSONObject m, long now) {
+        return describe(m, now, true);
+    }
+
+    static String describe(JSONObject m, long now, boolean active) {
+        if (m == null || m.optInt("version") != 1) return "Recorder timing unavailable";
+        long lag = m.optLong("last_commit_lag_ms", -1);
+        long next = m.optLong("next_ms");
+        String filter = m.optString("filter_status");
+        long heartbeat = m.optLong("updated_ms");
+        boolean stale = heartbeat > now || now - heartbeat > 15000;
+        return (stale ? "Previous receipt · " : "") + m.optString("state")
+                + " · " + m.optString("mode") + (filter.isEmpty() ? "" : " · " + filter)
+                + "\nListener " + m.optLong("active_ms") / 1000 + " s"
+                + (m.optBoolean("interrupted") ? " since restart · gap" : "")
+                + " · last callback " + age(m.optLong("last_callback_ms"), now)
+                + "\nLatest saved measurement " + age(m.optLong("committed_measurement_ms"), now)
+                + " · write completed " + age(m.optLong("last_commit_ms"), now)
+                + (lag >= 0 ? " · callback to commit " + lag + " ms" : "")
+                + "\n" + m.optLong("callbacks") + " callbacks · " + m.optLong("inserted") + " fresh rows · " + m.optLong("cached")
+                + " cache rows · " + m.optLong("duplicates") + " repeats · "
+                + m.optLong("rejected") + " excluded · " + m.optLong("failed")
+                + " failed writes · peak queue " + m.optLong("queue_peak")
+                + " · RF loss unknown"
+                + (active && !stale && next > now ? "\nNext check in " + (next - now + 999) / 1000 + " s" : "")
+                + (m.optString("detail").isEmpty() ? "" : "\n" + m.optString("detail"));
+    }
+}

@@ -596,6 +596,7 @@ public final class SavedResultsActivity extends Activity {
         }
         if (view.equals("all")) {
             ui.button(ui.body, "Export all saved results", true, this::confirmAll);
+            ui.button(ui.body, "Receiver coverage", false, () -> ReceiverCoverage.show(this));
             ui.button(ui.body, "Analysis export", false, () -> startActivity(new Intent(this, AnalysisExportActivity.class)));
         }
         if (view.equals("beacons"))
