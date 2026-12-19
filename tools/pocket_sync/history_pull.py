@@ -11,8 +11,9 @@ import sys
 import time
 from pathlib import Path
 
-from history_store import backfill, backfill_analysis, connect, packed, sha, survey, write_block
+from history_store import backfill, backfill_analysis, connect, merge_isolation, packed, sha, survey, write_block
 import home_signals
+import radio_index
 from pocket_sync import Phone, config, write_atomic
 
 DB='/data/data/com.digitaldropkick.pocket.internal/databases/rf-field-v1.db'
@@ -166,8 +167,12 @@ def context_index(db,inst,data):
                     if row.get(k) is not None:row[k]=int(row[k])
                 survey(db,inst,kind,row)
         else:
-            db.execute('DELETE FROM context WHERE installation=? AND kind=?',(inst,kind))
+            db.execute("DELETE FROM context WHERE installation=? AND kind=? AND "
+                       "(kind<>'receipt' OR ident NOT GLOB 'isolation/v1/*')",(inst,kind))
             for x in rows:
+                if kind=='receipt' and x['name'].startswith('isolation/v1/'):
+                    merge_isolation(db,inst,x)
+                    continue
                 obj=packed(x);db.execute('INSERT INTO context VALUES(?,?,?,?)',(inst,kind,x.get('name') if kind=='receipt' else sha(obj.encode()),obj))
 
 def native_files(db,phone,inst,folder):
@@ -192,6 +197,24 @@ def native_files(db,phone,inst,folder):
             db.execute('INSERT OR REPLACE INTO native_file VALUES(?,?,?,?,?)',(inst,*parts,digest,path.stat().st_size))
     return len(listing.splitlines())
 
+def verify_gaps(phone, after, last, count, ceiling):
+    # AnalysisExport.deletion replaces an original with a later removal row.
+    # Never skip an unexplained hole, even when the remaining IDs are ordered.
+    missing = last - after - count
+    if not missing:
+        return
+    if missing < 0:
+        raise ValueError('Invalid phone journal bounds')
+    sql = f"""SELECT count(*) AS n FROM analysis_stream tomb
+              WHERE tomb.kind='removed' AND tomb.src='' AND tomb.seq<={ceiling}
+              AND tomb.k=CAST(CAST(tomb.k AS INTEGER) AS TEXT)
+              AND CAST(tomb.k AS INTEGER) BETWEEN {after+1} AND {last}
+              AND CAST(tomb.k AS INTEGER)<tomb.seq
+              AND NOT EXISTS(SELECT 1 FROM analysis_stream a
+                             WHERE a.seq=CAST(tomb.k AS INTEGER))"""
+    if query(phone, sql, ('n',)) != [[str(missing)]]:
+        raise ValueError('Unexplained phone journal gap')
+
 def fetch(db,phone,batches=24,folder=None):
     inst,high,total=query(phone,'SELECT (SELECT id FROM analysis_instance) AS install,max(seq) AS high,count(*) AS n FROM analysis_stream',('install','high','n'))[0]
     high=int(high or 0)
@@ -200,6 +223,7 @@ def fetch(db,phone,batches=24,folder=None):
     if known and not any(k==inst for k,v in known):raise ValueError('Phone installation differs from configured archive')
     after=dict(known).get(inst,0); new=0
     if high<after: raise ValueError('Phone journal cursor is behind verified station history')
+    verify_gaps(phone,0,high,int(total),high)
     for batch in range(batches):
         if after>=high:break
         sql=f"""SELECT a.seq seq,a.kind kind,a.k k,coalesce(o.sid,e.sid,'') sid,
@@ -209,7 +233,10 @@ def fetch(db,phone,batches=24,folder=None):
         WHERE a.seq>{after} AND a.seq<={high} ORDER BY a.seq LIMIT 512"""
         records=[]
         for seq,kind,key,sid,t,raw,event,src in query(phone,sql,('seq','kind','k','sid','t','raw','event','src')):
-            seq=int(seq);r={'record_id':inst+'/'+str(seq),'cursor':seq,'kind':kind}
+            seq=int(seq)
+            if not (records[-1]['cursor'] if records else after) < seq <= high:
+                raise ValueError('Out-of-order phone journal cursor')
+            r={'record_id':inst+'/'+str(seq),'cursor':seq,'kind':kind}
             if kind=='removed':r['removed_record_id']=inst+'/'+key
             else:
                 if not raw or not t:raise ValueError('Original unavailable at journal cursor')
@@ -218,12 +245,18 @@ def fetch(db,phone,batches=24,folder=None):
                          original_session_id=sid,session_ref=sha((inst+'\n'+sid).encode()) if sid else '',
                          journal_time_ms=int(t),measurement={'retained_original':json.loads(raw)})
                 if event:r['event_type']=event
+                if source=='USB receiving radio':r['event_seq']=int(key)
             records.append(r)
         if not records:raise ValueError('Journal ended before verified upper cursor')
+        last=records[-1]['cursor']
+        verify_gaps(phone,after,last,len(records),high)
         with db:
             new+=write_block(db,('\n'.join(map(packed,records))+'\n').encode())
-            last=records[-1]['cursor']
-            if db.execute('SELECT count(*) FROM reading WHERE installation=? AND cursor>? AND cursor<=?',(inst,after,last)).fetchone()[0]!=len(records):
+            # A legitimate removal may leave an older original in this private
+            # archive. Check only the cursors supplied by this batch.
+            keys=[r['cursor'] for r in records]
+            placeholders=','.join('?' for _ in keys)
+            if db.execute(f'SELECT count(*) FROM reading WHERE installation=? AND cursor IN ({placeholders})',(inst,*keys)).fetchone()[0]!=len(records):
                 raise ValueError('Batch verification failed')
             db.execute('INSERT OR REPLACE INTO installation VALUES(?,?)',(inst,last));after=last
     native_count=native_files(db,phone,inst,folder) if folder is not None else None
@@ -237,13 +270,20 @@ def fetch(db,phone,batches=24,folder=None):
         latest=db.execute("SELECT session FROM survey WHERE installation=? AND ended>0 ORDER BY ended DESC LIMIT 1",(inst,)).fetchone()
         result='catching up' if after<high else 'verified' if new else 'nothing new'
         db.execute('INSERT OR REPLACE INTO refresh VALUES(?,?,?,?)',(inst,int(time.time()*1000),result,latest[0] if latest else ''))
+    radio_index.refresh(db)
     return dict(outcome=result,cursor=after,phone_cursor=high,added=new,phone_rows=int(total),
                 verified_native_files=native_count,site_context='updated' if ctx is not None else 'unchanged')
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--analysis',type=Path);p.add_argument('--folder',type=Path);p.add_argument('--reference',type=Path);p.add_argument('--sha256');p.add_argument('--status',action='store_true');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--analysis',type=Path);p.add_argument('--folder',type=Path);p.add_argument('--reference',type=Path);p.add_argument('--sha256');p.add_argument('--status',action='store_true')
+    p.add_argument('--reindex',action='store_true',help='Resume local broadcast interpretation without contacting the handset')
+    args=p.parse_args()
+    if sum(bool(x) for x in (args.reindex,args.status,args.reference,args.analysis))>1:
+        p.error('Choose a single operation')
     os.umask(0o077)
-    c=config();folder=args.folder or Path(c.get('history_directory',fallback='~/.local/share/meshdeck/pocket-history')).expanduser()
+    offline=args.reindex or args.analysis or args.reference
+    c=None if args.folder and offline else config()
+    folder=args.folder or Path(c.get('history_directory',fallback='~/.local/share/meshdeck/pocket-history')).expanduser()
     status=folder/'status.json'
     if args.status:
         summary=json.loads(status.read_text()) if status.is_file() else {'outcome':'awaiting first verified refresh'}
@@ -257,13 +297,19 @@ def main():
     with (folder/'write.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
         with contextlib.closing(connect(folder)) as db:
+            if args.reindex:
+                total=0
+                while processed := radio_index.refresh(db):
+                    total+=processed
+                print('Journal rows checked:',total)
+                return
             if args.reference or args.analysis:
                 if not args.sha256: p.error('--sha256 is required')
                 print('Verified rows added:',(backfill if args.reference else backfill_analysis)(db,args.reference or args.analysis,args.sha256));return
             try: info=fetch(db,Phone(c),folder=folder)
             except Exception as e:
                 last=json.loads(status.read_bytes()) if status.exists() else {}
-                last.update(outcome='retry pending',error=str(e) if isinstance(e,ValueError) else type(e).__name__,attempt_ms=int(time.time()*1000))
+                last.update(outcome='retry pending',error=type(e).__name__,attempt_ms=int(time.time()*1000))
                 write_atomic(status,packed(last).encode());raise
             info.update(last_success_ms=int(time.time()*1000));write_atomic(status,packed(info).encode());print(packed(info))
 

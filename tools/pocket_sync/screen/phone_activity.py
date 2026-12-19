@@ -14,39 +14,50 @@ LABELS = {
     ("Phone Bluetooth","local_event"):"Local Bluetooth events",
 }
 MEASURED = {"BLE advertisements","Wi-Fi scan updates","Bluetooth Classic responses","Native Wi-Fi beacons"}
+JOURNAL = {"Receiver fixes","Mesh packet journal rows","Receiver status records"}
 
 
-def query(now_ms=None):
+class ClockMismatch(ValueError):
+    """A handset measurement cannot safely be aged against the station clock."""
+
+
+def query(now_ms=None, *, recent_native=False):
     """Use ordinary SQL. Android's system sqlite lacks JSON1. Restrict output to fixed labels and totals."""
     labels=" ".join("WHEN src='%s' AND category='%s' THEN '%s'"%(src,cat,label) for (src,cat),label in LABELS.items())
     expr = str(int(now_ms)) if now_ms is not None else "(cast(strftime('%s','now') as integer)*1000+999)"
     active=f"state='collecting' AND ended IS NULL AND started<={expr} AND started+duration*1000+5000>={expr}"
+    # BeaconJournal records native sessions independently of Android field_run.
+    # The opt-in preview asks for recent measurements, not native run state.
+    include = (" OR (f.id IS NULL AND o.src='Native Wi-Fi' AND o.category='beacon' AND o.sid<>'')"
+               if recent_native else "")
     return f"""PRAGMA query_only=ON; BEGIN;
     SELECT 'V',user_version FROM pragma_user_version;
     SELECT 'A',count(*) FROM field_run WHERE {active};
     SELECT 'U',count(*) FROM receiver_run WHERE ended IS NULL;
     WITH samples AS (
-      SELECT CASE {labels} ELSE 'Other recorded rows' END AS family,t,signal
-      FROM observation o JOIN field_run f ON f.id=o.sid
-      WHERE {active} AND o.t BETWEEN {expr}-60000 AND {expr}
+      SELECT CASE {labels} ELSE 'Other recorded rows' END AS family,t,
+        CASE WHEN src IN ('Bluetooth LE','Bluetooth Classic')
+             THEN CASE WHEN signal BETWEEN -127 AND 126 THEN signal END
+             WHEN signal BETWEEN -160 AND 0 THEN signal END AS valid_rssi
+      FROM observation o LEFT JOIN field_run f ON f.id=o.sid
+      WHERE (({active}){include}) AND o.t>{expr}-60000 AND o.t<={expr}
     )
-    SELECT 'G',family,count(*),max(t),min(CASE WHEN signal BETWEEN -160 AND 0 THEN signal END),
-           max(CASE WHEN signal BETWEEN -160 AND 0 THEN signal END)
+    SELECT 'G',family,count(*),max(t),min(valid_rssi),max(valid_rssi)
       FROM samples GROUP BY family;
     SELECT 'E',CASE WHEN e.kind='fix' THEN 'Receiver fixes' WHEN e.kind='packet' THEN 'Mesh packet journal rows'
                    ELSE 'Receiver status records' END,count(*),max(e.t)
       FROM session_event e JOIN receiver_run r ON r.id=e.sid
-      WHERE r.ended IS NULL AND e.t BETWEEN {expr}-60000 AND {expr} GROUP BY 2;
+      WHERE r.ended IS NULL AND e.t>{expr}-60000 AND e.t<={expr} GROUP BY 2;
     COMMIT;"""
 
 
-def sample(phone):
+def sample(phone, *, recent_native=False):
     # The observation window uses the handset clock. Compare it with the station clock before displaying age.
-    script="date +%s; sqlite3 -batch -bail -readonly "+DB+" "+shlex.quote(query())
+    script="date +%s; sqlite3 -batch -bail -readonly "+DB+" "+shlex.quote(query(recent_native=recent_native))
     raw=phone.command(script, root=True, timeout=7).decode("ascii").splitlines()
     if not raw or not raw[0].isdigit():raise ValueError("Unrecognized phone clock")
     clock=int(raw[0])
-    if abs(clock-time.time())>12:raise ValueError("Station and handset clocks disagree")
+    if abs(clock-time.time())>12:raise ClockMismatch("Station and handset clocks disagree")
     return parse(raw[1:],clock)
 
 
@@ -54,6 +65,8 @@ def parse(lines, clock):
     groups={};meta={}
     for line in lines:
         fields=line.split("|")
+        if fields[0] in meta or (len(fields)>1 and fields[1] in groups):
+            raise ValueError("Duplicate handset sample")
         if fields[0] in ("V","A","U") and len(fields)==2:
             meta[fields[0]]=int(fields[1]);continue
         if fields[0]=="G" and len(fields)==6 and fields[1] in set(LABELS.values())|{"Other recorded rows"}:
@@ -62,7 +75,7 @@ def parse(lines, clock):
             if name in MEASURED and fields[4] and fields[5]:
                 g["min"]=float(fields[4]);g["max"]=float(fields[5])
             groups[name]=g
-        elif fields[0]=="E" and len(fields)==4 and fields[1] in ("Receiver fixes","Mesh packet journal rows","Receiver status records"):
+        elif fields[0]=="E" and len(fields)==4 and fields[1] in JOURNAL:
             groups[fields[1]]={"records":int(fields[2]),"last":int(fields[3])/1000}
         else:raise ValueError("Unexpected live-sample format")
     if meta.get("V")!=13 or "U" not in meta or "A" not in meta:raise ValueError("Unsupported field schema")

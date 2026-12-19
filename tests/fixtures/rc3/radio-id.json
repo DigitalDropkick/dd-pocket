@@ -1,0 +1,259 @@
+[
+  {
+    "test": "complete model",
+    "meta": {
+      "raw_hex": "1eff4c00071901102000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "apple.company",
+      "apple.pair",
+      "apple.flex"
+    ],
+    "state": "complete",
+    "title": "Beats Flex candidate"
+  },
+  {
+    "test": "misleading numeric bytes",
+    "meta": {
+      "raw_hex": "1eff4c00071901201000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "apple.company",
+      "apple.pair"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "unsupported declared length",
+    "meta": {
+      "raw_hex": "08ff4c000703011020"
+    },
+    "rules": [
+      "apple.company",
+      "apple.other"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "manufacturer ends early",
+    "meta": {
+      "raw_hex": "08ff4c000719011020"
+    },
+    "rules": [
+      "apple.company"
+    ],
+    "state": "truncated"
+  },
+  {
+    "test": "controller cut off",
+    "meta": {
+      "data_status": 2,
+      "raw_hex": "07ff4c0010020300"
+    },
+    "rules": [
+      "apple.company",
+      "apple.nearby"
+    ],
+    "state": "truncated"
+  },
+  {
+    "test": "AD length exceeds data",
+    "meta": {
+      "raw_hex": "1eff4c000719011020"
+    },
+    "rules": [],
+    "state": "truncated"
+  },
+  {
+    "test": "wrong company order",
+    "meta": {
+      "raw_hex": "07ff004c10020300"
+    },
+    "rules": [
+      "ble.company"
+    ],
+    "state": "unknown"
+  },
+  {
+    "test": "unknown TLV",
+    "meta": {
+      "raw_hex": "06ff4c00fe0110"
+    },
+    "rules": [
+      "apple.company",
+      "apple.other"
+    ],
+    "state": "unknown"
+  },
+  {
+    "test": "multiple TLVs",
+    "meta": {
+      "raw_hex": "0bff4c001002030012020000"
+    },
+    "rules": [
+      "apple.company",
+      "apple.nearby",
+      "apple.find-short"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "long Find My",
+    "meta": {
+      "raw_hex": "1eff4c001219aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rules": [
+      "apple.company",
+      "apple.find-long"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "repeated manufacturer",
+    "meta": {
+      "raw_hex": "07ff4c001002030007ff4c0012020000"
+    },
+    "rules": [
+      "apple.company",
+      "apple.nearby",
+      "apple.company",
+      "apple.find-short"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "withheld manufacturer data",
+    "meta": {
+      "companies": [
+        {
+          "id": 76
+        }
+      ]
+    },
+    "rules": [
+      "apple.company"
+    ],
+    "state": "withheld"
+  },
+  {
+    "test": "metadata only",
+    "meta": {
+      "companies": [
+        {
+          "id": 76,
+          "hex": "10020300"
+        }
+      ]
+    },
+    "rules": [
+      "apple.company",
+      "apple.nearby"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "unavailable",
+    "meta": {
+      "record_available": false
+    },
+    "rules": [],
+    "state": "unavailable"
+  },
+  {
+    "test": "empty",
+    "meta": {
+      "raw_hex": ""
+    },
+    "rules": [],
+    "state": "absent"
+  },
+  {
+    "test": "non hex",
+    "meta": {
+      "raw_hex": "ABC"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "short manufacturer",
+    "meta": {
+      "raw_hex": "02ff4c"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "unrelated AD",
+    "meta": {
+      "raw_hex": "037e0719"
+    },
+    "rules": [
+      "ble.other"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "mesh beacon",
+    "meta": {
+      "raw_hex": "172b01000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "mesh.secure"
+    ],
+    "state": "complete",
+    "title": "Bluetooth Mesh · Secure Network beacon"
+  },
+  {
+    "test": "invalid beacon size",
+    "meta": {
+      "raw_hex": "162b010000000000000000000000000000000000000000"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "proxy UUID",
+    "meta": {
+      "raw_hex": "03032818"
+    },
+    "rules": [
+      "mesh.proxy"
+    ],
+    "state": "complete",
+    "title": "Bluetooth Mesh · Proxy service"
+  },
+  {
+    "test": "flags only",
+    "meta": {
+      "raw_hex": "020106"
+    },
+    "rules": [
+      "ble.flags"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "empty UUID list",
+    "meta": {
+      "raw_hex": "0103"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "metadata without payload",
+    "meta": {
+      "ad_fields": [
+        {
+          "type": 43,
+          "bytes": 22
+        }
+      ]
+    },
+    "rules": [
+      "mesh.other"
+    ],
+    "state": "withheld"
+  }
+]

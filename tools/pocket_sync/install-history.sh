@@ -5,10 +5,12 @@ umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 units="$HOME/.config/systemd/user/dd-pocket-sync.service.d"
 root="$HOME/.local/share/dd-pocket-history-releases"
-version=$(sha256sum history_pull.py history_store.py home_signals.py pocket_records.py pocket_sync.py | sha256sum | cut -d' ' -f1)
+files=(history_pull.py history_store.py radio_id.py radio_index.py reanalyze.py home_signals.py
+       pocket_records.py pocket_sync.py preview.py screen/phone_activity.py)
+version=$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)
 release="$root/$version"
-mkdir -p -- "$release" "$units"
-for file in history_pull.py history_store.py home_signals.py pocket_records.py pocket_sync.py; do
+mkdir -p -- "$release/screen" "$units"
+for file in "${files[@]}"; do
     if [[ -e "$release/$file" ]]; then cmp -- "$file" "$release/$file"; else install -m 0600 "$file" "$release/$file"; fi
 done
 drop="$units/50-pocket-history.conf"

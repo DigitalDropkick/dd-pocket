@@ -9,6 +9,8 @@ import zlib
 from pathlib import Path
 
 import home_signals
+import radio_id
+import radio_index
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS installation(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
@@ -24,6 +26,14 @@ CREATE INDEX IF NOT EXISTS by_session ON reading(installation,session,source,cat
 CREATE INDEX IF NOT EXISTS by_source ON reading(source,category,recorded);
 CREATE INDEX IF NOT EXISTS by_block ON reading(block);
 CREATE INDEX IF NOT EXISTS by_address ON reading(source,address,recorded);
+CREATE INDEX IF NOT EXISTS packet_predecessor
+ ON reading(installation,session,receiver,address,event,cursor)
+ WHERE source='USB receiving radio' AND category='fresh';
+CREATE TABLE IF NOT EXISTS packet_ref(
+ ident INTEGER PRIMARY KEY,installation TEXT NOT NULL,session TEXT NOT NULL,
+ source TEXT NOT NULL,event_seq INTEGER NOT NULL CHECK(event_seq>0));
+CREATE INDEX IF NOT EXISTS packet_ref_lookup
+ ON packet_ref(installation,session,event_seq,source);
 CREATE TABLE IF NOT EXISTS survey(installation TEXT,session TEXT,kind TEXT,started INTEGER,ended INTEGER,
  receiver TEXT,antenna TEXT,body TEXT NOT NULL,PRIMARY KEY(installation,session,kind));
 CREATE TABLE IF NOT EXISTS native_file(installation TEXT,capture TEXT,name TEXT,digest TEXT,bytes INTEGER,
@@ -67,7 +77,7 @@ def connect(folder):
     if db.execute('PRAGMA journal_mode=DELETE').fetchone()[0].lower() != 'delete':
         db.close()
         raise ValueError('Read-only history publication is unavailable; retry after current readers')
-    db.executescript(SCHEMA + home_signals.SCHEMA)
+    db.executescript(SCHEMA + home_signals.SCHEMA + radio_index.SCHEMA)
     return db
 
 def number(v):
@@ -83,7 +93,9 @@ def original(rec):
 
 def unpack(rec):
     inst,seq=rec['record_id'].rsplit('/',1)
-    if len(inst)>80 or not inst or int(seq)!=rec['cursor'] or int(seq)<1: raise ValueError('Invalid journal identity')
+    if (len(inst)>80 or not inst or type(rec['cursor']) is not int or
+            seq!=str(rec['cursor']) or not 0<rec['cursor']<2**63):
+        raise ValueError('Invalid journal identity')
     raw=original(rec)
     src=rec.get('source') or rec.get('kind',''); kind=rec['kind']
     cat=raw.get('class') or rec.get('event_type') or kind
@@ -101,6 +113,36 @@ def unpack(rec):
     return (inst,int(seq),src,cat,sid,str(address).upper(),recorded,event,j,number(raw.get('rssi')),
             raw.get('receiver_node') or '',lat,lon,number(gps.get('accuracy_m')),signature)
 
+def packet_reference(db, ident, row, rec):
+    """Optional private linkage. Never edit an immutable observation or its signature."""
+    inst, _, src, _, sid = row[:5]
+    if not sid:
+        return
+    if src == 'USB receiving radio':
+        seq = rec.get('event_seq')
+        if seq is None:  # Pre-linkage private archives have no event sequence.
+            return
+        if type(seq) is not int or not 0 < seq < 2**63:
+            raise ValueError('Invalid USB event sequence')
+    else:
+        # RfEvidence.packet uses the session_event row ID, not the analysis cursor.
+        raw = original(rec)
+        prefix = sid + '/'
+        key = raw.get('key')
+        if (not isinstance(key, str) or not key.startswith(prefix)
+                or raw.get('session') != sid):
+            return
+        value = key[len(prefix):]
+        if not (0 < len(value) <= 19 and value.isascii() and value.isdecimal()
+                and not value.startswith('0') and int(value) < 2**63):
+            return
+        seq = int(value)
+    cur = db.execute('INSERT INTO packet_ref VALUES(?,?,?,?,?) ON CONFLICT(ident) DO NOTHING',
+                     (ident, inst, sid, src, seq))
+    if not cur.rowcount and db.execute(
+            'SELECT event_seq FROM packet_ref WHERE ident=?', (ident,)).fetchone()[0] != seq:
+        raise ValueError('Conflicting packet event sequence')
+
 def write_block(db, blob, compressed=False):
     data=zlib.decompress(blob) if compressed else blob
     if len(data)>32*1024*1024: raise ValueError('Oversize journal block')
@@ -115,12 +157,19 @@ def write_block(db, blob, compressed=False):
         cur=db.execute('INSERT INTO reading(installation,cursor,source,category,session,address,recorded,event,journal,rssi,receiver,latitude,longitude,accuracy,signature,block,offset) VALUES('+','.join(['?']*17)+') ON CONFLICT(installation,cursor) DO NOTHING',(*row,b,pos))
         if cur.rowcount:
             n+=1
+            ident=cur.lastrowid
+            if radio_id.eligible(row[2],row[3]):
+                radio_index.index(db,ident,json.loads(lines[pos]))
             if row[2]=='Native Wi-Fi':
                 capture=original(json.loads(lines[pos])).get('survey')
                 if isinstance(capture,str) and capture:
                     db.execute('INSERT INTO capture_reading VALUES(?,?)',(cur.lastrowid,capture))
-        elif db.execute('SELECT signature FROM reading WHERE installation=? AND cursor=?',row[:2]).fetchone()[0]!=row[-1]:
-            raise ValueError('Conflicting originals for the same installation and cursor')
+        else:
+            ident,signature=db.execute('SELECT id,signature FROM reading WHERE installation=? AND cursor=?',row[:2]).fetchone()
+            if signature!=row[-1]:
+                raise ValueError('Conflicting originals for the same installation and cursor')
+        if row[2] in ('USB receiving radio','LoRa'):
+            packet_reference(db,ident,row,json.loads(lines[pos]))
     if not n: db.execute('DELETE FROM block WHERE id=? AND NOT EXISTS(SELECT 1 FROM reading WHERE block=? LIMIT 1)',(b,b))
     return n
 
@@ -130,8 +179,46 @@ def survey(db,inst,kind,raw):
     db.execute('INSERT OR REPLACE INTO survey VALUES(?,?,?,?,?,?,?,?)',
                (inst,raw['id'],kind,raw.get('started'),raw.get('ended'),body.get('node',''),body.get('antenna',''),packed(raw)))
 
+def merge_isolation(db, inst, entry):
+    """Accept later marks before sealing and append-only corrections after sealing."""
+    key = entry['name']
+    test = json.loads(entry['row'])
+    marks, edits = test.get('marks'), test.get('edits', [])
+    if (not test.get('id') or key != 'isolation/v1/' + test['id'] or not test.get('session')
+            or not isinstance(marks, list) or not marks or not isinstance(edits, list)):
+        raise ValueError('Invalid isolation receipt')
+    for edit in edits:
+        if (not isinstance(edit, dict) or type(edit.get('index')) is not int
+                or not 0 <= edit['index'] < len(marks)
+                or edit.get('action') not in ('correct', 'missed', 'undo')
+                or type(edit.get('at')) is not int
+                or edit['action'] == 'correct' and type(edit.get('actual_at')) is not int):
+            raise ValueError('Invalid isolation correction')
+    old = db.execute("SELECT body FROM context WHERE installation=? AND kind='receipt' AND ident=?",
+                     (inst,key)).fetchone()
+    if old:
+        before = json.loads(json.loads(old[0])['row'])
+        fields = ('id','session','started','items','references','timed','targets')
+        if any(before.get(k) != test.get(k) for k in fields):
+            raise ValueError('Conflicting isolation context')
+
+        def extends(a, b):
+            for field in ('marks', 'edits'):
+                prefix = b.get(field, [])
+                if a.get(field, [])[:len(prefix)] != prefix:
+                    return False
+            return ('ended' not in b or
+                    (a.get('ended') == b['ended'] and a['marks'] == b['marks']))
+
+        if extends(before, test):
+            return
+        if not extends(test, before):
+            raise ValueError('Conflicting isolation markers or corrections')
+    db.execute("INSERT OR REPLACE INTO context VALUES(?,'receipt',?,?)",(inst,key,packed(entry)))
+
 def backfill_analysis(db,path,expected_sha):
     import zipfile
+    from reanalyze import Continuity
     path=Path(path).resolve()
     with path.open('rb') as f: digest=stream_hash(f)
     if expected_sha!=digest:raise ValueError('Analysis ZIP hash mismatch')
@@ -149,11 +236,21 @@ def backfill_analysis(db,path,expected_sha):
             with z.open(n) as f:
                 if stream_hash(f)!=h:raise ValueError('Analysis member hash mismatch')
         # Only accepted originals carry the private installation and session keys.
-        inst=None
+        # An incremental export may carry corrected experiment context with
+        # zero new observations. Legacy fixtures without a manifest still
+        # establish the installation from their original journal rows.
+        manifest=json.loads(z.read('manifest.json')) if 'manifest.json' in names else {}
+        inst=manifest.get('installation_id')
+        if inst is not None and (not isinstance(inst,str) or not 1<=len(inst)<=80):
+            raise ValueError('Invalid analysis installation')
+        continuity=Continuity(manifest) if manifest.get("schema")=="dd-pocket-analysis-v1" else None
+        if continuity and not manifest["privacy_mask"] & 16:
+            raise ValueError('Only private original exports can populate journal history')
         count=0;added=0;batch=[]
         with z.open('records.jsonl') as f:
             for line in f:
                 r=json.loads(line)
+                if continuity:continuity.add(r)
                 current=r['record_id'].rsplit('/',1)[0]
                 if inst is not None and current!=inst:raise ValueError('Mixed installations')
                 inst=current
@@ -162,22 +259,15 @@ def backfill_analysis(db,path,expected_sha):
                 count+=1;batch.append(line)
                 if len(batch)==256:added+=write_block(db,b''.join(batch));batch=[]
             if batch:added+=write_block(db,b''.join(batch))
+        if continuity:continuity.finish()
         if inst and 'context/receipt.jsonl' in names:
             for line in z.open('context/receipt.jsonl'):
                 entry=json.loads(line)
                 key=entry.get('name','')
                 if not key.startswith('isolation/v1/'):continue
-                test=json.loads(entry['row'])
-                if key!='isolation/v1/'+test['id'] or not test['marks']:raise ValueError('Invalid isolation receipt')
-                # Older manual backfills cannot shorten a live or previously sealed test.
-                old=db.execute("SELECT body FROM context WHERE installation=? AND kind='receipt' AND ident=?",(inst,key)).fetchone()
-                if old:
-                    before=json.loads(json.loads(old[0])['row'])
-                    a,b=before['marks'],test['marks']
-                    if before['session']!=test['session'] or a[:len(b)]!=b[:len(a)]:
-                        raise ValueError('Conflicting isolation markers')
-                    if len(a)>=len(b) or 'ended' in before:continue
-                db.execute("INSERT OR REPLACE INTO context VALUES(?,'receipt',?,?)",(inst,key,packed(entry)))
+                if continuity and not manifest["privacy_mask"] & 8:
+                    raise ValueError('Private experiment context excluded by manifest')
+                merge_isolation(db,inst,entry)
         # Period and manual backfills never advance the live ingestion checkpoint.
         db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',(digest,str(path),'analysis export',count,int(time.time()*1000)))
         return added
