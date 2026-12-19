@@ -333,6 +333,8 @@ final class AnalysisExport {
       if (table.equals("field_run") || table.equals("receiver_run")) filter = overlaps;
       if (table.equals("write_health"))
         filter = "sid IN (SELECT id FROM field_run WHERE " + overlaps + ")";
+      if (table.equals("receipt"))
+        filter = "name GLOB 'isolation/v1/*' AND json_extract(row,'$.started')<? AND coalesce(json_extract(row,'$.ended'),json_extract(row,'$.started'))>=?";
       if (!filter.isEmpty()) args = new String[] {"" + period.end, "" + period.start};
       if (table.equals("snapshot") || table.equals("snapshot_member")) {
         filter =
@@ -604,8 +606,7 @@ final class AnalysisExport {
             .put("public_bluetooth_clues", identities.publicClues());
       }
       for (String t : RUN_TABLES) {
-        if (period != null && t.equals("receipt"))
-          continue; // Mutable latest receipts lack a common collection timestamp.
+
         if (diagnostic && !t.equals("write_health") && !t.equals("receiver_run")) continue;
         if ((t.equals("receipt") || t.equals("snapshot_member")) && (opts & ORIGINALS) == 0)
           continue;

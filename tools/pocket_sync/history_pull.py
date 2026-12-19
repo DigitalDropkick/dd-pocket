@@ -52,7 +52,7 @@ def context_snapshot(phone, previous=''):
                  WHERE d.name='inventory-dispute/'||i.protocol||'/'||i.addr||'/'||i.asset_id) disputed
                  FROM asset_identity i)"""
         queries.append("SELECT '"+kind+"|'||"+enc+" FROM "+table+" ORDER BY "+','.join(cols))
-    cond="(name LIKE 'inventory-location/v1/%' OR name LIKE 'inventory-collection-location/%' OR name LIKE 'inventory-legacy-survey/%' OR name LIKE 'location-gps-result/%' OR name LIKE 'beacon-complete/%' OR name LIKE 'ble-original/%' OR name GLOB 'coverage-owner/*' OR name='site-canonical/v1' OR name='site')"
+    cond="(name LIKE 'inventory-location/v1/%' OR name LIKE 'inventory-collection-location/%' OR name LIKE 'inventory-legacy-survey/%' OR name LIKE 'location-gps-result/%' OR name LIKE 'beacon-complete/%' OR name LIKE 'ble-original/%' OR name GLOB 'coverage-owner/*' OR name GLOB 'isolation/v1/*' OR name='site-canonical/v1' OR name='site')"
     queries.append("SELECT 'receipt|'||hex(name)||'|'||hex(row) FROM receipt WHERE "+cond+" ORDER BY name")
     sql='BEGIN;'+ ';'.join(queries)+';COMMIT;'
     read='/system/bin/sqlite3 -readonly -batch -bail '+DB+' '+shlex.quote(sql)

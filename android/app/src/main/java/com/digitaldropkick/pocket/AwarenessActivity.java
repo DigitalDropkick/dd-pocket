@@ -208,6 +208,7 @@ public final class AwarenessActivity extends Activity {
             readingActions.addView(holdButton, new LinearLayout.LayoutParams(0, -2, 1));
             readingActions.addView(saveReading, new LinearLayout.LayoutParams(0, -2, 1));
             recordingPanel = new RecordingPanel(this, ui.body, true);
+            ui.button(ui.body,"BLE isolation and saved comparisons",false,()->new IsolationPanel(this,known,worker).open());
             overviewPage = ui.column();
             ui.body.addView(overviewPage);
             livePage = ui.column();
