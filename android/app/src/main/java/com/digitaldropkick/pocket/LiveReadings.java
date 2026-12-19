@@ -66,6 +66,9 @@ final class LiveReadings {
                                     selected = visible.get(index);
                                 if (selected != null) inspect(selected);
                             });
+            b.setSingleLine(false);
+            b.setIncludeFontPadding(true);
+            b.setMaxLines(Integer.MAX_VALUE);
             b.setOnTouchListener(
                     (view, e) -> {
                         int action = e.getActionMasked();

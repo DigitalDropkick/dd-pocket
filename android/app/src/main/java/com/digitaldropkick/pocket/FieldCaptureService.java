@@ -178,6 +178,27 @@ public final class FieldCaptureService extends Service {
         if ("stopAndroid".equals(op)) {
             for (String src : new ArrayList<>(runs.keySet())) end(src, "stopped");
         }
+        if ("extend".equals(op) && !roundOwnsReceivers()) {
+            Slot slot = runs.get(i.getStringExtra("source"));
+            if (slot != null && slot.id.equals(i.getStringExtra("sid"))
+                    && (RfEvidence.BLE.equals(slot.source) || RfEvidence.WIFI.equals(slot.source))) {
+                int add = Coverage.extension(slot.end, SystemClock.elapsedRealtime(), slot.seconds);
+                if (add > 0 && slot.seconds == i.getIntExtra("duration", -1)) {
+                    slot.seconds += add;
+                    slot.end += add * 1000L;
+                    int duration = slot.seconds;
+                    prefs.edit().putLong("end/"+slot.source, slot.end)
+                            .putInt("seconds/"+slot.source, duration).apply();
+                    io.post(() -> {
+                        try {
+                            db.getWritableDatabase().execSQL(
+                                "UPDATE field_run SET duration=? WHERE id=? AND ended IS NULL",
+                                new Object[]{duration,slot.id});
+                        } catch (RuntimeException failed) { fault(); }
+                    });
+                }
+            }
+        }
         if ("stopSource".equals(op)) {
             Slot selected = runs.get(i.getStringExtra("source"));
             if (selected != null && (!i.hasExtra("sid") || selected.id.equals(i.getStringExtra("sid")))) {

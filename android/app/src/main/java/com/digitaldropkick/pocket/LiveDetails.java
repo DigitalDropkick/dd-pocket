@@ -378,7 +378,20 @@ final class LiveDetails {
                     + (IdentityReview.isNew(row) ? " · No earlier saved measurement of this exact identity before this visit. An address can rotate." : ""));
         if (data.mark != null) RegistryForms.text(body, markLabel(data.mark));
         long time = measured.optLong("at");
-        TextView measurement = RegistryForms.text(body, "");
+        LinearLayout header = RegistryForms.form(owner);
+        TextView address = RegistryForms.text(header, addr);
+        address.setTextIsSelectable(true);
+        address.setTypeface(android.graphics.Typeface.MONOSPACE,android.graphics.Typeface.BOLD);
+        TextView measurement = RegistryForms.text(header, "");
+        measurement.setSingleLine(false);
+        measurement.setIncludeFontPadding(true);
+        List<Double> samples = new ArrayList<>();
+        for(JSONObject item:data.reading.history) samples.add(item.optDouble("rssi"));
+        RegistryForms.text(header, (samples.isEmpty()?"No recent samples":
+                "Median "+Advertisement.median(samples)+" dBm · n="+samples.size())
+                +("ble".equals(p)?" · "+(!measured.has("bonded")?"Bond unknown":measured.optBoolean("bonded")?"Bonded":"No bond reported"):""));
+        action(body,"Raw observation",()->ObservationGuide.show(owner,measured));
+        RegistryForms.text(body,title);
         String timestamp = DateFormat.getDateTimeInstance().format(new Date(time));
         ageTick =
                 new Runnable() {
@@ -530,10 +543,6 @@ final class LiveDetails {
                     prefs.edit().putString("pin", pinned ? "" : pin).apply();
                     show(row);
                 });
-        action(
-                body,
-                "Raw observation",
-                () -> ObservationGuide.show(owner, measured));
         if (wifi) {
             action(body, "Listen on this channel", () -> WifiRoles.listen(owner, addr, measured.optInt("mhz"), WifiRoles.center80(measured)));
         }
@@ -596,7 +605,7 @@ final class LiveDetails {
         RegistryForms.text(body, proof.toString());
         panel =
                 new AlertDialog.Builder(owner)
-                        .setTitle(title)
+                        .setCustomTitle(header)
                         .setView(RegistryForms.scroll(owner, body))
                         .setNegativeButton("Back to radar", null)
                         .show();

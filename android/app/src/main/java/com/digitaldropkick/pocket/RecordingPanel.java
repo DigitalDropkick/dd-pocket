@@ -18,6 +18,7 @@ final class RecordingPanel {
         final String id, source, outcome;
         final boolean receiver;
         final long expires, last;
+        int duration;
         final String health;
 
         Run(
@@ -84,7 +85,15 @@ final class RecordingPanel {
                                             : "heartbeat unverified";
                         } else condition = "awaiting recorder receipt";
                     }
-                    (open ? status.active : status.finished)
+                    // Health callbacks can precede a successful journal commit.
+                    String sql = receiver
+                            ? "SELECT max(t) FROM session_event WHERE sid=? AND kind IN ('packet','fix')"
+                            : "SELECT max(t) FROM observation WHERE sid=? AND category IN "+ObservationWindow.MEASURED;
+                    try (Cursor saved = db.rawQuery(sql,new String[]{id})) {
+                        sample = saved.moveToFirst() ? saved.getLong(0) : 0;
+                    }
+                    List<Run> dest = open ? status.active : status.finished;
+                    dest
                             .add(
                                     new Run(
                                             id,
@@ -94,6 +103,7 @@ final class RecordingPanel {
                                             start + length * 1000L,
                                             sample,
                                             condition));
+                    dest.get(dest.size()-1).duration=(int)length;
                 }
             }
         }
@@ -108,7 +118,7 @@ final class RecordingPanel {
 
     private final Activity owner;
     private final TextView label;
-    private final Button stop, last, advanced;
+    private final Button stop, last, advanced, extend;
     private final boolean watching;
     private Status status = new Status();
     private Set<String> stopping = new HashSet<>();
@@ -126,6 +136,8 @@ final class RecordingPanel {
         box.addView(label);
         LinearLayout actions = new LinearLayout(owner);
         box.addView(actions);
+        extend = action(box,"Extend recording · up to 5 min",this::extend);
+        extend.setVisibility(View.GONE);
         stop = action(actions, "Stop and save", this::confirmStop);
         last = action(actions, "Open last result", this::openLast);
         advanced =
@@ -149,7 +161,29 @@ final class RecordingPanel {
         return b;
     }
 
+    private List<Run> eligible = new ArrayList<>();
+
+    private void extend() {
+        List<Run> choices = new ArrayList<>(eligible);
+        String[] names = new String[choices.size()];
+        for(int i=0;i<names.length;i++) names[i]=choices.get(i).source;
+        new AlertDialog.Builder(owner).setTitle("Extend one recorder · 60 min total limit")
+                .setItems(names,(d,i)->{
+                    Run r=choices.get(i);
+                    owner.startService(new Intent(owner,FieldCaptureService.class).setAction("extend")
+                            .putExtra("source",r.source).putExtra("sid",r.id).putExtra("duration",r.duration));
+                }).show();
+    }
+
+    String summary(long now) {
+        List<String> lines = new ArrayList<>();
+        for(Run r:status.active) lines.add(r.source+" · "+Coverage.remaining(r.expires,now));
+        return lines.isEmpty() ? "Live · temporary only" : "RECORDER · "+String.join(" / ",lines);
+    }
+
     void update(EnvironmentState state) {
+        extend.setVisibility(View.GONE);
+        eligible.clear();
         if (state == null) {
             status = new Status();
             label.setText("Recording status unavailable");
@@ -158,6 +192,9 @@ final class RecordingPanel {
             advanced.setVisibility(View.GONE);
             return;
         }
+        for(Run prev:status.active)
+            for(Run done:state.recordings.finished)
+                if(prev.id.equals(done.id)) Toast.makeText(owner,"RECORDING ENDED · "+done.source+" · "+done.outcome,Toast.LENGTH_LONG).show();
         status = state.recordings;
         List<String> text = new ArrayList<>();
         Set<String> activeIds = new HashSet<>();
@@ -165,22 +202,13 @@ final class RecordingPanel {
         stopping.retainAll(activeIds);
         if (!stopping.isEmpty()) text.add("Waiting for the recorder to save…");
         for (Run r : status.active) {
-            long remaining = Math.max(0, (r.expires - state.generated + 999) / 1000);
-            text.add(
-                    r.source
-                            + " · "
-                            + r.health
-                            + " · "
-                            + remaining / 60
-                            + "m "
-                            + remaining % 60
-                            + "s left"
-                            + (r.last > 0
-                                    ? " · last measurement "
-                                            + Math.max(0, (state.generated - r.last) / 1000)
-                                            + "s ago"
-                                    : ""));
+            if ((RfEvidence.BLE.equals(r.source)||RfEvidence.WIFI.equals(r.source))
+                    && !Rounds.active(owner) && Coverage.extension(r.expires,state.generated,r.duration)>0)
+                eligible.add(r);
+            text.add("RECORDER · "+r.source+" · "+r.health+" · "+Coverage.remaining(r.expires,state.generated)
+                    +(r.last>0 ? " · saved "+new java.text.SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(new Date(r.last)) : " · no saved sample"));
         }
+        extend.setVisibility(eligible.isEmpty()?View.GONE:View.VISIBLE);
         if (!status.nativeState.isEmpty()) text.add("Native Wi-Fi · " + status.nativeState);
         if (text.isEmpty())
             text.add(
@@ -189,7 +217,10 @@ final class RecordingPanel {
                             : "No open local recording");
         if (!status.finished.isEmpty()) {
             Run r = status.finished.get(0);
-            text.add("Last result · " + r.source + " · " + ReportModel.human(r.outcome));
+            text.add("RECORDING ENDED · Last result · " + r.source + " · " + ReportModel.human(r.outcome));
+            Set<String> seen=new HashSet<>();
+            for(Run done:status.finished) if(seen.add(done.source))
+                text.add(done.source+" · last saved "+(done.last==0?"none in last run":java.text.DateFormat.getDateTimeInstance().format(new Date(done.last))));
         }
         String next = String.join("\n", text);
         if (!next.contentEquals(label.getText())) label.setText(next);

@@ -527,7 +527,11 @@ public final class AwarenessActivity extends Activity {
     private void environmentChanged(EnvironmentState state) {
         if (!active || bluetoothEnrollment || overview == null) return;
         if (identifying) deviceIds.show(state, scope(), engine.diagnosticError());
-        if (recordingPanel != null) recordingPanel.update(state);
+        if (recordingPanel != null) {
+            recordingPanel.update(state);
+            if(!identifying) shell.subtitleView.setText(state==null ? "Recorder status unavailable" :
+                    recordingPanel.summary(System.currentTimeMillis()));
+        }
         if (state == null) {
             nearby.show(null,false);
             storageStatus = "\n" + engine.diagnosticError();
