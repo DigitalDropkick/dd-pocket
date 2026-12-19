@@ -95,9 +95,9 @@ features:
     profile: "field"
     purpose: "Review saved coverage, Apple public fields and one-item move tests."
     entry_points: ["Live → BLE isolation and saved comparisons", "Live → Raw observation", "Extend recording"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Coverage.java", "android/app/src/main/java/com/digitaldropkick/pocket/AppleFields.java", "android/app/src/main/java/com/digitaldropkick/pocket/Isolation.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalComparison.java", "android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
-    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/IsolationTest.java","tests/e2e/period_export.py","tests/e2e/test_history_store.py"]
-    evidence: ["docs/validation/ble-isolation.md"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Coverage.java", "android/app/src/main/java/com/digitaldropkick/pocket/AppleFields.java", "android/app/src/main/java/com/digitaldropkick/pocket/Isolation.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalComparison.java", "android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationPlot.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationTimeline.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationTrials.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/IsolationTest.java", "tests/e2e/period_export.py", "tests/e2e/test_history_store.py", "android/app/src/test/java/com/digitaldropkick/pocket/ControlledIsolationTest.java"]
+    evidence: ["docs/validation/ble-isolation.md", "docs/validation/controlled-isolation.md"]
     emulator: "partial · API 33 BLE detail and reversible comparison, marker persistence and upgrade."
     physical: "pending · owner signature, recording acceptance and controlled movement."
     limitations: "Prompts require an open dialog. Signals alone cannot establish identity or range."

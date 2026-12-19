@@ -19,6 +19,44 @@ final class Isolation {
         double median(long start,long end) { return Advertisement.median(samples(start,end)); }
     }
 
+    static final class Window {
+        final int count, bins;
+        final double median;
+        final boolean supported, stale;
+        final long lag, maxGap;
+        final String summary;
+
+        Window(Series series,long start,long end) {
+            List<Double> v=series==null || start>=end ? Collections.emptyList() : series.samples(start,end);
+            count=v.size();
+            median=Advertisement.median(v);
+            if(count==0){
+                stale=supported=false;
+                lag=maxGap=-1;
+                bins=0;
+                summary="n=0 · missing";
+                return;
+            }
+            int occupied=0;
+            long previous=-1, last=start, largest=0;
+            for(long t:series.points.subMap(start,true,end,false).keySet()){
+                long b=t/10000;
+                if(b!=previous)occupied++;
+                previous=b;
+                largest=Math.max(largest,t-last);
+                last=t;
+            }
+            bins=occupied;
+            lag=end-last;
+            maxGap=Math.max(largest,lag);
+            stale=lag>RfEvidence.FRESH;
+            supported=end-start>=30000 && bins>=3 && maxGap<=RfEvidence.FRESH;
+            summary="n="+count+" · "+median+" ["+Collections.min(v)+"…"+Collections.max(v)+"]"
+                    +" · "+bins+" occupied 10 s bins · "+lag/1000+"s before phase end"
+                    +" · longest gap "+maxGap+" ms"+(stale?" · stale":supported?"":" · limited");
+        }
+    }
+
     static String phase(int n,JSONArray items) {
         if(n==0) return "Baseline";
         if(n>items.length()*2) return "End";
@@ -28,35 +66,49 @@ final class Isolation {
     static long interval(int n) { return n==0?120000:60000; }
 
     static String report(Map<String,Series> all, JSONObject test,long now) throws JSONException {
-        JSONArray marks=test.getJSONArray("marks"), refs=test.getJSONArray("references");
-        Set<String> fixed=new HashSet<>();
-        for(int i=0;i<refs.length();i++) fixed.add(refs.getString(i));
+        JSONArray marks=IsolationTimeline.phases(test), refs=test.optJSONArray("references");
+        Set<String> fixed=new LinkedHashSet<>();
+        for(int i=0;refs!=null && i<refs.length();i++) fixed.add(refs.getString(i));
         long start=marks.getJSONObject(0).getLong("at");
         long baseEnd=marks.length()>1?marks.getJSONObject(1).getLong("at"):now;
-        StringBuilder out=new StringBuilder("Saved BLE · dBm · spread min…max · change from baseline\n");
+        StringBuilder out=new StringBuilder("Saved BLE · raw reading median dBm · spread min…max · change from baseline\n");
+        if(test.has("interrupted"))out.append("Interrupted · ").append(test.getString("interrupted")).append("\n");
+        JSONArray raw=test.getJSONArray("marks");
+        for(int i=0;i<raw.length();i++) {
+            JSONObject m=raw.getJSONObject(i);
+            if(IsolationTimeline.receiver(m))
+                out.append("Receiver moved · ").append(new Date(m.getLong("at")))
+                        .append(" · repeat with a fixed receiver\n");
+        }
+        if(fixed.isEmpty())out.append("No fixed reference selected\n");
+        List<String> order=new ArrayList<>(fixed);
+        for(String a:all.keySet()) if(!fixed.contains(a)) order.add(a);
+        Map<String,Window> baseline=new HashMap<>();
+        for(String address:order)baseline.put(address,new Window(all.get(address),start,baseEnd));
         for(int i=0;i<marks.length();i++) {
             JSONObject marker=marks.getJSONObject(i);
             long lo=marker.getLong("at"), hi=i+1<marks.length()?marks.getJSONObject(i+1).getLong("at"):now;
-            out.append("\n").append(new Date(lo)).append(" · ").append(marker.getString("label")).append("\n");
+            out.append("\n").append(new Date(lo)).append(" · ").append(marker.getString("label"))
+                    .append(" · ").append(IsolationTimeline.basis(marker)).append("\n");
+            if(marker.has("planned_at"))
+                out.append("Planned ").append(new Date(marker.getLong("planned_at"))).append("\n");
+            if(marker.has("cue_at"))
+                out.append("Cue requested ").append(new Date(marker.getLong("cue_at"))).append("\n");
             if(marker.optBoolean("end")) break;
+            JSONObject next=marks.optJSONObject(i+1);
+            if(!IsolationTimeline.confirmed(marker) || next!=null && !next.optBoolean("end") && !IsolationTimeline.confirmed(next))
+                out.append("Provisional window · confirm the movements before interpreting changes\n");
             if(hi<=lo || baseEnd<=start) {out.append("Invalid or stale time interval\n");continue;}
             int shifted=0,usable=0;
-            List<String> order=new ArrayList<>(fixed);
-            for(String a:all.keySet()) if(!fixed.contains(a)) order.add(a);
             for(String a:order) {
                 boolean ref=fixed.contains(a);
-                Series series=all.getOrDefault(a,new Series());
-                List<Double> v=series.samples(lo,hi);
-                out.append(ref?"Fixed · ":"").append(a).append("  n=").append(v.size());
-                if(v.isEmpty()){out.append(" · missing\n");continue;}
-                double m=Advertisement.median(v), delta=m-series.median(start,baseEnd);
-                long lag=hi-series.points.lowerKey(hi);
-                boolean stale=lag>RfEvidence.FRESH;
-                out.append(" · ").append(m).append(" [").append(Collections.min(v)).append("…")
-                        .append(Collections.max(v)).append("] · ")
-                        .append(Double.isFinite(delta)?String.format(Locale.ROOT,"%+.1f dB",delta):"no baseline")
-                        .append(" · ").append(lag/1000).append("s before phase end").append(stale?" · stale":"").append("\n");
-                if(ref && !stale && Double.isFinite(delta)) {
+                Window base=baseline.get(a);
+                Window w=i==0 ? base : new Window(all.get(a),lo,hi);
+                out.append(ref?"Fixed · ":"").append(a).append("  ").append(w.summary);
+                double delta=w.median-base.median;
+                if(w.count>0)out.append(" · ").append(Double.isFinite(delta)?String.format(Locale.ROOT,"%+.1f dB",delta):"no baseline");
+                out.append("\n");
+                if(ref && !w.stale && !base.stale && Double.isFinite(delta)) {
                     usable++;
                     if(Math.abs(delta)>=6) shifted++;
                 }
