@@ -292,7 +292,12 @@ final class AnalysisExport {
                           : "Receiver journal"));
           r.put("source", provenance);
           sourceTotals.put(provenance, sourceTotals.optLong(provenance) + 1);
-          if ((opts & ORIGINALS) != 0) r.put("original_session_id", sid);
+          if ((opts & ORIGINALS) != 0) {
+            r.put("original_session_id", sid);
+            if (!obs && "packet".equals(c.getString(6))) r.put("event_seq", c.getLong(9));
+            if (obs && RadioLabel.applies(raw))
+              r.put("interpretation", RadioLabel.facts(raw).json());
+          }
           line(r);
           total++;
         }
@@ -326,14 +331,14 @@ final class AnalysisExport {
       SQLiteDatabase db, String install, String table, int opts, ExportPeriod period)
       throws Exception {
     open("context/" + table + ".jsonl");
-    String filter = table.equals("receipt") && (opts & CONTEXT) == 0 ? "name NOT LIKE 'inventory-%'" : "";
+    String filter = table.equals("receipt") && (opts & CONTEXT) == 0 ? "name NOT LIKE 'inventory-%' AND name NOT GLOB 'isolation/v1/*' AND name NOT GLOB 'comparison/v1/*'" : "";
     String[] args = null;
     if (period != null) {
       String overlaps = "started<? AND (ended IS NULL OR ended>=?)";
       if (table.equals("field_run") || table.equals("receiver_run")) filter = overlaps;
       if (table.equals("write_health"))
         filter = "sid IN (SELECT id FROM field_run WHERE " + overlaps + ")";
-      if (table.equals("receipt")) filter = "name GLOB 'isolation/v1/*'";
+      if (table.equals("receipt")) filter = (opts & CONTEXT) == 0 ? "0" : "name GLOB 'isolation/v1/*'";
       else if (!filter.isEmpty()) args = new String[] {"" + period.end, "" + period.start};
       if (table.equals("snapshot") || table.equals("snapshot_member")) {
         filter =
@@ -354,9 +359,7 @@ final class AnalysisExport {
         JSONObject o = typedColumns(c);
         if (period != null && table.equals("receipt")) {
           JSONObject test = new JSONObject(o.getString("row"));
-          JSONArray marks = test.getJSONArray("marks");
-          if (!period.overlaps(test.getLong("started"),
-                  marks.getJSONObject(marks.length()-1).getLong("at"))) continue;
+          if (!period.overlaps(test.getLong("started"),test.optLong("ended",Long.MAX_VALUE))) continue;
         }
         if (Arrays.asList(CONTEXT_TABLES).contains(table) || (opts & ORIGINALS) != 0) line(o);
         else {
@@ -568,7 +571,7 @@ final class AnalysisExport {
             .put(
                 "message_handling",
                 (opts & ORIGINALS) != 0
-                    ? "Original retained records included; radio payloads are not decoded."
+                    ? "Private originals and separate versioned broadcast clues. No communications content interpretation."
                     : "Private original records excluded.");
     JSONObject totals = new JSONObject();
     for (String t : HEALTH_TABLES)
@@ -585,6 +588,17 @@ final class AnalysisExport {
           .put("indexed_in_range", expected)
           .put("records_exported", n)
           .put("records_by_source", out.sourceTotals);
+      manifest.put("interpretation", (opts & ORIGINALS) == 0 ? "withheld"
+              : com.digitaldropkick.radio.BroadcastFacts.REVISION);
+      out.open("summary.txt");
+      SurveyExports.bytes(out.section, "DD Pocket · " + mode + " · " + n + " journal rows\n"
+              + "Counts include distinct journal sources. USB events can have normalized LoRa copies.\n"
+              + "Measurements can include older cached results. See measurement time and class.\n"
+              + ((opts & ORIGINALS) == 0
+                  ? "Broadcast interpretations withheld. Private originals were excluded."
+                  : "Private records contain separate broadcast evidence, never proof of ownership."));
+      out.written = 1;
+      out.end();
       if (period != null) {
         manifest
             .put("window", period.description())

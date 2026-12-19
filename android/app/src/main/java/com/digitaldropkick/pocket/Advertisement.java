@@ -52,7 +52,7 @@ final class Advertisement {
                 && b.length == 5 + 25 * (b[4] & 255);
     }
 
-    static JSONObject metadata(ScanResult result, boolean includePayload) throws JSONException {
+    static JSONObject metadata(ScanResult result, boolean includePayload, boolean temporary) throws JSONException {
         JSONObject out =
                 new JSONObject()
                         .put("connectable", result.isConnectable())
@@ -126,10 +126,15 @@ final class Advertisement {
         }
         if (r.getServiceSolicitationUuids() != null)
             out.put("solicited_services", new JSONArray(r.getServiceSolicitationUuids()));
-        return out.put("record_available", true)
+        out.put("record_available", true)
                 .put("ad_fields", ads)
                 .put("companies", companies)
                 .put("services", services);
+        // The controller buffer is still available here. Only the transient projection
+        // carries rule IDs. The private journal remains the original evidence.
+        if (temporary && !includePayload)
+            out.put("interpretation", com.digitaldropkick.radio.BroadcastFacts.live(out,raw).json());
+        return out;
     }
 
     static double median(List<Double> values) {

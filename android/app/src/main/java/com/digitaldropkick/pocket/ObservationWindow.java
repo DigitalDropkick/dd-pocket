@@ -56,6 +56,10 @@ final class ObservationWindow {
     final SignalHistory signalHistory = new SignalHistory();
 
     void accept(JSONObject raw) throws JSONException {
+        accept(raw, false);
+    }
+
+    private void accept(JSONObject raw, boolean durable) throws JSONException {
         String src = raw.optString("src");
         long[] counts = stages.computeIfAbsent(src, k -> new long[5]);
         counts[0]++;
@@ -68,14 +72,19 @@ final class ObservationWindow {
         // Scanner subscriptions can receive the same physical sample with different session
         // prefixes.
         JSONObject e = new JSONObject(raw.toString());
-        e.put("key", frameKey(raw)).put("journal_key", raw.getString("key"))
+        e.put("saved_frame",durable).put("key", frameKey(raw)).put("journal_key", raw.getString("key"))
                 .put("raw_ref", raw.optString("raw_ref", raw.optString("key")));
         counts[1]++;
         if (buffer.add(e)) {
             counts[2]++;
             signalHistory.accept(e, System.currentTimeMillis());
         }
-        else counts[3]++;
+        else {
+            counts[3]++;
+            // Identical Android timestamp/address received through both subscriptions.
+            // Promote only in RAM without incrementing the RF history a second time.
+            if (durable && buffer.promote(e)) signalHistory.promote(e);
+        }
         lastLatency =
                 Math.max(
                         0,
@@ -112,7 +121,7 @@ final class ObservationWindow {
                     break;
                 }
                 JSONObject raw = new JSONObject(c.getString(1));
-                accept(raw);
+                accept(raw, true);
                 nextCursor = c.getLong(0);
             }
             if (!more) nextCursor = high;

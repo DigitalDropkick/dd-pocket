@@ -74,6 +74,12 @@ final class SignalHistory {
     }
   }
 
+  void promote(JSONObject saved) {
+    Track tr = tracks.get(key(saved));
+    if (tr != null && tr.last != null && saved.optString("key").equals(tr.last.optString("key")))
+      tr.last = saved;
+  }
+
   void clear() {
     tracks.clear();
     bins = 0;
@@ -195,6 +201,7 @@ final class SignalHistory {
                 "label",
                 "relationship",
                 "registry_confidence",
+                "enrollment_change",
                 "site_expected",
                 "review_status"
               }) if (evidence.has(f)) row.put(f, evidence.get(f));

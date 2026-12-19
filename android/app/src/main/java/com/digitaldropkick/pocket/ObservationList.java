@@ -63,7 +63,8 @@ final class ObservationList {
             LinearLayout header=ui.row();card.addView(header);
             TextView category=ui.text(r.category,12,caution?PocketUi.AMBER:PocketUi.ACCENT,true);
             header.addView(category,new LinearLayout.LayoutParams(0,-2,1));
-            TextView disclosure=ui.text("Show details",12,PocketUi.MUTED,false);header.addView(disclosure);
+            String more=r.detail.contains("Why this label?")?"Why this label?":"Show details";
+            TextView disclosure=ui.text(more,12,PocketUi.MUTED,false);header.addView(disclosure);
             TextView title=ui.text(r.title,17,PocketUi.INK,true);card.addView(title);ui.info(card,r.summary);
             TextView details=ui.text(r.detail,14,PocketUi.INK,false);ui.pad(details,0,9,0,0);details.setTextIsSelectable(true);
             card.addView(details);details.setVisibility(View.GONE);
@@ -82,7 +83,7 @@ final class ObservationList {
                 query.clearFocus();
                 boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);actions.setVisibility(open?View.VISIBLE:View.GONE);
                 if(open)details.post(()->details.requestRectangleOnScreen(new android.graphics.Rect(0,0,details.getWidth(),details.getHeight()),true));
-                disclosure.setText(open?"Hide details":"Show details");card.setStateDescription(open?"Expanded":"Collapsed");};
+                disclosure.setText(open?"Hide details":more);card.setStateDescription(open?"Expanded":"Collapsed");};
             card.setStateDescription("Collapsed");ui.touch(card,PocketUi.PANEL,PocketUi.LINE,toggle);ui.pad(card,14,10,14,10);
             ui.gap(results,6);
         }

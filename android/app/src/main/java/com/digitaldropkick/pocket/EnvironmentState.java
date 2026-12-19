@@ -217,14 +217,17 @@ final class EnvironmentState {
                 }
                 List<String> changes =
                         IdentityReconciliation.differences(fingerprints.get(id), row);
-                if (!changes.isEmpty()) row.put("enrollment_change", new JSONArray(changes));
+                if (!changes.isEmpty()) {
+                    row.put("enrollment_change", new JSONArray(changes));
+                    if ("verified".equals(rank)) rank = "review";
+                }
                 if (mark != null) row.put("relationship", mark[0]).put("label", mark[1]);
                 row.put("registry_confidence", rank)
                         .put("site_expected", s.expectations.contains(id))
                         .put("first", v.first)
                         .put("window_samples", v.count);
                 if (v.signals > 0)
-                    row.put("min", v.min)
+                    row.put("window_median",Advertisement.median(v.levels)).put("min", v.min)
                             .put("max", v.max)
                             .put("average", v.total / v.signals)
                             .put("plot_rssi", v.smooth);
@@ -367,6 +370,7 @@ final class EnvironmentState {
         int count, signals;
         double min, max, total, smooth, last, lastDelta;
         boolean interfaceChanged;
+        final List<Double> levels = new ArrayList<>();
         final ArrayDeque<double[]> history = new ArrayDeque<>();
         final ArrayDeque<double[]> boundaryHistory = new ArrayDeque<>();
 
@@ -382,6 +386,7 @@ final class EnvironmentState {
             interfaceChanged = !iface.isEmpty() && !iface.equals(next);
             iface = next;
             if (!Double.isFinite(signal)) return;
+            levels.add(signal);
             if (signals++ == 0) {
                 min = max = smooth = signal;
             } else {

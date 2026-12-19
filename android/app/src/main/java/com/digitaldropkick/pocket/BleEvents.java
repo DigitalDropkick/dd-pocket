@@ -59,7 +59,7 @@ final class BleEvents {
             // RSSI remains a measurement when Android withholds the local bond table.
         }
         try {
-            event.put("metadata", Advertisement.metadata(result, includePayload));
+            event.put("metadata", Advertisement.metadata(result, includePayload, "passive".equals(session)));
         } catch (RuntimeException | JSONException unavailable) {
             event.put("metadata", new JSONObject().put("record_available", false));
         }

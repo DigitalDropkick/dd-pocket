@@ -23,6 +23,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/feature-inventory"
           "$RUNNER_TEMP/feature-inventory/bin/pip" install PyYAML==6.0.2
           "$RUNNER_TEMP/feature-inventory/bin/python" tests/e2e/catalog.py
+          python3 tools/sync_radio_id.py --check
           python3 tests/e2e/backup.py
           python3 tests/e2e/location_scale.py
           python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
@@ -74,7 +75,7 @@ jobs:
       - name: Identify the Pocket recorder independently from its companion
         shell: bash
         run: |
-          recorder=$(git log -1 --format=%H -- android/app/src/main android/app/build.gradle android/build.gradle android/settings.gradle scripts install.sh lora)
+          recorder=$(git log -1 --format=%H -- android/app/src/main android/app/build.gradle android/radio android/build.gradle android/settings.gradle scripts install.sh lora)
           # The owner kit was built before the same tree was published with a private-email-safe Git identity.
           if [[ $recorder == bc18d27f9044197c69218b4f56abb1c1ebf26df8 ]]; then
             recorder=0dc4ae8806fa161a865e51bf1836eabf9f0c9084

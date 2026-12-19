@@ -8,7 +8,7 @@ if (!(backendId ==~ /[0-9a-f]{64}/)) throw new GradleException('Missing backend 
 def suppliedCommit = providers.environmentVariable('DD_POCKET_PRODUCT_COMMIT').orNull
 def productCommit = suppliedCommit ?: providers.exec {
     workingDir repo
-    commandLine 'git', 'log', '-1', '--format=%H', '--', 'android/app/src/main', 'android/app/build.gradle', 'android/sweep', 'android/build.gradle', 'android/settings.gradle', 'scripts', 'install.sh', 'lora'
+    commandLine 'git', 'log', '-1', '--format=%H', '--', 'android/app/src/main', 'android/app/build.gradle', 'android/radio', 'android/build.gradle', 'android/settings.gradle', 'scripts', 'install.sh', 'lora'
 }.standardOutput.asText.get().trim()
 if (!(productCommit ==~ /[0-9a-f]{40}/)) throw new GradleException('Supply the reviewed product commit for an archived source build')
 
@@ -38,6 +38,7 @@ android {
     buildFeatures { buildConfig true }
     sourceSets.test.resources.srcDir(fixtureDir)
     sourceSets.test.resources.srcDir(new File(repo, "tests/fixtures/rc3"))
+    sourceSets.main.java.srcDir("../radio/java")
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

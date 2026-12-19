@@ -351,7 +351,9 @@ final class LiveDetails {
                 addr = row.optString("addr").toUpperCase(Locale.ROOT);
         boolean wifi = "wifi".equals(p);
         LinearLayout body = RegistryForms.form(owner);
-        JSONObject measured = data.reading.latest == null ? row : data.reading.latest;
+        // A held tap must stay attached to the selected sample, even if its address
+        // has emitted a different format by the time the history query completes.
+        JSONObject measured = row;
         boolean nativeBeacon = RfEvidence.NATIVE.equals(measured.optString("src"));
         String name = wifi ? WifiFamily.ssid(measured) : measured.optString("name");
         if (name.isEmpty() || "BLE advertisement".equals(name)) name = "Name unavailable";
@@ -368,7 +370,7 @@ final class LiveDetails {
                 data.claim != null
                         ? data.claim.optString("confidence")
                         : data.mark != null ? "familiar" : "unclassified";
-        RegistryForms.text(body, row.optString("src") + " · " + rank + "\n" + addr);
+        RegistryForms.text(body, row.optString("src") + " · " + (row.has("enrollment_change")?"review":rank) + "\n" + addr);
         if (wifi) {
             RegistryForms.text(body, WifiRoles.discoveryDetails(measured));
             action(body, "Analyze BSSID history", () -> SavedResultsActivity.bssid(owner, addr));
@@ -376,6 +378,10 @@ final class LiveDetails {
         if (row.has("review_status") && "unclassified".equals(rank))
             RegistryForms.text(body, row.optString("review_status")
                     + (IdentityReview.isNew(row) ? " · No earlier saved measurement of this exact identity before this visit. An address can rotate." : ""));
+        if (row.has("enrollment_change")) {
+            title = "Review changed evidence · " + title;
+            RegistryForms.text(body, "Saved enrollment conflicts with this observation.");
+        }
         if (data.mark != null) RegistryForms.text(body, markLabel(data.mark));
         long time = measured.optLong("at");
         LinearLayout header = RegistryForms.form(owner);
@@ -391,7 +397,15 @@ final class LiveDetails {
                 "Median "+Advertisement.median(samples)+" dBm · n="+samples.size())
                 +("ble".equals(p)?" · "+(!measured.has("bonded")?"Bond unknown":measured.optBoolean("bonded")?"Bonded":"No bond reported"):""));
         action(body,"Raw observation",()->ObservationGuide.show(owner,measured));
-        if ("ble".equals(p)) RegistryForms.text(body,AppleFields.describe(measured));
+        if (RadioLabel.applies(measured)) {
+            com.digitaldropkick.radio.BroadcastFacts facts = RadioLabel.facts(measured);
+            RegistryForms.text(body,facts.title()+" · "+facts.level()+" · "+facts.state()
+                    +"\n"+RadioLabel.retention(measured));
+            action(body,"Why this label?",()->RadioLabel.why(owner,measured,data.reading.history));
+            action(body,"What would confirm it?",()->new AlertDialog.Builder(owner)
+                    .setTitle("Confirm with your own equipment").setMessage(facts.confirm())
+                    .setPositiveButton("Done",null).show());
+        }
         RegistryForms.text(body,title);
         String timestamp = DateFormat.getDateTimeInstance().format(new Date(time));
         ageTick =
@@ -550,13 +564,13 @@ final class LiveDetails {
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
-        if (!nativeBeacon) proof.append("\nManufacturer clues · ")
+        if (!nativeBeacon) proof.append("\nManufacturer clues in recent history · ")
                 .append(
                         data.reading.companies.isEmpty()
                                 ? "Unavailable"
                                 : String.join(", ", data.reading.companies));
         if ("ble".equals(p)) {
-            proof.append("\nAdvertised services · ")
+            proof.append("\nAdvertised services in recent history · ")
                     .append(
                             data.reading.services.isEmpty()
                                     ? "Unavailable"

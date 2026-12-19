@@ -643,13 +643,13 @@ final class RadarPane extends LinearLayout {
     }
 
     private String description(JSONObject e, long at) {
-        String name = e.optString("asset_name");
+        String name = DeviceRecognition.assetLabel(e);
         if (name.isEmpty()) name = e.optString("label");
         if (name.isEmpty())
             name =
                     RfEvidence.WIFI.equals(e.optString("src")) && e.has("ssid_state")
                             ? WifiFamily.ssid(e)
-                            : e.optString("name");
+                            : RadioLabel.title(e);
         String technology = e.optString("src");
         String summary =
                 (name.isEmpty() || name.equals(technology) ? technology : name + " · " + technology)

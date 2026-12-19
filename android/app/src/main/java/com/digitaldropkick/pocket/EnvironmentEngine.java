@@ -221,7 +221,7 @@ final class EnvironmentEngine {
                             JSONObject durable = health.optJSONObject(e.getKey());
                             if (durable == null
                                     || !RfEvidence.recent(durable.optLong("at"), now, 15000)
-                                    || !"collecting".equals(durable.optString("state")))
+                                    || "complete".equals(durable.optString("state")) || "stopped".equals(durable.optString("state")))
                                 health.put(e.getKey(), e.getValue());
                         }
                         long ref = context.getSharedPreferences("live-awareness", 0)

@@ -19,6 +19,7 @@ android {
         }
     }
     buildFeatures { buildConfig true }
+    sourceSets.main.java.srcDir("../radio/java")
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

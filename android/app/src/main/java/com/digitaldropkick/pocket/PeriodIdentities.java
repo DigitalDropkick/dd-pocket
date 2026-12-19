@@ -59,7 +59,7 @@ final class PeriodIdentities {
     String key = proto + "|" + addr;
     JSONObject out = summaries.get(key);
     if (out == null) {
-      JSONObject claim = LiveRegistry.claim(db, proto, addr);
+      JSONObject claim = reviewed(proto, addr);
       JSONObject mark = LiveRegistry.classification(db, proto, addr);
       boolean expected;
       try (Cursor c =
@@ -118,10 +118,17 @@ final class PeriodIdentities {
     return out.getString("identity_ref");
   }
 
+  private JSONObject reviewed(String proto, String addr) throws JSONException {
+    JSONObject claim = LiveRegistry.claim(db,proto,addr);
+    if (claim != null && InventoryBatch.read(db, InventoryBatch.DISPUTE + proto + "/" + addr
+            + "/" + claim.optString("id")) != null) return null;
+    return claim;
+  }
+
   JSONObject archived(JSONObject item) throws Exception {
     String address = AssetRegistry.address("ble", item.getString("address"));
     String ref = alias("identity", "ble|" + address);
-    JSONObject claim = LiveRegistry.claim(db, "ble", address),
+    JSONObject claim = reviewed("ble", address),
         mark = LiveRegistry.classification(db, "ble", address);
     JSONObject o =
         new JSONObject()

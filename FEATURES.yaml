@@ -1299,3 +1299,14 @@ features:
     physical: "pending · owner signature and controlled handset validation"
     limitations: "The station preview is operator launched, bounded and separate from history. The authoritative journal may arrive later."
     status: "partial"
+  - id: live.broadcast-identification
+    profile: field
+    purpose: "Show only public packet-scoped evidence with a bounded confidence level and a separate reviewed label."
+    entry_points: ["Live → reading → Why this label?", "Saved results → Android survey", "Analysis export", "Sweep → reading"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RadioLabel.java", "android/app/src/main/java/com/digitaldropkick/pocket/Advertisement.java", "android/app/src/main/java/com/digitaldropkick/pocket/BleEvents.java", "android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalHistory.java", "android/app/src/main/java/com/digitaldropkick/pocket/RfLedger.java", "android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java", "android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java", "android/app/src/main/java/com/digitaldropkick/pocket/RetainedResults.java", "android/app/src/main/java/com/digitaldropkick/pocket/ObservationList.java", "android/app/src/main/java/com/digitaldropkick/pocket/DeviceRecognition.java", "android/radio/java/com/digitaldropkick/radio/BroadcastFacts.java", "android/radio/java/com/digitaldropkick/radio/RadioCatalog.java", "tools/sync_radio_id.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/BroadcastFactsTest.java", "tests/e2e/radio_live_gui.py", "tests/e2e/test_radio_id.py"]
+    evidence: ["docs/validation/radio-identification.md"]
+    emulator: "pass · API 33 synthetic BLE advertising, concurrent Live and recorder, Saved after cold launch, shared and private ZIPs, local replay and station API."
+    physical: "pending · owner signature and controlled handset validation"
+    limitations: "Classification cannot authenticate the sender. Truncated and earlier metadata-only records provide less evidence."
+    status: "partial"

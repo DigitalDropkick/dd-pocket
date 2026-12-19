@@ -172,7 +172,7 @@ final class RetainedResults {
                         new String[] {id, id, Long.toString((long) page * PAGE)})) {
             while (c.moveToNext()) {
                 JSONObject o = new JSONObject(c.getString(1));
-                String title = o.optString("name", "");
+                String title = RadioLabel.title(o);
                 if (title.isEmpty())
                     title = o.optString("identity", o.optString("source", c.getString(0)));
                 String measured = o.isNull("rssi") ? "" : " · " + o.optString("rssi") + " dBm";
@@ -180,8 +180,9 @@ final class RetainedResults {
                         new ReportModel.Row(
                                 title,
                                 ReportModel.RECORD,
-                                c.getString(0) + measured + " · " + new Date(c.getLong(2)),
-                                (RfEvidence.NATIVE.equals(o.optString("src"))?WifiRoles.beaconDetails(o)+"\n":"")+ReportModel.fields(o),
+                                c.getString(0) + measured + " · " + new Date(c.getLong(2))
+                                    + (RadioLabel.applies(o) ? "\nSaved · " + o.optString("addr") + " · " + RadioLabel.facts(o).level() : ""),
+                                (RfEvidence.NATIVE.equals(o.optString("src"))?WifiRoles.beaconDetails(o)+"\n":"")+RadioLabel.details(o)+"\n"+ReportModel.fields(o),
                                 1).transmitter("wifi".equals(AssetRegistry.protocol(o.optString("src"))) ? o.optString("addr") : "",o.optInt("mhz"),false));
             }
         }

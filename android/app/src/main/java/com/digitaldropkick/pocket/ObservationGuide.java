@@ -120,6 +120,7 @@ final class ObservationGuide {
         List<String[]> fields=new ArrayList<>();
         flatten(row,"",fields);
         LinearLayout body=RegistryForms.form(a);
+        if (RadioLabel.applies(row)) RegistryForms.text(body,RadioLabel.details(row));
         EditText search=new EditText(a);
         search.setSingleLine(true); search.setHint("Find a field or meaning");
         body.addView(search);

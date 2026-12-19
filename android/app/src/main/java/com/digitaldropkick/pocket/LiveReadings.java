@@ -151,7 +151,7 @@ final class LiveReadings {
                 continue;
             }
             JSONObject row = visible.get(i);
-            String name = row.optString("asset_name", row.optString("name"));
+            String name = RadioLabel.display(row);
             String src = row.optString("src");
             long t = row.optLong("at");
             String label =
@@ -161,7 +161,7 @@ final class LiveReadings {
                             + "\n"
                             + (row.has("rssi") ? row.optInt("rssi") + " dBm" : "RSSI unavailable")
                             + " · "
-                            + clock.format(new Date(t))
+                            + clock.format(new Date(t)) + RadioLabel.sampleInfo(row)
                             + " · "
                             + (RfEvidence.recent(t, state.generated, RfEvidence.freshFor(src))
                                     ? "Fresh"
@@ -179,7 +179,7 @@ final class LiveReadings {
                 .setMessage(
                         src
                                 + " · "
-                                + row.optString("class")
+                                + row.optString("class") + RadioLabel.details(row)
                                 + "\n"
                                 + row.optString("addr")
                                 + "\nMeasured "

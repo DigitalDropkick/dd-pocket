@@ -111,7 +111,7 @@ final class SessionReplay {
             long at = c.getLong(0);
             JSONObject original = new JSONObject(c.getString(1));
             String label = DeviceRecognition.assetLabel(lane);
-            if (label.isEmpty()) label = original.optString("name");
+            if (label.isEmpty()) label = RadioLabel.title(original);
             String summary =
                 (label.isEmpty() ? "" : label + "\n")
                     + source
@@ -122,7 +122,7 @@ final class SessionReplay {
                     + "\n"
                     + original.optDouble("rssi")
                     + " dBm · "
-                    + original.optString("class")
+                    + original.optString("class") + RadioLabel.details(original)
                     + (RfEvidence.LORA.equals(source)
                         ? "\nRSSI measured at the receiving radio."
                         : "");

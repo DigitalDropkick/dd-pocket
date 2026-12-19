@@ -72,6 +72,7 @@ final class SignalReading {
     }
 
     static String evidence(JSONObject point) {
+        if (point.has("enrollment_change")) return "Review";
         String rank = point.optString("registry_confidence");
         if ("verified".equals(rank)) return "Verified";
         if ("probable".equals(rank)) return "Probable";
@@ -84,6 +85,7 @@ final class SignalReading {
                         || m.optJSONArray("services") != null
                                 && m.optJSONArray("services").length() > 0))
             return "Advertised clue";
+        if (RadioLabel.applies(point) && !"unknown".equals(RadioLabel.facts(point).level())) return "Advertised clue";
         return "Unclassified";
     }
 }

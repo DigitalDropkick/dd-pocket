@@ -70,7 +70,7 @@ final class RadarAccessibility extends AccessibilityNodeProvider {
             label =
                     RfEvidence.WIFI.equals(row.optString("src")) && row.has("ssid_state")
                             ? WifiFamily.ssid(row)
-                            : row.optString("name");
+                            : RadioLabel.title(row);
         node.setContentDescription(
                 "Radar point · "
                         + row.optString("src")

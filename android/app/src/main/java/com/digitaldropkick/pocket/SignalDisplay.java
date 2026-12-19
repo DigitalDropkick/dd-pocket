@@ -44,7 +44,7 @@ final class SignalDisplay {
       reading = r;
       JSONObject row = r.lane.row;
       boolean verified =
-          "verified".equals(row.optString("registry_confidence"))
+          !row.has("enrollment_change") && "verified".equals(row.optString("registry_confidence"))
               && !row.optString("asset_id").isEmpty();
       personal =
           verified
@@ -71,7 +71,9 @@ final class SignalDisplay {
       JSONObject e = reading.lane.row;
             String asset = DeviceRecognition.assetLabel(e);
             if (!asset.isEmpty()) return asset;
-            for (String f : new String[] {"label", "name", "ssid"})
+            if (!e.optString("label").isEmpty()) return e.optString("label");
+            if (RadioLabel.applies(e)) return RadioLabel.title(e);
+            for (String f : new String[] {"name", "ssid"})
                 if (!e.optString(f).trim().isEmpty()) return e.optString(f);
       return e.optString("addr");
     }

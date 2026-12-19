@@ -317,6 +317,7 @@ final class RfPlot extends View {
             for (int i = 0; i < hits.size() && labelBoxes.size() < 6; i++) {
                 String name = DeviceRecognition.assetLabel(hits.get(i));
                 if (name.isEmpty()) name = hits.get(i).optString("label");
+                if (name.isEmpty() && RadioLabel.applies(hits.get(i))) name = RadioLabel.title(hits.get(i));
                 if (name.isEmpty()) continue;
                 String shown =
                         android.text.TextUtils.ellipsize(

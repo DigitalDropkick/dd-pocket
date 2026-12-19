@@ -621,6 +621,24 @@ final class RfLedger extends SQLiteOpenHelper {
         return added;
     }
 
+    boolean promote(JSONObject row) throws JSONException {
+        if (!memoryOnly || !row.optBoolean("saved_frame")) return false;
+        String[] key = {row.getString("src"),row.getString("key")};
+        SQLiteDatabase db = getWritableDatabase();
+        try (Cursor c = db.rawQuery("SELECT row FROM observation WHERE src=? AND k=?",key)) {
+            if (!c.moveToFirst()) return false;
+            JSONObject prior = new JSONObject(c.getString(0));
+            if (prior.optBoolean("saved_frame") ||
+                    !prior.optString("addr").equalsIgnoreCase(row.optString("addr")) ||
+                    !prior.optString("class").equals(row.optString("class"))) return false;
+        }
+        ContentValues v = new ContentValues();
+        indexValues(v,row);
+        v.put("row",row.toString());
+        v.put("t",row.getLong("at"));
+        return db.update("observation",v,"src=? AND k=?",key)==1;
+    }
+
     void receipt(String key, JSONObject obj) {
         if ("site".equals(key)) LiveRegistry.remember(getWritableDatabase(), obj);
         ContentValues v = new ContentValues();

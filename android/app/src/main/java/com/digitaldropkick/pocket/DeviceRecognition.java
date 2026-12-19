@@ -164,7 +164,7 @@ final class DeviceRecognition {
 
   static String assetLabel(JSONObject row) {
     String name = text(row, "asset_name"), rank = text(row, "registry_confidence");
-    if (name.isEmpty() || rank.equals("disputed")) return "";
+    if (name.isEmpty() || rank.equals("disputed") || row.has("enrollment_change")) return "";
     return rank.equals("verified") ? name : "Possible · " + name;
   }
 
@@ -183,6 +183,7 @@ final class DeviceRecognition {
     String src = text(row, "src"), advertised = text(row, "name");
     if ((src.equals(RfEvidence.WIFI) || src.equals(RfEvidence.NATIVE)) && row.has("ssid_state"))
       advertised = WifiFamily.ssid(row);
+    if (RadioLabel.applies(row)) return RadioLabel.title(row);
     if (!advertised.isEmpty()
         && !advertised.equals("BLE advertisement")
         && !advertised.equals("Mesh packet")) return advertised;
@@ -195,6 +196,7 @@ final class DeviceRecognition {
     String src = text(r, "src");
     if (RfEvidence.BLE.equals(src)) {
       List<String> clues = new ArrayList<>();
+      if (RadioLabel.applies(r)) clues.add(RadioLabel.facts(r).title());
       JSONObject meta = r.optJSONObject("metadata");
       if (meta != null) {
         addAssignment(clues, meta.optJSONArray("companies"), "Company ID", "company", "id");

@@ -73,6 +73,7 @@ def audit():
     java = {str(path.relative_to(ROOT)) for path in (ROOT / JAVA).rglob("*.java")}
     sweep_main = ROOT / "android/sweep/src/main"
     java.update(str(p.relative_to(ROOT)) for p in (sweep_main/"java").rglob("*.java"))
+    java.update(str(path.relative_to(ROOT)) for path in (ROOT/"android/radio/java").rglob("*.java"))
     missing = (entrypoints | java) - linked
     assert not missing, "Unregistered product components: " + ", ".join(sorted(missing))
     assert {"analysis.incremental", "analysis.period", "live.identity-review", "usb", "live.radar", "recovery", "migration"} <= ids
