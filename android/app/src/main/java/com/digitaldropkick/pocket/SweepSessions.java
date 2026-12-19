@@ -87,6 +87,8 @@ final class SweepSessions {
             .put("native_status", p.getString("nativeNote", ""))
             .put("profile", p.getString("rootProfile", ""))
             .put("classic_requested", p.getBoolean("classic", false))
+            .put("classic_interval_minutes",p.getInt("classicMinutes",0))
+            .put("native_group_size",p.getInt("groupSize",0))
             .put("cycle_minutes", p.getInt("cycle", 10))
             .put("root_requested", p.getBoolean("root", false))
             .put("usb_status", p.getString("usbNote", ""))

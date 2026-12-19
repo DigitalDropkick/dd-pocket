@@ -20,6 +20,26 @@ final class FieldPower {
         return low(b) && level(b) <= 5;
     }
 
+    static String nativeHold(int level, int thermal) {
+        if (thermal >= android.os.PowerManager.THERMAL_STATUS_SEVERE)
+            return "Severe thermal throttling or higher · let the phone cool";
+        if (level >= 0 && level <= 5)
+            return "Critical battery even on external power · charge above 5%";
+        return "";
+    }
+
+    static String nativeHold(android.content.Context context) {
+        Intent b = context.registerReceiver(null,
+                new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int status = -1;
+        try {
+            status = context.getSystemService(android.os.PowerManager.class).getCurrentThermalStatus();
+        } catch (RuntimeException unavailable) {
+            // Battery evidence is still useful on devices without thermal telemetry.
+        }
+        return nativeHold(level(b), status);
+    }
+
     static String thermal(android.os.PowerManager manager) {
         if (manager == null) return "Android thermal status unavailable";
         int status;

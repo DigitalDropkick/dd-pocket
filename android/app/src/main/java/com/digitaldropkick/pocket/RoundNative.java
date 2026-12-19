@@ -7,7 +7,7 @@ import java.util.*;
 import org.json.*;
 
 /**
- * One guarded beacon slot per round. All execution stays with MonitorBridge.
+ * Guarded beacon slots. Only a verified recovery can release a rotating group.
  */
 final class RoundNative {
   static final long SLOT_OFFSET = 90_000L;
@@ -150,9 +150,41 @@ final class RoundNative {
 
   private boolean local() { return p.getBoolean("localRoot", false); }
 
+  private String pendingProfile() {
+    return Rotation.group(p.getString("rootProfile","quick"),p.getInt("groupSize",0),
+        p.getInt("nextGroup",0));
+  }
+
+  private void completedGroup(JSONObject receipt, long now, long index, long remaining) {
+    int size=p.getInt("groupSize",0);
+    String state=receipt.optString("state");
+    if(size<=0 || !("complete".equals(state) || "insufficient_observations".equals(state))) return;
+    int next=p.getInt("nextGroup",0)+1;
+    String profile=Rotation.group(p.getString("rootProfile","quick"),size,next);
+    SharedPreferences.Editor edit=p.edit().putInt("nextGroup",next)
+        .putLong("managedUntil",now+ManagedWifi.SURVEY_INTERVAL);
+    // Allow another independent, preflighted dispatch only while its full guard fits.
+    if(Rotation.fitsNext(remaining,reserve(profile))) {
+      edit.putLong("lastRecoveredIndex",index);
+      edit.putLong("nativeIndex",index-1).putLong("nativePreIndex",-1);
+    }
+    edit.apply();
+    note(outcome(receipt)+" · managed Wi-Fi window · next group after at least 60 s",
+        !"complete".equals(state));
+  }
+
   private boolean window(long elapsed, long period, long target, long consumed, long remaining) {
+    // Continuous Sweep rolls the Android recording file at the boundary.
+    // The independently bounded native lease may finish in the next file.
+    if (rolling()) return Rotation.leaseFits(elapsed,period,target,consumed,remaining,
+        reserve(pendingProfile()));
     return fits(elapsed, period, target, consumed, remaining, local() ? 10_000L : SLOT_OFFSET,
-        local() ? reserve(p.getString("rootProfile", "quick")) : RESERVED_MS);
+        local() ? reserve(pendingProfile()) : RESERVED_MS);
+  }
+
+  private boolean rolling() {
+    return local() && p.getBoolean("continuous",false) && p.getBoolean("sweep",false)
+        && p.getInt("groupSize",0)>0;
   }
 
   static long reserve(String profile) {
@@ -262,7 +294,7 @@ final class RoundNative {
           index =
               Math.min(index, Math.max(0, duration - 1) / (p.getInt("cycle", 10) * Rounds.MINUTE));
         }
-        if (index > p.getLong("nativeIndex", -1)) {
+        if (index > Math.max(p.getLong("nativeIndex", -1), p.getLong("lastRecoveredIndex",-1))) {
           p.edit().putLong("nativeStatusIndex", index).apply();
           String why = p.getString("nativeProblem", "");
           note(
@@ -289,12 +321,13 @@ final class RoundNative {
     String id = p.getString("nativeId", ""), op = p.getString("nativeOp", "");
     long elapsed = now - p.getLong("start", now), period = p.getInt("cycle", 10) * Rounds.MINUTE;
     long index = elapsed / period, remaining = p.getLong("end", now) - now;
+    if (rolling()) remaining += period;
     long consumed = p.getLong("nativeIndex", -1), preflight = p.getLong("nativePreIndex", -1);
     if (!op.isEmpty()) {
       if (("bridge".equals(op) || "inspect".equals(op))
           && !window(elapsed, period, preflight, consumed, remaining)) {
         idle();
-        if (preflight > consumed) miss(preflight);
+        if (preflight > consumed && !(rolling() && preflight < index)) miss(preflight);
         return "";
       }
       String token = p.getString("nativeRequest", "");
@@ -325,7 +358,10 @@ final class RoundNative {
                 id, "Recovery unverified · " + r.optString("state", "receipt unavailable"));
           p.edit().remove("nativeId").remove("stopSent").apply();
           note(outcome(r), !"complete".equals(r.optString("state")));
-          if (local()) return "";
+          if (local()) {
+            if ("start".equals(op)) completedGroup(r,now,index,remaining);
+            return "";
+          }
           try {
             checkLink(id);
           } catch (RuntimeException e) {
@@ -396,7 +432,12 @@ final class RoundNative {
             waitFor(now, "Another operator action is active");
             return "";
           }
-          String profile = p.getString("rootProfile", BeaconPlan.QUICK.id);
+          String hold = FieldPower.nativeHold(context);
+          if (!hold.isEmpty()) {
+            waitFor(now, hold);
+            return "";
+          }
+          String profile = pendingProfile();
           BeaconPlan plan = BeaconPlan.fromId(profile);
           CustomBeaconPlan custom = local() && profile.startsWith("custom-") ? CustomBeaconPlan.parse(profile) : null;
           if (plan == null && custom == null) {
@@ -449,8 +490,10 @@ final class RoundNative {
       return "Native capture suspended · verify restoration in Advanced Wi-Fi";
     }
     if (!p.getBoolean("root", false) || !Rounds.active(context)) return "";
+    if(now<p.getLong("managedUntil",0))return "";
     if (preflight >= 0 && preflight < index && preflight > consumed) {
-      miss(preflight);
+      if (!rolling()) miss(preflight);
+      else p.edit().putLong("nativePreIndex",-1).apply();
       return "";
     }
     if (elapsed < 0 || index <= consumed) return "";
@@ -469,6 +512,11 @@ final class RoundNative {
       return "";
     }
     if (now < p.getLong("nativeRetryAt", 0)) return "";
+    String hold = FieldPower.nativeHold(context);
+    if (!hold.isEmpty()) {
+      waitFor(now, hold);
+      return "";
+    }
     String gate = placeProblem();
     if (!gate.isEmpty()) {
       waitFor(now, gate);

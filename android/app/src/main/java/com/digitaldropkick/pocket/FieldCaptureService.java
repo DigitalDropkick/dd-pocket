@@ -27,6 +27,7 @@ public final class FieldCaptureService extends Service {
     ManagedWifi wifiDiscovery;
     long nextWifiScan;
     PhoneBluetooth phone;
+    private Slot pausedBle;
     long loraEnd, lease;
     String loraId = "";
     boolean restored, closing, locationForeground;
@@ -274,12 +275,19 @@ public final class FieldCaptureService extends Service {
             try { SweepSessions.begin(this,id); }
             catch(Exception problem) { round.edit().putString("outcome","Could not reserve a survey folder: "+problem.getMessage()).apply(); return; }
         }
+        int groupSize=sweep && custom && total==0 ? i.getIntExtra("groupSize",0):0;
+        int interval=sweep && total==0 && i.getBooleanExtra("classic",false) ? i.getIntExtra("classicMinutes",0):0;
+        if(Rotation.choice(Rotation.CLASSIC,interval)==0)interval=0;
+        if(Rotation.choice(Rotation.GROUPS,groupSize)==0)groupSize=0;
+        if(groupSize>0)cycle=Rotation.cycleMinutes(profile,groupSize);
         long start=guided==null?now:guided.optLong("start_elapsed",now);
         long length=guided==null?(total==0?cycle:total)*Rounds.MINUTE:guided.optLong("planned_ms");
         boolean usbUnavailable=i.getBooleanExtra("usbUnavailable",false);
         boolean useRadio=i.getBooleanExtra("radio",false);
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
+                .putInt("groupSize",groupSize).putInt("nextGroup",0).remove("managedUntil").remove("lastRecoveredIndex")
+                .putInt("classicMinutes",interval).putLong("nextInquiry",start+interval*Rounds.MINUTE)
                 .putBoolean("guided",guided!=null).putLong("guidedHeartbeat",start)
                 .putInt("cycle",cycle).putInt("roundMinutes",total).putBoolean("continuous",total==0).putBoolean("root",useRoot).putBoolean("localRoot",localRoot).putBoolean("sweep",sweep)
                 .putString("rootProfile",useRoot?profile:round.getString("rootProfile",BeaconPlan.QUICK.id))
@@ -378,6 +386,11 @@ public final class FieldCaptureService extends Service {
             round.edit().putBoolean("wifiStarted",true).apply();
             add(RfEvidence.WIFI,remaining);
         }
+        int interval=round.getInt("classicMinutes",0);
+        if(interval>0 && classic && continuous && round.getBoolean("sweep",false)){
+            rotateBluetooth(now,end,remaining,interval);
+            return;
+        }
         int previous=round.getInt("phase",-1);
         if (phase==previous) return;
         if (previous>=0 && classic && phase>previous+1)
@@ -401,6 +414,52 @@ public final class FieldCaptureService extends Service {
             round.edit().putString("stage","BLE listening window · managed Wi-Fi scheduled").apply();
             if (!runs.containsKey(RfEvidence.BLE)) add(RfEvidence.BLE,remaining);
         }
+    }
+
+    private void rotateBluetooth(long now,long end,int remaining,int interval) {
+        if(runs.containsKey(PhoneBluetooth.CLASSIC))return;
+        Slot ble=runs.get(RfEvidence.BLE);
+        if(ble==null){
+            if(round.getInt("phase",-1)<0){
+                round.edit().putInt("phase",0).putString("stage","BLE listening · Classic every "+interval+" min when free").apply();
+                add(RfEvidence.BLE,remaining);
+            }
+            return;
+        }
+        if(!Rotation.due(now,round.getLong("nextInquiry",Long.MAX_VALUE),end,!ble.ready))return;
+        boolean free=false;
+        try{
+            BluetoothAdapter adapter=getSystemService(BluetoothManager.class).getAdapter();
+            free=PhoneBluetooth.panClear(this,adapter) && !adapter.isDiscovering();
+        }catch(RuntimeException unavailable){ /* Leave BLE in place. */ }
+        round.edit().putLong("nextInquiry",now+interval*Rounds.MINUTE).apply();
+        if(!free){
+            round.edit().putString("stage","BLE listening · Classic skipped while Bluetooth busy").putBoolean("gap",true).apply();
+            return;
+        }
+        pausedBle=ble;
+        stopBle();
+        if(phone!=null)phone.close();
+        phone=null;
+        ble.ready=false;
+        ble.detail="BLE paused for Classic inquiry";
+        journal(ble,"coverage",ble.detail);
+        round.edit().putString("stage",ble.detail).apply();
+        add(PhoneBluetooth.CLASSIC,30);
+    }
+
+    private void resumeBle(){
+        Slot slot=pausedBle;
+        pausedBle=null;
+        if(slot==null || runs.get(RfEvidence.BLE)!=slot || !roundOwnsReceivers()
+                || SystemClock.elapsedRealtime()>=slot.end || closing)return;
+        try{
+            phone=new PhoneBluetooth(this,slot.id);
+            phone.start(false);
+            startBle(slot);
+            journal(slot,"coverage","BLE resumed after Classic");
+            round.edit().putString("stage","BLE listening · Classic every "+round.getInt("classicMinutes",0)+" min when free").apply();
+        }catch(Exception failed){end(RfEvidence.BLE,"failed");}
     }
 
     void add(String src, int seconds) {
@@ -538,13 +597,17 @@ public final class FieldCaptureService extends Service {
                         boolean screenOff =
                                 s.source.equals(RfEvidence.BLE)
                                         && !getSystemService(PowerManager.class).isInteractive();
-                        if (screenOff)
+                        if (screenOff && s!=pausedBle)
                             detail =
                                     filtered != null
                                             ? "Screen off · selected AD types; verify recent"
                                                   + " callbacks"
                                             : "Screen off · Android may suspend this scan";
-                        mark(s.source, s.ready ? "collecting" : "unavailable", detail);
+                        boolean pausedWifi = RfEvidence.WIFI.equals(s.source) && !s.ready
+                                && RoundNative.busy(FieldCaptureService.this);
+                        mark(s.source, s == pausedBle ? "paused for Classic"
+                                : pausedWifi ? "paused for native Wi-Fi"
+                                : s.ready ? "collecting" : "unavailable", detail);
                     }
                     if (loraEnd > now) {
                         end = Math.max(end, loraEnd);
@@ -773,8 +836,8 @@ public final class FieldCaptureService extends Service {
         }
     }
 
-    void classicEnded() {
-        end(PhoneBluetooth.CLASSIC, "complete");
+    void classicEnded(PhoneBluetooth owner) {
+        if (phone==owner) end(PhoneBluetooth.CLASSIC, "complete");
     }
 
     void end(String src, String state) {
@@ -785,7 +848,9 @@ public final class FieldCaptureService extends Service {
         runs.remove(src);
         flush();
         if (src.equals(RfEvidence.BLE)) stopBle();
-        if (src.equals(RfEvidence.BLE) || src.equals(PhoneBluetooth.CLASSIC)) {
+        boolean paused=s==pausedBle;
+        if(paused)pausedBle=null;
+        if (!paused && (src.equals(RfEvidence.BLE) || src.equals(PhoneBluetooth.CLASSIC))) {
             if (phone != null) phone.close();
             phone = null;
         }
@@ -794,6 +859,7 @@ public final class FieldCaptureService extends Service {
             wifiDiscovery.close();
             wifiDiscovery = null;
         }
+        if(src.equals(PhoneBluetooth.CLASSIC))resumeBle();
         journal(s, state, s.detail);
         String key = "finish/" + s.id;
         try {

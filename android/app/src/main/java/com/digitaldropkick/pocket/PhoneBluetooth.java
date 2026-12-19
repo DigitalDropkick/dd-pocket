@@ -80,7 +80,7 @@ final class PhoneBluetooth {
                             if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
                                 if (ownsDiscovery) {
                                     ownsDiscovery = false;
-                                    service.classicEnded();
+                                    service.classicEnded(PhoneBluetooth.this);
                                 }
                                 return;
                             }

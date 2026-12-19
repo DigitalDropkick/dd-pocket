@@ -319,6 +319,15 @@ public final class SweepAction extends Activity {
             f, "LoRa when an authorized USB radio is attached", settings.getBoolean("usb", true));
     CheckBox repeat =
         choice(f, "Repeat until stopped", settings.getBoolean("repeat", false));
+    RegistryForms.text(f,"Repeating scans only · keep each selected dwell intact. Managed Wi-Fi gets at least one minute after verified recovery. The next group waits if it cannot finish safely.");
+    RegistryForms.text(f,"Root channels per group");
+    Spinner groups = RegistryForms.options(f,"Custom root channels per group",
+            "Whole plan","1 channel","3 channels","6 channels");
+    groups.setSelection(Rotation.choice(Rotation.GROUPS,settings.getInt("groupSize",3)));
+    RegistryForms.text(f,"Classic inquiry interval");
+    Spinner inquiry = RegistryForms.options(f,"Classic inquiry when Bluetooth is free",
+            "Last 30 seconds only","Every minute","Every 2 minutes","Every 5 minutes");
+    inquiry.setSelection(Rotation.choice(Rotation.CLASSIC,settings.getInt("classicMinutes",2)));
     RegistryForms.text(f, "By default, one full cycle saves automatically in Pocket and Sweep.");
     new AlertDialog.Builder(this)
         .setTitle("Receiver settings")
@@ -332,6 +341,8 @@ public final class SweepAction extends Activity {
                   .putBoolean("gps", gps.isChecked())
                   .putBoolean("usb", usb.isChecked())
                   .putBoolean("repeat", repeat.isChecked())
+                  .putInt("groupSize",Rotation.GROUPS[groups.getSelectedItemPosition()])
+                  .putInt("classicMinutes",Rotation.CLASSIC[inquiry.getSelectedItemPosition()])
                   .putBoolean("classic", classic.isChecked())
                   .putString("location", location.token())
                   .apply();
@@ -401,6 +412,8 @@ public final class SweepAction extends Activity {
       }
       return;
     }
+    int groupSize=repeat && root && profile().startsWith("custom-") ? settings.getInt("groupSize",3) : 0;
+    int classicMinutes=repeat && settings.getBoolean("classic",true) ? settings.getInt("classicMinutes",2) : 0;
     Intent request =
         new Intent(this, FieldCaptureService.class)
             .setAction(Rounds.ACTION)
@@ -408,6 +421,7 @@ public final class SweepAction extends Activity {
             .putExtra("minutes", 0)
             .putExtra("sweep", true)
             .putExtra("onePass", !repeat)
+            .putExtra("groupSize",groupSize).putExtra("classicMinutes",classicMinutes)
             .putExtra("root", root)
             .putExtra("localRoot", root)
             .putExtra("rootProfile", profile())
@@ -440,9 +454,10 @@ public final class SweepAction extends Activity {
                 + "Native originals will stay in Termux. Link DD-Pocket-Reports in Pocket"
                 + " integration to display them here and include them in your ZIP."
             : "";
-    int minutes = RoundNative.cycleMinutes(10, profile());
+    int minutes = Rotation.cycleMinutes(profile(),groupSize);
     String schedule = repeat
-        ? "Repeat every " + minutes + " min until stopped. Stop and save creates the ZIP."
+        ? "Repeat until stopped · "+minutes+" min recording cycles. Stop and save creates the ZIP."
+          +(groupSize>0?"\nRotate in groups of up to "+groupSize+" channels. Allow at least one managed Wi-Fi minute after each recovery. A pass may span cycles.":"")
         : "One " + minutes + " min pass. Pocket saves the readings and builds the ZIP automatically.";
     String queue = RoundNative.busy(this)
         ? "\n\nPocket checks the previous Wi-Fi recovery first. Other receivers can start"
@@ -455,7 +470,7 @@ public final class SweepAction extends Activity {
                 + ". Managed Wi-Fi pauses during the slot. The local watchdog restores its"
                 + " starting state."
                 + (settings.getBoolean("classic", true)
-                    ? " Bluetooth Classic runs last if Bluetooth is free." : "")
+                    ? (classicMinutes>0?" Classic every "+classicMinutes+" min when free. BLE resumes after inquiry.":" Bluetooth Classic runs last if Bluetooth is free.") : "")
                 + extra)
         .setPositiveButton("Start authorized collection", (d, w) -> go.run())
         .setNegativeButton("Cancel", (d, w) -> finish())
