@@ -391,6 +391,7 @@ final class LiveDetails {
                 "Median "+Advertisement.median(samples)+" dBm · n="+samples.size())
                 +("ble".equals(p)?" · "+(!measured.has("bonded")?"Bond unknown":measured.optBoolean("bonded")?"Bonded":"No bond reported"):""));
         action(body,"Raw observation",()->ObservationGuide.show(owner,measured));
+        if ("ble".equals(p)) RegistryForms.text(body,AppleFields.describe(measured));
         RegistryForms.text(body,title);
         String timestamp = DateFormat.getDateTimeInstance().format(new Date(time));
         ageTick =
