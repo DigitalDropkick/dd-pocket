@@ -333,9 +333,8 @@ final class AnalysisExport {
       if (table.equals("field_run") || table.equals("receiver_run")) filter = overlaps;
       if (table.equals("write_health"))
         filter = "sid IN (SELECT id FROM field_run WHERE " + overlaps + ")";
-      if (table.equals("receipt"))
-        filter = "name GLOB 'isolation/v1/*' AND json_extract(row,'$.started')<? AND coalesce(json_extract(row,'$.ended'),json_extract(row,'$.started'))>=?";
-      if (!filter.isEmpty()) args = new String[] {"" + period.end, "" + period.start};
+      if (table.equals("receipt")) filter = "name GLOB 'isolation/v1/*'";
+      else if (!filter.isEmpty()) args = new String[] {"" + period.end, "" + period.start};
       if (table.equals("snapshot") || table.equals("snapshot_member")) {
         filter =
             table.equals("snapshot")
@@ -353,6 +352,12 @@ final class AnalysisExport {
             args)) {
       while (c.moveToNext()) {
         JSONObject o = typedColumns(c);
+        if (period != null && table.equals("receipt")) {
+          JSONObject test = new JSONObject(o.getString("row"));
+          JSONArray marks = test.getJSONArray("marks");
+          if (!period.overlaps(test.getLong("started"),
+                  marks.getJSONObject(marks.length()-1).getLong("at"))) continue;
+        }
         if (Arrays.asList(CONTEXT_TABLES).contains(table) || (opts & ORIGINALS) != 0) line(o);
         else {
           JSONObject view = new JSONObject();
