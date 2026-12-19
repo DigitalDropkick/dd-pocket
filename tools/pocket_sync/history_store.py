@@ -148,15 +148,36 @@ def backfill_analysis(db,path,expected_sha):
         for n,h in hashes.items():
             with z.open(n) as f:
                 if stream_hash(f)!=h:raise ValueError('Analysis member hash mismatch')
+        # Only accepted originals carry the private installation and session keys.
+        inst=None
         count=0;added=0;batch=[]
         with z.open('records.jsonl') as f:
             for line in f:
                 r=json.loads(line)
+                current=r['record_id'].rsplit('/',1)[0]
+                if inst is not None and current!=inst:raise ValueError('Mixed installations')
+                inst=current
                 if r['kind']!='removed' and 'retained_original' not in r.get('measurement',{}):
                     raise ValueError('Private originals required to verify overlapping records')
                 count+=1;batch.append(line)
                 if len(batch)==256:added+=write_block(db,b''.join(batch));batch=[]
             if batch:added+=write_block(db,b''.join(batch))
+        if inst and 'context/receipt.jsonl' in names:
+            for line in z.open('context/receipt.jsonl'):
+                entry=json.loads(line)
+                key=entry.get('name','')
+                if not key.startswith('isolation/v1/'):continue
+                test=json.loads(entry['row'])
+                if key!='isolation/v1/'+test['id'] or not test['marks']:raise ValueError('Invalid isolation receipt')
+                # Older manual backfills cannot shorten a live or previously sealed test.
+                old=db.execute("SELECT body FROM context WHERE installation=? AND kind='receipt' AND ident=?",(inst,key)).fetchone()
+                if old:
+                    before=json.loads(json.loads(old[0])['row'])
+                    a,b=before['marks'],test['marks']
+                    if before['session']!=test['session'] or a[:len(b)]!=b[:len(a)]:
+                        raise ValueError('Conflicting isolation markers')
+                    if len(a)>=len(b) or 'ended' in before:continue
+                db.execute("INSERT OR REPLACE INTO context VALUES(?,'receipt',?,?)",(inst,key,packed(entry)))
         # Period and manual backfills never advance the live ingestion checkpoint.
         db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',(digest,str(path),'analysis export',count,int(time.time()*1000)))
         return added

@@ -129,3 +129,18 @@ class History(unittest.TestCase):
                 home_signals.project(db,'synthetic-install')
             self.assertEqual(db.execute('SELECT source,samples FROM home_signal_day').fetchall(),[('Native Wi-Fi',1)])
             self.assertEqual(db.execute('SELECT count(*) FROM reading').fetchone()[0],6)
+
+class IsolationImport(unittest.TestCase):
+    def test_repeat_and_older_copy(self):
+        with tempfile.TemporaryDirectory() as folder,contextlib.closing(connect(folder)) as db:
+            for n in (2,1):
+                receipt={'name':'isolation/v1/example','row':packed(dict(id='example',session='test',marks=[dict(at=i) for i in range(n)]))}
+                files={'records.jsonl':(packed(record(1))+'\n').encode(),'context/receipt.jsonl':(packed(receipt)+'\n').encode()}
+                path=Path(folder)/'test.zip'
+                with zipfile.ZipFile(path,'w') as z:
+                    for k,v in files.items():z.writestr(k,v)
+                    z.writestr('SHA256SUMS',''.join(sha(v)+'  '+k+'\n' for k,v in files.items()))
+                digest=sha(path.read_bytes())
+                self.assertEqual(backfill_analysis(db,path,digest),int(n==2))
+                self.assertEqual(backfill_analysis(db,path,digest),0)
+            self.assertEqual(len(json.loads(json.loads(db.execute("SELECT body FROM context").fetchone()[0])['row'])['marks']),2)

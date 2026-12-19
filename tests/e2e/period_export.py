@@ -47,6 +47,9 @@ def run(apk):
         sql("INSERT INTO observation(src,k,identity,t,row,sid,category,signal,radio_addr) VALUES(" +
             quoted([raw["src"],raw["key"],raw["src"]+"|"+addr+"||",at,json.dumps(raw),sid,
                     "advertisement",-66,addr]) + ")")
+    test = dict(id=token, session=sid, started=now-hour, ended=now-1,
+                marks=[dict(at=now-hour,label="Baseline"),dict(at=now-1,label="End")])
+    sql("INSERT INTO receipt VALUES("+quoted(["isolation/v1/"+token,json.dumps(test)])+")")
     sql("INSERT INTO asset VALUES("+quoted([token,name])+")")
     sql("INSERT INTO asset_identity VALUES("+quoted(["ble",addrs[0],token,"verified","","manual fixture"])+")")
     sql("INSERT INTO asset_identity VALUES("+quoted(["network_client",addrs[1],token,"verified","","separate role"])+")")
@@ -102,6 +105,8 @@ def run(apk):
             assert archived["samples"]==33 and archived["company_ids"]==[76]
             assert "first_seen_utc" not in archived
             if private:
+                receipts = [json.loads(v) for v in z.read("context/receipt.jsonl").splitlines()]
+                assert [json.loads(v["row"]) for v in receipts] == [test]
                 assert any(k.startswith("reports/") for k in z.namelist())
                 assert any(i.get("asset_name")==name for i in ids)
             else:
