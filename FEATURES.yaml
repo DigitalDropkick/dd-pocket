@@ -91,6 +91,17 @@ profiles:
     failure_conditions: "Phone unavailable, unsupported schema, empty recording, remote service offline or unverified client"
     recovery: "Inspect last verified archive/time, reconnect Tailscale or SSH and reopen the same private URL. A stopped collector remains stopped."
 features:
+  - id: "field.ble-isolation"
+    profile: "field"
+    purpose: "Review saved coverage, Apple public fields and one-item move tests."
+    entry_points: ["Live → BLE isolation and saved comparisons", "Live → Raw observation", "Extend recording"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Coverage.java", "android/app/src/main/java/com/digitaldropkick/pocket/AppleFields.java", "android/app/src/main/java/com/digitaldropkick/pocket/Isolation.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalComparison.java", "android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/IsolationTest.java","tests/e2e/period_export.py","tests/e2e/test_history_store.py"]
+    evidence: ["docs/validation/ble-isolation.md"]
+    emulator: "partial · API 33 BLE detail and reversible comparison, marker persistence and upgrade."
+    physical: "pending · owner signature, recording acceptance and controlled movement."
+    limitations: "Prompts require an open dialog. Signals alone cannot establish identity or range."
+    status: "partial"
   - id: "app.launch"
     profile: "field"
     purpose: "Open the main workspace and return through tabs and Back"

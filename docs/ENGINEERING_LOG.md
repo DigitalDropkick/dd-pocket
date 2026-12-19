@@ -1,5 +1,9 @@
 # Engineering log
 
+## December 19 · RC4.36 code 53 candidate
+
+The [field.ble-isolation workflow](validation/ble-isolation.md) uses existing BLE observations and private receipts. Local build, emulator and staged history checks are separate from pending physical acceptance.
+
 ## December 17 · Full beacon inspection
 
 Workflow `field.pocket-sweep`. Sweep 5 reads sealed archives in private storage and checks selected frames against the journal. Termux Python omitted the hard-link API. RC4.35 uses the adjacent coreutils binary when needed. Tests cover exact PCAP retention and refusal to overwrite earlier archives. [Viewer checks and limitations](validation/sweep-beacons.md)

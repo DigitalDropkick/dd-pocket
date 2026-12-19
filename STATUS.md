@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 19 · RC4.36 code 53 candidate
+
+The [field.ble-isolation workflow](docs/validation/ble-isolation.md) uses existing BLE observations and private receipts. Local build, emulator and staged history checks are separate from pending physical acceptance.
+
 ## December 17 · Pocket Internal RC4.35 and Sweep 0.3.0 installed
 
 Sweep 5 opens broadcast beacon frames, complete journal readings and address-specific analysis. Pocket 51 and its matched Termux utility repair automatic ZIP attachments on the OnePlus. Isolated automatic save and real-file replay passed. The next live survey is still pending. [Viewer checks and limitations](docs/validation/sweep-beacons.md)
