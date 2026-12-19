@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
@@ -90,8 +91,10 @@ final class WifiRoles {
                 !RfEvidence.recent(h.optLong("updated_ms"),System.currentTimeMillis(),10_000))
             state="last saved update · current receiver state unverified";
         return channel(h.optInt("listening_frequency_mhz"))+" · "+state.replace('_',' ')+
-                "\nMeasured listening time "+h.optLong("listening_ms")/1000+" s / "+h.optInt("requested_seconds")+" s"+
-                " · "+(counts==null?0:counts.optInt("accepted"))+" frames · last observation "+age(h.optLong("last_observation_ms"))+
+                "\nMeasured listening time "+(h.isNull("listening_ms")?"unknown":h.optLong("listening_ms")/1000.0+" s")+
+                " / "+(h.isNull("requested_seconds")?"unknown":h.optInt("requested_seconds")+" s requested")+
+                " · "+(counts==null || counts.isNull("accepted")?"unknown":counts.optInt("accepted"))+
+                " frames · last observation "+age(h.optLong("last_observation_ms"))+
                 (counts!=null&&counts.optInt("capacity_excluded_frames")>0?"\nCapacity exclusions: "+counts.optInt("capacity_excluded_frames"):"");
     }
     static String radioDetails(JSONObject r,int mhz) {
@@ -102,12 +105,13 @@ final class WifiRoles {
          .append("\nTransmitter median RSSI ").append(r.isNull("median_rssi_dbm")?"unavailable":r.optDouble("median_rssi_dbm")+" dBm")
          .append(" · ").append(r.optInt("rssi_samples")).append(" RSSI samples")
          .append("\nFrames ").append(r.optInt("samples")).append(" · ").append(r.optString("frame_categories","{}"));
-        if (ad!=null) {
+        if ("client_heard".equals(r.optString("role"))) {
+            b.append("\n").append(r.isNull("bssid") || r.optString("bssid").isEmpty()
+                    ? "Search frame only · association unknown."
+                    : "To AP "+r.optString("bssid")+". AP membership requires separate station-list evidence.");
+        } else if ("advertising_wifi".equals(r.optString("role")) || ad!=null) {
             b.append("\n").append(beaconDetails(r));
-        } else {
-            b.append("\n").append(r.isNull("bssid")?"Probe request: this transmitter searched. Association is unknown.":
-                    "To AP "+r.optString("bssid")+". AP membership requires separate station-list evidence.");
-        }
+        } else b.append("\nTransmitter role unavailable.");
         return b.toString();
     }
     static String allocation(JSONObject record) {
@@ -162,17 +166,168 @@ final class WifiRoles {
         return text.toString();
     }
 
-    static String discoveryDetails(JSONObject r) {
-        return RfEvidence.NATIVE.equals(r.optString("src")) ? beaconDetails(r) : androidDetails(r);
+    static boolean wifi(JSONObject r) {
+        String src=r.optString("src");
+        return RfEvidence.WIFI.equals(src) || RfEvidence.NATIVE.equals(src);
     }
+
+    // Never assign the selected AP or its name to a transmitter heard on that channel.
+    static boolean accessPoint(JSONObject r) {
+        if (!wifi(r) || !unicast(r.optString("addr"))) return false;
+        String role=r.optString("role"), addressRole=r.optString("address_role");
+        if (!role.isEmpty() && !"advertising_wifi".equals(role)) return false;
+        if (!addressRole.isEmpty() && !"access point BSSID".equals(addressRole)) return false;
+        return switch (r.optString("class")) {
+            case "platform_update","platform_cache" -> RfEvidence.WIFI.equals(r.optString("src"));
+            case "beacon","dwell","dwell_summary" -> RfEvidence.NATIVE.equals(r.optString("src"));
+            default -> "advertising_wifi".equals(role) || "access point BSSID".equals(addressRole);
+        };
+    }
+
+    static String kind(JSONObject r) {
+        if ("client_heard".equals(r.optString("role"))) return "Channel hold · client heard";
+        String type=r.optString("class");
+        if (("platform_update".equals(type) || "platform_cache".equals(type))
+                && !RfEvidence.WIFI.equals(r.optString("src"))
+                || ("beacon".equals(type) || "dwell".equals(type) || "dwell_summary".equals(type))
+                && !RfEvidence.NATIVE.equals(r.optString("src"))) return "Conflicting Wi-Fi source and class";
+        return switch (type) {
+            case "platform_update" -> "Android scan update";
+            case "platform_cache" -> "Android cache · prior result";
+            case "beacon" -> "Native beacon";
+            case "dwell","dwell_summary" -> "Dwell summary · aggregate";
+            case "historical_import" -> "Historical import";
+            case "channel_hold" -> "Channel hold";
+            default -> "Wi-Fi evidence · class unavailable";
+        };
+    }
+
+    private static String width(int value) {
+        return switch (value) {
+            case android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ -> "20 MHz";
+            case android.net.wifi.ScanResult.CHANNEL_WIDTH_40MHZ -> "40 MHz";
+            case android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ -> "80 MHz";
+            case android.net.wifi.ScanResult.CHANNEL_WIDTH_160MHZ -> "160 MHz";
+            case android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> "80+80 MHz";
+            case android.net.wifi.ScanResult.CHANNEL_WIDTH_320MHZ -> "320 MHz";
+            default -> "unavailable";
+        };
+    }
+
+    private static String band(int mhz) {
+        if (mhz>=2412 && mhz<=2484) return "2.4 GHz";
+        if (mhz>=4900 && mhz<5925) return "5 GHz";
+        if (mhz>=5935 && mhz<=7125) return "6 GHz";
+        if (mhz>=58320 && mhz<=70200) return "60 GHz";
+        return "Band unavailable";
+    }
+
+    static String frequency(JSONObject r) {
+        int mhz=r.optInt("mhz"), ch=r.optInt("channel");
+        return mhz>0 ? band(mhz)+" · "+mhz+" MHz"+(ch>0?" · ch "+ch:"") : "Frequency unavailable";
+    }
+
+    static String network(JSONObject r) {
+        if (!accessPoint(r)) return "";
+        String name=r.has("ssid_state") ? WifiFamily.ssid(r) : r.optString("name");
+        return name.isEmpty() || "<unknown ssid>".equalsIgnoreCase(name) ? "SSID unavailable" : name;
+    }
+
+    /** Same-signer UI fields only. The original journal row remains intact. */
+    static void project(JSONObject r, JSONObject display) throws JSONException {
+        if (!wifi(r)) return;
+        display.put("wifi_class", kind(r)).put("wifi_frequency", frequency(r))
+                .put("wifi_ap",accessPoint(r)).put("wifi_network",network(r));
+        // Older Sweep versions already recognize beacon_details.
+        display.put(RfEvidence.NATIVE.equals(r.optString("src")) ? "beacon_details" : "wifi_details",
+                discoveryDetails(r));
+    }
+
+    // An aggregate can coexist with a plan. Never count the same dwell in both.
+    static String dwell(JSONObject frame, JSONObject receipt) {
+        if (!RfEvidence.NATIVE.equals(frame.optString("src"))
+                || !"beacon".equals(frame.optString("class")) || !accessPoint(frame)) return "";
+        String sid=frame.optString("session");
+        if (receipt==null || !sid.matches("[a-f0-9]{32}") || !sid.equals(receipt.optString("id"))
+                || receipt.has("survey") && !receipt.optString("survey").equals(frame.optString("survey")))
+            return "No matching Sweep dwell receipt";
+        JSONArray rows=receipt.optJSONArray("channel_plan");
+        boolean plan=rows!=null && rows.length()>0;
+        if (!plan) rows=receipt.optJSONArray("channels");
+        int mhz=frame.optInt("mhz");
+        if (rows==null || rows.length()==0 || rows.length()>24 || mhz<=0)
+            return "Channel timing unavailable";
+        JSONObject selected=null;
+        int matching=0, possible=0;
+        long at=frame.optLong("at");
+        boolean bounded=false;
+        for(int i=0;i<rows.length();i++){
+            JSONObject c=rows.optJSONObject(i);
+            if (c==null || c.optInt("frequency_mhz")!=mhz) continue;
+            matching++;
+            long start=c.optLong("started_ms"), duration=c.optLong("listening_ms",-1);
+            boolean timed=start>0 && duration>=0 && at>0;
+            if (timed && (at<start || at-start>=duration)) continue;
+            selected=c;
+            bounded=timed;
+            possible++;
+        }
+        if (matching==0) return "Received frequency absent from the channel receipt";
+        if (possible==0) return "Frame time outside the recorded listening interval";
+        if (possible!=1 || matching>1 && !bounded) return "Repeated frequency · dwell segment ambiguous";
+        String label=(plan?"Selected ":"Recorded ")+mhz+" MHz";
+        if (!bounded) label+=" · channel total only";
+        long requested=selected.optLong("requested_seconds",plan ? -1 : receipt.optLong("dwell_seconds",-1));
+        long measured=selected.optLong("listening_ms",-1);
+        String state=selected.optString("dwell_state",selected.optString("state"));
+        if (requested>0 && requested<=7200) label+=" · "+requested+" s requested";
+        if (measured>=0 && measured<=7_500_000)
+            label+=String.format(Locale.ROOT," · %.3f s measured",measured/1000.0);
+        else label+=" · timing unavailable";
+        if (requested>0 && requested<=7200 && measured>=0 && measured<requested*1000)
+            label+=String.format(Locale.ROOT," · %.3f s short",requested-measured/1000.0);
+        label+=switch(state){
+            case "complete","cancelled","partial","interrupted","low_storage","capture_failed",
+                    "tune_failed" -> " · reported "+state.replace('_',' ');
+            default -> " · completion unverified";
+        };
+        return label+(RoundNative.verified("session",receipt,sid,0)
+                ? " · recovery verified" : " · recovery unverified");
+    }
+
+    static String discoveryDetails(JSONObject r) {
+        String heading=kind(r)+" · "+frequency(r);
+        if (!accessPoint(r)) return heading+"\nTransmitter "+r.optString("addr")
+                +" · AP role unverified. Search frames do not establish association.";
+        heading+="\nBSSID "+r.optString("addr")+" · "+network(r);
+        String basis=ReportModel.value(r,"timestamp_source","");
+        if (basis.isEmpty()) {
+            if ("dwell".equals(r.optString("class")) || "dwell_summary".equals(r.optString("class")))
+                basis="Dwell summary time · individual frame times unavailable";
+            else if ("beacon".equals(r.optString("class")) && r.optString("raw_ref").contains(".beacons.pcap@"))
+                basis="PCAP frame time";
+            else basis="Timestamp source unavailable";
+        }
+        heading+="\n"+stamp(r.optLong("at"))+" · "+basis;
+        if (RfEvidence.WIFI.equals(r.optString("src"))) return heading+"\n"+androidDetails(r);
+        return heading+CustomBeaconPlan.timing(r)+"\n"+beaconDetails(r);
+    }
+
     static String androidDetails(JSONObject r) {
         JSONObject primary=r.optJSONObject("channel_evidence");
-        return "Android scan frequency "+channel(r.optInt("mhz"))+"\nAdvertised primary channel elements "+
-                (primary==null||primary.length()==0?"unknown":primary.toString())+
-                "\nAdvertised security capabilities "+ReportModel.value(r,"capabilities","unknown")+
-                "\nSetup clues "+clues(r.optJSONArray("setup_clues"))+
-                "\nJoin permissions and services available after joining are untested.";
+        int center=r.optInt("center_freq0_mhz"), ch=r.optInt("channel");
+        boolean conflict=false;
+        if (primary!=null && ch>0) for (String key:new String[]{"DS Parameter Set","HT Operation"})
+            if (primary.optInt(key)>0 && primary.optInt(key)!=ch) conflict=true;
+        return "Width "+width(r.optInt("channel_width",-1))
+                +(center>0?" · center "+center+" MHz":"")+" · "+WifiMetadata.standard(r.optInt("wifi_standard"))
+                +"\nAdvertised primary channel elements "+(primary==null||primary.length()==0?"unknown":primary.toString())
+                +(conflict?"\nPrimary channel differs from Android scan frequency":"")
+                +"\nAdvertised security capabilities "+ReportModel.value(r,"capabilities","unknown")
+                +"\nSetup clues "+clues(r.optJSONArray("setup_clues"))
+                +"\nJoin permissions and services available after joining are untested.";
     }
+
     private static String clues(JSONArray a) {
         List<String> values=new ArrayList<>();
         for(int i=0;a!=null && i<a.length();i++) values.add(a.optString(i));
@@ -254,14 +409,16 @@ final class WifiRoles {
         if(tab==2)rows.addAll(stationItems(snapshots,names));
         else {
             if(tab==0 && env!=null){
-                for(JSONObject e:env.current.values()){
-                    String src=e.optString("src");
-                    if(!RfEvidence.WIFI.equals(src)&&!RfEvidence.NATIVE.equals(src))continue;
+                // Keep one reading per source even if both receivers saw the same BSSID.
+                long now=System.currentTimeMillis();
+                for(JSONObject e:env.measurements){
+                    if(!accessPoint(e))continue;
                     String addr=e.optString("addr");int freq=e.optInt("mhz");long at=e.optLong("at");
-                    rows.add(new Item(addr,name("wifi",addr,ReportModel.value(e,"name",addr)),addr+"\n"+
-                        discoveryDetails(e)+
-                        "\nObserved "+stamp(at)+" · "+ReportModel.value(e,"class","source-reported")+" · RSSI "+ReportModel.value(e,"rssi","unknown"),
-                        src+" · "+channel(freq)+" · "+age(at),freq,at));
+                    boolean recent=RfEvidence.recent(at,now,RfEvidence.freshFor(e.optString("src")));
+                    String title=e.has("enrollment_change")?"Review · "+network(e):name("wifi",addr,network(e));
+                    rows.add(new Item(addr,title+" · "+addr,
+                        discoveryDetails(e)+"\nRSSI "+ReportModel.value(e,"rssi","unknown"),
+                        kind(e)+" · "+channel(freq)+(recent?" · ":" · previous · ")+age(at),freq,at));
                     rows.get(rows.size()-1).center=center80(e);
                 }
             }
@@ -269,11 +426,11 @@ final class WifiRoles {
             for(int i=0;evidence!=null&&i<evidence.length();i++){
                 JSONObject e=evidence.optJSONObject(i);if(e==null)continue;
                 boolean ad="advertising_wifi".equals(e.optString("role"));
-                if(ad!=(tab==0))continue;
+                if(ad!=(tab==0) || !ad && !"client_heard".equals(e.optString("role")))continue;
                 String addr=e.optString("transmitter");int freq=hold.optInt("listening_frequency_mhz");
                 long at=e.optLong("last_heard_ms");JSONObject adv=e.optJSONObject("advertisement");
-                rows.add(new Item(addr,name(ad?"wifi":"network_client",addr,ReportModel.value(adv,"ssid",addr)),
-                        radioDetails(e,freq)+(ad?"":"\n"+corroboration(addr,e.isNull("bssid")?null:e.optString("bssid"))),
+                rows.add(new Item(addr,name(ad?"wifi":"network_client",addr,ad?ReportModel.value(adv,"ssid",addr):addr),
+                        summary(hold)+"\n"+radioDetails(e,freq)+(ad?"":"\n"+corroboration(addr,e.isNull("bssid")?null:e.optString("bssid"))),
                         "Channel hold · "+age(at)+" · "+e.optInt("samples")+" frames",ad?freq:0,at));
             }
         }

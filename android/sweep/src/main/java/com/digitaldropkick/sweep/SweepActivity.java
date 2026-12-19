@@ -423,11 +423,11 @@ public final class SweepActivity extends Activity {
             },
             false);
       for (int i = 0; i < Math.min(40, readings.size()); i++) {
-        JSONObject e = readings.get(i), r = e.optJSONObject("row");
+        JSONObject e = readings.get(i), r = presented(e);
         if (r == null) continue;
         String label =
             e.has("src")
-                ? e.optString("src") + " · " + r.optString("name", r.optString("addr"))
+                ? e.optString("src") + " · " + pointLabel(r) + wifiLine(r)
                 : e.optString("kind");
         button(
             body,
@@ -436,7 +436,7 @@ public final class SweepActivity extends Activity {
                 + label
                 + (r.has("rssi") ? " · " + r.optInt("rssi") + " dBm" : ""),
             () -> detail(e, r),
-            false);
+            false).setMaxLines(wifi(r) ? Integer.MAX_VALUE : 3);
       }
       populated = true;
     }
@@ -459,6 +459,9 @@ public final class SweepActivity extends Activity {
               + "LoRa strength is measured on the last receiving link; the packet origin may be"
               + " farther away.");
     rootStatus.setText(state.optBoolean("active") ? state.optString("root") : "");
+    if (state.has("managed_wait_s"))
+      rootStatus.append("\nManaged window · at least " + state.optLong("managed_wait_s")
+          + " s before native eligibility. Android may supply cached results.");
     if (state.optBoolean("active")
         && state.optBoolean("root_requested")
         && !state.optBoolean("report_folder"))
@@ -473,7 +476,7 @@ public final class SweepActivity extends Activity {
       if (i < list.getChildCount()) b = (Button) list.getChildAt(i);
       else b = button(list, "", () -> {}, false);
       b.setText(
-          pointLabel(o)
+          pointLabel(o) + wifiLine(o)
               + "\n"
               + o.optString("src")
               + " · "
@@ -482,13 +485,80 @@ public final class SweepActivity extends Activity {
               + (o.has("rssi") ? o.optInt("rssi") + " dBm" : "strength unavailable")
               + ("LoRa".equals(o.optString("src"))
                   ? " · receiving link · " + o.optString("path", "unknown path")
-                  : ""));
+                  : "")
+              + (wifi(o) ? "\n" + liveEvidence(o) : ""));
+      b.setMaxLines(wifi(o) ? Integer.MAX_VALUE : 3);
       b.setOnClickListener(v -> point(o));
     }
   }
 
+  // Join the presentation for display only. Navigation and original JSON retain the source row.
+  private static JSONObject presented(JSONObject record) {
+    JSONObject row = record.optJSONObject("row"), display = record.optJSONObject("presentation");
+    if (row == null || display == null) return row;
+    try {
+      JSONObject result = new JSONObject();
+      for (JSONObject fields : new JSONObject[] {row, display}) {
+        for (Iterator<String> keys = fields.keys(); keys.hasNext(); ) {
+          String key = keys.next();
+          result.put(key, fields.get(key));
+        }
+      }
+      return result;
+    } catch (JSONException unavailable) {
+      return row;
+    }
+  }
+
+  private static boolean wifi(JSONObject row) {
+    return "Android Wi-Fi".equals(row.optString("src")) || "Native Wi-Fi".equals(row.optString("src"));
+  }
+
+  private static String wifiLine(JSONObject row) {
+    if (!wifi(row)) return "";
+    String kind = row.optString("wifi_class", row.optString("class", "Class unavailable").replace('_', ' '));
+    String frequency = row.optString("wifi_frequency",
+        row.optInt("mhz") > 0 ? row.optInt("mhz") + " MHz" : "Frequency unavailable");
+    return "\n" + kind + " · " + frequency + "\n" + row.optString("addr");
+  }
+
+  private static String liveEvidence(JSONObject row) {
+    String saved = !row.has("saved_frame") ? "Save status unknown"
+        : row.optBoolean("saved_frame") ? "Saved" : "Temporary";
+    long measured = row.optLong("at"), age = System.currentTimeMillis() - measured;
+    String time = measured > 0 && age >= 0 ? age / 1000 + " s ago" : "Time unavailable";
+    String median = row.has("window_median") ? " · median " + row.optDouble("window_median")
+        + " dBm" : "";
+    return saved + " · " + time + median + (row.has("window_samples")
+        ? " · " + row.optInt("window_samples") + " rows" : "");
+  }
+
+  private static String wifiEvidence(JSONObject row) {
+    if (!wifi(row)) return "";
+    String text = row.optString("wifi_details", row.optString("beacon_details"));
+    String timing = row.has("wifi_dwell") ? "\n" + row.optString("wifi_dwell") : "";
+    return (text.isEmpty() ? wifiLine(row) : "\n" + text) + timing;
+  }
+
+  // Match Pocket's DeviceRecognition.assetLabel even for older same-signer providers.
+  static String assetLabel(String name, String rank, boolean changed) {
+    if (name == null || changed || "disputed".equals(rank)) return "";
+    name = name.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim();
+    if (name.isEmpty()) return "";
+    if (name.length() > 120) name = name.substring(0, 120).trim();
+    return "verified".equals(rank) ? name : "Possible · " + name;
+  }
+
   private String pointLabel(JSONObject o) {
-    for (String k : new String[] {"asset_name", "label", "name", "addr"})
+    if (wifi(o) && !o.optBoolean("wifi_ap",true)) return "Wi-Fi transmitter · AP role unverified";
+    String asset = assetLabel(o.isNull("asset_name") ? "" : o.optString("asset_name"),
+        o.optString("registry_confidence"), o.has("enrollment_change"));
+    if (!asset.isEmpty()) return asset;
+    if (!o.optString("label").isEmpty()) return o.optString("label");
+    if (!o.optString("radio_title").isEmpty()) return o.optString("radio_title");
+    if (!o.optString("wifi_network").isEmpty()) return o.optString("wifi_network");
+    if (broadcast(o)) return com.digitaldropkick.radio.BroadcastFacts.from(o).title();
+    for (String k : new String[] {"name", "addr"})
       if (!o.optString(k).isEmpty()) return o.optString(k);
     return "Unnamed identity";
   }
@@ -508,25 +578,45 @@ public final class SweepActivity extends Activity {
         .show();
   }
 
+  private boolean broadcast(JSONObject o) {
+    return o.optJSONObject("interpretation") != null
+        || "Bluetooth LE".equals(o.optString("src")) && "advertisement".equals(o.optString("class"));
+  }
+
+  private String interpretation(JSONObject o) {
+    if (!broadcast(o)) return "";
+    com.digitaldropkick.radio.BroadcastFacts facts =
+        com.digitaldropkick.radio.BroadcastFacts.projection(o.optJSONObject("interpretation"));
+    if (facts == null) facts = com.digitaldropkick.radio.BroadcastFacts.from(o);
+    return "\nWhy this label?\n"+facts.explain()+"\nWhat would confirm it?\n"+facts.confirm()
+        +("Bluetooth LE".equals(o.optString("src"))
+            ? "\nThe same address can advertise several formats." : "");
+  }
+
   private void point(JSONObject o) {
-    boolean wifi = o.optString("src").endsWith("Wi-Fi");
-    java.util.List<String> actions = new java.util.ArrayList<>(java.util.Arrays.asList(
-            o.optString("src") + " · " + o.optString("addr") + "\n" + when(o.optLong("at"))
-                + (o.has("beacon_details") ? "\n" + o.optString("beacon_details") : ""),
-            "All readings for this transmitter", "Explain the original fields", "Enroll exact interface", "Add to site baseline"));
-    if (wifi) actions.add("Analyze BSSID history");
-    new AlertDialog.Builder(this)
-        .setTitle(pointLabel(o))
-        .setItems(
-            actions.toArray(new String[0]),
-            (d, n) -> {
-              if (n == 0 || n == 2) action("fields", o);
-              if (n == 1) change("Readings", o.optString("src"), "", o.optString("addr"));
-              if (n == 3) action("enroll", o);
-              if (n == 4) action("baseline", o);
-              if (n == 5) analyze(o, "");
-            })
-        .show();
+    boolean wifi = wifi(o), ap = wifi && o.optBoolean("wifi_ap", true);
+    String point = o.optString("src") + " · " + o.optString("addr") + "\n" + when(o.optLong("at"));
+    if (o.has("saved_frame") && !o.optBoolean("saved_frame")) {
+      alert(pointLabel(o), "Temporary · no saved copy confirmed\n" + point
+          + wifiEvidence(o) + interpretation(o));
+      return;
+    }
+    Map<String, Runnable> actions = new LinkedHashMap<>();
+    actions.put(point, () -> action("fields", o));
+    if (wifi) actions.put("Wi-Fi evidence",
+        () -> alert(pointLabel(o), liveEvidence(o) + wifiEvidence(o)));
+    if (broadcast(o)) actions.put("Why this label?", () -> alert(pointLabel(o), interpretation(o)));
+    actions.put("All readings for this transmitter",
+        () -> change("Readings", o.optString("src"), "", o.optString("addr")));
+    actions.put("Explain the original fields", () -> action("fields", o));
+    if (!wifi || ap) {
+      actions.put("Enroll exact interface", () -> action("enroll", o));
+      actions.put("Add to site baseline", () -> action("baseline", o));
+    }
+    if (ap) actions.put("Analyze BSSID history", () -> analyze(o, ""));
+    String[] choices = actions.keySet().toArray(new String[0]);
+    new AlertDialog.Builder(this).setTitle(pointLabel(o))
+        .setItems(choices, (d, n) -> actions.get(choices[n]).run()).show();
   }
 
   private void analyze(JSONObject row, String survey) {
@@ -541,13 +631,16 @@ public final class SweepActivity extends Activity {
 
   private void detail(JSONObject env, JSONObject row) {
     try {
+      JSONObject original = new JSONObject(env,
+          new String[] {"cursor","src","k","sid","identity","kind","t","row"});
       AlertDialog.Builder b =
           new AlertDialog.Builder(this)
               .setTitle(
                   env.optString("src", env.optString("kind")) + " · " + when(env.optLong("t")))
-              .setMessage(env.toString(2))
+              .setMessage("Saved reading · " + pointLabel(row) + wifiEvidence(row)
+                  + interpretation(row) + "\n\n" + original.toString(2))
               .setNegativeButton("Close", null);
-      if (row.optString("src").endsWith("Wi-Fi"))
+      if (wifi(row) && row.optBoolean("wifi_ap", true))
         b.setNeutralButton("Analyze BSSID history", (d,w)->analyze(row, folder));
       if (env.has("src")) b.setPositiveButton("Field meanings", (d, w) -> action("fields", row));
       b.show();
@@ -564,6 +657,7 @@ public final class SweepActivity extends Activity {
         .append(state.optString("usb"))
         .append("\n")
         .append(state.optString("gps"));
+    if (state.has("pass_timing")) details.append("\n\n").append(state.optString("pass_timing"));
     JSONObject h = state.optJSONObject("health");
     if (h != null)
       for (Iterator<String> it = h.keys(); it.hasNext(); ) {

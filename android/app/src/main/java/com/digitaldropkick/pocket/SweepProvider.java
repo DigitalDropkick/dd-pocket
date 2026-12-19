@@ -34,6 +34,41 @@ public final class SweepProvider extends ContentProvider {
     }
   }
 
+  // Same presentation for a live projection or one saved record. Keep it out of the original row.
+  static void present(JSONObject row, JSONObject display) throws JSONException {
+    WifiRoles.project(row, display);
+    if (!display.optBoolean("wifi_ap", true)) {
+      for (String key : new String[] {"asset_name", "label", "name", "registry_confidence", "site_expected"})
+        display.remove(key);
+      return;
+    }
+    if (RadioLabel.applies(row)) {
+      display.put("radio_title", RadioLabel.title(row));
+      display.put("interpretation", RadioLabel.facts(row).json());
+    }
+  }
+
+  // Read only compact, exact receiver receipts. Cache misses for this query, never across polls.
+  private void present(JSONObject row, JSONObject display, Map<String, JSONObject> dwells)
+      throws JSONException {
+    present(row, display);
+    if (!RfEvidence.NATIVE.equals(row.optString("src"))
+        || !"beacon".equals(row.optString("class")) || !display.optBoolean("wifi_ap")) return;
+    String sid = row.optString("session");
+    if (sid.matches("[a-f0-9]{32}") && !dwells.containsKey(sid) && dwells.size() < 41) {
+      JSONObject receipt = null;
+      try (Cursor c = ledger.getReadableDatabase().rawQuery(
+          "SELECT row FROM receipt WHERE name=? AND length(row)<=65536",
+          new String[] {"sweep-native/" + sid})) {
+        if (c.moveToFirst()) receipt = new JSONObject(c.getString(0));
+      } catch (JSONException | android.database.sqlite.SQLiteException unavailable) {
+        // A missing or damaged optional receipt must not hide the original observation.
+      }
+      dwells.put(sid, receipt);
+    }
+    display.put("wifi_dwell", WifiRoles.dwell(row, dwells.get(sid)));
+  }
+
   public Cursor query(Uri u, String[] columns, String selection, String[] args, String order) {
     MatrixCursor out = result();
     try {
@@ -41,6 +76,7 @@ public final class SweepProvider extends ContentProvider {
       if (path.size() != 1) throw new IllegalArgumentException("Unknown view");
       Context c = getContext();
       SharedPreferences p = Rounds.prefs(c);
+      Map<String, JSONObject> dwells = new HashMap<>();
       switch (path.get(0)) {
         case "state":
           {
@@ -58,6 +94,12 @@ public final class SweepProvider extends ContentProvider {
                     .put("root_requested", p.getBoolean("root", false))
                     .put("lora_quick_start", true)
                     .put("product", BuildConfig.VERSION_NAME);
+            if (recording && state.optBoolean("ours") && state.optBoolean("root_requested")) {
+              state.put("pass_timing", SweepBudget.describe(p.getString("rootProfile", ""),
+                  p.getInt("groupSize", 0)));
+              long remaining = p.getLong("managedUntil", 0) - android.os.SystemClock.elapsedRealtime();
+              if (remaining > 0) state.put("managed_wait_s", (remaining + 999) / 1000);
+            }
             EnvironmentState s = EnvironmentEngine.get(c).latest;
             JSONArray points = new JSONArray();
             if (s != null) {
@@ -88,13 +130,19 @@ public final class SweepProvider extends ContentProvider {
                       "label",
                       "site_expected",
                       "window_samples",
+                      "window_median",
+                      "saved_frame",
+                      "class",
+                      "session",
+                      "raw_ref",
+                      "enrollment_change",
                       "mhz",
                       "snr",
                       "path",
                       "measurement_scope",
                       "relay_node"
                     }) if (row.has(key)) brief.put(key, row.get(key));
-                if (RfEvidence.NATIVE.equals(row.optString("src"))) brief.put("beacon_details",WifiRoles.beaconDetails(row));
+                present(row, brief, dwells);
                 brief.put("key", row.optString("journal_key", row.optString("key")));
                 points.put(brief);
               }
@@ -145,7 +193,15 @@ public final class SweepProvider extends ContentProvider {
                 ledger.getReadableDatabase().rawQuery(sql, bind.toArray(new String[0]))) {
               while (cur.moveToNext()) {
                 JSONObject record = RfLedger.columns(cur);
-                record.put("row", new JSONObject(record.getString("row")));
+                JSONObject row = new JSONObject(record.getString("row"));
+                record.put("row", row);
+                if (!events) {
+                  JSONObject display = new JSONObject();
+                  if (record.optString("sid").equals(row.optString("session")))
+                    present(row, display, dwells);
+                  else present(row, display);
+                  if (display.length() > 0) record.put("presentation", display);
+                }
                 add(out, record);
               }
             }
