@@ -1,7 +1,8 @@
 """Check one private Sweep ZIP offline and optionally compare it with a Pocket history index.
 
-The default output contains counts only. --private creates a new owner-only file with
-per-line evidence. No extraction, import, radio access or source cursor changes.
+The default output contains counts only. --private writes per-line interpretations.
+--native-private writes per-session proof including capture digests. No extraction,
+import, radio access or source cursor changes.
 """
 
 import argparse
@@ -9,14 +10,17 @@ import json
 import os
 import re
 import sqlite3
+import struct
 import tempfile
 import zipfile
+import zlib
 from collections import Counter, defaultdict
 from contextlib import ExitStack, closing
 from pathlib import Path
 
 import history_store
 import radio_id
+import sweep_native
 from reanalyze import ble_delivery, bounded_lines, digest, receiver, verify_members
 
 TABLES = {
@@ -63,13 +67,13 @@ def header(z):
     ):
         raise ValueError("Invalid Sweep manifest")
     prefix = "coverage-owner/" + meta["run"] + "/"
-    sessions = set()
+    sessions = {}
     for entry in lines(z, "ownership.jsonl"):
         name = entry["name"]
         sid = name.removeprefix(prefix)
         if not name.startswith(prefix) or not sid or sid in sessions or "/" in sid:
             raise ValueError("Invalid Sweep ownership")
-        sessions.add(sid)
+        sessions[sid] = entry.get("row", {}).get("source")
     return meta, checks, sessions, len(extras)
 
 
@@ -156,19 +160,26 @@ def compare(path, saved):
         return dict(counts, same_rows=complete, history_only_by_source=additional)
 
 
-def audit(path, history=None, private=None, expected=None):
+def audit(path, history=None, private=None, expected=None, *, native_private=None):
+    if private and native_private:
+        raise ValueError("Choose one private output")
+    output = private or native_private
     with ExitStack() as stack:
         stream = stack.enter_context(Path(path).open("rb"))
         archive_sha = digest(stream)
         if expected and expected != archive_sha:
             raise ValueError("Archive hash mismatch")
-        z = stack.enter_context(zipfile.ZipFile(stream))
+        z = stack.enter_context(sweep_native.checked_zip(stream))
         meta, checks, sessions, native = header(z)
+        index = stack.enter_context(closing(sqlite3.connect("")))
+        evidence = sweep_native.NativeAudit(sessions, index)
+        for receipt in lines(z, "native-receipts.jsonl"):
+            evidence.receipt(receipt)
         out = (
             stack.enter_context(
-                tempfile.NamedTemporaryFile(mode="w", dir=Path(private).parent, encoding="utf-8")
+                tempfile.NamedTemporaryFile(mode="w", dir=Path(output).parent, encoding="utf-8")
             )
-            if private
+            if output
             else None
         )
         counts, levels, states, rules, receipts = (Counter() for _ in range(5))
@@ -192,6 +203,8 @@ def audit(path, history=None, private=None, expected=None):
                 if history:
                     saved[sid][signature, label] += 1
                 raw = r["row"]
+                if src == sweep_native.SOURCE:
+                    evidence.observation(sid, raw)
                 quality = ble_delivery(item, raw)
                 if quality:
                     receipts[quality] += 1
@@ -202,7 +215,7 @@ def audit(path, history=None, private=None, expected=None):
                 levels[view["level"]] += 1
                 states[facts["state"]] += 1
                 rules.update({hit[0] for hit in facts["facts"]})
-                if out:
+                if private:
                     ref = {
                         "archive_sha256": archive_sha,
                         "member": member,
@@ -221,6 +234,9 @@ def audit(path, history=None, private=None, expected=None):
             "version": radio_id.VERSION,
             "members": len(checks),
             "native_archives": native,
+            "native_evidence": evidence.verify(
+                z, checks, archive_sha, out if native_private else None
+            ),
             "limitations": len(meta["limitations"]),
             "rows_by_source": counts,
             "levels": levels,
@@ -235,7 +251,7 @@ def audit(path, history=None, private=None, expected=None):
         if out:
             out.flush()
             os.fsync(out.fileno())
-            os.link(out.name, private)
+            os.link(out.name, output)
         return result
 
 
@@ -244,12 +260,21 @@ if __name__ == "__main__":
     cli.add_argument("archive", type=Path)
     cli.add_argument("--history", type=Path, help="Read-only local Pocket history.sqlite3")
     cli.add_argument("--sha256", help="Expected SHA-256 from a trusted copy")
-    cli.add_argument("--private", type=Path, help="New owner-only interpretation JSONL file")
+    output = cli.add_mutually_exclusive_group()
+    output.add_argument("--private", type=Path, help="New owner-only interpretation JSONL file")
+    output.add_argument("--native-private", type=Path, help="New owner-only native proof JSONL file")
+    cli.add_argument(
+        "--require-native", action="store_true",
+        help="Require at least one native session and complete proof for every group",
+    )
     args = cli.parse_args()
     try:
-        result = audit(args.archive, args.history, args.private, args.sha256)
+        result = audit(
+            args.archive, args.history, args.private, args.sha256, native_private=args.native_private
+        )
     except (
         OSError,
+        EOFError,
         ValueError,
         TypeError,
         KeyError,
@@ -258,7 +283,14 @@ if __name__ == "__main__":
         RuntimeError,
         OverflowError,
         sqlite3.Error,
+        struct.error,
         zipfile.BadZipFile,
+        zlib.error,
     ):
         cli.exit(1, "Cannot verify this Sweep archive, history or output path.\n")
     print(json.dumps(result, indent=2, sort_keys=True))
+    native = result["native_evidence"]
+    if args.require_native and (
+        not native["sessions"] or native["verified_complete"] != native["sessions"]
+    ):
+        cli.exit(1, "Complete native evidence unavailable for one or more groups.\n")

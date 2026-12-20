@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 20 · field.pocket-sweep original integrity
+
+A valid outer checksum protected the bytes of each attachment but did not prove publication, recovery or agreement with the journal. A same-name file survives a refused publication. A synthetic failed receipt plus that valid ZIP reproduced the misleading result. A parent save alone cannot establish an intact native run.
+
+The offline auditor now checks group ownership, terminal publication and recovery, the nested checksums and CRC, requested versus measured channel dwell, stream completion, and beacon offsets against the actual radio headers. A forged timestamp, BSSID, signal, noise or bad-FCS reference blocks acceptance. Earlier captures still give useful counts. The read-only verifier exposes aggregate gaps without extracting filenames or identifiers into the public summary. It uses a temporary local offset index, keeps one native attachment open at a time and requires no phone permissions. The [operator guide](validation/pocket-sweep.md) covers limits and recovery. Live publication evidence is recorded separately in DEVICE.md.
+
 ## December 19 · field.pocket-sweep original archive publication
 
 A powered one-pass run saved the complete measured journal and reported a missing original archive. The earlier Termux fixture removed the Python link API but its Linux coreutils link succeeded. Denying both links reproduced the fault. The replacement uses a flushed, closed private file and an atomic no-replace rename when hard links are unavailable. The new backend requires a matching Pocket build. Signature, scheduler, capture scope and storage schema are unchanged.

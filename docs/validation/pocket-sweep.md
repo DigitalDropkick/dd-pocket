@@ -81,3 +81,17 @@ gradle -p android :app:assembleRelease :sweep:assembleRelease
 4. Check a longer pass with a screen-off interval and an attached authorized DDM1, then review and independently verify the ZIP. Test against independently recognized equipment; a nearby strong radio alone does not identify its owner.
 
 Review checkpoint, build results and the hardware acceptance status are in [STATUS.md](../../STATUS.md).
+
+## Verify automatic original publication offline
+
+Keep the private Survey ZIP and the digest from its independent saved receipt. On the Acer, run from the Pocket checkout.
+
+```sh
+python3 -B tools/pocket_sync/sweep_audit.py "$SWEEP" --sha256 "$DIGEST" --require-native
+```
+
+`native_evidence` counts the represented sessions, attachments, accepted journal matches, all PCAP records and verified channel timings. Compare `verified_complete` with `sessions`. Each complete custom group must have matching publication, completion, recovery and full-duration receipts. A saved journal entry must resolve to the original at its exact byte offset. Checks include frequency, radio address, signal, noise and measurement time with one millisecond allowed for timestamp conversion. The PCAP can contain additional rejected frames. Replaying those frames never increases history counts.
+
+Strict mode returns a failure when the group list is empty or any group lacks proof. Keep an interrupted or older recording intact. Drop the strict flag to inspect the partial evidence, preserve any separately recovered originals as a supplement and use a new recording to verify automatic publication. An outer hash cannot authenticate its own source. Verify the independent digest and compare the individual Termux copies first.
+
+The default report exposes aggregate results. To retain the nested ZIP and PCAP digests, add `--native-private "$NEW_FILE"` and use a new path in a private directory. It writes an owner-only JSONL file. Use a separate invocation for `--private` interpretations. There is no import or acknowledgement. Keep temporary storage private and allow space for the largest group plus a temporary SQLite index. The verifier accepts up to 4 GiB per native group, 64 GiB total, 128 members per attachment and 256 KiB per parsed native metadata file. If a limit or a structural check fails, keep the original and inspect a separate working copy.

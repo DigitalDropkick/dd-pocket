@@ -5,7 +5,7 @@ umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 units="$HOME/.config/systemd/user/dd-pocket-sync.service.d"
 root="$HOME/.local/share/dd-pocket-history-releases"
-files=(history_pull.py history_store.py radio_id.py radio_index.py reanalyze.py sweep_audit.py home_signals.py
+files=(history_pull.py history_store.py radio_id.py radio_index.py reanalyze.py sweep_audit.py sweep_native.py home_signals.py
        pocket_records.py pocket_sync.py preview.py screen/phone_activity.py)
 version=$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)
 release="$root/$version"

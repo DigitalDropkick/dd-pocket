@@ -1,21 +1,124 @@
 """Isolated Sweep reanalysis, receipt and private station comparison tests."""
 
 import hashlib
+import io
 import json
 import sqlite3
+import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/pocket_sync"))
 import history_store
 import sweep_audit
+import sweep_native
 
 VECTOR = json.loads((ROOT / "tests/fixtures/rc3/radio-id.json").read_text())[0]
+
+
+def encoded(obj):
+    return json.dumps(obj).encode() + b"\n"
+
+
+def checksums(files):
+    return "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files.items()
+    ).encode()
+
+
+def beacon_pcap():
+    # Two complete radiotap packets. Only the second is a usable beacon.
+    address = bytes.fromhex("02005e005307")
+    frame = b"\x80\0\0\0" + b"\xff" * 6 + address * 2 + bytes(14)
+    header = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 127)
+    packets = []
+    for flags in (0x40, 0):  # First frame has bad FCS.
+        rt = struct.pack("<BBHIBxHHbb", 0, 0, 16, 106, flags, 2412, 0, -71, -99)
+        n = len(rt) + len(frame)
+        packets.append(struct.pack("<IIII", 1730000000, 1000, n, n) + rt + frame)
+    return header + b"".join(packets), len(header) + len(packets[0])
+
+
+class Native:
+    """Synthetic single-channel custom group with a terminal receipt and original archive."""
+
+    def __init__(self, sid="a" * 32, state="complete"):
+        self.sid = sid
+        self.name = f"native/{sid}.zip"
+        self.owner = {"name": "coverage-owner/sample/" + sid, "row": {"source": "Native Wi-Fi"}}
+        survey = "20250101-120000-Sample"
+        self.dwell = {
+            "frequency_mhz": 2412,
+            "requested_seconds": 60,
+            "state": "complete",
+            "started_ms": 1730000000000,
+            "listening_ms": 60002,
+        }
+        self.session = {
+            "id": sid,
+            "survey": survey,
+            "state": state,
+            "planned": 1,
+            "requested_seconds": 60,
+            "profile": "custom-60" + "-0" * 11,
+            "recovery": {"outcome": "verified"},
+            "channel_plan": [{"frequency_mhz": 2412, "requested_seconds": 60}],
+        }
+        self.receipt = dict(self.session, channel_plan=[self.dwell], originals="available")
+        self.completion = {
+            "session": sid,
+            "survey": survey,
+            "state": state,
+            "seq": 1,
+            "frames": 2,
+            "committed_bytes": 900,
+        }
+        self.obs = observed(1, "Native Wi-Fi", sid)
+        self.obs["k"] = sid + "/1"
+        self.pcap, pos = beacon_pcap()
+        self.obs["row"].update(
+            key=self.obs["k"],
+            addr="02:00:5e:00:53:07",
+            mhz=2412,
+            rssi=-71,
+            noise_dbm=-99,
+            raw_ref=f"{survey}/2412.beacons.pcap@{pos}",
+            survey=survey,
+        )
+
+    def receipts(self):
+        return b"".join(
+            encoded({"name": f"{kind}/{self.sid}", "row": value})
+            for kind, value in [
+                ("sweep-native", self.receipt),
+                ("beacon-complete", self.completion),
+                ("beacon-offset", {"seq": 1, "bytes": 900}),
+            ]
+        )
+
+    def files(self):
+        return {
+            "session.json": encoded(self.session),
+            "recovery.json": encoded({"outcome": "verified"}),
+            "2412.dwell.json": encoded(self.dwell),
+            "2412.beacons.pcap": self.pcap,
+        }
+
+    @staticmethod
+    def zip(files, sums=None):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, value in files.items():
+                z.writestr(name, value)
+            z.writestr("SHA256SUMS", checksums(files) if sums is None else sums)
+        return data.getvalue()
 
 
 def observed(key, src="Bluetooth LE", session="local"):
@@ -94,9 +197,7 @@ class TestSweep(unittest.TestCase):
         ]:
             body[name] = b"".join((json.dumps(v) + "\n").encode() for v in rows)
         body.update(extra or {})
-        body["SHA256SUMS"] = "".join(
-            f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in body.items()
-        ).encode()
+        body["SHA256SUMS"] = checksums(body)
         if tamper:
             body["observations.jsonl"] += b" "
         with zipfile.ZipFile(self.file, "w") as z:
@@ -196,3 +297,243 @@ class TestSweep(unittest.TestCase):
             self.rows[1] = second
             self.write()
             reject()
+
+    def write_groups(self, *groups, attachments=None):
+        self.rows = [g.obs for g in groups if g.obs]
+        self.events = []
+        self.meta["counts"].update(observations=len(self.rows), receiver_events=0)
+        if attachments is None:
+            attachments = {g.name: g.zip(g.files()) for g in groups}
+        return self.write(
+            extra={
+                "ownership.jsonl": b"".join(encoded(g.owner) for g in groups),
+                "native-receipts.jsonl": b"".join(g.receipts() for g in groups),
+                **attachments,
+            }
+        )
+
+    def test_independent_native_groups_no_recount_and_private_proofs(self):
+        a, b = Native(), Native("b" * 32)
+        attachments = {g.name: g.zip(g.files()) for g in (a, b)}
+        expected = self.write_groups(a, b, attachments=attachments)
+        self.populate(self.rows)
+        result = sweep_audit.audit(self.file, self.history, native_private=self.private)
+        self.assertEqual(result["native_archives"], 2)
+        self.assertEqual(result["rows_by_source"], {"Native Wi-Fi": 2})
+        self.assertEqual(result["comparison"]["matched_rows"], 2)
+        self.assertTrue(result["comparison"]["same_rows"])
+        self.assertEqual(
+            result["native_evidence"],
+            {
+                "sessions": 2,
+                "checked_archives": 2,
+                "verified_complete": 2,
+                "journal_rows": 2,
+                "matched_rows": 2,
+                "pcap_files": 2,
+                "pcap_records": 4,
+                "timed_channels": 2,
+                "session_states": {"complete": 2},
+                "issues": {},
+            },
+        )
+        for value in (a.sid, a.obs["row"]["addr"], "2412", "20250101", "Hidden fixture", expected):
+            self.assertNotIn(value, json.dumps(result))
+        self.assertEqual(self.private.stat().st_mode & 0o777, 0o600)
+        proofs = [json.loads(line) for line in self.private.read_text().splitlines()]
+        self.assertEqual([r["session"] for r in proofs], [a.sid, b.sid])
+        for proof in proofs:
+            self.assertEqual(proof["archive_sha256"], expected)
+            nested = attachments[proof["member"]]
+            self.assertEqual(proof["sha256"], hashlib.sha256(nested).hexdigest())
+            self.assertEqual(proof["captures"][0]["sha256"], hashlib.sha256(a.pcap).hexdigest())
+            self.assertEqual(proof["captures"][0]["dwell"]["listening_ms"], 60002)
+        with self.assertRaises(FileExistsError):
+            sweep_audit.audit(self.file, native_private=self.private)
+        self.assertEqual(result, sweep_audit.audit(self.file, self.history))
+        self.assertEqual(expected, hashlib.sha256(self.file.read_bytes()).hexdigest())
+
+    def test_incomplete_capture_and_log_only_history_remain_readable(self):
+        for state, label in (
+            ("blocked", "failed"),
+            ("cancelled", "cancelled"),
+            ("interrupted", "interrupted"),
+            ("partial", "partial"),
+            ("insufficient_observations", "empty"),
+            ("Private fault", "unknown"),
+        ):
+            with self.subTest(state=state):
+                group = Native(state=state)
+                self.write_groups(group)
+                result = sweep_audit.audit(self.file)["native_evidence"]
+                self.assertEqual(result["session_states"], {label: 1})
+                self.assertEqual(result["verified_complete"], 0)
+                self.assertEqual(result["matched_rows"], 1)
+                self.assertNotIn("Private fault", json.dumps(result))
+        group = Native()
+        group.obs["row"]["raw_ref"] = "prior/2412.log@12"
+        group.session["profile"] = "quick"
+        files = {"session.json": encoded(group.session), "2412.log": b"legacy"}
+        self.write_groups(group, attachments={group.name: group.zip(files)})
+        proof = sweep_audit.audit(self.file)["native_evidence"]
+        self.assertEqual(proof["issues"]["timing_unavailable"], 1)
+        self.assertEqual(proof["issues"]["no_pcaps"], 1)
+        self.assertEqual(proof["journal_rows"], 1)
+        self.assertEqual(proof["verified_complete"], 0)
+        self.write_groups(group, attachments={})
+        proof = sweep_audit.audit(self.file)["native_evidence"]
+        self.assertEqual(proof["issues"]["missing_archive"], 1)
+        self.assertEqual(proof["checked_archives"], 0)
+
+    def test_receipt_or_reference_conflicts_never_certify(self):
+        for cause in (
+            "count",
+            "sequence",
+            "unindexed",
+            "timing",
+            "short",
+            "recovery",
+            "offset",
+            "bad_fcs",
+            "address",
+            "timestamp",
+            "rssi",
+            "noise_dbm",
+            "missing_channel",
+            "truncated",
+            "empty",
+            "unavailable",
+        ):
+            with self.subTest(cause=cause):
+                g = Native()
+                row = g.obs["row"]
+                if cause == "count":
+                    g.completion["seq"] = 2
+                elif cause == "sequence":
+                    g.obs["k"] = row["key"] = g.sid + "/2"
+                elif cause == "unindexed":
+                    _, pos = beacon_pcap()
+                    g.pcap += g.pcap[pos:]
+                    g.completion["frames"] += 1
+                elif cause == "timing":
+                    g.receipt["channel_plan"] = [dict(g.dwell, listening_ms=65000)]
+                elif cause == "short":
+                    g.dwell["listening_ms"] = 59999
+                elif cause == "recovery":
+                    g.receipt["recovery"] = {"outcome": "unverified"}
+                elif cause in ("offset", "bad_fcs"):
+                    row["raw_ref"] = row["raw_ref"].split("@")[0] + (
+                        "@25" if cause == "offset" else "@24"
+                    )
+                elif cause in ("rssi", "noise_dbm"):
+                    row[cause] += 6
+                elif cause == "address":
+                    row["addr"] = "02:00:5e:00:53:09"
+                elif cause == "timestamp":
+                    row["at"] += 1000
+                    g.obs["t"] = row["at"]
+                elif cause == "missing_channel":
+                    g.session["profile"] = "custom-60-60" + "-0" * 10
+                elif cause == "truncated":
+                    g.pcap += b"x"
+                elif cause == "empty":
+                    g.pcap = g.pcap[:24]
+                    g.obs = None
+                else:
+                    g.receipt["originals"] = "unavailable"
+                self.write_groups(g)
+                proof = sweep_audit.audit(self.file)["native_evidence"]
+                self.assertEqual(proof["verified_complete"], 0)
+                self.assertTrue(proof["issues"])
+                if cause in (
+                    "offset",
+                    "bad_fcs",
+                    "timestamp",
+                    "address",
+                    "rssi",
+                    "noise_dbm",
+                    "empty",
+                ):
+                    self.assertEqual(proof["matched_rows"], 0)
+
+    def test_reject_untrusted_inner_archives_even_with_valid_outer_digest(self):
+        for cause in (
+            "path",
+            "hash",
+            "truncated",
+            "crc",
+            "checksum_omission",
+            "oversize",
+            "duplicate",
+            "wrong_session",
+            "wrong_owner",
+            "wrong_receipt",
+            "unowned",
+            "duplicate_key",
+        ):
+            with self.subTest(cause=cause):
+                g = Native()
+                files = g.files()
+                sums = None
+                if cause == "path":
+                    files["../private"] = b""
+                elif cause == "hash":
+                    sums = checksums(files)
+                    files["2412.beacons.pcap"] += b"x"
+                elif cause == "checksum_omission":
+                    sums = checksums(files).split(b"\n", 1)[1]
+                elif cause == "oversize":
+                    files["session.json"] += b" " * sweep_native.MAX_METADATA
+                elif cause == "wrong_session":
+                    files["session.json"] = encoded(dict(g.session, id="other"))
+                elif cause == "wrong_owner":
+                    g.owner["row"]["source"] = "Bluetooth LE"
+                elif cause == "wrong_receipt":
+                    g.receipt["id"] = "other"
+                elif cause == "unowned":
+                    g.name = "native/foreign.zip"
+                elif cause == "duplicate_key":
+                    files["session.json"] = b'{"id":"foreign",' + files["session.json"][1:]
+                nested = g.zip(files, sums)
+                if cause == "crc":
+                    data = bytearray(nested)
+                    data[data.index(b"PK\x01\x02") + 16] ^= 1
+                    nested = bytes(data)
+                elif cause == "truncated":
+                    nested = nested[:-25]
+                elif cause == "duplicate":
+                    duplicate = io.BytesIO(nested)
+                    with zipfile.ZipFile(duplicate, "a") as z, self.assertWarns(UserWarning):
+                        z.writestr("session.json", files["session.json"])
+                    nested = duplicate.getvalue()
+                self.write_groups(g, attachments={g.name: nested})
+                with self.assertRaises((zipfile.BadZipFile, ValueError)):
+                    sweep_audit.audit(self.file, native_private=self.private)
+                self.assertFalse(self.private.exists())
+
+    def test_archive_limits_and_strict_cli(self):
+        def strict():
+            return subprocess.run(
+                [sys.executable, "-B", sweep_audit.__file__, str(self.file), "--require-native"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.write()
+        self.assertEqual(strict().returncode, 1)
+        g = Native()
+        self.write_groups(g)
+        with patch.object(sweep_native, "MAX_GROUP", 128), self.assertRaises(ValueError):
+            sweep_audit.audit(self.file)
+        ok = strict()
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(json.loads(ok.stdout)["native_evidence"]["verified_complete"], 1)
+        self.write_groups(g, attachments={})
+        self.assertEqual(strict().returncode, 1)
+        self.write_groups(g, attachments={g.name: b"Private corrupted archive"})
+        fail = strict()
+        self.assertEqual(fail.returncode, 1)
+        self.assertEqual(fail.stdout, "")
+        self.assertNotIn(g.sid, fail.stderr)
+        self.assertNotIn("Private", fail.stderr)
