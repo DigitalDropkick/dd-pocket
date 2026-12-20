@@ -67,6 +67,37 @@ For a new rule, update the catalog and Python parser in `tools/pocket_sync/radio
 the Android parser in `android/radio`, the common vectors and the rule source notes together.
 Increment the revision and run the sync tool with `--meshdeck`. A check-only run detects drift.
 
+## Check a saved Sweep
+
+A Sweep ZIP can close before a final batch of native beacons reaches the journal.
+Keep the original archive, including its status and limitations. Compare it to a
+current v1 Pocket history copy before deciding which measurements are missing.
+The command works offline in this checkout. It uses the same public-field decoder
+and original reading signatures as the station.
+
+```sh
+python3 tools/pocket_sync/sweep_audit.py "$SWEEP_ZIP" --history "$PRIVATE/history.sqlite3"
+python3 tools/pocket_sync/sweep_audit.py "$SWEEP_ZIP" --sha256 "$SHA256" --private "$PRIVATE/sweep-facts.jsonl"
+```
+
+* The archive is checked against its member checksums and counts. The optional
+  outer digest should come from a trusted copy. Original native ZIPs are checked
+  as opaque members. No capture contents are opened, extracted or counted twice.
+* Default output gives totals only. Private output is a new owner-only file. Use
+  its archive digest, member, one-based line, session and measurement time to find
+  an original. A missing external receiver is null in both offline readers. A
+  previous projection using the older handset fallback can be compared against
+  the exact same original. Corrections are counted separately.
+* A Sweep v1 archive carries no installation ID. A session needs matching original
+  evidence in exactly one installation. Missing or ambiguous anchors stay unverified.
+  Comparing a collection spanning multiple matched installations fails closed.
+  Counts preserve multiplicity even if two receiver events have identical content.
+* `same_rows` covers the matched journal rows only. A true result can coexist with
+  limitations such as a missing channel receipt or attached native archive. Check
+  `limitations`, `zip_only`, `history_only_by_source` and the last successful
+  private sync. A source imbalance alone cannot establish RF loss or its cause.
+  The tool never imports, repacks, acknowledges or updates either input.
+
 ## First regression
 
 The disposable API 33 application on the new branch showed a proximity model candidate and

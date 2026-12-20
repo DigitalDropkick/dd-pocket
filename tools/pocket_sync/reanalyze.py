@@ -377,6 +377,14 @@ def previous_rows(stream, checksum):
         yield item
 
 
+def receiver(source, raw):
+    """Only name an external receiver when the original explicitly identifies it."""
+    if source in ("USB receiving radio", "LoRa"):
+        value = raw.get("receiver_node")
+        return value if isinstance(value, str) and value.strip() else None
+    return "handset"
+
+
 def ble_delivery(record, raw):
     """Report closed-run delivery quality without modifying the observation counts.
 
@@ -456,7 +464,7 @@ def analyze(path, private=None, expected=None, previous=None):
             )
             prev = next(prior, None)
         ble_only = prev is not None and prev["interpretation"]["v"] == LEGACY_RADIO
-        matches = failures = 0
+        matches = failures = unknown_receivers = corrected_receivers = 0
         ble_receipts = Counter()
         for r in records(z, checks, c):
             if r["kind"] == "removed":
@@ -488,16 +496,26 @@ def analyze(path, private=None, expected=None, previous=None):
                 if embedded and embedded.get("v") in (radio_id.VERSION, LEGACY_RADIO)
                 else None
             )
+            origin = receiver(r["source"], orig) if permitted else None
+            if permitted and origin is None:
+                unknown_receivers += 1
             if prior is not None:
                 old = None
                 # Only radio/1.0 legitimately omits all non-BLE observations.
                 if not ble_only or (r["source"] == radio_id.BLE and category == "advertisement"):
+                    # Older output defaulted missing USB/LoRa receivers to the handset.
+                    # Accept that marker only for this same original and disclose the correction.
+                    legacy_fallback = (
+                        origin is None and prev is not None and prev.get("receiver") == "handset"
+                    )
                     if (
                         prev is None
-                        or prev.get("receiver") != (orig.get("receiver_node") or "handset")
+                        or "receiver" not in prev
+                        or (prev["receiver"] != origin and not legacy_fallback)
                         or any(prev.get(k) != r[k] for k in OBSERVATION_KEYS)
                     ):
                         raise ValueError("Comparison is for a different observation")
+                    corrected_receivers += int(legacy_fallback)
                     old = prev["interpretation"]
                     prev = next(prior, None)
             reason = change(old, facts)
@@ -517,7 +535,7 @@ def analyze(path, private=None, expected=None, previous=None):
                 item = {k: r[k] for k in OBSERVATION_KEYS}
                 item.update(
                     interpretation=facts,
-                    receiver=(orig or {}).get("receiver_node") or "handset",
+                    receiver=origin,
                     journal_sha256=checks["records.jsonl"],
                     change=reason,
                     reasons=radio_id.present(facts)["why"],
@@ -538,6 +556,8 @@ def analyze(path, private=None, expected=None, previous=None):
             parity_matches=matches,
             parity_failures=failures,
             ble_receipts=ble_receipts,
+            unknown_external_receiver_rows=unknown_receivers,
+            corrected_receiver_markers=corrected_receivers,
             **stats,
         )
 

@@ -111,6 +111,35 @@ class TestRadio(unittest.TestCase):
                 for text in ("Private field", raw["addr"]):
                     self.assertNotIn(text, json.dumps(result))
 
+    def test_external_receiver_absence_is_not_a_handset(self):
+        rows = []
+        for n, src in enumerate(("LoRa", "USB receiving radio", "USB receiving radio"), 1):
+            r = dict(record(n), source=src)
+            raw = {"class": "fresh", "src": src}
+            if n == 3:
+                raw["receiver_node"] = "explicit-receiver"
+            if n > 1:
+                r.update(kind="receiver_event", event_type="packet", event_seq=n)
+            r["measurement"] = {"retained_original": raw}
+            rows.append(r)
+        archive(self.z, rows)
+        base = self.root / "receiver"
+        result = reanalyze.analyze(self.z, private=base)
+        self.assertEqual(result["unknown_external_receiver_rows"], 2)
+        old = [json.loads(line) for line in base.read_text().splitlines()]
+        self.assertEqual([r["receiver"] for r in old], [None, None, "explicit-receiver"])
+        self.assertEqual(reanalyze.analyze(self.z, previous=base)["corrected_receiver_markers"], 0)
+        for item in old[:2]:
+            item["receiver"] = "handset"
+        base.write_text("".join(json.dumps(r) + "\n" for r in old))
+        report = reanalyze.analyze(self.z, previous=base)
+        self.assertEqual(report["corrected_receiver_markers"], 2)
+        self.assertEqual(report["changes"], {"unchanged": 3})
+        old[-1]["receiver"] = "handset"
+        base.write_text("".join(json.dumps(r) + "\n" for r in old))
+        with self.assertRaises(ValueError):
+            reanalyze.analyze(self.z, previous=base)
+
     def test_private_and_upgrade(self):
         r = record()
         r["interpretation"] = radio_id.classify(r)

@@ -92,6 +92,10 @@ def original(rec):
     m=rec.get('measurement') or {}
     return m.get('retained_original',m)
 
+def reading_signature(kind, source, event, session, journal, original, removed=None):
+    """Existing v1 identity, independent of export time, derived facts and storage offset."""
+    return sha(packed([kind, source, event, session, journal, original, removed]).encode())
+
 def unpack(rec):
     envelope(rec, private=True)
     inst,seq=rec['record_id'].rsplit('/',1)
@@ -108,7 +112,7 @@ def unpack(rec):
     gps=raw if src=='Handset location provider' else (raw.get('observer_gps') or raw.get('fix') or {})
     lat=number(gps.get('lat')); lon=number(gps.get('lon'))
     if lat is None or lon is None or abs(lat)>90 or abs(lon)>180 or gps.get('mock'): lat=lon=None
-    signature=sha(packed([kind,src,rec.get('event_type'),sid,j,raw,rec.get('removed_record_id')]).encode())
+    signature=reading_signature(kind,src,rec.get('event_type'),sid,j,raw,rec.get('removed_record_id'))
     return (inst,int(seq),src,cat,sid,str(address).upper(),recorded,event,j,number(raw.get('rssi')),
             raw.get('receiver_node') or '',lat,lon,number(gps.get('accuracy_m')),signature)
 
