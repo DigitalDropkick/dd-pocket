@@ -32,6 +32,10 @@ Completed tests seal their source marks and `ended`. Operator corrections append
 
 No schema upgrade is required. Before a rollback, finish the experiment and retain the private export and verified database backup. Older apps can read source marks but may ignore corrections and interpret planned marks as manual. Use a compatible reader for timed evidence. Never overwrite the journal to undo a review.
 
+## Reviewing a saved phase on the station
+
+In a compatible MeshDeck history view, open the same survey and expand a phase. Tap the plot or move the elapsed-second slider. Hide a reference temporarily to reveal an overlapping trace. The readout shows one-second means and sample counts. The full phase summary uses the median of raw readings. With a private history folder selected, `python -m meshdeck.pocket_history --session SESSION --phase-traces` prints the same seconds. A phase can have usable recent samples and still have limited support. Review gaps before drawing any conclusion.
+
 ## Verification
 
 From the Android project directory with the repository's configured Gradle environment, reproduce the unit checks with

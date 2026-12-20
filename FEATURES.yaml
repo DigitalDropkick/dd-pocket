@@ -98,8 +98,8 @@ features:
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Coverage.java", "android/app/src/main/java/com/digitaldropkick/pocket/AppleFields.java", "android/app/src/main/java/com/digitaldropkick/pocket/Isolation.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalComparison.java", "android/app/src/main/java/com/digitaldropkick/pocket/RecordingPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationPlot.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationTimeline.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationTrials.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/IsolationTest.java", "tests/e2e/period_export.py", "tests/e2e/test_history_store.py", "android/app/src/test/java/com/digitaldropkick/pocket/ControlledIsolationTest.java", "tests/e2e/timed_isolation_gui.py"]
     evidence: ["docs/validation/ble-isolation.md", "docs/validation/controlled-isolation.md"]
-    emulator: "partial · API 33 BLE detail and reversible comparison, marker persistence and upgrade."
-    physical: "pending · owner signature, recording acceptance and controlled movement."
+    emulator: "pass · timed 120/60/60 second phases, receiver marker, correction and undo, cold readback, private export and station trace comparison."
+    physical: "partial · owner-signed code 59 recorded BLE and preserved previous tests. Confirmed one-item movement still requires an operator."
     limitations: "Prompts require an open dialog. Signals alone cannot establish identity or range."
     status: "partial"
   - id: "app.launch"
@@ -1283,8 +1283,8 @@ features:
     entry_points: ["Pocket Sweep → Start collection", "Settings → Set seconds per channel", "Live → reading → Enroll exact interface or Add to site baseline", "Saved → View full beacon capture", "Native Wi-Fi → Analyze BSSID history", "Saved → Export complete ZIP", "Settings → Repeat until stopped", "Continue without LoRa"]
     implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/Rotation.java","scripts/dd-pocket-monitor","android/sweep/build.gradle","android/sweep/src/main/AndroidManifest.xml","android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java","android/sweep/src/main/java/com/digitaldropkick/sweep/BeaconActivity.java","android/sweep/src/main/java/com/digitaldropkick/sweep/BeaconCapture.java","android/sweep/src/main/java/com/digitaldropkick/sweep/BeaconFrame.java","android/sweep/src/main/java/com/digitaldropkick/sweep/SignalScope.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java","android/app/src/main/java/com/digitaldropkick/pocket/SweepSaveJob.java","release/sign-sweep-kit.sh", "android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/RotationTest.java", "tests/e2e/sweep_gui.py", "tests/e2e/sweep_beacon_gui.py", "android/sweep/src/test/java/com/digitaldropkick/sweep/BeaconCaptureTest.java", "tests/e2e/test_sweep_backend.py", "android/app/src/test/java/com/digitaldropkick/pocket/SweepTimingTest.java", "tests/e2e/sweep_recovery_gui.py", "android/app/src/test/java/com/digitaldropkick/pocket/WifiPresentationTest.java", "android/sweep/src/test/java/com/digitaldropkick/sweep/SweepLabelTest.java"]
-    emulator: "pass · Android 13, matching and unrelated recovery receipts, 43-minute schedule selection, repeat, stop and save, ZIP digests, cold readback, higher-code rollback, PCAP and journal navigation, recovered originals and checksum rejection."
-    physical: "partial · signed Pocket 51 and Sweep 5 on LE2115. Verified original frame analysis, legacy and recovered records, isolated Termux automatic publication and a 12-file replay. Live save with the new publisher is pending."
+    emulator: "pass · API 33 verified 20, 40 and 60 minute selections, prior-owner preservation, delayed recovery, original readings and private export."
+    physical: "partial · owner-signed Sweep 7 and Pocket 59 passed in-place readback. Repeat rotation, radio coexistence and extended recovery require separate acceptance."
     evidence: ["docs/validation/pocket-sweep.md", "DEVICE.md", "docs/validation/sweep-recovery.md", "docs/validation/sweep-beacons.md", "docs/validation/radio-capture.md", "docs/validation/radio-identification.md"]
     limitations: "Raw frames require retained broadcast beacon PCAPs. A matched signed Pocket owns the hardware; native live rows and originals require the specific read-only reports grant. Relative RSSI and receiver positions cannot establish transmitter range or bearing."
     status: partial
@@ -1296,7 +1296,7 @@ features:
     automated: ["tests/e2e/test_history_store.py", "tests/e2e/test_radio_id.py", "tests/e2e/test_radio_history_writer.py", "tests/e2e/test_history_preview.py", "tests/e2e/radio_parity.py"]
     evidence: ["docs/validation/radio-identification.md", "docs/validation/station-preview.md"]
     emulator: "pass · private full and rolling API 33 archives, duplicate import, empty delta, preview expiry and interrupted sync fixtures."
-    physical: "pending · owner signature and controlled handset validation"
+    physical: "partial · owner-signed OnePlus through private SSH to 705lite staging. Repeated import, preview expiry and both station views checked. Production reader unchanged."
     limitations: "The station preview is operator launched, bounded and separate from history. The authoritative journal may arrive later."
     status: "partial"
   - id: live.broadcast-identification
@@ -1307,7 +1307,7 @@ features:
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/BroadcastFactsTest.java", "tests/e2e/radio_live_gui.py", "tests/e2e/test_radio_id.py", "android/app/src/test/java/com/digitaldropkick/pocket/IdentityProjectionTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/ReplayParity.java", "tests/e2e/radio_parity.py", "android/app/src/test/java/com/digitaldropkick/pocket/DeviceFinderTest.java"]
     evidence: ["docs/validation/radio-identification.md", "docs/validation/radio-rules.md"]
     emulator: "pass · API 33 synthetic BLE advertising, concurrent Live and recorder, Saved after cold launch, shared and private ZIPs, local replay and station API."
-    physical: "pending · owner signature and controlled handset validation"
+    physical: "partial · matched handset measurements were read in staging. Independent confirmation of equipment models remains open."
     limitations: "Classification cannot authenticate the sender. Truncated and earlier metadata-only records provide less evidence."
     status: "partial"
   - id: field.receiver-coverage
@@ -1318,6 +1318,6 @@ features:
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/CaptureReliabilityTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/ReceiverCoverageTest.java", "tests/e2e/sweep_recovery_gui.py", "android/app/src/test/java/com/digitaldropkick/pocket/SweepRecoveryTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/BleOverlapTest.java"]
     evidence: ["docs/validation/radio-capture.md"]
     emulator: "partial · API 35 compilation, JUnit timing and recovery, API 33 recorder and expiry tests."
-    physical: "pending · owner signature and controlled handset validation"
+    physical: "partial · matched stationary BLE display-on and display-off runs verified callbacks, committed data, end notice and delivery overlap reporting on LE2115. RF losses remain unknown."
     limitations: "A scheduled opportunity alone cannot verify RF reception. The controller does not report upstream losses. Native recovery needs an independent management link."
     status: "partial"

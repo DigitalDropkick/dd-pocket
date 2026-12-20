@@ -1,6 +1,6 @@
 # Saved BLE coverage and isolation
 
-RC4.36 code 53 retains schema 13. In Live, temporary readings stay in memory. Recorder health signals are independent from the latest committed sample. A source with no saved sample can still be listening. An independent BLE or managed Wi-Fi run can be extended for up to five minutes at a time before its deadline, to one hour total. A coverage cycle owns its own schedule. Review individual runs under Saved.
+RC4.39 code 59 retains schema 13. See [controlled isolation](controlled-isolation.md) for hands-free cues, actual movement times and independent-trial review. The [delivery receipt](radio-capture.md) explains how older BLE sessions can include overlapping callbacks. In Live, temporary readings stay in memory. Recorder health signals are independent from the latest committed sample. A source with no saved sample can still be listening. An independent BLE or managed Wi-Fi run can be extended for up to five minutes at a time before its deadline, to one hour total. A coverage cycle owns its own schedule. Review individual runs under Saved.
 
 ## One-item experiment
 

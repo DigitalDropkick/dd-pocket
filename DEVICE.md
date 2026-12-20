@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 19 · LE2115, Android 13
+
+The initial owner-signed pair was Pocket RC4.37 code 55 and Sweep 0.3.0 code 5. The code 57 and 7 pair passed signed readback, upgrade and preservation checks. Matched BLE recording revealed one result could reach the two Android subscriptions with slightly different measurement timestamps. Updated Pocket to RC4.39 code 59 with the same signing identity. Sweep remains at 7. Both original install dates, 27 table counts, the installation, export profiles, sync state, reviewed equipment and site references matched the pre-update checks. Consistent backups, private replay and signed rollback files remain outside Git.
+
+The app still uses schema 13. The installed Termux source fingerprint is `6600671d819fab655d33a3316f7d3ec3673e26d19347f9f17263461c31ceb9ab`. The [recovery procedure](docs/ROLLBACK.md) preserves the current journal. Android registration and callback metrics establish limited coverage. Reference equipment and controlled tests are needed to assess physical detection.
+
 ## December 17 · Pocket 51 and Sweep 5 on LE2115
 
 Owner-signed RC4.35 and the matched Termux monitor are installed. The updated publisher verified all 12 retained files in isolation and passed simulated end-of-session publication on the phone. The three saved ZIPs and all 1,639,861 prior rows across 26 tables matched after the update. A new live survey has yet to exercise automatic attachment.

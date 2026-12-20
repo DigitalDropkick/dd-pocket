@@ -1,5 +1,13 @@
 # Owner-controlled backup and rollback
 
+## RC4.39 and Sweep 0.4.0
+
+For an immediate operational fallback, end a recording normally and leave optional balanced scanning and repeat off. Keep any native session under the existing watchdog until it reports recovery. Preserve the original manifests and a fresh verified online SQLite backup with app files and export checkpoints. Check that recorders, the native owner and exports are idle. Verify the USB target, installed packages and signer, recovery manifest, signed APK content and matching Termux fingerprint before proceeding.
+
+The current private Acer kit `DD-Pocket-Radio-ID-RC4.39` contains a signed RC4.37 recovery build at **code 60**. It uses the code 55 product with an increased version code and the same database schema. Code 58 from the earlier kit cannot replace 59. The `DD-Pocket-Radio-ID-RC4.38` kit contains the matching signed Sweep 0.3.0 recovery at **code 8**. For a full return, install the signed Pocket 60 first, then signed Sweep 8 using `adb -s "$VERIFIED_USB" install -r "$SIGNED_APK"` for each. Never select the unsigned inputs. Do not uninstall, clear storage, downgrade or restore an older database over later observations.
+
+Compare both installed APK readbacks and first-install dates, all earlier journal rows, registry, installation, watermarks, sync and baseline references, backend version and managed connectivity. Read a new short recording before continuing. A successor must exceed the installed version codes. The emulator preserved history through the forward-version return. A physical rollback has not been performed. The shared station remains on its existing deployment. Discarding the test results requires no production rollback.
+
 ## RC4.33 USB address fix
 
 Use **Forget** in LoRa survey controls to disable auto-start. The Acer kit `~/Desktop/DD-Pocket-USB-RC4.33` includes an unsigned return to the RC4.31 logic at code 48. Use `./sign.sh recovery` privately, check the backup and install the verified same-signer replacement while idle. Keep the Termux backend and Sweep intact. Never uninstall. Upgrades after recovery must exceed code 48.

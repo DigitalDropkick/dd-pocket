@@ -1,5 +1,15 @@
 # Engineering log
 
+## December 19 · Broadcast identification and delivery checks
+
+A synthetic BLE advertisement identified in Saved lost its evidence in temporary Live on the code 55 tree. The receiving path now projects a bounded public interpretation before it discards temporary payloads. The same vectors exercise Android and Python, including a changed packet on one address, an unrelated beacon, repeated fields, missing bytes and sharing controls. See [packet evidence](validation/radio-identification.md).
+
+Real two-minute OnePlus comparisons on signed code 57 found two Android registrations could deliver the same event with different boot timestamps. Exact database keys and successful writes could not expose that overlap. Code 59 adds bounded, conservative one-to-one checks and counts probable duplicate deliveries separately. Closely spaced ambiguous candidates are retained. Earlier counts remain historical. Registration time alone still overstates effective display-off coverage. See [recording evidence](validation/radio-capture.md).
+
+The upgrade preserved the installed identity, original ordered journal, private saved files, registry and baseline references. Release builds reproduced from an independent source archive. Disposable API 33 upgrades from schema 12 and 13 also retained the synthetic records through a higher-code return to the previous behavior. [Rollback](ROLLBACK.md) remains an owner operation.
+
+A separate 705lite staging copy matched the handset through authenticated read-only sync. A repeated transfer added no readings. Channel timing files supply context for quiet frequencies without creating observations. An isolated Android [timed movement](validation/controlled-isolation.md) export reproduced the same raw medians and elapsed-second means in both historical views. Physical item movement and field verification of a specific model remain separate work.
+
 ## December 19 · RC4.36 code 53 candidate
 
 The [field.ble-isolation workflow](validation/ble-isolation.md) uses existing BLE observations and private receipts. Local build, emulator and staged history checks are separate from pending physical acceptance.

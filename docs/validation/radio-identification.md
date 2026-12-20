@@ -38,6 +38,10 @@ callbacks and a silent interval is inconclusive.
   bad order, duplicate record or conflicting original is an error. A later removal can explain
   a gap. Manual backfill never advances the live sync cursor.
 
+## Interpreting receipt warnings
+
+The offline report's `ble_receipts` section counts final recorder reports inside the export. A successful report can flag probable dual delivery, an earlier build with possible unaccounted overlaps, or one or no delivery path. An unverified report has incomplete or contradictory fields. Period exports may contain observations without a final receipt, or a receipt without its entire run. Neither a missing receipt nor a zero-overlap report establishes complete reception.
+
 ## Commands
 
 Use an owner-only directory outside the checkout. The optional per-record output contains
