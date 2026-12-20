@@ -93,6 +93,14 @@ matched comparison keep the same USB power source, receiver position and broadca
 alternating screen order. Report write counters and latency separately. Do not infer a
 missed packet count from a quiet window or expand the filter list on that basis alone.
 
+On the signed Android 13 handset the powered balanced request improved the number
+of seconds with a saved reading during a short screen-off comparison. The improvement
+persisted on the bonded reference after excluding the first and last ten seconds.
+This was one pair of trials at different times. The setting remains opt-in. For an
+externally powered stationary survey, compare both modes before choosing. Track
+battery and thermal status during the longer run. A larger total alone is inconclusive
+when a receiver supplies bursts or both Android scan registrations deliver a result.
+
 `interval_modes` aligns with `intervals` and records the request for each retained
 registration. `ble_scan_gaps` counts primary failures, coalesced until a new accepted
 reading. A recovered gap marks coverage partial. A transient start failure can retry
