@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 import uuid
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from asset_registry_emulator import wait_for
-from live_radar_emulator import enable_live_ui,launch,pkg,shell,sql
+from live_radar_emulator import enable_live_ui,launch,pkg,selected_site,shell,sql
 
 
 def run():
@@ -34,8 +34,14 @@ def run():
         button('Frozen revisions and notes');assert ui(text='Site profile').wait(timeout=10)
     home();button('Baseline Manager');button('Select site')
     assert ui(text='Select site baseline').wait(timeout=12)
-    for place in ('Home','Car','Brightview'):assert ui(text=place).wait(timeout=8)
-    ui(text='Home').click(timeout=10)
+    chooser=ui(resourceId='android:id/select_dialog_listview')
+    assert chooser.wait(timeout=8)
+    for place in ('Home','Car','Brightview'):assert chooser.child(text=place).wait(timeout=8)
+    ref=int(sql("SELECT id FROM site_reference WHERE site='home' AND origin='canonical'"))
+    chooser.child(text='Home').click(timeout=10)
+    assert chooser.wait_gone(timeout=8)
+    # Wait for SharedPreferences.apply() to reach disk before deliberately killing the app.
+    wait_for(lambda:selected_site()==ref,8)
     details()
     assert ui(description='Site name').get_text()=='Home'
     assert not ui(description='Site name').info['enabled'] and not ui(description='Baseline name').info['enabled']
