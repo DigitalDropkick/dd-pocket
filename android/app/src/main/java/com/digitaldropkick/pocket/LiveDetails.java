@@ -90,10 +90,48 @@ final class LiveDetails {
     }
 
     private static class Data {
-        JSONObject claim, ref, mark;
+        JSONObject claim, display, ref, mark;
         boolean expected;
         SignalReading reading;
         List<WifiFamily.Match> family = Collections.emptyList();
+
+        String rank() {
+            return display != null ? display.optString("confidence")
+                    : mark != null ? "familiar" : "unclassified";
+        }
+
+        String claimTitle() {
+            if (display == null) return "";
+            if ("disputed".equals(rank())) return "Disputed assignment";
+            if ("review".equals(rank())) return "Review changed evidence";
+            return ("verified".equals(rank()) ? "" : "Possible · ") + display.optString("name");
+        }
+    }
+
+    // Keep the stored claim intact for guarded writes. Only the exact frame informs the display.
+    static JSONObject displayClaim(JSONObject row, JSONObject claim, boolean disputed)
+            throws JSONException {
+        if (claim == null) return null;
+        JSONObject display = new JSONObject().put("id", claim.optString("id"));
+        String rank = claim.optString("confidence");
+        if (disputed || "disputed".equals(rank)) return display.put("confidence", "disputed");
+        if ("verified".equals(rank)) {
+            List<String> changes = IdentityReconciliation.differences(
+                    SignalReading.remembered(claim.optString("evidence")), row);
+            if (!changes.isEmpty())
+                return display.put("confidence", "review")
+                        .put("enrollment_change", new JSONArray(changes));
+        }
+        return display.put("confidence", rank).put("name", claim.optString("name"));
+    }
+
+    private static String disputeKey(String protocol, String address, JSONObject claim) {
+        return InventoryBatch.DISPUTE + protocol + "/" + address + "/" + claim.optString("id");
+    }
+
+    private static boolean disputed(SQLiteDatabase db, String protocol, String address,
+                                    JSONObject claim) throws JSONException {
+        return claim != null && InventoryBatch.read(db, disputeKey(protocol, address, claim)) != null;
     }
 
     private Data identity(JSONObject row) throws JSONException {
@@ -102,9 +140,7 @@ final class LiveDetails {
         String p = AssetRegistry.protocol(row.getString("src")),
                 addr = AssetRegistry.address(p, row.getString("addr"));
         data.claim = LiveRegistry.claim(db, p, addr);
-        if (data.claim != null && InventoryBatch.read(db, InventoryBatch.DISPUTE + p + "/" + addr
-                + "/" + data.claim.optString("id")) != null)
-            data.claim.put("confidence", "disputed").put("name", "Disputed assignment · " + data.claim.optString("name"));
+        data.display = displayClaim(row, data.claim, disputed(db, p, addr, data.claim));
         data.mark = LiveRegistry.classification(db, p, addr);
         long id = prefs.getLong("reference", 0);
         for (JSONObject ref : LiveRegistry.references(db))
@@ -115,10 +151,9 @@ final class LiveDetails {
 
     private Data load(JSONObject row) throws JSONException {
         Data data = identity(row);
-        long now = System.currentTimeMillis();
-        data.reading = SignalReading.from(buffer.identityHistory(row), now);
+        data.reading = SignalReading.held(row, buffer.earlierMeasurements(row));
         if ("wifi".equals(AssetRegistry.protocol(row.optString("src"))))
-            data.family = family(row, data.claim, now);
+            data.family = family(row, data);
         return data;
     }
 
@@ -131,14 +166,10 @@ final class LiveDetails {
         read(
                 () -> identity(row),
                 data -> {
-                    String summary =
-                            data.claim == null
-                                    ? ""
-                                    : data.claim.optString("name")
-                                            + " · "
-                                            + data.claim.optString("confidence");
+                    String summary = data.claimTitle();
+                    if ("verified".equals(data.rank())) summary += " · verified";
                     if (data.mark != null)
-                        summary += (summary.isEmpty() ? "" : "\n") + markLabel(data.mark);
+                        summary += (summary.isEmpty() ? "" : "\n") + "Operator mark · " + markLabel(data.mark);
                     if (summary.isEmpty()) summary = "Unclassified";
                     if (data.ref != null)
                         summary +=
@@ -176,12 +207,7 @@ final class LiveDetails {
                                     + address
                                     + "\n"
                                     + AssetRegistry.scope(p, address));
-                    if (data.claim != null)
-                        RegistryForms.text(
-                                body,
-                                data.claim.optString("name")
-                                        + " · "
-                                        + data.claim.optString("confidence"));
+                    if (data.claim != null) RegistryForms.text(body, data.claimTitle());
                     RegistryForms.text(body, "Relationship");
                     Spinner relationship =
                             RegistryForms.options(body, "Relationship", LiveRegistry.RELATIONSHIPS);
@@ -282,8 +308,10 @@ final class LiveDetails {
 
     // Restrict this view to actually measured BSSIDs from recent successful scans.
     // Keep the latest sample and paired scan history per interface, including unnamed networks.
-    private List<WifiFamily.Match> family(JSONObject selected, JSONObject claim, long now)
+    private List<WifiFamily.Match> family(JSONObject selected, Data data)
             throws JSONException {
+        long now = selected.getLong("at");
+        String receiver = SignalHistory.receiver(selected);
         Map<String, JSONObject> latest = new LinkedHashMap<>();
         Map<String, Map<Long, Integer>> levels = new HashMap<>();
         try (Cursor c =
@@ -291,7 +319,7 @@ final class LiveDetails {
                         .rawQuery(
                                 "SELECT row FROM observation WHERE src=? AND"
                                     + " category='platform_update' AND t BETWEEN ? AND ? ORDER BY t"
-                                    + " DESC",
+                                    + " DESC,rowid DESC",
                                 new String[] {
                                     RfEvidence.WIFI,
                                     Long.toString(now - RfEvidence.WINDOW),
@@ -299,28 +327,34 @@ final class LiveDetails {
                                 })) {
             while (c.moveToNext()) {
                 JSONObject e = new JSONObject(c.getString(0));
+                if (!receiver.equals(SignalHistory.receiver(e))) continue;
                 String address = e.getString("addr").toUpperCase(Locale.ROOT);
                 latest.putIfAbsent(address, e);
                 long batch = e.optLong("scan_batch_ms");
-                if (batch > 0)
+                if (batch > 0 && RfEvidence.signal(e.optDouble("rssi")))
                     levels.computeIfAbsent(address, k -> new HashMap<>())
                             .putIfAbsent(batch, e.getInt("rssi"));
             }
         }
         String address = selected.optString("addr").toUpperCase(Locale.ROOT);
-        JSONObject origin = latest.get(address);
+        boolean managed = "platform_update".equals(selected.optString("class"));
+        JSONObject origin = managed ? locatorRow(selected, data.display, data.mark) : latest.get(address);
         if (origin == null) return Collections.emptyList();
+        JSONObject claim = managed || !"verified".equals(data.rank())
+                ? data.display : displayClaim(origin, data.claim, false);
+        SQLiteDatabase db = registry.getReadableDatabase();
         List<WifiFamily.Match> matches = new ArrayList<>();
         for (Map.Entry<String, JSONObject> peer : latest.entrySet()) {
             if (address.equals(peer.getKey())) continue;
-            JSONObject other =
-                    LiveRegistry.claim(registry.getReadableDatabase(), "wifi", peer.getKey());
+            JSONObject other = LiveRegistry.claim(db, "wifi", peer.getKey());
+            JSONObject peerClaim = displayClaim(peer.getValue(), other,
+                    disputed(db, "wifi", peer.getKey(), other));
             WifiFamily.Match m =
                     WifiFamily.compare(
                             origin,
                             peer.getValue(),
                             claim,
-                            other,
+                            peerClaim,
                             WifiFamily.correlated(
                                     levels.getOrDefault(address, Collections.emptyMap()),
                                     levels.getOrDefault(peer.getKey(), Collections.emptyMap())));
@@ -334,6 +368,11 @@ final class LiveDetails {
 
     void show(JSONObject row) {
         selection++;
+        if (WifiRoles.wifi(row) && !WifiRoles.accessPoint(row)) {
+            dismiss();
+            ObservationGuide.show(owner, row);
+            return;
+        }
         read(() -> load(row), data -> render(row, data));
     }
 
@@ -343,6 +382,42 @@ final class LiveDetails {
         btn.setText(text);
         btn.setOnClickListener(v -> work.run());
         box.addView(btn);
+    }
+
+    static JSONObject locatorRow(JSONObject measured, JSONObject display, JSONObject mark)
+            throws JSONException {
+        JSONObject exact = new JSONObject(measured.toString());
+        SignalHistory.clearClaim(exact);
+        exact.remove("enrollment_change");
+        String rank = display == null ? mark == null ? "unclassified" : "familiar"
+                : display.optString("confidence");
+        exact.put("registry_confidence", rank);
+        if ("disputed".equals(rank)) return exact;
+        if ("review".equals(rank))
+            return exact.put("enrollment_change", display.optJSONArray("enrollment_change"));
+        if (display != null)
+            exact.put("asset_name", display.optString("name")).put("asset_id", display.optString("id"));
+        if (mark != null)
+            exact.put("relationship", mark.optString("relationship")).put("label", mark.optString("label"));
+        return exact;
+    }
+
+    private void openCoverage() {
+        dismiss();
+        owner.startActivity(new android.content.Intent(owner, InventoryCoverage.class));
+    }
+
+    static final String REMOVE_CLAIM =
+            "protocol=? AND addr=? AND asset_id=? AND confidence=? AND evidence=?"
+                    + " AND NOT EXISTS (SELECT 1 FROM receipt WHERE name=?)";
+
+    private boolean removeClaim(String p, String addr, JSONObject claim) throws JSONException {
+        int changed = registry.getWritableDatabase().delete(
+                "asset_identity", REMOVE_CLAIM,
+                new String[] {p, addr, claim.getString("id"), claim.getString("confidence"),
+                        claim.getString("evidence"), disputeKey(p, addr, claim)});
+        if (changed != 1) throw new JSONException("Claim changed");
+        return true;
     }
 
     private void render(JSONObject row, Data data) {
@@ -359,18 +434,20 @@ final class LiveDetails {
         if (name.isEmpty() || "BLE advertisement".equals(name)) name = "Name unavailable";
         String title =
                 data.claim != null
-                        ? ("probable".equals(data.claim.optString("confidence"))
-                                        ? "Possible · "
-                                        : "")
-                                + data.claim.optString("name")
+                        ? data.claimTitle()
                         : data.mark != null && !data.mark.optString("label").isEmpty()
                                 ? data.mark.optString("label")
                                 : name;
-        String rank =
-                data.claim != null
-                        ? data.claim.optString("confidence")
-                        : data.mark != null ? "familiar" : "unclassified";
-        RegistryForms.text(body, row.optString("src") + " · " + (row.has("enrollment_change")?"review":rank) + "\n" + addr);
+        String rank = data.rank();
+        String registryStatus = "unclassified".equals(rank) ? "no registry match" : "registry · " + rank;
+        RegistryForms.text(body, row.optString("src") + " · " + registryStatus);
+        if (RadioLabel.applies(measured)) {
+            com.digitaldropkick.radio.BroadcastFacts facts = RadioLabel.facts(measured);
+            RegistryForms.text(body, facts.title() + " · " + facts.level() + " · " + facts.state()
+                    + "\n" + RadioLabel.retention(measured));
+        }
+        RegistryForms.text(body, title);
+        action(body,"Raw observation",()->ObservationGuide.show(owner,measured));
         if (wifi) {
             RegistryForms.text(body, WifiRoles.discoveryDetails(measured));
             action(body, "Analyze BSSID history", () -> SavedResultsActivity.bssid(owner, addr));
@@ -378,11 +455,13 @@ final class LiveDetails {
         if (row.has("review_status") && "unclassified".equals(rank))
             RegistryForms.text(body, row.optString("review_status")
                     + (IdentityReview.isNew(row) ? " · No earlier saved measurement of this exact identity before this visit. An address can rotate." : ""));
-        if (row.has("enrollment_change")) {
-            title = "Review changed evidence · " + title;
+        if ("review".equals(rank)) {
             RegistryForms.text(body, "Saved enrollment conflicts with this observation.");
+            JSONArray changes = data.display.optJSONArray("enrollment_change");
+            for (int i = 0; changes != null && i < changes.length(); i++)
+                RegistryForms.text(body, changes.optString(i));
         }
-        if (data.mark != null) RegistryForms.text(body, markLabel(data.mark));
+        if (data.mark != null) RegistryForms.text(body, "Operator mark · " + markLabel(data.mark));
         long time = measured.optLong("at");
         LinearLayout header = RegistryForms.form(owner);
         TextView address = RegistryForms.text(header, addr);
@@ -393,20 +472,17 @@ final class LiveDetails {
         measurement.setIncludeFontPadding(true);
         List<Double> samples = new ArrayList<>();
         for(JSONObject item:data.reading.history) samples.add(item.optDouble("rssi"));
-        RegistryForms.text(header, (samples.isEmpty()?"No recent samples":
+        RegistryForms.text(header, (samples.isEmpty()?"No measured RSSI":
                 "Median "+Advertisement.median(samples)+" dBm · n="+samples.size())
+                + " · 5 min through selection" + (data.reading.limited ? " · capped" : "")
                 +("ble".equals(p)?" · "+(!measured.has("bonded")?"Bond unknown":measured.optBoolean("bonded")?"Bonded":"No bond reported"):""));
-        action(body,"Raw observation",()->ObservationGuide.show(owner,measured));
         if (RadioLabel.applies(measured)) {
             com.digitaldropkick.radio.BroadcastFacts facts = RadioLabel.facts(measured);
-            RegistryForms.text(body,facts.title()+" · "+facts.level()+" · "+facts.state()
-                    +"\n"+RadioLabel.retention(measured));
-            action(body,"Why this label?",()->RadioLabel.why(owner,measured,data.reading.history));
+            action(body,"Why this label?",()->RadioLabel.why(owner,measured,data.reading.broadcasts));
             action(body,"What would confirm it?",()->new AlertDialog.Builder(owner)
                     .setTitle("Confirm with your own equipment").setMessage(facts.confirm())
                     .setPositiveButton("Done",null).show());
         }
-        RegistryForms.text(body,title);
         String timestamp = DateFormat.getDateTimeInstance().format(new Date(time));
         ageTick =
                 new Runnable() {
@@ -442,8 +518,8 @@ final class LiveDetails {
                     best.level
                             + " · "
                             + data.family.size()
-                            + " related "
-                            + (data.family.size() == 1 ? "interface" : "interfaces"));
+                            + " managed "
+                            + (data.family.size() == 1 ? "candidate" : "candidates"));
         }
         action(
                 body,
@@ -466,14 +542,7 @@ final class LiveDetails {
                 () -> {
                     dismiss();
                     try {
-                        JSONObject exact =
-                                new JSONObject(measured.toString())
-                                        .put(
-                                                "asset_name",
-                                                data.claim == null
-                                                        ? ""
-                                                        : data.claim.optString("name"))
-                                        .put("registry_confidence", rank);
+                        JSONObject exact = locatorRow(measured, data.display, data.mark);
                         locator.accept(exact);
                     } catch (JSONException invalid) {
                         RegistryForms.error(owner, "Measurement unavailable.");
@@ -489,6 +558,8 @@ final class LiveDetails {
                             RegistryForms.chooseExisting(
                                     owner, registry, worker, asset -> assign(row, asset)));
             action(body, "Register as new device", () -> assign(row, null));
+        } else if ("disputed".equals(rank)) {
+            action(body, "Review disputed assignment", this::openCoverage);
         } else {
             action(
                     body,
@@ -502,37 +573,7 @@ final class LiveDetails {
                                             + ". Other interfaces and site expectations stay"
                                             + " saved.",
                                     "Remove association",
-                                    () ->
-                                            save(
-                                                    row,
-                                                    () -> {
-                                                        int changed =
-                                                                registry.getWritableDatabase()
-                                                                        .delete(
-                                                                                "asset_identity",
-                                                                                "protocol=? AND"
-                                                                                    + " addr=? AND"
-                                                                                    + " asset_id=?"
-                                                                                    + " AND confidence=?"
-                                                                                    + " AND evidence=?",
-                                                                                new String[] {
-                                                                                    p,
-                                                                                    addr,
-                                                                                    data.claim
-                                                                                            .getString(
-                                                                                                    "id"),
-                                                                                    data.claim
-                                                                                            .getString(
-                                                                                                    "confidence"),
-                                                                                    data.claim
-                                                                                            .getString(
-                                                                                                    "evidence")
-                                                                                });
-                                                        if (changed != 1)
-                                                            throw new JSONException(
-                                                                    "Claim changed");
-                                                        return true;
-                                                    })));
+                                    () -> save(row, () -> removeClaim(p, addr, data.claim))));
         }
         action(
                 body,
@@ -564,13 +605,16 @@ final class LiveDetails {
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
-        if (!nativeBeacon) proof.append("\nManufacturer clues in recent history · ")
+        if (data.reading.limited)
+            proof.append("\nHistory limited to the latest ").append(SignalReading.LIMIT)
+                    .append(" measurements through selection.");
+        if (!nativeBeacon) proof.append("\nManufacturer clues through selection · ")
                 .append(
                         data.reading.companies.isEmpty()
                                 ? "Unavailable"
                                 : String.join(", ", data.reading.companies));
         if ("ble".equals(p)) {
-            proof.append("\nAdvertised services in recent history · ")
+            proof.append("\nAdvertised services through selection · ")
                     .append(
                             data.reading.services.isEmpty()
                                     ? "Unavailable"
@@ -607,7 +651,7 @@ final class LiveDetails {
                         .append(advertised.length())
                         .append(" (only measured peers appear as family candidates)");
         }
-        if (data.claim != null) {
+        if (data.claim != null && !"disputed".equals(rank) && !"review".equals(rank)) {
             JSONObject evidence = data.claim.optJSONObject("evidence");
             try {
                 if (evidence == null)
@@ -633,14 +677,14 @@ final class LiveDetails {
                 data -> {
                     String p = AssetRegistry.protocol(row.optString("src")),
                             addr = row.optString("addr");
-                    if (data.claim != null
-                            && "disputed".equals(data.claim.optString("confidence"))) {
+                    if ("disputed".equals(data.rank())) {
                         new AlertDialog.Builder(owner)
                                 .setTitle("Disputed assignment")
                                 .setMessage(
                                         "Open Inventory → Asset coverage to review the conflicting"
                                             + " evidence for this address.")
-                                .setPositiveButton("Done", null)
+                                .setPositiveButton("Review", (dialog, which) -> openCoverage())
+                                .setNegativeButton("Cancel", null)
                                 .show();
                         return;
                     }
@@ -866,7 +910,8 @@ final class LiveDetails {
                 "Related interfaces · "
                         + row.optString("addr")
                         + "\n"
-                        + "Each row is a separately measured BSSID. Choose a peer to inspect or"
+                        + "Managed scans in the five minutes through selection. Each row is a"
+                        + " separately measured BSSID. Choose a peer to inspect or"
                         + " assign its exact address.");
         if (data.family.isEmpty())
             RegistryForms.text(

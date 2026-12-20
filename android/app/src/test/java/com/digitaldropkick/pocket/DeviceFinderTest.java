@@ -23,7 +23,8 @@ public class DeviceFinderTest {
     EnvironmentState s = state();
     for (String src : new String[] {RfEvidence.BLE, RfEvidence.WIFI, RfEvidence.NATIVE}) {
       s.measurements.add(
-          row(src, A, 1, src.equals(RfEvidence.BLE) ? "advertisement" : "beacon")
+          row(src, A, 1, src.equals(RfEvidence.BLE) ? "advertisement"
+              : src.equals(RfEvidence.WIFI) ? "platform_update" : "beacon")
               .put("asset_id", "bench")
               .put("asset_name", "Desk")
               .put("registry_confidence", "verified"));
@@ -41,6 +42,25 @@ public class DeviceFinderTest {
     assertFalse(c.personal);
     assertEquals("Possible · Desk", d.cards.get(DeviceRecognition.Group.REVIEW).get(0).title);
     assertEquals(2, new DeviceRecognition(s, "|Bluetooth LE|").identities);
+  }
+
+  @Test
+  public void clientAndMismatchedSourceCannotInheritAnAccessPointClaim() throws Exception {
+    EnvironmentState s = state();
+    for (JSONObject frame : new JSONObject[] {
+        row(RfEvidence.WIFI, A, 1, "beacon"),
+        row(RfEvidence.NATIVE, A, 2, "beacon").put("role", "client_heard"),
+        row(RfEvidence.NATIVE, B, 3, "platform_update")
+    }) {
+      JSONObject label = new JSONObject().put("registry_confidence", "verified")
+          .put("asset_id", "lab").put("asset_name", "Synthetic AP");
+      SessionReplay.annotate(frame, label, null);
+      assertFalse(frame.has("asset_name"));
+      s.measurements.add(frame.put("registry_confidence", "verified")
+          .put("asset_id", "lab").put("asset_name", "Synthetic AP"));
+      assertFalse(RadioLabel.display(frame).contains("Synthetic AP"));
+    }
+    assertTrue(new DeviceRecognition(s, "All").cards.get(DeviceRecognition.Group.VERIFIED).isEmpty());
   }
 
   @Test

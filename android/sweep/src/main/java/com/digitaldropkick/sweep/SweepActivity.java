@@ -97,6 +97,7 @@ public final class SweepActivity extends Activity {
   @Override
   public void onPause() {
     visible = false;
+    requestId++;
     handler.removeCallbacks(tick);
     super.onPause();
   }
@@ -255,6 +256,7 @@ public final class SweepActivity extends Activity {
         () -> {
           try {
             List<JSONObject> live = query(uri("state").build());
+            if (live.isEmpty()) throw new IOException("Pocket status unavailable");
             List<JSONObject> list = Collections.emptyList();
             if (view.equals("Saved")) list = query(uri("history").build());
             if (view.equals("Readings")) {
@@ -277,6 +279,7 @@ public final class SweepActivity extends Activity {
                     poll();
                     return;
                   }
+                  boolean recovering = !canRead;
                   canRead = true;
                   state = live.get(0);
                   points.clear();
@@ -285,7 +288,8 @@ public final class SweepActivity extends Activity {
                   readings.clear();
                   readings.addAll(data);
                   top();
-                  if (page.equals("Live")) liveUpdate();
+                  if (recovering) draw();
+                  else if (page.equals("Live")) liveUpdate();
                   else if (changed || body.getChildCount() == 0 || !populated) draw();
                   handler.postDelayed(tick, page.equals("Live") ? 900 : 2500);
                 });
@@ -294,11 +298,19 @@ public final class SweepActivity extends Activity {
                 () -> {
                   busy = false;
                   if (!visible) return;
+                  if (id != requestId) {
+                    poll();
+                    return;
+                  }
                   canRead = false;
+                  state = new JSONObject();
+                  points.clear();
+                  // Discard stale radar hit targets and buttons, including any held touch.
+                  // Saved pages remain available as historical evidence.
+                  if (page.equals("Live")) draw();
                   status.setText("Pocket recorder unavailable");
                   info.setText(
-                      "Install both owner-signed apps. Pocket RC4.29 provides the shared local"
-                          + " journal.");
+                      "Live readings unavailable. Retrying Pocket’s local connection…");
                   control.setEnabled(false);
                   handler.postDelayed(tick, 3500);
                 });
@@ -323,7 +335,7 @@ public final class SweepActivity extends Activity {
             ? (state.optBoolean("ours") ? "Stop and save" : "Pocket is recording")
             : "Start collection");
     control.setEnabled(canRead && (!state.optBoolean("active") || state.optBoolean("ours")));
-    status.setText(state.optString("status", "Ready"));
+    status.setText(canRead ? state.optString("status", "Ready") : "Waiting for Pocket recorder…");
     heading.setText(
         page.equals("Live")
             ? "Pocket Sweep"
@@ -428,7 +440,7 @@ public final class SweepActivity extends Activity {
         String label =
             e.has("src")
                 ? e.optString("src") + " · " + pointLabel(r) + wifiLine(r)
-                : e.optString("kind");
+                : e.optString("kind") + (r.has("radio_title") ? " · " + pointLabel(r) : "");
         button(
             body,
             when(e.optLong("t"))
@@ -451,8 +463,9 @@ public final class SweepActivity extends Activity {
         if (o.has("rssi")) signals++;
       }
     radar.set(visible);
-    totals.setText(
-        visible.size() + " recent interface identities · " + signals + " with signal strength");
+    totals.setText(canRead
+        ? visible.size() + " recent interface identities · " + signals + " with signal strength"
+        : "Waiting for receiver measurements");
     if (visible.stream().anyMatch(o -> "LoRa".equals(o.optString("src"))))
       totals.append(
           "\n"
@@ -474,7 +487,21 @@ public final class SweepActivity extends Activity {
       JSONObject o = visible.get(i);
       Button b;
       if (i < list.getChildCount()) b = (Button) list.getChildAt(i);
-      else b = button(list, "", () -> {}, false);
+      else {
+        b = button(list, "", () -> {}, false);
+        JSONObject[] touched = new JSONObject[1];
+        b.setOnTouchListener((v, e) -> {
+          if (e.getActionMasked() == MotionEvent.ACTION_DOWN) touched[0] = (JSONObject)v.getTag();
+          if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) touched[0] = null;
+          return false;
+        });
+        b.setOnClickListener(v -> {
+          JSONObject selected = touched[0] == null ? (JSONObject)v.getTag() : touched[0];
+          touched[0] = null;
+          if (selected != null) point(selected);
+        });
+      }
+      b.setTag(o);
       b.setText(
           pointLabel(o) + wifiLine(o)
               + "\n"
@@ -486,9 +513,8 @@ public final class SweepActivity extends Activity {
               + ("LoRa".equals(o.optString("src"))
                   ? " · receiving link · " + o.optString("path", "unknown path")
                   : "")
-              + (wifi(o) ? "\n" + liveEvidence(o) : ""));
-      b.setMaxLines(wifi(o) ? Integer.MAX_VALUE : 3);
-      b.setOnClickListener(v -> point(o));
+              + "\n" + liveEvidence(o));
+      b.setMaxLines(Integer.MAX_VALUE);
     }
   }
 
@@ -528,7 +554,7 @@ public final class SweepActivity extends Activity {
     long measured = row.optLong("at"), age = System.currentTimeMillis() - measured;
     String time = measured > 0 && age >= 0 ? age / 1000 + " s ago" : "Time unavailable";
     String median = row.has("window_median") ? " · median " + row.optDouble("window_median")
-        + " dBm" : "";
+        + " dBm" + (row.has("window_rssi_samples") ? " · n=" + row.optInt("window_rssi_samples") : "") : "";
     return saved + " · " + time + median + (row.has("window_samples")
         ? " · " + row.optInt("window_samples") + " rows" : "");
   }
@@ -542,7 +568,7 @@ public final class SweepActivity extends Activity {
 
   // Match Pocket's DeviceRecognition.assetLabel even for older same-signer providers.
   static String assetLabel(String name, String rank, boolean changed) {
-    if (name == null || changed || "disputed".equals(rank)) return "";
+    if (name == null || changed || "disputed".equals(rank) || "review".equals(rank)) return "";
     name = name.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim();
     if (name.isEmpty()) return "";
     if (name.length() > 120) name = name.substring(0, 120).trim();
@@ -550,11 +576,14 @@ public final class SweepActivity extends Activity {
   }
 
   private String pointLabel(JSONObject o) {
-    if (wifi(o) && !o.optBoolean("wifi_ap",true)) return "Wi-Fi transmitter · AP role unverified";
+    if (wifi(o) && !o.optBoolean("wifi_ap",true))
+      return o.optString("radio_title","Wi-Fi transmitter · AP role unverified");
     String asset = assetLabel(o.isNull("asset_name") ? "" : o.optString("asset_name"),
         o.optString("registry_confidence"), o.has("enrollment_change"));
     if (!asset.isEmpty()) return asset;
-    if (!o.optString("label").isEmpty()) return o.optString("label");
+    if (!o.has("enrollment_change") && !"disputed".equals(o.optString("registry_confidence"))
+        && !"review".equals(o.optString("registry_confidence")) && !o.optString("label").isEmpty())
+      return o.optString("label");
     if (!o.optString("radio_title").isEmpty()) return o.optString("radio_title");
     if (!o.optString("wifi_network").isEmpty()) return o.optString("wifi_network");
     if (broadcast(o)) return com.digitaldropkick.radio.BroadcastFacts.from(o).title();
@@ -583,29 +612,38 @@ public final class SweepActivity extends Activity {
         || "Bluetooth LE".equals(o.optString("src")) && "advertisement".equals(o.optString("class"));
   }
 
-  private String interpretation(JSONObject o) {
-    if (!broadcast(o)) return "";
+  private com.digitaldropkick.radio.BroadcastFacts facts(JSONObject o) {
     com.digitaldropkick.radio.BroadcastFacts facts =
         com.digitaldropkick.radio.BroadcastFacts.projection(o.optJSONObject("interpretation"));
-    if (facts == null) facts = com.digitaldropkick.radio.BroadcastFacts.from(o);
+    return facts != null ? facts : com.digitaldropkick.radio.BroadcastFacts.from(o);
+  }
+
+  private String interpretation(JSONObject o) {
+    if (!broadcast(o)) return "";
+    com.digitaldropkick.radio.BroadcastFacts facts = facts(o);
     return "\nWhy this label?\n"+facts.explain()+"\nWhat would confirm it?\n"+facts.confirm()
         +("Bluetooth LE".equals(o.optString("src"))
             ? "\nThe same address can advertise several formats." : "");
   }
 
   private void point(JSONObject o) {
+    if (!canRead) return;
     boolean wifi = wifi(o), ap = wifi && o.optBoolean("wifi_ap", true);
-    String point = o.optString("src") + " · " + o.optString("addr") + "\n" + when(o.optLong("at"));
+    String point = o.optString("src") + " · " + o.optString("addr") + "\n" + when(o.optLong("at"))
+        + (o.has("rssi") ? " · " + o.optInt("rssi") + " dBm" : "") + "\n" + liveEvidence(o);
     if (o.has("saved_frame") && !o.optBoolean("saved_frame")) {
       alert(pointLabel(o), "Temporary · no saved copy confirmed\n" + point
           + wifiEvidence(o) + interpretation(o));
       return;
     }
     Map<String, Runnable> actions = new LinkedHashMap<>();
-    actions.put(point, () -> action("fields", o));
+    actions.put("Raw observation", () -> action("raw", o));
     if (wifi) actions.put("Wi-Fi evidence",
         () -> alert(pointLabel(o), liveEvidence(o) + wifiEvidence(o)));
-    if (broadcast(o)) actions.put("Why this label?", () -> alert(pointLabel(o), interpretation(o)));
+    if (broadcast(o)) {
+      actions.put("Why this label?", () -> alert(pointLabel(o), point + "\n" + facts(o).explain()));
+      actions.put("What would confirm it?", () -> alert(pointLabel(o), facts(o).confirm()));
+    }
     actions.put("All readings for this transmitter",
         () -> change("Readings", o.optString("src"), "", o.optString("addr")));
     actions.put("Explain the original fields", () -> action("fields", o));
@@ -615,7 +653,11 @@ public final class SweepActivity extends Activity {
     }
     if (ap) actions.put("Analyze BSSID history", () -> analyze(o, ""));
     String[] choices = actions.keySet().toArray(new String[0]);
-    new AlertDialog.Builder(this).setTitle(pointLabel(o))
+    TextView heading = new TextView(this);
+    heading.setText(pointLabel(o) + "\n" + point);
+    heading.setTextIsSelectable(true);
+    heading.setPadding(px(16), px(12), px(16), px(4));
+    new AlertDialog.Builder(this).setCustomTitle(heading)
         .setItems(choices, (d, n) -> actions.get(choices[n]).run()).show();
   }
 

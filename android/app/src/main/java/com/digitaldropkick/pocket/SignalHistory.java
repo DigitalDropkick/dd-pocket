@@ -183,17 +183,29 @@ final class SignalHistory {
     }
   }
 
+  // Called on UI copies only. A private operator label must never mask a conflict in a radar label.
+  static void clearClaim(JSONObject row) {
+    for (String field : new String[] {"asset_name", "asset_id", "known_hostname",
+        "relationship", "label", "host_candidates"}) row.remove(field);
+  }
+
   Frame snapshot(long now, EnvironmentState state) throws JSONException {
     prune(now);
     List<Lane> out = new ArrayList<>();
+    // Registry membership shares a BSSID. Advertised evidence belongs to one measured frame.
+    Map<String, JSONObject> measurements = new HashMap<>();
+    if (state != null)
+      for (JSONObject e : state.measurements) measurements.put(key(e), e);
     for (Track tr : tracks.values()) {
       if (tr.bins.isEmpty()
           || tr.last.optLong("at") <= now - KEEP
           || !RfEvidence.recent(tr.last.optLong("at"), now, KEEP)) continue;
       JSONObject row = new JSONObject(tr.last.toString());
       if (state != null) {
-        JSONObject evidence = state.current.get(tr.identity);
-        if (evidence != null)
+        JSONObject evidence = measurements.get(tr.key);
+        if (evidence != null
+            && evidence.optLong("at") == row.optLong("at")
+            && evidence.optString("key").equals(row.optString("key")))
           for (String f :
               new String[] {
                 "asset_id",
@@ -205,6 +217,9 @@ final class SignalHistory {
                 "site_expected",
                 "review_status"
               }) if (evidence.has(f)) row.put(f, evidence.get(f));
+        String rank = row.optString("registry_confidence");
+        if (row.has("enrollment_change") || "review".equals(rank) || "disputed".equals(rank))
+          clearClaim(row);
       }
       double[][] pts = new double[tr.bins.size()][];
       int n = 0;

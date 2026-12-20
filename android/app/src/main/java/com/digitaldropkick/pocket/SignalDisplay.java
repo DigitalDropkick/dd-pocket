@@ -39,19 +39,20 @@ final class SignalDisplay {
     final SignalHistory.Reading reading;
     final Group group;
     final boolean personal, familiar, known, delta;
+    private String frameLabel;
 
     Entry(SignalHistory.Reading r, SignalSite site) {
       reading = r;
       JSONObject row = r.lane.row;
+      String rank = row.optString("registry_confidence");
       boolean verified =
-          !row.has("enrollment_change") && "verified".equals(row.optString("registry_confidence"))
-              && !row.optString("asset_id").isEmpty();
+          !contested(row) && "verified".equals(rank) && !row.optString("asset_id").isEmpty();
       personal =
           verified
               && ("My device".equals(row.optString("relationship"))
                   || site != null && site.owned.contains(r.lane.id));
       familiar =
-          !"disputed".equals(row.optString("registry_confidence"))
+          !contested(row)
               && (row.has("relationship")
                   || "familiar".equals(row.optString("registry_confidence"))
                   || site != null && site.familiar.contains(r.lane.id));
@@ -67,22 +68,37 @@ final class SignalDisplay {
       else group = Group.UNKNOWN;
     }
 
+    private static boolean contested(JSONObject row) {
+      return RadioLabel.contested(row);
+    }
+
     String label() {
+      // Sorting can compare a row many times. Decode once per frame, never per address.
+      if (frameLabel == null) frameLabel = measuredLabel();
+      return frameLabel;
+    }
+
+    private String measuredLabel() {
       JSONObject e = reading.lane.row;
-            String asset = DeviceRecognition.assetLabel(e);
-            if (!asset.isEmpty()) return asset;
-            if (!e.optString("label").isEmpty()) return e.optString("label");
-            if (RadioLabel.applies(e)) return RadioLabel.title(e);
-            for (String f : new String[] {"name", "ssid"})
-                if (!e.optString(f).trim().isEmpty()) return e.optString(f);
+      if (!contested(e)) {
+        String asset = DeviceRecognition.assetLabel(e);
+        if (!asset.isEmpty()) return asset;
+        if (!e.optString("label").isEmpty()) return e.optString("label");
+      }
+      if (RadioLabel.applies(e)) return RadioLabel.title(e);
+      for (String f : new String[] {"name", "ssid"})
+        if (!e.optString(f).trim().isEmpty()) return e.optString(f);
       return e.optString("addr");
     }
 
     String caption() {
-            String rank = reading.lane.row.optString("registry_confidence");
-            if (rank.equals("probable") || rank.equals("disputed"))
-                return (reading.fresh ? "" : "Earlier · ")
-                        + (rank.equals("probable") ? "Probable match" : "Disputed match");
+      JSONObject row = reading.lane.row;
+      String rank = row.optString("registry_confidence");
+      String prefix = reading.fresh ? "" : "Earlier · ";
+      if (WifiRoles.wifi(row) && !WifiRoles.accessPoint(row)) return prefix + WifiRoles.kind(row);
+      if (rank.equals("disputed")) return prefix + "Disputed match";
+      if (contested(row)) return prefix + "Changed evidence";
+      if (rank.equals("probable")) return prefix + "Probable match";
       return group == Group.UNKNOWN && known ? "Registered" : group.label;
     }
 
@@ -148,6 +164,7 @@ final class SignalDisplay {
         if (e.delta) changes.add(lane.id);
       } else earlier.add(lane.id);
       String conf = lane.row.optString("registry_confidence", "unclassified");
+      if ("verified".equals(conf) && lane.row.has("enrollment_change")) conf = "review";
       boolean matches =
           "All".equals(rank)
               || rank.equals(conf)

@@ -165,11 +165,8 @@ final class DeviceIdPane extends LinearLayout {
             ? (error == null || error.isEmpty()
                 ? "Waiting for a complete receiver update…"
                 : "Receiver update unavailable · " + error)
-            : data.identities
-                + " current radio "
-                + (data.identities == 1 ? "identity" : "identities")
-                + " · "
-                + stamp
+            : data.broadcastCounts()
+                + "\nUpdated " + stamp
                 + (data.site.isEmpty() ? "" : " · " + data.site));
     drawCards();
   }
@@ -262,15 +259,41 @@ final class DeviceIdPane extends LinearLayout {
       metadata = ui.info(this, "");
       LinearLayout actions = ui.row();
       addView(actions);
-      primary =
-          ui.action(
-              "",
-              true,
-              () -> pick(card, card.group == DeviceRecognition.Group.VERIFIED ? find : compare));
+      primary = cardAction("", true, c ->
+          pick(c, c.group == DeviceRecognition.Group.VERIFIED ? find : compare));
       actions.addView(primary, new LayoutParams(0, -2, 1));
       actions.addView(
-          ui.action("Evidence", false, () -> pick(card, DeviceIdPane.this::evidence)),
+          cardAction("Evidence", false, c -> pick(c, DeviceIdPane.this::evidence)),
           new LayoutParams(0, -2, 1));
+    }
+
+    private Button cardAction(String title, boolean main, Consumer<DeviceRecognition.Card> action) {
+      // Slots are reused as priorities change. Hold a pressed card through the click.
+      // Keyboard and accessibility clicks still use the currently displayed card.
+      DeviceRecognition.Card[] held = new DeviceRecognition.Card[1];
+      Runnable clear = () -> held[0] = null;
+      Button button = ui.action(title, main, () -> {
+        DeviceRecognition.Card selected = held[0] == null ? card : held[0];
+        clear.run();
+        if (selected != null) action.accept(selected);
+      });
+      button.setOnTouchListener((view, event) -> {
+        switch (event.getActionMasked()) {
+          case MotionEvent.ACTION_DOWN:
+            view.removeCallbacks(clear);
+            held[0] = card;
+            break;
+          case MotionEvent.ACTION_CANCEL:
+            clear.run();
+            break;
+          case MotionEvent.ACTION_UP:
+            // A drag outside the button may end without a click.
+            view.postDelayed(clear, ViewConfiguration.getPressedStateDuration());
+            break;
+        }
+        return false;
+      });
+      return button;
     }
 
     void bind(DeviceRecognition.Card c) {
@@ -283,7 +306,8 @@ final class DeviceIdPane extends LinearLayout {
       double dbm = row.optDouble("rssi");
       String value = RfEvidence.signal(src, dbm) ? Math.round(dbm) + " dBm" : "RSSI unavailable";
       String age = (Math.max(0, data.at - row.optLong("at")) / 1000) + " s ago";
-      reading.setText(DeviceRecognition.shortSource(src) + " · " + value + " · " + age);
+      reading.setText(DeviceRecognition.shortSource(src) + " · " + value + " · " + age
+          + RadioLabel.sampleInfo(row));
       List<double[]> series =
           state.histories.get(src + "|" + row.optString("addr").toUpperCase(Locale.ROOT));
       chart.bind(series, c.group.ink, src);
@@ -322,11 +346,14 @@ final class DeviceIdPane extends LinearLayout {
             IdentityReconciliation.History h = IdentityReconciliation.history(db, row, expected);
             StringBuilder text =
                 new StringBuilder(row.optString("src")).append(" · ").append(addr).append("\n");
-            if (claim != null)
-              text.append(claim.optString("name"))
-                  .append(" · ")
-                  .append(row.optString("registry_confidence"))
-                  .append("\n");
+            if (claim != null) {
+              boolean disputed = InventoryBatch.read(db, InventoryBatch.DISPUTE + role + "/"
+                  + addr.toUpperCase(Locale.ROOT) + "/" + claim.optString("id")) != null;
+              String name = ShareableExport.reviewedName(row, claim, disputed);
+              if (name.isEmpty()) text.append("Registry match unconfirmed · review evidence\n");
+              else text.append(name).append(" · verified registry match\n");
+            }
+            text.append(RadioLabel.details(row));
             org.json.JSONArray hosts = row.optJSONArray("host_candidates");
             for (int i = 0; hosts != null && i < hosts.length(); i++) {
               JSONObject candidate = hosts.getJSONObject(i);

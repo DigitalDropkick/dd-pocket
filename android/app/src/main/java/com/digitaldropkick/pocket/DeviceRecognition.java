@@ -50,7 +50,7 @@ final class DeviceRecognition {
         return "Marked familiar"
             + (text(r, "relationship").isEmpty() ? "" : " · " + text(r, "relationship"));
       return switch (priority) {
-        case 0 -> "Disputed registry assignment";
+        case 0 -> "Registry assignment needs review";
         case 1 -> "Probable registry match";
         case 2 ->
             r.has("host_candidates")
@@ -70,7 +70,18 @@ final class DeviceRecognition {
   final Map<String, Integer> publicClues = new TreeMap<>();
   final long at;
   final String site;
-  int identities;
+  int identities, latestRows, withoutClassification;
+  final Set<String> formats = new HashSet<>();
+  final Set<String> types = new HashSet<>();
+  final Set<String> models = new HashSet<>();
+
+  String broadcastCounts() {
+    return latestRows + " latest readings · " + identities + " exact radio identities"
+        + "\nDistinct clues · " + formats.size() + " formats or services · " + types.size()
+        + " advertised types · " + models.size() + " model candidates"
+        + "\n" + cards.get(Group.VERIFIED).size() + " verified equipment records · "
+        + withoutClassification + " readings without classification";
+  }
 
   DeviceRecognition(EnvironmentState state, String enabled) {
     at = state.generated;
@@ -83,6 +94,7 @@ final class DeviceRecognition {
       if (addr.isEmpty()
           || AssetRegistry.protocol(src).isEmpty()
           || !RfEvidence.localRf(row)
+          || WifiRoles.wifi(row) && !WifiRoles.accessPoint(row)
           || "dwell".equals(row.optString("class"))
           || row.optBoolean("via_mqtt")
           || !RfEvidence.recent(row.optLong("at"), at, RfEvidence.freshFor(src))
@@ -91,14 +103,20 @@ final class DeviceRecognition {
       String identity = ObservationWindow.identity(row);
       // EnvironmentState supplies one latest measurement for each source and exact radio identity.
       if (!lanes.add(src + "\n" + identity)) continue;
+      latestRows++;
+      com.digitaldropkick.radio.BroadcastFacts facts = RadioLabel.facts(row);
+      formats.addAll(facts.labelsAt("format", "protocol", "service"));
+      types.addAll(facts.labelsAt("claimed type"));
+      models.addAll(facts.labelsAt("model candidate"));
+      if ("unknown".equals(facts.level())) withoutClassification++;
       if (heard.add(identity)) {
         String clue = IdentityReconciliation.publicGroup(row);
         if (!clue.isEmpty()) publicClues.merge(clue, 1, Integer::sum);
       }
       String rank = text(row, "registry_confidence"), asset = text(row, "asset_id");
-      boolean conflict = row.has("enrollment_change");
+      boolean conflict = RadioLabel.contested(row);
       boolean verified = rank.equals("verified") && !asset.isEmpty() && !conflict;
-      boolean tentative = conflict || rank.equals("disputed") || rank.equals("probable");
+      boolean tentative = conflict || rank.equals("probable");
       SignalSite reference = state.signalSite;
       boolean marked =
           rank.equals("familiar")
@@ -124,7 +142,7 @@ final class DeviceRecognition {
       card.priority =
           Math.min(
               card.priority,
-              conflict || rank.equals("disputed")
+              conflict
                   ? 0
                   : rank.equals("probable")
                       ? 1
@@ -164,12 +182,14 @@ final class DeviceRecognition {
 
   static String assetLabel(JSONObject row) {
     String name = text(row, "asset_name"), rank = text(row, "registry_confidence");
-    if (name.isEmpty() || rank.equals("disputed") || row.has("enrollment_change")) return "";
+    if (name.isEmpty() || RadioLabel.contested(row)) return "";
     return rank.equals("verified") ? name : "Possible · " + name;
   }
 
   static String title(JSONObject row, Group group) {
     String name = text(row, "asset_name"), rank = text(row, "registry_confidence");
+    if (RadioLabel.contested(row))
+      return "Review · " + (RadioLabel.applies(row) ? RadioLabel.title(row) : shortSource(text(row, "src")));
     if ((group == Group.VERIFIED || rank.equals("probable")) && !name.isEmpty())
       return rank.equals("probable") ? "Possible · " + name : name;
     JSONArray matches = row.optJSONArray("host_candidates");
@@ -178,7 +198,6 @@ final class DeviceRecognition {
         && group == Group.REVIEW
         && matches.optJSONObject(0) != null)
       return "Possible · " + text(matches.optJSONObject(0), "name");
-    if (row.has("enrollment_change") && !name.isEmpty()) return "Review · " + name;
     if (group == Group.FAMILIAR && !text(row, "label").isEmpty()) return text(row, "label");
     String src = text(row, "src"), advertised = text(row, "name");
     if ((src.equals(RfEvidence.WIFI) || src.equals(RfEvidence.NATIVE)) && row.has("ssid_state"))

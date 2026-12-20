@@ -128,6 +128,12 @@ final class WifiFamily {
         }
     }
 
+    private static boolean contested(JSONObject claim) {
+        if (claim == null) return false;
+        String rank = claim.optString("confidence");
+        return rank.equals("disputed") || rank.equals("review") || claim.has("enrollment_change");
+    }
+
     static Match compare(
             JSONObject a, JSONObject b, JSONObject first, JSONObject second, int correlations) {
         String aa = a.optString("addr"), ba = b.optString("addr");
@@ -136,9 +142,14 @@ final class WifiFamily {
         boolean sameAsset =
                 first != null
                         && second != null
+                        && !first.optString("id").isEmpty()
                         && first.optString("id").equals(second.optString("id"));
+        boolean contested =
+                contested(first) || contested(second)
+                        || a.has("enrollment_change") || b.has("enrollment_change");
+        boolean registryLink = sameAsset && !contested;
         boolean confirmed =
-                sameAsset
+                registryLink
                         && "verified".equals(first.optString("confidence"))
                         && "verified".equals(second.optString("confidence"));
         boolean advertised = containsProfile(a, ba) || containsProfile(b, aa);
@@ -156,9 +167,9 @@ final class WifiFamily {
             int shift = 8 * (Long.numberOfTrailingZeros(baseDelta) / 8);
             oneIndexOctet = (baseDelta & ~(255L << shift)) == 0;
         }
-        if (!sameAsset && !advertised && !near && !indexVariant && !oneIndexOctet) return null;
+        if (!registryLink && !advertised && !near && !indexVariant && !oneIndexOctet) return null;
         List<String> clues = new ArrayList<>();
-        if (sameAsset)
+        if (registryLink)
             clues.add(
                     "Registry · "
                             + first.optString("name")
@@ -207,7 +218,7 @@ final class WifiFamily {
             clues.add("RSSI moved together across " + correlations + " paired scans");
             support += 2;
         }
-        if (!advertised && !sameAsset && support < 1) {
+        if (!advertised && !registryLink && support < 1) {
             if (diff != ul && !near && !indexVariant) return null;
             clues.add("Address pattern only. Independent corroboration unavailable.");
         }
@@ -217,9 +228,11 @@ final class WifiFamily {
             clues.add(
                     "Registry assigns these interfaces to different assets. Review the evidence.");
         }
-        if (!cochannel && !sameAsset) clues.add("Different measured frequencies");
+        if (contested)
+            clues.add("A registry assignment is disputed or its advertised evidence changed.");
+        if (!cochannel && !registryLink) clues.add("Different measured frequencies");
         String level =
-                conflict
+                conflict || contested
                         ? "Conflicting evidence"
                         : confirmed
                                 ? "Registry confirmed"
@@ -232,6 +245,6 @@ final class WifiFamily {
                 b,
                 level,
                 clues,
-                confirmed ? 4 : advertised ? 3 : support >= 3 && cochannel ? 2 : 1);
+                conflict || contested ? 0 : confirmed ? 4 : advertised ? 3 : support >= 3 && cochannel ? 2 : 1);
     }
 }

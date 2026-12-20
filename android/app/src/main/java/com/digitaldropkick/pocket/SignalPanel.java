@@ -402,6 +402,7 @@ final class SignalPanel extends LinearLayout {
               + " · "
               + pattern
               + " · "
+              + "smoothed "
               + Math.round(r.level)
               + " dBm · "
               + r.count

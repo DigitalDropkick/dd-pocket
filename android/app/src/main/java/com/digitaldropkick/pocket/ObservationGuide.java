@@ -143,11 +143,14 @@ final class ObservationGuide {
         });
         render.run(); body.setFocusableInTouchMode(true); body.requestFocus();
         new AlertDialog.Builder(a).setTitle("Reading field guide").setView(RegistryForms.scroll(a,body))
-                .setNeutralButton("Original JSON",(d,w)->{
-                    TextView raw=new TextView(a); raw.setTypeface(Typeface.MONOSPACE); raw.setTextIsSelectable(true);
-                    try {raw.setText(row.toString(2));}catch(JSONException invalid){raw.setText(row.toString());}
-                    ScrollView scroll=new ScrollView(a); scroll.addView(raw);
-                    new AlertDialog.Builder(a).setTitle("Original JSON").setView(scroll).setPositiveButton("Done",(dialog,which)->done.run()).setOnCancelListener(dialog->done.run()).show();
-                }).setPositiveButton("Done",(dialog,which)->done.run()).setOnCancelListener(dialog->done.run()).show();
+                .setNeutralButton("Original JSON",(d,w)->original(a,row,done))
+                .setPositiveButton("Done",(dialog,which)->done.run()).setOnCancelListener(dialog->done.run()).show();
+    }
+
+    static void original(Activity a, JSONObject row, Runnable done) {
+        TextView raw=new TextView(a); raw.setTypeface(Typeface.MONOSPACE); raw.setTextIsSelectable(true);
+        try {raw.setText(row.toString(2));}catch(JSONException invalid){raw.setText(row.toString());}
+        ScrollView scroll=new ScrollView(a); scroll.addView(raw);
+        new AlertDialog.Builder(a).setTitle("Original JSON").setView(scroll).setPositiveButton("Done",(dialog,which)->done.run()).setOnCancelListener(dialog->done.run()).show();
     }
 }

@@ -42,24 +42,34 @@ final class SessionReplay {
   private final SignalHistory playback = new SignalHistory();
   private long loadedThrough = Long.MIN_VALUE;
   private final Map<String, JSONObject> labels = new HashMap<>();
+  private final Map<String, JSONObject> profiles = new HashMap<>();
   private boolean labelsLoaded;
 
   private void loadLabels() throws JSONException {
     if (labelsLoaded) return;
+    labels.clear();
+    profiles.clear();
     try (Cursor c =
         db.getReadableDatabase()
             .rawQuery(
-                "SELECT i.protocol,i.addr,a.name,i.confidence,a.id FROM asset_identity i JOIN asset"
+                "SELECT i.protocol,i.addr,a.name,CASE WHEN d.name IS NULL THEN i.confidence"
+                    + " ELSE 'disputed' END,a.id,i.evidence FROM asset_identity i JOIN asset"
                     + " a ON a.id=i.asset_id LEFT JOIN receipt d ON"
-                    + " d.name=?||i.protocol||'/'||i.addr||'/'||i.asset_id WHERE d.name IS NULL",
+                    + " d.name=?||i.protocol||'/'||i.addr||'/'||i.asset_id",
                 new String[] {InventoryBatch.DISPUTE})) {
-      while (c.moveToNext())
+      while (c.moveToNext()) {
+        String id = c.getString(0) + "|" + c.getString(1);
+        if ("verified".equals(c.getString(3))) {
+          JSONObject profile = SignalReading.remembered(c.getString(5));
+          if (profile != null) profiles.put(id, profile);
+        }
         labels.put(
-            c.getString(0) + "|" + c.getString(1),
+            id,
             new JSONObject()
                 .put("asset_name", c.getString(2))
                 .put("registry_confidence", c.getString(3))
                 .put("asset_id", c.getString(4)));
+      }
     }
     try (Cursor c =
         db.getReadableDatabase()
@@ -71,6 +81,43 @@ final class SessionReplay {
             .put("label", c.getString(3));
     }
     labelsLoaded = true;
+  }
+
+  // Apply today's registry to a fresh display copy. This never changes the journal or the track.
+  static void annotate(JSONObject row, JSONObject metadata, JSONObject profile) throws JSONException {
+    if (metadata == null) return;
+    SignalHistory.clearClaim(row);
+    row.remove("enrollment_change");
+    if (WifiRoles.wifi(row) && !WifiRoles.accessPoint(row)) {
+      row.remove("registry_confidence");
+      return;
+    }
+    String rank = metadata.optString("registry_confidence", "familiar");
+    if ("disputed".equals(rank)) {
+      row.put("registry_confidence", rank);
+      return;
+    }
+    List<String> changes = IdentityReconciliation.differences(profile, row);
+    if (!changes.isEmpty()) {
+      row.put("enrollment_change", new JSONArray(changes)).put("registry_confidence", "review");
+      return;
+    }
+    row.put("registry_confidence", rank);
+    for (String field : new String[] {"asset_id", "asset_name", "relationship", "label"})
+      if (metadata.has(field)) row.put(field, metadata.get(field));
+  }
+
+  static String registryContext(JSONObject lane) {
+    if (!lane.has("registry_confidence")) return "";
+    String label = DeviceRecognition.assetLabel(lane);
+    if ("familiar".equals(lane.optString("registry_confidence"))) label = lane.optString("label");
+    StringBuilder context = new StringBuilder("Registry at replay open · ")
+        .append(SignalReading.evidence(lane));
+    if (!label.isEmpty()) context.append(" · ").append(label);
+    JSONArray changes = lane.optJSONArray("enrollment_change");
+    for (int i = 0; changes != null && i < changes.length(); i++)
+      context.append("\n").append(changes.optString(i));
+    return context.append("\n").toString();
   }
 
   private long shownAt;
@@ -92,7 +139,8 @@ final class SessionReplay {
                   + " receiver/source lanes in retained window · "
                   + rows.size()
                   + " RSSI symbols"
-                  + (rows.size() == 1024 ? " · display limit" : ""));
+                  + (rows.size() == 1024 ? " · display limit" : "")
+                  + "\nDevice labels from registry at replay open");
     } catch (JSONException invalid) {
       label.setText("Stored signal history unavailable.");
     }
@@ -110,10 +158,10 @@ final class SessionReplay {
             if (!c.moveToFirst()) throw new IllegalStateException("Missing observation");
             long at = c.getLong(0);
             JSONObject original = new JSONObject(c.getString(1));
-            String label = DeviceRecognition.assetLabel(lane);
-            if (label.isEmpty()) label = RadioLabel.title(original);
+            String label = RadioLabel.title(original);
             String summary =
-                (label.isEmpty() ? "" : label + "\n")
+                registryContext(lane)
+                    + (label.isEmpty() ? "" : label + "\n")
                     + source
                     + " · "
                     + original.optString("addr")
@@ -383,14 +431,8 @@ final class SessionReplay {
           try {
             built = playback.snapshot(at, null);
             loadLabels();
-            for (SignalHistory.Lane lane : built.lanes) {
-              JSONObject metadata = labels.get(lane.id);
-              if (metadata != null)
-                for (Iterator<String> it = metadata.keys(); it.hasNext(); ) {
-                  String key = it.next();
-                  lane.row.put(key, metadata.get(key));
-                }
-            }
+            for (SignalHistory.Lane lane : built.lanes)
+              annotate(lane.row, labels.get(lane.id), profiles.get(lane.id));
           } catch (Exception ex) {
             ok = false;
             built = new SignalHistory.Frame(at, 0, Collections.emptyList());

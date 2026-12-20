@@ -194,7 +194,8 @@ final class EnvironmentState {
                             new String[] {v.src, v.key})) {
                 if (!c.moveToFirst()) continue;
                 JSONObject row = new JSONObject(c.getString(0));
-                String[] claim = names.get(id), mark = marks.get(id);
+                boolean eligible = !WifiRoles.wifi(row) || WifiRoles.accessPoint(row);
+                String[] claim = eligible ? names.get(id) : null, mark = eligible ? marks.get(id) : null;
                 String rank = claim != null ? claim[2] : mark != null ? "familiar" : "unclassified";
                 if (claim != null && !"disputed".equals(rank))
                     row.put("asset_id", claim[0])
@@ -216,18 +217,19 @@ final class EnvironmentState {
                     if (candidates.length() > 0) row.put("host_candidates", candidates);
                 }
                 List<String> changes =
-                        IdentityReconciliation.differences(fingerprints.get(id), row);
+                        IdentityReconciliation.differences(eligible ? fingerprints.get(id) : null, row);
                 if (!changes.isEmpty()) {
                     row.put("enrollment_change", new JSONArray(changes));
                     if ("verified".equals(rank)) rank = "review";
                 }
                 if (mark != null) row.put("relationship", mark[0]).put("label", mark[1]);
                 row.put("registry_confidence", rank)
-                        .put("site_expected", s.expectations.contains(id))
+                        .put("site_expected", eligible && s.expectations.contains(id))
                         .put("first", v.first)
                         .put("window_samples", v.count);
                 if (v.signals > 0)
-                    row.put("window_median",Advertisement.median(v.levels)).put("min", v.min)
+                    row.put("window_median",Advertisement.median(v.levels)).put("window_rssi_samples", v.signals)
+                            .put("min", v.min)
                             .put("max", v.max)
                             .put("average", v.total / v.signals)
                             .put("plot_rssi", v.smooth);

@@ -14,6 +14,9 @@ final class SignalScope extends View {
   private final Consumer<List<JSONObject>> pick;
   private final List<JSONObject> dots = new ArrayList<>();
   private final List<PointF> positions = new ArrayList<>();
+  private final List<JSONObject> drawn = new ArrayList<>();
+  private final List<JSONObject> held = new ArrayList<>();
+  private float downX, downY;
   private float unit;
 
   SignalScope(Context c, Consumer<List<JSONObject>> pick) {
@@ -49,6 +52,7 @@ final class SignalScope extends View {
   protected void onDraw(Canvas c) {
     super.onDraw(c);
     positions.clear();
+    drawn.clear();
     float x = getWidth() / 2f, y = getHeight() / 2f;
     float r = Math.min(x - 26 * unit, y - 18 * unit);
     if (r < 1) return;
@@ -75,6 +79,7 @@ final class SignalScope extends View {
       float d = r * Math.max(.035f, Math.min(1, (-30 - v) / 80));
       float px = x + (float) Math.cos(a) * d, py = y + (float) Math.sin(a) * d;
       positions.add(new PointF(px, py));
+      drawn.add(o);
       paint.setColor(color(src));
       paint.setStyle(Paint.Style.FILL);
       float size = 4.5f * unit;
@@ -87,7 +92,7 @@ final class SignalScope extends View {
         p.close();
         c.drawPath(p, paint);
       } else c.drawCircle(px, py, size, paint);
-      if (o.optString("registry_confidence").equals("verified")) {
+      if (o.optString("registry_confidence").equals("verified") && !o.has("enrollment_change")) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(TEXT);
         c.drawCircle(px, py, size + 3 * unit, paint);
@@ -104,14 +109,23 @@ final class SignalScope extends View {
 
   @Override
   public boolean onTouchEvent(MotionEvent e) {
-    if (e.getAction() == MotionEvent.ACTION_UP) {
-      performClick();
-      List<JSONObject> hits = new ArrayList<>();
-      for (int i = 0; i < positions.size() && i < dots.size(); i++) {
+    int action = e.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+      held.clear();
+      downX = e.getX();
+      downY = e.getY();
+      for (int i = 0; i < positions.size(); i++) {
         PointF p = positions.get(i);
-        if (Math.hypot(e.getX() - p.x, e.getY() - p.y) < 22 * unit) hits.add(dots.get(i));
+        if (Math.hypot(downX - p.x, downY - p.y) < 22 * unit) held.add(drawn.get(i));
       }
-      if (!hits.isEmpty()) pick.accept(hits);
+    } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN
+        || Math.hypot(e.getX() - downX, e.getY() - downY)
+            > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+      held.clear();
+    } else if (action == MotionEvent.ACTION_UP) {
+      performClick();
+      if (!held.isEmpty()) pick.accept(new ArrayList<>(held));
+      held.clear();
     }
     return true;
   }

@@ -532,10 +532,41 @@ final class RfLedger extends SQLiteOpenHelper {
     List<JSONObject> identityHistory(JSONObject e) throws JSONException {
         JSONArray a =
                 queryJson(
-                        "SELECT row FROM observation WHERE identity=? ORDER BY t DESC LIMIT 256",
+                        "SELECT row FROM observation WHERE identity=? ORDER BY t DESC,rowid DESC LIMIT 256",
                         RfEvidence.addressKey(e));
         List<JSONObject> out = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
+        String receiver = SignalHistory.receiver(e);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject row = a.getJSONObject(i);
+            if (receiver.equals(SignalHistory.receiver(row))) out.add(row);
+        }
+        return out;
+    }
+
+    // A held selection is the upper bound, even while the collector appends another frame.
+    // If the selected row has been evicted, exclude all ambiguous same-millisecond siblings.
+    static final String BEFORE_SELECTION =
+            "SELECT row FROM observation WHERE identity=? AND t BETWEEN ? AND ?"
+                    + " AND (t<? OR rowid<(SELECT rowid FROM observation WHERE src=? AND k=? AND t=?))"
+                    + " AND sid=? AND category=? AND category IN " + ObservationWindow.MEASURED
+                    + " ORDER BY t DESC,rowid DESC LIMIT " + SignalReading.LIMIT;
+
+    List<JSONObject> earlierMeasurements(JSONObject selected) throws JSONException {
+        String at = Long.toString(selected.getLong("at"));
+        JSONArray rows =
+                queryJson(
+                        BEFORE_SELECTION,
+                        RfEvidence.addressKey(selected),
+                        Long.toString(selected.getLong("at") - RfEvidence.WINDOW),
+                        at,
+                        at,
+                        selected.getString("src"),
+                        selected.optString("key"),
+                        at,
+                        selected.optString("session"),
+                        selected.optString("class"));
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < rows.length(); i++) out.add(rows.getJSONObject(i));
         return out;
     }
 
