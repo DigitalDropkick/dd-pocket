@@ -86,6 +86,10 @@ def run():
     overview()
     assert pref() == expected
     action("Open pinned signal")
+    # Public evidence now precedes the registry actions. Verify the actual button after scroll.
+    assert ui(text="Raw observation").wait(timeout=8)
+    if not ui(text="Unpin identity").exists:
+        ui(scrollable=True,className="android.widget.ScrollView").scroll.to(text="Unpin identity")
     assert ui(text="Unpin identity").wait(timeout=8), "Reopened detail lost its pinned state"
     assert ui(textContains=addr).exists, "Pinned detail did not identify the selected address"
     action("Back to radar")

@@ -66,8 +66,12 @@ def run(apk):
     if u(text="Signal locator").exists:shell("input","keyevent","KEYCODE_BACK")
     seed()
     u(descriptionStartsWith="To review group").click(timeout=8)
-    assert u(description="Compare record · Bench spare").wait(timeout=10)
-    shot("device-id-review");tap("Compare record · Bench spare",True)
+    # The public format or missing-data state precedes a self-reported name.
+    spare={"descriptionMatches":r"^Compare record · .+ · advertises Bench spare$"}
+    if not u(**spare).wait(timeout=2):
+        u(scrollable=True,className="android.widget.ScrollView").scroll.to(**spare)
+    assert u(**spare).wait(timeout=8), "Unverified name missing from comparison evidence"
+    shot("device-id-review");u(**spare).click(timeout=7)
     field=u(description="Identifier from your device record");field.set_text(atom)
     save("Check match");assert field.exists
     assert sql("SELECT count(*) FROM asset_identity WHERE addr="+quote(second))=="0"

@@ -117,12 +117,9 @@ def run(apk):
         ["protocol", "addr", "asset_id", "confidence", "hostname", "evidence"],
         ["ble", A, "fixture", "verified", "", "{}"],
     )
-    insert(
-        "site_reference",
-        ["id", "site", "name", "origin"],
-        [1, "Home", "Existing fixture", "local"],
-    )
-    insert("site_survey", ["ref", "sid", "linked_at"], [1, "prior", stamp - 6000])
+    home = sql("select id from site_reference where site='home' and origin='canonical'")
+    assert home.isdecimal(), "Expected one existing canonical Home"
+    insert("site_survey", ["ref", "sid", "linked_at"], [int(home), "prior", stamp - 6000])
     obs("prior", BLE, A, stamp - 7000, -81, None)
     obs("unrelated", BLE, D, stamp + 3000, -10, None)
     for n, secs in enumerate(DURATIONS):

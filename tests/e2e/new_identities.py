@@ -14,7 +14,7 @@ from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
 
 def run(apk):
     ui = enable_live_ui()
-    assert pkg.endswith(".debug") and shell("getprop","ro.build.version.sdk")=="33"
+    assert shell("getprop","ro.kernel.qemu")=="1" and pkg.endswith(".debug") and shell("getprop","ro.build.version.sdk")=="33"
     assert "Success" in adb("install","-r",apk)
     assert shell("pm","clear",pkg)=="Success"
     shell("input","keyevent","KEYCODE_WAKEUP")
@@ -42,12 +42,13 @@ def run(apk):
     for proto,addr in [("wifi",known),("network_client",fresh)]:
         sql("INSERT INTO asset_identity VALUES('%s','%s','bench','verified','','confirmed bench')"%(proto,addr))
     sql("INSERT INTO familiar_identity VALUES('wifi','%s','Family device','Bench family')"%familiar)
-    sql("INSERT INTO site_reference(site,name,origin) VALUES('Lab','Lab review','local')")
-    ref=sql("SELECT id FROM site_reference WHERE site='Lab'")
+    # Only canonical sites are selectable on this fresh, disposable AVD.
+    ref=sql("SELECT id FROM site_reference WHERE origin='canonical' AND site='car'")
+    assert ref.isdecimal()
     sql("INSERT INTO site_expectation VALUES(%s,'wifi','%s',10,10)"%(ref,expected))
     click("Baseline Manager")
     click("Select site")
-    ui(textContains="Lab review").click(timeout=8)
+    ui(textMatches="(?i)^Car(?:$| · .*)").click(timeout=8)
     shell("input","keyevent","KEYCODE_BACK")
     observe("Native Wi-Fi",old,now-9*3600000,"beacon")
     observe("Android Wi-Fi",cached,now-8*3600000,"platform_cache")

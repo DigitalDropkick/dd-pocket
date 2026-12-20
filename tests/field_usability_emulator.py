@@ -1,4 +1,4 @@
-"""End-to-end regression for the RC4.15 field controls on a disposable Android 13 emulator."""
+"""End-to-end regression for field controls and current site selection on a disposable Android 13 emulator."""
 import json
 import re
 import sys
@@ -65,10 +65,11 @@ def verify(apk):
 
     def select_site(label):
         click("Select site")
-        opt = ui(textStartsWith=label)
+        chooser = {"textMatches": "(?i)^" + re.escape(label) + "(?:$| · .*)"}
+        opt = ui(**chooser)
         panel = ui(resourceId="android:id/select_dialog_listview")
         if not opt.exists and panel.exists:
-            panel.scroll.to(textStartsWith=label)
+            panel.scroll.to(**chooser)
         opt.click(timeout=5)
         time.sleep(.3)
 
@@ -79,9 +80,14 @@ def verify(apk):
     old = selected_site()
     oldname = sql("SELECT site FROM site_reference WHERE id=" + str(old)) if old else ""
     token = uuid.uuid4().hex
-    site = "Usability " + token[:8]
-    ref = int(sql("INSERT INTO site_reference(site,name,origin) VALUES(" + quote(site)
-              + ",'Acceptance','local');SELECT last_insert_rowid()"))
+    # Canonical devices deliberately hide legacy site rows. Exercise the visible chooser
+    # against an unused reference in this isolated synthetic database.
+    site_row = sql("SELECT id,site FROM site_reference s WHERE origin='canonical' "
+                   "AND NOT EXISTS(SELECT 1 FROM site_expectation e WHERE e.ref=s.id) "
+                   "ORDER BY (site='home'),site LIMIT 1")
+    assert site_row, "Use a disposable AVD with an empty canonical site"
+    ref_id, site = site_row.split("|")
+    ref = int(ref_id)
     addr_base = "02:00:5E:" + token[:2].upper() + ":" + token[2:4].upper() + ":"
     prior, late, stale, initial = [addr_base + suffix for suffix in ("52","61","63","24")]
     marker = "Bench " + token[:6]
@@ -261,14 +267,21 @@ def verify(apk):
         for orientation in ("0","1"):
             shell("settings","put","system","user_rotation",orientation)
             home();click("LoRa USB")
-            form=ui(resourceId="android:id/custom").child(className="android.widget.ScrollView")
-            assert form.wait(timeout=5)
-            gps=ui(text="Record this receiver’s GPS")
-            if not gps.exists: form.scroll.to(text="Record this receiver’s GPS")
+            wait_for(lambda: ui.app_current()["activity"].endswith(".LoRaSurveyActivity"),12)
+            form=ui(className="android.widget.ScrollView",scrollable=True)
+            gps=ui(text="Record receiver GPS",className="android.widget.CheckBox")
+            if not gps.wait(timeout=1):
+                form.scroll.to(text="Record receiver GPS")
+            assert gps.wait(timeout=5) and gps.info["checked"]
             gps.click(timeout=4)
-            assert gps.info["checked"] and ui(resourceId="android:id/button1").exists
-            click("Cancel")
-        print("GPS control selectable in portrait and landscape at 130% text; Start/Cancel stay visible.",flush=True)
+            assert not gps.info["checked"]
+            gps.click(timeout=4)
+            assert gps.info["checked"]
+            form.scroll.toBeginning(max_swipes=8)
+            assert ui(textMatches="(?i)^Start survey$").wait(timeout=5)
+            back()
+            assert sql("SELECT count(*) FROM receiver_run WHERE ended IS NULL")=="0"
+        print("GPS setting toggled and Start reached in portrait and landscape at 130% text. Back left USB idle.",flush=True)
     finally:
         for key,value in (("font_scale",font),("user_rotation",rotation),("accelerometer_rotation",auto)):
             if value=="null": shell("settings","delete","system",key)

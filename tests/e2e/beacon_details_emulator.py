@@ -56,8 +56,9 @@ def main():
         obj=ui(textMatches="(?i)"+re.escape(label))
         if not obj.wait(timeout=.8) and ui(scrollable=True).exists: ui(scrollable=True).scroll.to(textMatches="(?i)"+re.escape(label))
         obj.click(timeout=5)
-    # Open the saved survey by its standard navigation entry point.
-    ui(scrollable=True).fling.toBeginning(max_swipes=15)
+    # Wait for the Evidence content to replace Home before looking for its list.
+    assert ui(text="Local export queue").wait(timeout=8)
+    if ui(scrollable=True).exists: ui(scrollable=True).fling.toBeginning(max_swipes=15)
     for attempt in range(3):
         tap("Root Wi-Fi surveys")
         if ui(textMatches="(?i)choose view").wait(timeout=4): break

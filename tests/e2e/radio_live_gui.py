@@ -85,7 +85,18 @@ def cast(address, vector):
 
 pair = "1eff4c000719011020" + "00" * 22
 mesh = "172b01" + "00" * 21
+# Home opens before the first asynchronous schema creation on a fresh AVD.
+def ready():
+    try:
+        return sql("pragma user_version") == "13"
+    except subprocess.CalledProcessError:
+        return False
+
+
+assert ui(description="Home tab").wait(timeout=12)
+wait_for(ready, 20)
 assert sql("select count(*) from field_run where ended is null") == "0"
+assert sql("select count(*) from receiver_run where ended is null") == "0"
 tap("Live tab")
 before = sql("select count(*) from observation where src='Bluetooth LE'")
 with cast(BLE, pair):

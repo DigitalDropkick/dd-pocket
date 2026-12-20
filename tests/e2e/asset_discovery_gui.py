@@ -128,11 +128,9 @@ def run(apk):
     open_coverage()
     wait_for(lambda: sql("SELECT count(*) FROM receipt WHERE name GLOB 'inventory-dispute/*'") == "1")
     # A real debug database and the shared environment projection, synthetic receipts only.
-    sql(
-        "INSERT INTO site_reference(site,name,origin) VALUES('Synthetic lab','Bench','local')"
-    )
+    assert sql("SELECT count(*) FROM site_reference WHERE origin='canonical' AND site='car'") == "1"
     tap("Choose site")
-    ui(textContains="Synthetic lab").click(timeout=7)
+    ui(text="Car").click(timeout=7)
     now = int(shell("date", "+%s%3N"))
     for n, cat in [(addr, "advertisement"), ("02:11:22:33:44:51", "platform_cache")]:
         source = "Bluetooth LE" if cat == "advertisement" else "Android Wi-Fi"
