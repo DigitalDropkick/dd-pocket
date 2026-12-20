@@ -159,6 +159,8 @@ class Repeat(unittest.TestCase):
     def test_repeat_requires_distinct_real_children_and_both_sources(self):
         p = self.proof()
         self.assertTrue(p["repeat_verified"])
+        self.assertEqual(p["first_rollover"], {BLE: True, WIFI: True})
+        self.assertEqual(p["instrument"]["count"], 0)
         self.assertEqual(p["issues"], {})
         self.assertEqual(self.cli(20).returncode, 0)
         self.assertEqual(self.cli(40).returncode, 1)
@@ -167,6 +169,53 @@ class Repeat(unittest.TestCase):
                 v.pop()
         self.assertFalse(self.proof()["repeat_verified"])
         self.assertEqual(self.cli(20).returncode, 1)
+
+    def test_blocked_wifi_keeps_ble_evidence_but_fails_mixed_acceptance(self):
+        self.data["observations.jsonl"].pop()
+        p = self.proof()
+        self.assertFalse(p["repeat_verified"])
+        self.assertEqual(p["first_rollover"], {BLE: True, WIFI: False})
+        self.assertIn("no_fresh_measurements", p["issues"])
+
+    def test_operating_readings_are_separate_from_observations(self):
+        rows = self.data["receiver-events.jsonl"]
+        for n, tick in enumerate((70000, 40000, 70000, 100000)):
+            stamp = EPOCH + tick
+            sample = {
+                "state": "sweep_health",
+                "version": 1,
+                "elapsed_ms": tick,
+                "at": stamp,
+                "battery_pct": 69,
+                "battery_deci_c": 350,
+                "reported_current_ua": -32000,
+                "thermal_status": 0,
+                "plugged": 2,
+                "interactive": False,
+                "anchor": BLE,
+                "sources": {BLE: {}},
+                "detail": "unlisted-detail",
+                "interval_ms": 30000,
+                "app_cpu_ms": 1500,
+            }
+            if n == 3:
+                sample["at"] += 1
+            rows.append(
+                {
+                    "sid": rows[0]["sid"],
+                    "seq": len(rows) + 1,
+                    "kind": "receipt",
+                    "t": stamp,
+                    "row": sample,
+                }
+            )
+        p = self.proof()
+        h = p["instrument"]
+        self.assertEqual((h["count"], h["ignored"]), (2, 2))
+        self.assertEqual(h["app_cpu_one_core_pct"], 5.0)
+        self.assertEqual(h["reported_current_ua"]["median"], -32000)
+        self.assertEqual((h["external_power_count"], h["noninteractive_count"]), (2, 2))
+        self.assertTrue(p["repeat_verified"])
 
     def test_elapsed_time_and_creation_alone_are_insufficient(self):
         self.meta["ended"] += 4 * 1200000

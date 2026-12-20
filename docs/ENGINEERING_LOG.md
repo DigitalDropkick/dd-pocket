@@ -1,5 +1,21 @@
 # Engineering log
 
+## December 20 · field.pocket-sweep · operating costs and independent repeat evidence
+
+The powered code 61 trial started distinct Android children at minute 20.
+All 415 new BLE advertisements arrived while non-interactive, but the Wi-Fi
+guard was still held. The combined check correctly failed. Show each source's
+first rollover alongside the strict result. The control experiment also needed
+an attached logger to show CPU use and thermal cost.
+
+Code 63 journals one operating sample on the existing service tick about every
+30 seconds. The signed reader uses Receiver health. Sweep keeps a single
+diagnostic event per instant, with no new radio request, permission or wake
+lock. Omit unavailable values and reject stale or cross-run status. An absent
+diagnostic leaves RF evidence usable. Verify the exported receipts and bounded
+CPU intervals with SweepHealthTest, sweep_gui.py and test_sweep_repeat.py.
+Keep independent USB telemetry during attached acceptance.
+
 ## December 20 · field.pocket-sweep · final child coverage
 
 The parent can clear before the writer sets a final partial or insufficient

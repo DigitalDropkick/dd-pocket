@@ -36,6 +36,7 @@ public final class FieldCaptureService extends Service {
     boolean restored, closing, locationForeground;
     private SharedPreferences round;
     private RoundNative nativeSlot;
+    private final SweepHealth sweepHealth = new SweepHealth();
     private HomeTrialController homeTrial;
     boolean cycleInUse(){return roundOwnsReceivers();}
     boolean guidedRound(){return roundOwnsReceivers() && round.getBoolean("guided",false);}
@@ -688,6 +689,35 @@ public final class FieldCaptureService extends Service {
                 });
     }
 
+    private void sampleSweep(long now, Intent battery) {
+        if (runs.isEmpty() || !roundOwnsReceivers() || !round.getBoolean("sweep", false)) return;
+        String run = round.getString("id", "");
+        if (!sweepHealth.due(run, now)) return;
+        long at = System.currentTimeMillis();
+        try {
+            JSONObject row = sweepHealth.frame(run, at, now, android.os.Process.getElapsedCpuTime());
+            SweepHealth.power(row, this, battery);
+            row.put("native_reserved", RoundNative.busy(this));
+            JSONObject sources = new JSONObject();
+            for (Slot s : runs.values())
+                sources.put(s.source, SweepHealth.counters(s.capture.snapshot(at, now), at));
+            row.put("sources", sources);
+            // One anchor per sample. End and save use this same queue.
+            Slot anchor = runs.get(RfEvidence.BLE);
+            if (anchor == null) anchor = runs.values().iterator().next();
+            String sid = anchor.id;
+            row.put("anchor", anchor.source);
+            io.post(() -> {
+                try {
+                    db.journal(sid, "receipt", at, row);
+                    db.receipt(SweepHealth.KEY, new JSONObject(row.toString()).put("run", run));
+                } catch (Exception unavailable) { fault(); }
+            });
+        } catch (JSONException | RuntimeException unavailable) {
+            io.post(this::fault);
+        }
+    }
+
     final Runnable tick =
             new Runnable() {
                 public void run() {
@@ -695,6 +725,7 @@ public final class FieldCaptureService extends Service {
                     Intent power =
                             registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                     advanceRounds(now,power);
+                    sampleSweep(now, power);
                     if (roundOwnsReceivers()) end = round.getLong("end",now);
                     for (Slot s : new ArrayList<>(runs.values())) {
                         if (now >= s.end || FieldPower.critical(power)) {

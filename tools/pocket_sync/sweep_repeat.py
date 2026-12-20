@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from itertools import pairwise
+from statistics import median
 
 import radio_id
 
@@ -23,6 +24,65 @@ def value(obj, key):
     return obj[key] if count(obj.get(key)) else None
 
 
+def instrument(rows):
+    """Operating counters are optional diagnostics, never evidence of reception."""
+    valid, ignored = {}, 0
+    for at, owner, sample in rows:
+        tick = value(sample, "elapsed_ms")
+        if (
+            value(sample, "version") != 1
+            or tick is None
+            or value(sample, "at") != at
+            or tick in valid
+            or owner not in MEASURED
+            or sample.get("anchor") != owner
+            or not isinstance(sample.get("sources"), dict)
+            or not isinstance(sample["sources"].get(owner), dict)
+        ):
+            ignored += 1
+            continue
+        valid[tick] = sample
+    out = {"count": len(valid), "ignored": ignored}
+    if not valid:
+        return out
+    ordered = sorted(valid)
+    out["longest_internal_gap_ms"] = max((b - a for a, b in pairwise(ordered)), default=None)
+    for field, lo, hi in (
+        ("battery_pct", 0, 100),
+        ("battery_deci_c", -500, 1000),
+        ("thermal_status", 0, 6),
+        ("reported_current_ua", -30000000, 30000000),
+    ):
+        readings = [
+            valid[i][field]
+            for i in ordered
+            if type(valid[i].get(field)) is int and lo <= valid[i][field] <= hi
+        ]
+        if readings:
+            out[field] = {
+                "count": len(readings),
+                "first": readings[0],
+                "last": readings[-1],
+                "low": min(readings),
+                "high": max(readings),
+                "median": median(readings),
+            }
+    out["external_power_count"] = sum((value(s, "plugged") or 0) > 0 for s in valid.values())
+    out["noninteractive_count"] = sum(s.get("interactive") is False for s in valid.values())
+    intervals = [
+        (value(valid[b], "app_cpu_ms"), b - a)
+        for a, b in pairwise(ordered)
+        if value(valid[b], "interval_ms") == b - a
+    ]
+    spans = [(cpu, ms) for cpu, ms in intervals if cpu is not None]
+    if spans:
+        out["app_cpu_intervals"] = len(spans)
+        out["app_cpu_one_core_pct"] = round(
+            100 * sum(cpu for cpu, _ in spans) / sum(ms for _, ms in spans), 2
+        )
+    return out
+
+
 class Recording:
     """Summarize counts and relative timing only, never session IDs, names or coordinates."""
 
@@ -34,6 +94,7 @@ class Recording:
         self.samples = defaultdict(list)
         self.cache = Counter()
         self.issues = Counter()
+        self.health = []
         self.classic = False
 
     def row(self, member, sid, row, quality=None):
@@ -52,6 +113,8 @@ class Recording:
 
         raw = row["row"]
         if member == "receiver-events.jsonl":
+            if row["kind"] == "receipt" and raw.get("state") == "sweep_health":
+                self.health.append((row["t"], self.owners.get(sid), raw))
             if row["kind"] == "receipt" and raw.get("state") == "capture_summary":
                 if sid in self.summaries:
                     self.issues["duplicate_summary"] += 1
@@ -184,6 +247,7 @@ class Recording:
         requested = value(self.meta, "requested_repeat_minutes")
         ended = value(self.meta, "ended")
         period = (minutes or 0) * 60000
+        consistent = not self.issues
         children = []
         candidates = defaultdict(list)
         for sid, owner in self.owners.items():
@@ -226,11 +290,13 @@ class Recording:
                 children, key=lambda child: (child["start_offset_ms"] or 0, child["source"])
             ),
             "receiver_outcomes": receivers,
+            "instrument": instrument(self.health),
             "issues": self.issues,
             "classic_disabled": self.meta.get("classic_requested") is False
             and not self.classic
             and not candidates[CLASSIC],
             "repeat_verified": False,
+            "first_rollover": {BLE: False, WIFI: False},
             "native_groups_started_in_second_cycle": 0,
         }
         if (
@@ -251,28 +317,35 @@ class Recording:
             if starts and all(starts) and boundary <= min(starts) < second_end:
                 result["native_groups_started_in_second_cycle"] += 1
 
-        if self.issues or not result["classic_disabled"]:
+        if not consistent or not result["classic_disabled"]:
             return result
         for source in (BLE, WIFI):
             ordered = sorted(candidates[source])
             if len(ordered) < 2:
-                return result
-            (initial, first, before), (offset, second, _) = ordered[:2]
+                continue
+            (initial, first, before), (offset, second, after) = ordered[:2]
             if (
-                abs(initial) > TICK_MS
+                before["issues"]
+                or after["issues"]
+                or abs(initial) > TICK_MS
                 or abs(offset - period) > TICK_MS
                 or before["state"] != "complete"
                 or abs(self.fields[first]["ended"] - boundary) > TICK_MS
                 or self.fields[first]["ended"] > self.fields[second]["started"]
             ):
-                return result
-            for sid, lo, hi in ((first, epoch, boundary), (second, boundary, second_end)):
+                continue
+            for sid, lo, hi in (
+                (first, epoch, boundary),
+                (second, boundary, second_end),
+            ):
                 lower = max(self.fields[sid]["started"], lo)
                 upper = min(self.fields[sid]["ended"], hi)
                 if not any(
                     lower <= t < upper and (source != BLE or (off is True and lower <= cb <= upper))
                     for t, off, cb in self.samples[sid]
                 ):
-                    return result
-        result["repeat_verified"] = True
+                    break
+            else:
+                result["first_rollover"][source] = True
+        result["repeat_verified"] = not self.issues and all(result["first_rollover"].values())
         return result

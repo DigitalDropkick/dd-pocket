@@ -121,6 +121,12 @@ def main():
             digest,path=line.split("  ",1);assert hashlib.sha256(z.read(path)).hexdigest()==digest
         obs=[json.loads(x) for x in z.read("observations.jsonl").splitlines()]
         events=z.read("receiver-events.jsonl").splitlines()
+        health = [e for e in map(json.loads, events)
+                  if e["kind"] == "receipt" and e["row"].get("state") == "sweep_health"]
+        assert health and all(e["row"]["at"] == e["t"] and e["row"]["version"] == 1
+                              and e["row"]["sources"] for e in health)
+        assert all(e["row"]["anchor"] in e["row"]["sources"] and
+                   "addr" not in json.dumps(e["row"]) for e in health)
         assert set(keys)<=set(x["k"] for x in obs) and all(x["sid"]!="unrelated" for x in obs)
         fixture_rows=[o["row"] for o in obs if o["k"] in keys]
         assert len(fixture_rows)==45 and all(o["metadata"]["test_marker"]=="unmodified public fixture" for o in fixture_rows)

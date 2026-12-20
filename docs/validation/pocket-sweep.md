@@ -1,5 +1,27 @@
 # Pocket Sweep field guide
 
+### Check power and sampling
+
+Open **Receiver health → Phone** during a Sweep. A reading older than one minute
+is stale. The field service samples about every 30 seconds on its existing tick.
+The first sample has no CPU interval. Percentages use the Pocket process and
+one CPU core as the denominator. Other processes and firmware use additional power.
+Cable state alone cannot show whether the battery is gaining charge.
+
+In the complete ZIP, look for `sweep_health` receipts in `receiver-events.jsonl`.
+Each sampling instant belongs to one active recording, preferably BLE. The receipt
+includes coarse operating counters for each active Android listener. No device
+addresses, location or packet contents are added. A native reservation can include
+recovery time. It is not a measure of channel dwell. Missing hardware readings
+are omitted. Treat `reported_current_ua` as the Android net battery reading,
+subject to the device's sensor calibration and sign convention.
+
+`sweep_audit.py` reports the sample count, gaps, temperature, power and CPU time
+in `recording.instrument`. Older ZIPs have zero samples. Check
+`recording.first_rollover` for separate Android Wi-Fi and screen-off BLE
+evidence. Strict repeat acceptance still requires both recorders. No health
+sample can substitute for fresh observations or proof of radio recovery.
+
 ### Original files and recovery
 
 On Pocket RC4.41, **Wi-Fi paused · recovery unverified** means the last guard

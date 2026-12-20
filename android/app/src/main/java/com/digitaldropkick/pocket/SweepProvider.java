@@ -102,6 +102,15 @@ public final class SweepProvider extends ContentProvider {
         out.put(k, existing.opt(k));
       }
     SharedPreferences runtime = c.getSharedPreferences(FieldCaptureService.PREF, 0);
+    try {
+      JSONObject sample = ledger.queryJson("SELECT row FROM receipt WHERE name=?", SweepHealth.KEY)
+          .optJSONObject(0);
+      JSONObject instrument = SweepHealth.display(sample, Rounds.prefs(c).getString("id", ""),
+          android.os.SystemClock.elapsedRealtime());
+      if (instrument != null) out.put("Phone", instrument);
+    } catch (JSONException | android.database.sqlite.SQLiteException unavailable) {
+      // Instrument diagnostics are optional. Always return the actual source receipts.
+    }
     for (String source : FieldCaptureService.TYPES) {
       String lease = runtime.getString("id/" + source, "");
       if (lease.isEmpty()) continue;
