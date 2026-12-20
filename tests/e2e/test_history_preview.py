@@ -104,6 +104,15 @@ class StationPreview(unittest.TestCase):
         self.assertEqual(groups["Mesh packet journal rows"]["records"], 1)
         self.assertEqual(groups["Receiver fixes"]["records"], 1)
 
+    def test_relay_sends_only_aggregate_without_local_publication(self):
+        sent = []
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(preview.run(self.phone, self.folder, send=sent.append))
+        self.assertFalse(self.path.exists())
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn(b"private", sent[0])
+        self.assertEqual(json.loads(sent[0])["window_s"], 60)
+
     def test_bounded_watch_and_suspended_clock_do_not_catch_up(self):
         self.assertTrue(self.run_sample(watch=True))
         self.assertEqual(self.phone.queries, list(range(100, 220, 15)))

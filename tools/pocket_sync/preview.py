@@ -73,7 +73,7 @@ def summarize(result):
     }
 
 
-def publish(phone, folder, until=None):
+def publish(phone, folder, until=None, *, send=None):
     start = elapsed()
     data = {"groups": [], "field_runs": None, "receiver_runs": None}
     try:
@@ -102,11 +102,15 @@ def publish(phone, folder, until=None):
         window_s=60,
         **data,
     )
-    write_atomic(folder / NAME, json.dumps(output, allow_nan=False, separators=(",", ":")).encode())
+    data = json.dumps(output, allow_nan=False, separators=(",", ":")).encode()
+    if send is None:
+        write_atomic(folder / NAME, data)
+    else:
+        send(data)
     return state
 
 
-def run(phone, folder, watch=False):
+def run(phone, folder, watch=False, *, send=None):
     # Lock this preview, independently of the sync writer's file lock.
     directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -131,7 +135,7 @@ def run(phone, folder, watch=False):
             # A suspended workstation should never issue a burst of catch-up queries.
             if watch and elapsed() > min(until - 8, target + 7):
                 break
-            state = publish(phone, folder, until)
+            state = publish(phone, folder, until, send=send)
             if state:
                 print("Pocket preview", state, flush=True)
             if state != "available":

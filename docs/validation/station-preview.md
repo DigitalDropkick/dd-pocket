@@ -23,3 +23,15 @@ bash -n tools/pocket_sync/install-history.sh
 ```
 
 The tests use an in-memory phone database, simulated time and temporary directories. They cover one-shot and bounded polling, resume after suspended time, independent native beacons, stale runs, cache isolation, redaction, failed reads, clock disagreement and unsafe output paths. These tests do not establish live SSH availability or production deployment.
+
+## Existing Acer relay installations
+
+Where only the relay has an authorized connection to the handset, run the matching
+MeshDeck field relay as its existing owner. From the installed relay folder, use
+`python3 -B -Es sync.py --preview` once or `python3 -B -Es sync.py --preview-watch`
+for the bounded comparison. This requires the corresponding Pocket writer modules,
+MeshDeck evidence module and a compatible private station receiver. Verify these in
+staging before rollout. Keep the normal sync timer unchanged. This path has a separate
+lock. Only the aggregate travels over the existing pinned SSH connection. No keys move
+to the station. An old receiver cannot display the sample. A failed connection can leave
+the previous sample visible until it expires. Ordinary journal refreshes remain independent.
