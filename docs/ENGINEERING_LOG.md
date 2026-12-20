@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 19 · managed.scan on a slow Android 13 emulator
+
+Two hosted operator runs opened one or two genuine radar panels after a warm Home visit, yet failed before proof of a fresh update. One accessibility call timed out. A clean 1080 × 1920 local Android 13 run passed after the same three preceding workflows. Inspection age depends on runner latency. It cannot establish measurement age at callback.
+
+The two-visit gate now compares the selected signal header with its original temporary observation, requires an advancing platform update from the current visit and checks the 15-second limit at the Android framework read. The UI must still show a fresh managed reading. The unchanged journal check remains in place. Two further visits with a 17-second deliberate delay showed 23 and 44 seconds of display age for samples delivered in 3.44 and 3.46 seconds. No temporary results were saved. This test uses a disposable emulator and logs counts and timing only.
+
 ## December 19 · Broadcast identification and delivery checks
 
 A synthetic BLE advertisement identified in Saved lost its evidence in temporary Live on the code 55 tree. The receiving path now projects a bounded public interpretation before it discards temporary payloads. The same vectors exercise Android and Python, including a changed packet on one address, an unrelated beacon, repeated fields, missing bytes and sharing controls. See [packet evidence](validation/radio-identification.md).

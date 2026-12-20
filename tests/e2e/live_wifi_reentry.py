@@ -1,4 +1,6 @@
 """A warm Home projection must not invalidate a subsequently attached Wi-Fi scan callback."""
+from collections import Counter
+import json
 from pathlib import Path
 import re
 import sys
@@ -41,8 +43,9 @@ def run():
 
     verify_home_summary()
     count = sql("SELECT count(*) FROM observation")
-    last_reading = None
+    last_reading = 0
     for visit in range(2):
+        visit_start = int(shell("date", "+%s%3N"))
         tap("Live tab")
         # The Overview/Radar navigation row may be outside the viewport while the radar is open.
         radar = ui(textMatches="(?i)^Expand radar$")
@@ -56,9 +59,12 @@ def run():
         back = ui(textMatches="(?i)^Back$")
         assert back.wait(timeout=8), "Expanded radar did not open"
         point = ui(descriptionStartsWith="Radar point · Android Wi-Fi · ")
-        reading = ui(textMatches="(?s).*-?[0-9]+ dBm · Fresh · last seen [0-9]+ s ago.*")
+        reading = ui(textContains=" dBm · Fresh · last seen ")
+        raw = ui(textMatches="(?i)^Raw observation$")
+        original = ui(resourceId="android:id/button3", textMatches="(?i)^Original JSON$")
         close = ui(resourceId="android:id/button2", textMatches="(?i)^Back to radar$")
-        deadline = time.monotonic() + 45
+        deadline = time.monotonic() + 105
+        rejected = Counter()
         next_request = 0
         requests = 0
         opened = 0
@@ -74,12 +80,33 @@ def run():
             if not close.wait(timeout=3):
                 continue
             opened += 1
-            if reading.wait(timeout=2):
-                text = reading.get_text()
-                age = re.search(r"last seen ([0-9]+) s ago", text)
-                stamp = text.splitlines()[-1]
-                if age and int(age[1]) <= 15 and stamp != last_reading:
+            # On a loaded AVD a single accessibility wait can outlast the
+            # original 15 s threshold. Check latency at Android delivery, then
+            # verify the actual temporary frame behind this visible detail.
+            if reading.wait(timeout=5):
+                header = reading.get_text()
+                display = re.match(r"(-?[0-9]+) dBm · Fresh · last seen ([0-9]+) s ago", header)
+                assert display and int(display[2]) <= 90, "Invalid managed Wi-Fi freshness label"
+                raw.click(timeout=8)
+                original.click(timeout=8)
+                value = json.loads(ui(textStartsWith="{").get_text(timeout=8))
+                ui(resourceId="android:id/button1", textMatches="(?i)^Done$").click(timeout=8)
+                assert value["src"] == "Android Wi-Fi" and value["saved_frame"] is False
+                assert int(display[1]) == value["rssi"], "Selected radar measurement changed"
+                session = re.fullmatch(r"awareness-([0-9]+)", value["session"])
+                stamp = value["at"]
+                if value["class"] != "platform_update":
+                    rejected["cached"] += 1
+                elif not session or not visit_start <= int(session[1]) <= stamp or stamp <= last_reading:
+                    rejected["previous visit"] += 1
+                elif not (0 <= value["read_ms"] - stamp <= 15_000 and value["callback_ms"] > 0):
+                    rejected["late callback"] += 1
+                else:
                     observed = stamp
+                    print(f"Visit {visit + 1} · framework read lag {value['read_ms'] - stamp} ms, "
+                          f"detail age {display[2]} s", flush=True)
+            else:
+                rejected["no fresh label"] += 1
             close.click(timeout=6)
             if observed is not None:
                 break
@@ -90,7 +117,7 @@ def run():
             raise AssertionError(
                 f"Live visit {visit + 1}: no new measured radar point "
                 f"({requests} framework scan requests, {aps} framework APs, "
-                f"{opened} detail panels, location enabled on the AVD)"
+                f"{opened} detail panels, reasons {dict(rejected)}, location enabled on the AVD)"
             )
         back.click(timeout=6)
         last_reading = observed
