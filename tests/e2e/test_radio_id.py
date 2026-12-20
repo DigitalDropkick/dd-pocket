@@ -302,6 +302,74 @@ class TestRadio(unittest.TestCase):
         )
         self.assertEqual(reanalyze.analyze(self.z)["rows"], 1)
 
+    def test_delivery_caveats_never_add_measurements(self):
+        rows = [record()]
+        for n, extra in enumerate(
+            [
+                {},
+                dict(
+                    ble_overlap_version=1,
+                    ble_overlap_callbacks=1,
+                    ble_overlap_max_skew_ns=81000,
+                ),
+                dict(
+                    ble_overlap_version=1,
+                    ble_overlap_callbacks=2,
+                    ble_overlap_max_skew_ns=81000,
+                ),
+                dict(
+                    ble_overlap_version=1,
+                    ble_overlap_callbacks=0,
+                    ble_overlap_max_skew_ns=0,
+                ),
+                dict(
+                    ble_overlap_version=True,
+                    ble_overlap_callbacks=0,
+                    ble_overlap_max_skew_ns=0,
+                ),
+                dict(session="other"),
+            ],
+            2,
+        ):
+            r = record(n)
+            r.update(kind="receiver_event", source="Receiver journal", event_type="receipt")
+            c = dict(
+                session="synthetic",
+                source=radio_id.BLE,
+                state="complete",
+                listener_registered=False,
+                version=1,
+                callbacks=2,
+                filtered_callbacks=1,
+                accepted=1,
+                duplicates=0,
+                rejected=0,
+            )
+            c.update(extra)
+            r["measurement"] = dict(
+                retained_original=dict(
+                    receipt_id="capture_summary-synthetic",
+                    state="capture_summary",
+                    at=r["journal_time_ms"],
+                    capture=c,
+                )
+            )
+            rows.append(r)
+        archive(self.z, rows)
+        result = reanalyze.analyze(self.z)
+        self.assertEqual(
+            result["ble_receipts"],
+            dict(
+                possible_unaccounted_overlap=1,
+                paired_overlaps_reported=1,
+                overlap_check_clear=1,
+                unverified=3,
+            ),
+        )
+        self.assertEqual(sum(result["levels"].values()), 1)
+        self.assertIsNone(reanalyze.ble_delivery(rows[1], None))
+        self.assertNotIn("synthetic", json.dumps(result))
+
     def test_no_derivation_after_redaction(self):
         r = record()
         sha = archive(self.z, [r], private=False)

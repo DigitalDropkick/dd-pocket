@@ -377,6 +377,60 @@ def previous_rows(stream, checksum):
         yield item
 
 
+def ble_delivery(record, raw):
+    """Report closed-run delivery quality without modifying the observation counts.
+
+    Period exports may contain only part of a run. Count receipts and caveats,
+    never add sample totals from those receipts to the journal measurements.
+    """
+    if (
+        not raw
+        or record["kind"] != "receiver_event"
+        or record["source"] != "Receiver journal"
+        or record.get("event_type") != "receipt"
+        or raw.get("state") != "capture_summary"
+    ):
+        return None
+    c = raw.get("capture")
+    if not isinstance(c, dict) or c.get("source") != radio_id.BLE:
+        return None
+    sid = record["original_session_id"]
+    counters = ("callbacks", "filtered_callbacks", "accepted", "duplicates", "rejected")
+    if (
+        not sid
+        or c.get("session") != sid
+        or raw.get("receipt_id") != "capture_summary-" + sid
+        or type(raw.get("at")) is not int
+        or raw["at"] != record["journal_time_ms"]
+        or type(c.get("version")) is not int
+        or c["version"] != 1
+        or c.get("listener_registered") is not False
+        or c.get("state")
+        not in ("complete", "stopped", "partial", "interrupted", "failed", "cancelled")
+        or any(type(c.get(k)) is not int or not 0 <= c[k] < (1 << 53) for k in counters)
+        or c["filtered_callbacks"] > c["callbacks"]
+    ):
+        return "unverified"
+    filtered = c["filtered_callbacks"]
+    both = min(filtered, c["callbacks"] - filtered)
+    if "ble_overlap_version" not in c:
+        return "possible_unaccounted_overlap" if both else "one_or_no_delivery_path"
+    count = c.get("ble_overlap_callbacks")
+    skew = c.get("ble_overlap_max_skew_ns")
+    if (
+        type(c["ble_overlap_version"]) is not int
+        or c["ble_overlap_version"] != 1
+        or type(count) is not int
+        or not 0 <= count <= both
+        or type(skew) is not int
+        or not 0 <= skew <= 5_000_000
+        or bool(count) != bool(skew)
+        or c["accepted"] + c["duplicates"] + c["rejected"] + count > c["callbacks"]
+    ):
+        return "unverified"
+    return "paired_overlaps_reported" if count else "overlap_check_clear"
+
+
 def analyze(path, private=None, expected=None, previous=None):
     stats = {k: Counter() for k in ("levels", "states", "rules", "changes", "added", "removed")}
     with ExitStack() as stack:
@@ -403,11 +457,16 @@ def analyze(path, private=None, expected=None, previous=None):
             prev = next(prior, None)
         ble_only = prev is not None and prev["interpretation"]["v"] == LEGACY_RADIO
         matches = failures = 0
+        ble_receipts = Counter()
         for r in records(z, checks, c):
             if r["kind"] == "removed":
                 continue
             ms = r["measurement"]
             orig = ms.get("retained_original") if permitted else None
+            if r["kind"] == "receiver_event":
+                quality = ble_delivery(r, orig)
+                if quality:
+                    ble_receipts[quality] += 1
             category = (orig if permitted else ms).get("class") or r.get("event_type")
             if not radio_id.eligible(r.get("source"), category):
                 continue
@@ -478,6 +537,7 @@ def analyze(path, private=None, expected=None, previous=None):
             originals=permitted,
             parity_matches=matches,
             parity_failures=failures,
+            ble_receipts=ble_receipts,
             **stats,
         )
 

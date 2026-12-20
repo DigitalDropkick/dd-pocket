@@ -76,8 +76,12 @@ def run(apk):
         ui(className="android.widget.EditText").set_text(file_name)
         ui(textMatches="(?i)save").click(timeout=8)
         receipt=ui(textMatches="(?i).*export verified.*")
-        if not receipt.wait(timeout=2):
-            ui(scrollable=True,className="android.widget.ScrollView").scroll.to(textMatches="(?i).*export verified.*")
+        # A busy DocumentsUI can outlive the initial wait. At tall display sizes
+        # the entire Pocket form fits when it returns and there is no scrollable view.
+        assert ui(packageName=pkg).wait(timeout=15), ui.app_current()
+        panel=ui(packageName=pkg,scrollable=True,className="android.widget.ScrollView")
+        if not receipt.wait(timeout=2) and panel.exists:
+            panel.scroll.to(textMatches="(?i).*export verified.*")
         assert receipt.wait(timeout=45), "Missing verified document readback"
         loc=shell("find","/sdcard/Download","-name",file_name)
         assert loc.startswith("/sdcard/Download/"), "Choose local Downloads on the disposable emulator"
