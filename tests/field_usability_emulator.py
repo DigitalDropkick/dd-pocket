@@ -9,7 +9,7 @@ import os
 import xml.etree.ElementTree as ET
 
 from asset_registry_emulator import wait_for
-from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
+from live_radar_emulator import adb, enable_live_ui, launch, pkg, selected_site, shell, sql
 
 
 def quote(value):
@@ -57,21 +57,19 @@ def verify(apk):
     def now():
         return int(shell("date", "+%s")) * 1000
 
-    def selected_site():
-        if shell("run-as",pkg,"sh","-c","test -f shared_prefs/live-awareness.xml && echo present || true") != "present":
-            return 0
-        doc = ET.fromstring(shell("run-as", pkg, "cat", "shared_prefs/live-awareness.xml"))
-        return int(next((v.get("value") for v in doc if v.get("name") == "reference"), "0"))
-
-    def select_site(label):
+    def select_site(label, expected_ref):
         click("Select site")
         chooser = {"textMatches": "(?i)^" + re.escape(label) + "(?:$| · .*)"}
-        opt = ui(**chooser)
         panel = ui(resourceId="android:id/select_dialog_listview")
-        if not opt.exists and panel.exists:
+        assert panel.wait(timeout=8), "Site chooser did not open"
+        opt = panel.child(**chooser)
+        if not opt.exists:
             panel.scroll.to(**chooser)
         opt.click(timeout=5)
-        time.sleep(.3)
+        assert panel.wait_gone(timeout=8), "Site chooser did not close"
+        # The activity persists the reference asynchronously. Verify the file
+        # the next launch reads, including when restoring the previous selection.
+        wait_for(lambda: selected_site() == expected_ref, 8)
 
     home()
     wait_for(lambda: int(sql("PRAGMA user_version")) >= 12)
@@ -139,16 +137,16 @@ def verify(apk):
         home()
         click("Baseline Manager")
         wait_for(lambda: ui(textMatches="(?i)Select site").exists)
-        select_site(site)
-        assert selected_site() == ref
+        select_site(site, ref)
         back()
         stamp = now()
         add(prior, "expected", stamp-3600000, 5200)
         sql("INSERT INTO site_expectation VALUES("+str(ref)+",'wifi',"+quote(prior)+","
             +str(stamp)+","+str(stamp-3600000)+")")
-        add(initial, "first", stamp, 2412)
+        add(addr_base+"54", "wrong-channel", stamp, 2412)
         add(stale, "cached", stamp, 5200, "platform_cache", "Android Wi-Fi")
-        add(stale, "expired", stamp-160000, 5200)
+        expired_at = stamp - 160000
+        add(stale, "expired", expired_at, 5200)
         add(stale, "future", stamp+3600000, 5200)
         arrive("Open overview")
         coverage("0 without recent reception · 1 insufficient coverage")
@@ -168,6 +166,12 @@ def verify(apk):
         print("Overview opens from card and button. Cached, stale, future and wrong-channel rows fail the coverage check; comparable fresh 5200 MHz passes.",flush=True)
 
         home()
+        # These controls can take minutes to exercise under software rendering.
+        # Give the snapshot its own positive and negative time-window witnesses.
+        snapshot_start = now()
+        add(initial, "first", snapshot_start, 2412)
+        add(addr_base+"64", "older", snapshot_start-45000, 5200)
+        add(addr_base+"65", "outside", snapshot_start-330000, 5200)
         click("Live readings")
         ui(scrollable=True).scroll.to(textContains="Latest measurement for each receiver")
         wait_for(lambda: ui(textContains="Latest measurement for each receiver").exists)
@@ -210,7 +214,12 @@ def verify(apk):
         keys={r["key"] for r in saved["observations"]}
         assert token+"/late-backdated" not in keys and token+"/later" not in keys
         assert "Native Wi-Fi|"+late+"||5200" not in ids
-        assert "Native Wi-Fi|"+stale+"||5200" in ids  # five-minute evidence includes the older row
+        assert saved["window_ms"] == 300000
+        cutoff = saved["at"] - saved["window_ms"]
+        assert snapshot_start-330000 < cutoff <= snapshot_start-45000 <= saved["at"]
+        assert "Native Wi-Fi|"+addr_base+"64||5200" in ids
+        assert "Native Wi-Fi|"+addr_base+"65||5200" not in ids
+        assert ("Native Wi-Fi|"+stale+"||5200" in ids) == (expired_at >= cutoff)
         assert int(sql("SELECT count(*) FROM snapshot_member WHERE snapshot_id="+quote(saved["id"])))==saved["measured_identity_count"]
         click("Save held reading")
         assert int(sql("SELECT count(*) FROM snapshot WHERE id="+quote(saved["id"])))==1
@@ -257,7 +266,7 @@ def verify(apk):
         if oldname:
             home(); click("Baseline Manager")
             wait_for(lambda:ui.app_current()["activity"].endswith(".BaselineManager"),12)
-            select_site(oldname); back()
+            select_site(oldname, old); back()
     font=shell("settings","get","system","font_scale")
     rotation=shell("settings","get","system","user_rotation")
     auto=shell("settings","get","system","accelerometer_rotation")

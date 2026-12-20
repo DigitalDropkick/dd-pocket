@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from asset_registry_emulator import wait_for
-from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql
+from live_radar_emulator import adb, enable_live_ui, launch, pkg, selected_site, shell, sql
 
 
 def run(apk):
@@ -48,7 +48,11 @@ def run(apk):
     sql("INSERT INTO site_expectation VALUES(%s,'wifi','%s',10,10)"%(ref,expected))
     click("Baseline Manager")
     click("Select site")
-    ui(textMatches="(?i)^Car(?:$| · .*)").click(timeout=8)
+    chooser = ui(resourceId="android:id/select_dialog_listview")
+    assert chooser.wait(timeout=8)
+    chooser.child(textMatches="(?i)^Car(?:$| · .*)").click(timeout=8)
+    assert chooser.wait_gone(timeout=8)
+    wait_for(lambda: selected_site() == int(ref), 8)
     shell("input","keyevent","KEYCODE_BACK")
     observe("Native Wi-Fi",old,now-9*3600000,"beacon")
     observe("Android Wi-Fi",cached,now-8*3600000,"platform_cache")

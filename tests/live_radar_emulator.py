@@ -22,6 +22,14 @@ def adb(*args):
 def shell(*args):
     return adb("shell", shlex.join([str(x) for x in args]))
 
+def selected_site():
+    """Read the committed reference used by a cold launch, after the UI choice."""
+    raw = shell("run-as", pkg, "sh", "-c",
+                "if test -f shared_prefs/live-awareness.xml; then cat shared_prefs/live-awareness.xml; fi")
+    if not raw:
+        return 0
+    return int(next((v.get("value") for v in ET.fromstring(raw) if v.get("name") == "reference"), "0"))
+
 def enable_live_ui():
     """Read the current Android view tree even when frequent radio callbacks keep it busy."""
     if shell("getprop", "ro.kernel.qemu") != "1":
@@ -52,7 +60,14 @@ def tap(label, *, scroll=False, prefix=False):
                     shell("input","tap",(x+r)//2,(y+b)//2)
                     if live_ui is not None: time.sleep(.25)
                     return
-        if scroll: shell("input","swipe",520,1770,520,800,235)
+        if scroll:
+            # Start inside the content area even when the emulator uses a
+            # lower pixel density for the same layout.
+            if live_ui is not None:
+                width, height = live_ui.window_size()
+            else:
+                width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+            shell("input", "swipe", width//2, height*85//100, width//2, height*38//100, 235)
         elif live_ui is not None: time.sleep(.25)
     raise AssertionError("Missing control: "+label)
 

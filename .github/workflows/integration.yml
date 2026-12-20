@@ -121,7 +121,8 @@ jobs:
 
   operator-workflows:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    # Software rendering and the real timer exercises share this bounded job.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -169,21 +170,23 @@ jobs:
           df -h "$avd"
           test -s "$ANDROID_HOME/system-images/android-33/default/x86_64/system.img"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$avd" > "$ANDROID_AVD_HOME/validation.ini"
+          # Same logical viewport as 1080x1920 at 420 dpi, with 4/9 of the pixels.
           cat > "$avd/config.ini" <<'AVD'
           AvdId=validation
           abi.type=x86_64
           hw.cpu.arch=x86_64
           hw.cpu.ncore=2
-          hw.lcd.width=1080
-          hw.lcd.height=1920
-          hw.lcd.density=420
+          hw.keyboard=yes
+          hw.lcd.width=720
+          hw.lcd.height=1280
+          hw.lcd.density=280
           disk.dataPartition.size=2G
           image.sysdir.1=system-images/android-33/default/x86_64/
           tag.id=default
           AVD
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          "$ANDROID_HOME/emulator/emulator" -avd validation -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd validation -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
           avd_pid=$!
           trap 'kill "$avd_pid" 2>/dev/null || true' EXIT
           ready=false
@@ -193,8 +196,15 @@ jobs:
             sleep 2
           done
           if [[ $ready != true ]]; then tail -100 "$RUNNER_TEMP/avd.log"; exit 1; fi
-          adb -s "$ANDROID_SERIAL" shell wm size 1080x1920
-          adb -s "$ANDROID_SERIAL" shell wm density 420
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 33
+          adb -s "$ANDROID_SERIAL" shell wm size 720x1280
+          adb -s "$ANDROID_SERIAL" shell wm density 280
+          # Keep the AOSP keyboard's contacts prompt out of the GPS form.
+          adb -s "$ANDROID_SERIAL" shell settings put secure show_ime_with_hard_keyboard 0
+          for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb -s "$ANDROID_SERIAL" shell settings put global "$animation" 0
+          done
           # Keep the disposable AVD's lock screen from covering long GUI workflows.
           adb -s "$ANDROID_SERIAL" shell settings put system screen_off_timeout 1800000
           adb -s "$ANDROID_SERIAL" shell svc power stayon true

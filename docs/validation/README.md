@@ -27,6 +27,16 @@ python3 tests/e2e/release_gui.py android/app/build/outputs/apk/debug/app-debug.a
 
 The catalog gate checks unique workflow IDs, evidence paths, required metadata, all manifest components, native utility entry points, fallback collector files, release scripts and production Java classes. A matching source file maps a feature to its implementation. Only a separately recorded test establishes behavior. New screens, dialogs and failure paths must extend the relevant workflow and its acceptance record.
 
+The hosted API 33 emulator uses SwiftShader at 720 × 1280 and 280 dpi. This keeps the
+logical dimensions of the prior 1080 × 1920 at 420 dpi while reducing the number of
+pixels drawn in software. Only on that disposable emulator, disable transition
+animations and use a hardware keyboard so the soft keyboard's contacts prompt
+cannot cover the GPS form. Check gestures against the viewport. Validate site selection from
+the saved reference before navigating back. Snapshot eligibility uses the actual
+five-minute cutoff at hold time, including when a previous fixture expires during
+the test. Keep the real recording, freshness and expiry timers intact. Separately
+exercise the handset layout at 1080 × 2400 and with larger text before field acceptance.
+
 The hosted pipeline uploads an unsigned candidate only after the GUI and integration jobs pass. Signed physical acceptance remains an explicit separate release gate. Review build-specific results in the [engineering log](../ENGINEERING_LOG.md).
 
 The GUI suite requires uiautomator2, Pillow and cryptography. Exact versions are pinned in the integration workflow. Its offline receipt check creates a temporary key in memory for a synthetic station and verifies a saved fixture ZIP through the Android file picker. The additional Bluetooth inventory test needs a disposable emulator with a reachable netsim controller, Bumble 0.0.236 and the same GUI dependencies. Point `XDG_RUNTIME_DIR` at that emulator's netsim runtime, select the AVD with `ANDROID_SERIAL`, then run `python3 tests/e2e/advertiser_inventory.py`. All generated addresses and observations stay in the debug installation. [Receipt workflow](../../tests/e2e/sync_receipt.py) · [BLE inventory workflow](../../tests/e2e/advertiser_inventory.py)
