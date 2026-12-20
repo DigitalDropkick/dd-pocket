@@ -164,7 +164,12 @@ def verify(apk):
     action("Jump to most active interval");action("Play");action("1×")
     if ui(textMatches="(?i)^pause$").wait(timeout=2):action("Pause")
     action("Rewind 15 s");action("Historical session timeline",True)
-    assert ui(textStartsWith="REPLAY ·").wait(timeout=10)
+    # Focusing the seek bar can scroll the historical timestamp above the viewport.
+    replay=ui(textStartsWith="REPLAY ·")
+    if not replay.exists:
+        ui(scrollable=True,className="android.widget.ScrollView").scroll.toBeginning()
+    assert replay.wait(timeout=10)
+    assert "receiver/source lanes in retained window" in replay.get_text()
     screen("recorded-survey")
     action("Jump to most active interval")
     assert ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith="Signal lane · Bench beacon") or signal("Bench beacon").exists

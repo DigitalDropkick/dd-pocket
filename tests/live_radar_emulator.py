@@ -104,7 +104,9 @@ def during_scan():
     raise AssertionError("No two increasing Canvas counters while scanning")
 
 def sql(q):
-    return shell("run-as",pkg,"sqlite3","databases/rf-field-v1.db",q)
+    # The debug activity can still be committing while a UI assertion reads.
+    # Wait inside this SQLite connection, without replaying a write statement.
+    return shell("run-as",pkg,"sqlite3","-cmd",".timeout 5000","databases/rf-field-v1.db",q)
 
 def launch():
     shell("am","start","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",

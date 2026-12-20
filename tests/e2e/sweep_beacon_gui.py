@@ -51,13 +51,16 @@ def launch():
     saved()
     tap("View full beacon capture")
 
+shell("am","force-stop",SWEEP)
 shell("am","start","-W","-n",COMP)
 expect("Start collection")
 seal(data)
 sql("INSERT OR REPLACE INTO receipt VALUES("+quoted("coverage-owner/"+run+"/"+sid)+",'{}')")
 for i in range(46):
     row=dict(key=sid+"/"+str(i),src="Native Wi-Fi",addr=ADDR,at=1700000000000+i,session=sid,name="SignalLab",mhz=2412,rssi=-47,raw_ref="20261217-080000-X/2412.beacons.pcap@24", marker="original-"+str(i))
-    sql("INSERT OR REPLACE INTO observation(src,k,identity,t,row,sid,category,nickname,signal,radio_addr) VALUES("+",".join(quoted(s) for s in [row["src"],row["key"],"wifi|"+ADDR,row["at"],json.dumps(row),sid,"beacon",row["name"],-47,ADDR.upper()])+")")
+    # AP actions require evidence on the saved observation itself.
+    row["class"]="beacon"
+    sql("INSERT OR REPLACE INTO observation(src,k,identity,t,row,sid,category,nickname,signal,radio_addr) VALUES("+",".join(quoted(s) for s in [row["src"],row["key"],"wifi|"+ADDR,row["at"],json.dumps(row),sid,row["class"],row["name"],-47,ADDR.upper()])+")")
 print("Sealed synthetic test archive",meta["sha256"])
 launch()
 expect("Beacon 1 of 4")
@@ -86,7 +89,11 @@ print("PASS verified archive, frame decoding, exact address, channel, jump and j
 saved()
 tap("Browse readings")
 d(textContains="SignalLab").click(timeout=10)
-d(textMatches="(?i)^Analyze BSSID history$").click(timeout=8)
+analysis = {"textMatches": "(?i)^Analyze BSSID history$"}
+if not d(**analysis).wait(timeout=2):
+    # Android stacks long dialog actions in their own scrollable button panel.
+    d(resourceId="android:id/buttonPanel").scroll.to(**analysis)
+d(**analysis).click(timeout=8)
 expect("Beacon 1 of 3")
 tap("Journal")
 expect("original-45")
