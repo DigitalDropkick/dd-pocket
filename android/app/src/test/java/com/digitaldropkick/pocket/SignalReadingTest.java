@@ -39,4 +39,14 @@ public class SignalReadingTest {
         assertEquals(0, BleEvents.wallMillis(11, 10, 1_000_000L));
         assertEquals(0, BleEvents.wallMillis(0, 10, 1_000_000L));
     }
+
+    @Test
+    public void callbackDelayAndMeasurementUseTheSameMillisecondBoundary() {
+        long received = 1_800_000_000_000L, nanos = 20_000_000_009L;
+        for (long lag : new long[] {0, 1, 999_999, 1_000_000, 1_000_001, 3_299_999_999L}) {
+            long at = BleEvents.wallMillis(nanos - lag, nanos, received);
+            assertEquals(received - lag / 1_000_000L, at);
+            assertTrue(at <= received);
+        }
+    }
 }

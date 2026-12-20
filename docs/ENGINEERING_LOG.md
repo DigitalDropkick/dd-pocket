@@ -1,5 +1,28 @@
 # Engineering log
 
+## December 20 · field.receiver-coverage · BLE clock consistency
+
+The field recorder should project the Android boot timestamp onto the same
+clock pair used for callback delay. Replaying a powered recording exposed
+measurements one or two milliseconds later than delivery. A synthetic
+Android 13 run on the prior code reproduced the defect in SQLite. Eight of
+54 delays disagreed with the two wall times and two appeared negative.
+
+Pass the original elapsed and wall clocks into BleEvents before projection.
+The recorder still rejects measurements outside its generation, keeps the
+nanosecond key and derives delay from the elapsed clock. Permissions, scan
+filters, schema and export privacy are unchanged. Earlier evidence stays
+intact. If the check fails, retain the originals and review the clock pair
+before drawing conclusions from a boundary measurement.
+
+SignalReadingTest exercises rounding at millisecond boundaries. The local
+virtual advertiser in tests/e2e/radio_live_gui.py exercises both callbacks
+and compares the recorded times to private exports after a cold restart.
+The Home actions are selected by label because a fling on the tall display
+can skip Saved results. On the API 33 emulator, all 54 new advertisements
+matched the journal, time window export and complete export. The shared
+export withheld the private fields. A signed handset run is still required.
+
 ## December 20 · field.pocket-sweep · screen-off reconnection
 
 During one powered code 61 repeat, the driver and Android returned to managed

@@ -924,7 +924,7 @@ public final class FieldCaptureService extends Service {
                         slot.capture.reject(d == BleWindow.Decision.DUPLICATE);
                         return;
                     }
-                    JSONObject e = BleEvents.observation(r, slot.id, 0, !screen, true);
+                    JSONObject e = BleEvents.observation(r, slot.id, 0, !screen, true, nanos, received);
                     if (e == null) { slot.capture.reject(false); return; }
                     e.put("callback_ms", received).put("callback_delay_ms", (nanos - measured) / 1_000_000L)
                             .put("timestamp_source", "Android ScanResult.timestampNanos")

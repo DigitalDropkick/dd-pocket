@@ -58,6 +58,14 @@ def txs():
     return "\n".join(n.get("text", "") for n in tree() if n.get("text", ""))
 
 
+def click(text):
+    sel = {"textMatches": "(?i)" + re.escape(text)}
+    if not ui(**sel).wait(timeout=0.6):
+        ui(scrollable=True).scroll.to(**sel)
+    ui(**sel).click(timeout=5)
+    time.sleep(0.3)
+
+
 @contextmanager
 def cast(address, vector):
     with subprocess.Popen(
@@ -109,7 +117,7 @@ with cast(BLE, pair):
     tap("Back to radar")
 print("PASS temporary public fields without a saved advertisement")
 tap("Home tab")
-tap("Bluetooth LE", scroll=True)
+click("Bluetooth LE")
 ui(description="Duration", className="android.widget.Spinner").click(timeout=5)
 ui(text="30 seconds", resourceId="android:id/text1").click(timeout=6)
 time.sleep(0.55)
@@ -169,11 +177,29 @@ assert receipt["inserted"] == int(sql("select count(*) from observation where si
                                       + "' and category='advertisement'"))
 assert not (receipt["failed"] or receipt["rejected"])
 print("PASS callbacks, mirrored, saved", receipt["callbacks"], mirrors, receipt["inserted"])
+
+
+# A second clock read can place a fast measurement just after its own callback.
+# Verify all recorded rows and require the same times after reopening the export.
+def timing(row, journal_time):
+    assert row["callback_delay_ms"] >= 0
+    assert row["at"] == journal_time == row["callback_ms"] - row["callback_delay_ms"]
+    return row["key"], journal_time, row["callback_ms"], row["callback_delay_ms"]
+
+
+saved_times = set()
+for entry in sql("select t,row from observation where sid='" + sid
+                 + "' and category='advertisement'").splitlines():
+    stamp, raw = entry.split("|", 1)
+    saved_times.add(timing(json.loads(raw), int(stamp)))
+assert len(saved_times) == receipt["inserted"] > 0
+print("PASS measurement and callback clocks", len(saved_times))
 assert ui(textContains="RECORDING ENDED").wait(timeout=8)
 shell("am", "force-stop", pkg)
 launch()
+assert ui(description="Home tab").wait(timeout=12)
 tap("Home tab")
-tap("Saved results", scroll=True)
+click("Saved results")
 time.sleep(1)
 tap("Bluetooth LE")
 wait_for(lambda: "Why this label?" in txs())
@@ -181,19 +207,12 @@ assert "Secure Network beacon" in txs() or "Beats Flex candidate" in txs()
 print("PASS completed and reopened Saved")
 
 
-def click(text):
-    sel = {"textMatches": "(?i)" + re.escape(text)}
-    if not ui(**sel).wait(timeout=0.6):
-        ui(scrollable=True).scroll.to(**sel)
-    ui(**sel).click(timeout=5)
-    time.sleep(0.3)
-
-
 def go():
     shell("am", "force-stop", pkg)
     launch()
+    assert ui(description="Home tab").wait(timeout=12)
     tap("Home tab")
-    tap("Export time window", scroll=True)
+    click("Export time window")
     wait_for(lambda: ui(text="Save 24 hours ZIP").exists)
 
 
@@ -226,6 +245,11 @@ def read(file, target, mode):
                 )
         elif mode != "incremental":
             current = [doc for doc in docs if doc.get("original_session_id") == sid]
+            exported_times = {
+                timing(d["measurement"]["retained_original"], d["journal_time_ms"])
+                for d in current if d["kind"] == "observation" and d["source"] == "Bluetooth LE"
+            }
+            assert exported_times == saved_times
             for row in current:
                 if "interpretation" in row:
                     assert row["interpretation"] == radio_id.classify(row)

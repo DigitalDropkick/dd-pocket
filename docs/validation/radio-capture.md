@@ -26,6 +26,22 @@ Android [documents suspension of unfiltered BLE scans](https://developer.android
 
 [ScanResult measurement time](https://developer.android.com/reference/android/bluetooth/le/ScanResult#getTimestampNanos()) gates each scanner generation. A delayed result from either registration can arrive after a display change. The last 2,048 decoded address and nanosecond tick pairs suppress exact repeats before listener and journal delivery. The existing per-session journal key still protects older repeats. A wall-clock jump of at least two seconds is flagged in the observation. Screen state refers to callback time. Samples from expired generations cannot enter a later run.
 
+### Checking the BLE clock
+
+In the next build after RC4.41, field callbacks use one pair of clock readings.
+The recorder subtracts the elapsed delay in whole milliseconds from the
+callback wall clock to obtain measurement time. In a saved advertisement
+`at` should equal `callback_ms - callback_delay_ms`. The delay must be
+nonnegative. Check the same values against the journal time when reading a
+private export. Submillisecond precision remains in the original boot
+timestamp used for the observation key.
+
+Older recordings can have small differences because the two calculations
+used separate clock reads. Keep those records unchanged. Use their recorded
+measurement times and flag uncertain boundary cases. A missing callback
+field means this check is unavailable. The comparison cannot calibrate the
+phone's wall clock or establish when a transmitter sent a packet.
+
 ## Guard and pause behavior
 
 ### Two BLE deliveries for one probable reception

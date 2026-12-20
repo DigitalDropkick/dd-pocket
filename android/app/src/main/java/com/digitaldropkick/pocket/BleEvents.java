@@ -22,9 +22,24 @@ final class BleEvents {
             boolean screenOff,
             boolean includePayload)
             throws JSONException {
+        return observation(result, session, start, screenOff, includePayload,
+                SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis());
+    }
+
+    // A recorder that already sampled the clocks must reuse that pair. Even a
+    // second read in this method can cross the callback's millisecond boundary.
+    static JSONObject observation(
+            ScanResult result,
+            String session,
+            long start,
+            boolean screenOff,
+            boolean includePayload,
+            long callbackNanos,
+            long callbackMillis)
+            throws JSONException {
         if (result == null || result.getDevice() == null) return null;
         long tick = result.getTimestampNanos();
-        long at = wallMillis(tick, SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis());
+        long at = wallMillis(tick, callbackNanos, callbackMillis);
         if (at <= 0 || at < start) return null;
         String address = result.getDevice().getAddress();
         ScanRecord record = result.getScanRecord();
