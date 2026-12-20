@@ -137,7 +137,8 @@ final class LiveReadings {
                         + (page + 1)
                         + " of "
                         + pages
-                        + "\nLatest measurement for each receiver and identity in five minutes."
+                        + "\nLatest measurement for each receiver source and address."
+                        + " The five-minute Live window can include temporary and saved readings."
                         + (matches.isEmpty() ? "\nNo measured readings for this selection." : ""));
         visible.clear();
         visible.addAll(
@@ -161,14 +162,22 @@ final class LiveReadings {
                             + "\n"
                             + (row.has("rssi") ? row.optInt("rssi") + " dBm" : "RSSI unavailable")
                             + " · "
-                            + clock.format(new Date(t)) + RadioLabel.sampleInfo(row)
+                            + clock.format(new Date(t))
                             + " · "
                             + (RfEvidence.recent(t, state.generated, RfEvidence.freshFor(src))
-                                    ? "Fresh"
-                                    : "Aged");
+                                    ? "Fresh at update"
+                                    : "Aged at update")
+                            + sampleInfo(row);
             if (!label.contentEquals(b.getText())) b.setText(label);
             b.setVisibility(View.VISIBLE);
         }
+    }
+
+    static String sampleInfo(JSONObject row) {
+        String latest = "\nLatest · " + RadioLabel.retention(row);
+        if (!row.has("window_median")) return latest;
+        return latest + "\nLive window median " + row.optDouble("window_median")
+                + " dBm · n=" + row.optInt("window_rssi_samples", row.optInt("window_samples"));
     }
 
     private void inspect(JSONObject row) {
@@ -192,9 +201,9 @@ final class LiveReadings {
                                         ? "\nFrequency " + row.optInt("mhz") + " MHz"
                                         : "")
                                 + (row.has("snr") ? "\nSNR " + row.optDouble("snr") + " dB" : "")
-                                + "\n"
+                                + "\nSelected · " + RadioLabel.retention(row) + "\n"
                                 + row.optInt("window_samples")
-                                + " measured rows in this window"
+                                + " rows in the five-minute Live window (all sessions)"
                                 + (RfEvidence.LORA.equals(src)
                                         ? "\nSignal values describe the receiving link."
                                         : ""))

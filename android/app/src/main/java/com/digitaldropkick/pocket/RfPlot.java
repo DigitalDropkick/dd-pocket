@@ -35,8 +35,8 @@ final class RfPlot extends View {
     boolean expanded;
     boolean showNames = true;
     private SignalChanges changes;
-    private float zoom = 1f, panX, panY, lastX, lastY, downX, downY;
-    private boolean moved;
+    private float zoom = 1f, panX, panY, lastX, lastY;
+    private final HeldTap<List<JSONObject>> tap = new HeldTap<>();
     private ScaleGestureDetector pinch;
 
     final String mode;
@@ -538,7 +538,7 @@ final class RfPlot extends View {
                         new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                             @Override
                             public boolean onScale(ScaleGestureDetector e) {
-                                moved = true;
+                                tap.discard();
                                 magnify(e.getScaleFactor(), e.getFocusX(), e.getFocusY());
                                 return true;
                             }
@@ -580,58 +580,88 @@ final class RfPlot extends View {
         invalidate();
     }
 
+    // The drawn rows are immutable for a frame. Keep the actual targets across redraws.
+    static final class HeldTap<T> {
+        private T target;
+        private float x, y;
+        private boolean pressed, moved;
+
+        void down(float x, float y, T target) {
+            this.target = target;
+            this.x = x;
+            this.y = y;
+            pressed = true;
+            moved = false;
+        }
+
+        void move(float x, float y, int slop) {
+            if (pressed && Math.hypot(x - this.x, y - this.y) > slop) discard();
+        }
+
+        void discard() {
+            target = null;
+            moved = true;
+        }
+
+        void clear() {
+            target = null;
+            pressed = moved = false;
+        }
+
+        T take(T keyboardTarget) {
+            T result = pressed ? target : keyboardTarget;
+            clear();
+            return result;
+        }
+    }
+
+    static List<JSONObject> nearby(List<JSONObject> drawn, double radius,
+                                  java.util.function.IntToDoubleFunction distance) {
+        List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < drawn.size(); i++)
+            if (distance.applyAsDouble(i) <= radius) indices.add(i);
+        indices.sort(Comparator.comparingDouble(i -> distance.applyAsDouble(i)));
+        List<JSONObject> result = new ArrayList<>(indices.size());
+        for (int i : indices) result.add(drawn.get(i));
+        return result;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (pick == null) return false;
         int action = event.getActionMasked();
         float x = event.getX(), y = event.getY();
-        if (expanded) {
-            pinch.onTouchEvent(event);
-            if (action == MotionEvent.ACTION_DOWN) {
-                moved = false;
-                downX = lastX = x;
-                downY = lastY = y;
-                return true;
-            }
-            if (action == MotionEvent.ACTION_POINTER_DOWN) {
-                moved = true;
-                return true;
-            }
+        if (expanded) pinch.onTouchEvent(event);
+        if (action == MotionEvent.ACTION_DOWN) {
+            lastX = x;
+            lastY = y;
+            tap.down(x, y, nearby(hits, d(expanded ? 30 : 24),
+                    i -> Math.hypot(points.get(i).x - x, points.get(i).y - y)));
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            tap.clear();
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+            tap.discard();
             if (action == MotionEvent.ACTION_POINTER_UP) {
                 int remaining = event.getActionIndex() == 0 ? 1 : 0;
                 if (remaining < event.getPointerCount()) {
                     lastX = event.getX(remaining);
                     lastY = event.getY(remaining);
                 }
-                moved = true;
-                return true;
             }
+        } else if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+            tap.move(x, y, ViewConfiguration.get(getContext()).getScaledTouchSlop());
             if (action == MotionEvent.ACTION_MOVE) {
-                if (Math.hypot(x - downX, y - downY)
-                        > ViewConfiguration.get(getContext()).getScaledTouchSlop()) moved = true;
-                if (moved && event.getPointerCount() == 1 && !pinch.isInProgress())
+                if (expanded && tap.moved && event.getPointerCount() == 1 && !pinch.isInProgress())
                     pan(x - lastX, y - lastY);
                 lastX = x;
                 lastY = y;
-                return true;
+            } else {
+                List<JSONObject> choices = tap.take(null);
+                if (choices == null) return true;
+                performClick();
+                if (choices.size() > 1 && groupPick != null) groupPick.show(choices);
+                else if (!choices.isEmpty()) pick.show(choices.get(0));
             }
-            if (action == MotionEvent.ACTION_CANCEL || moved && action == MotionEvent.ACTION_UP)
-                return true;
-        }
-        if (action == MotionEvent.ACTION_UP) {
-            performClick();
-            List<Integer> near = new ArrayList<>();
-            for (int i = 0; i < points.size(); i++)
-                if (Math.hypot(points.get(i).x - x, points.get(i).y - y) <= d(expanded ? 30 : 24))
-                    near.add(i);
-            near.sort(
-                    Comparator.comparingDouble(
-                            i -> Math.hypot(points.get(i).x - x, points.get(i).y - y)));
-            if (near.size() > 1 && groupPick != null) {
-                List<JSONObject> choices = new ArrayList<>();
-                for (int i : near) choices.add(hits.get(i));
-                groupPick.show(choices);
-            } else if (!near.isEmpty()) pick.show(hits.get(near.get(0)));
         }
         return true;
     }

@@ -151,19 +151,43 @@ final class SignalPanel extends LinearLayout {
               page++;
               changed.run();
             });
-    detail =
-        button(
-            this,
-            "Selected signal details",
-            () -> {
-              if (display != null)
-                for (SignalDisplay.Entry e : display.lanes)
-                  if (e.reading.lane.key.equals(selected)) {
-                    inspect.accept(e.reading.lane.row);
-                    break;
-                  }
-            });
+    detail = button(this, "Selected signal details", null);
+    onEntryClick(detail, this::selectedEntry, e -> inspect.accept(e.reading.lane.row));
     detail.setEnabled(false);
+  }
+
+  private SignalDisplay.Entry selectedEntry() {
+    if (display != null)
+      for (SignalDisplay.Entry e : display.lanes)
+        if (e.reading.lane.key.equals(selected)) return e;
+    return null;
+  }
+
+  private void onEntryClick(View view, java.util.function.Supplier<SignalDisplay.Entry> current,
+                            Consumer<SignalDisplay.Entry> action) {
+    RfPlot.HeldTap<SignalDisplay.Entry> press = new RfPlot.HeldTap<>();
+    Runnable clear = press::clear;
+    view.setOnTouchListener((v, event) -> {
+      int kind = event.getActionMasked();
+      if (kind == MotionEvent.ACTION_DOWN) {
+        v.removeCallbacks(clear);
+        press.down(event.getX(), event.getY(), current.get());
+      } else if (kind == MotionEvent.ACTION_CANCEL) {
+        press.clear();
+      } else if (kind == MotionEvent.ACTION_POINTER_DOWN) {
+        press.discard();
+      } else if (kind == MotionEvent.ACTION_MOVE || kind == MotionEvent.ACTION_UP) {
+        press.move(event.getX(), event.getY(), ViewConfiguration.get(owner).getScaledTouchSlop());
+        // Let Android deliver the click first. A drag may end without one.
+        if (kind == MotionEvent.ACTION_UP)
+          v.postDelayed(clear, ViewConfiguration.getPressedStateDuration());
+      }
+      return false;
+    });
+    view.setOnClickListener(v -> {
+      SignalDisplay.Entry chosen = press.take(current.get());
+      if (chosen != null) action.accept(chosen);
+    });
   }
 
   private String[] windows() {
@@ -198,7 +222,7 @@ final class SignalPanel extends LinearLayout {
     b.setAllCaps(false);
     b.setText(s);
     b.setMinHeight(dp(48));
-    b.setOnClickListener(v -> act.run());
+    if (act != null) b.setOnClickListener(v -> act.run());
     l.addView(b);
     return b;
   }
@@ -270,12 +294,9 @@ final class SignalPanel extends LinearLayout {
     page = Math.max(0, Math.min(page, Math.max(0, display.lanes.size() - 1) / PAGE));
     int start = page * PAGE, end = Math.min(display.lanes.size(), start + PAGE);
     StringBuilder k = new StringBuilder();
-    boolean selectedPresent = false;
     for (int i = start; i < end; i++)
       k.append(display.lanes.get(i).reading.lane.key).append('\u0000');
-    for (SignalDisplay.Entry e : display.lanes)
-      if (e.reading.lane.key.equals(selected)) selectedPresent = true;
-    detail.setEnabled(selectedPresent);
+    detail.setEnabled(selectedEntry() != null);
     if (!k.toString().equals(structure)) {
       structure = k.toString();
       list.removeAllViews();
@@ -364,17 +385,17 @@ final class SignalPanel extends LinearLayout {
       addView(note);
       trace = new Trace();
       addView(trace, new LayoutParams(-1, dp(29)));
-      setOnClickListener(
-          v -> {
-            if (entry.reading.lane.key.equals(selected)) {
-              inspect.accept(entry.reading.lane.row);
+      onEntryClick(this, () -> entry,
+          chosen -> {
+            if (chosen.reading.lane.key.equals(selected)) {
+              inspect.accept(chosen.reading.lane.row);
               return;
             }
-            selected = entry.reading.lane.key;
+            selected = chosen.reading.lane.key;
             changed.run();
-            if (!entry.reading.fresh
-                && frame.at - entry.reading.lane.last()
-                    > RfEvidence.freshFor(entry.reading.lane.src)
+            if (!chosen.reading.fresh
+                && frame.at - chosen.reading.lane.last()
+                    > RfEvidence.freshFor(chosen.reading.lane.src)
                         + SignalDisplay.TRAILS[trail] * 1000L)
               android.widget.Toast.makeText(
                       owner,
