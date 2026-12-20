@@ -1,5 +1,6 @@
 """Synthetic radio, filesystem and SSH-free regression for offline acquisition and export."""
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import hashlib
 import os
 import runpy
@@ -21,6 +22,57 @@ class SweepBackend(unittest.TestCase):
     setUp = advanced_wifi.MonitorTests.setUp
     tearDown = advanced_wifi.MonitorTests.tearDown
     request = advanced_wifi.MonitorTests.request
+
+    def test_restoring_sweep_only_identifies_an_active_managed_recovery(self):
+        root = self.home / ".local/state/dd-pocket"
+        lease = root / "guard-12345678"
+        folder = root / "monitor-sessions" / self.sid
+        actual = self.home / ".local/share/dd-pocket/rf-surveys/20261201-103000-abc"
+        for path in (lease, folder, actual):
+            path.mkdir(parents=True)
+        (root / "active-guard").write_text(lease.name + "\n")
+        (lease / "handset-target").write_text("connected")
+        (lease / "survey").write_text(actual.name)
+        born = Path("/proc/self/stat").read_text().rsplit(") ", 1)[1].split()[19]
+        (lease / "ready").write_text(f"{os.getpid()} {born}\n")
+        (folder.parent / "latest").write_text(self.sid)
+        current = dict(id=self.sid, state="starting", recovery_mode="handset", sweep=True)
+        (folder / "session.json").write_text(json.dumps(current))
+        log = folder / "collector.log"
+        log.write_text(f"Survey directory: {actual}\nListening on 2412 MHz\n")
+        calls = self.base / "root-calls"
+        self.env["ROOT_CALLS"] = str(calls)
+
+        def check(allowed=False, mode="noap"):
+            response = self.request("inspect", "handset", mode=mode)
+            self.assertFalse(response["ready"])
+            self.assertTrue(response["guard_present"])
+            self.assertEqual(response.get("restoring_sweep"), self.sid if allowed else None)
+            self.assertNotIn(lease.name, json.dumps(response))
+
+        with (folder.parent / "operation.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            check()
+            log.write_text(log.read_text() + "Restoring managed Wi-Fi before processing saved observations...\n")
+            check(True)
+            check(mode="online")
+            check(mode="noroot")
+            for path, value in ((lease / "handset-target", "managed"), (lease / "survey", "different"),
+                                (lease / "ready", f"{os.getpid()} 0\n"),
+                                (folder / "session.json", json.dumps(dict(current, sweep=False))),
+                                (folder / "session.json", json.dumps(dict(current, state="complete"))),
+                                (folder.parent / "latest", "x/../1")):
+                original = path.read_text()
+                path.write_text(value)
+                check()
+                path.write_text(original)
+            for path in (lease / "unverified", folder / "stop", actual / "recovery.json"):
+                path.touch()
+                check()
+                path.unlink()
+        check()
+        self.assertEqual((root / "active-guard").read_text().strip(), lease.name)
+        self.assertNotRegex(calls.read_text(), "ping |start-scan|svc wifi |ip link set| > ")
 
     def termux_python(self):
         # Match the OnePlus interpreter without changing the host Python process.

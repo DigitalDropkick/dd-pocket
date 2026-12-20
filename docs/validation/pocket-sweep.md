@@ -1,5 +1,24 @@
 # Pocket Sweep field guide
 
+### Check managed Wi-Fi after native listening
+
+Managed recording pauses while native Wi-Fi owns the adapter. In a powered,
+screen-off Sweep, Pocket can move one due Android scan into recovery after
+the driver returns to managed mode. Android may transmit ordinary discovery
+requests. This is available when the phone started associated and has yet to
+reconnect. The handset does not select a network or initiate a directed probe.
+
+Look for **Due Android scan during managed restoration** in the coverage
+receipts. Accepted means Android accepted a request. Check the independent
+recovery receipt for association and IP, then look for new platform observations.
+Results measured during the pause are excluded. Allow at least one managed
+minute after each recovered group, including time for the next scan to return.
+
+If the guard stays active, stop and save, verify managed Wi-Fi on the phone,
+then check the recovery steps in Pocket. For a continuous route without
+native mode changes, leave **Root Wi-Fi beacon listening** off. Keep Classic
+off to avoid scheduled BLE interruptions. A powered run can still use battery.
+
 ### Check power and sampling
 
 Open **Receiver health → Phone** during a Sweep. A reading older than one minute

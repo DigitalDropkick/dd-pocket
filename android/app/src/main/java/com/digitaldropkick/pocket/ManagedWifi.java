@@ -42,7 +42,7 @@ final class ManagedWifi {
     private Runnable completion;
     boolean registered() { return registered; }
     void onCompletion(Runnable listener) { completion = listener; }
-    private long openedUs, requestUs, lastBroadcastWall, lastMeasurement, latestCache;
+    private long openedUs, requestUs, lastBroadcastWall, lastMeasurement, latestCache, resumedUs;
     private int cached, delivered;
     private String status = "Waiting for Android Wi-Fi";
     private final Runnable timeout =
@@ -87,7 +87,37 @@ final class ManagedWifi {
         return wifi.isWifiEnabled() ? "" : "Wi-Fi is off. Enable it in Android settings.";
     }
 
-    // Keep the receiver registered but never read, request or count scans during a native lease.
+    int state() {
+        return wifi == null ? WifiManager.WIFI_STATE_UNKNOWN : wifi.getWifiState();
+    }
+
+    static long surveyDue(long scheduled, long cooldown) {
+        return Math.max(scheduled, cooldown);
+    }
+
+    long due(long scheduled) {
+        return surveyDue(scheduled, nextRequest);
+    }
+
+    static boolean afterRecovery(long timestampUs, long resumedUs) {
+        return resumedUs == 0 || timestampUs >= resumedUs;
+    }
+
+    // Only SweepReconnect can move an already-due request. Callbacks stay paused until recovery.
+    @SuppressLint("MissingPermission")
+    String recoveryRequest() {
+        long now = SystemClock.elapsedRealtime();
+        if (!paused || !registered || requestUs != 0 || now < nextRequest || !prerequisite().isEmpty())
+            return "";
+        nextRequest = now + SURVEY_INTERVAL;
+        try {
+            return wifi.startScan() ? "accepted" : "declined";
+        } catch (RuntimeException unavailable) {
+            return "unavailable";
+        }
+    }
+
+    // Leave broadcasts registered, with no reads or measurements during a native lease.
     boolean pause(boolean value) {
         if (paused == value) return false;
         paused = value;
@@ -96,6 +126,7 @@ final class ManagedWifi {
         handler.removeCallbacks(timeout);
         if (!paused) {
             openedUs = SystemClock.elapsedRealtimeNanos() / 1000;
+            resumedUs = openedUs;
             status = "Managed Wi-Fi resumed. Waiting for a fresh result.";
         }
         return true;
@@ -204,6 +235,8 @@ final class ManagedWifi {
             // Retain at most one prior timestamp per visible radio/frequency.
             Set<String> current = new HashSet<>();
             for (ScanResult r : results) {
+                // A delayed broadcast must not reintroduce samples from the paused window as cache.
+                if (!afterRecovery(r.timestamp, resumedUs)) continue;
                 long when = wall(r.timestamp, elapsed, now);
                 if (when == 0
                         || r.BSSID == null

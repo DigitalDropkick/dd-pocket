@@ -13,6 +13,83 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public final class SweepRecoveryTest {
+    @Test public void recoveryAdvisoryCannotVerifyRecoveryOrChangeOwner() throws Exception {
+        JSONObject stages = new JSONObject().put("driver", "verified").put("android_wifi", "verified")
+                .put("association", "unverified").put("global_ip", "unverified");
+        JSONObject report = new JSONObject().put("restoring_sweep", SID).put("recovery_mode", "handset")
+                .put("guard_present", true).put("ready", false).put("managed", stages);
+        assertTrue(SweepReconnect.managed(report, SID));
+        assertFalse(RoundNative.verified("inspect", report, SID, 0));
+        assertFalse(SweepReconnect.managed(report, "different"));
+        assertFalse(SweepReconnect.managed(report, ""));
+        for (String key : new String[]{"driver", "android_wifi", "association", "global_ip"}) {
+            String value = stages.getString(key);
+            for (String invalid : new String[]{"unknown", value.equals("verified") ? "unverified" : "verified"})
+                assertFalse(SweepReconnect.managed(report.put("managed", stages.put(key, invalid)), SID));
+            stages.put(key, value);
+        }
+        for (String key : new String[]{"restoring_sweep", "recovery_mode", "guard_present", "ready", "managed"}) {
+            Object value = report.remove(key);
+            assertFalse(SweepReconnect.managed(report, SID));
+            report.put(key, value);
+        }
+        assertFalse(SweepReconnect.managed(report.put("error", "expired"), SID));
+        JSONObject session = new JSONObject().put("id", SID).put("state", "restoring");
+        assertFalse(SweepReconnect.superseded(4000, 1, 2, SID, session));
+        assertTrue(SweepReconnect.superseded(4000, 4100, 2, SID, session));
+        assertTrue(SweepReconnect.superseded(4000, 1, 4000, SID, session));
+        for (String state : new String[]{"complete", "stop_requested", "recovery_unverified", "unknown"}) {
+            session.put("state", state);
+            assertTrue(SweepReconnect.superseded(4000, 1, 2, SID, session));
+            assertFalse(SweepReconnect.superseded(4000, 1, 2, "other", session));
+        }
+    }
+
+    @Test public void moveOnlyOneDueRequestAfterDisableEnableAndMatchingFreshCheck() throws Exception {
+        int on = android.net.wifi.WifiManager.WIFI_STATE_ENABLED;
+        int off = android.net.wifi.WifiManager.WIFI_STATE_DISABLED;
+        SweepReconnect r = new SweepReconnect();
+        JSONObject proof = new JSONObject("{restoring_sweep:'" + SID + "',recovery_mode:'handset',"
+                + "guard_present:true,ready:false,managed:{driver:'verified',android_wifi:'verified',"
+                + "association:'unverified',global_ip:'unverified'}}");
+        assertFalse(r.inspect(SID, on, true, 10));
+        assertFalse(r.inspect(SID, off, true, 200));
+        assertFalse(r.inspect(SID, on, false, 4000));
+        assertTrue(r.inspect(SID, on, true, 5000));
+        r.submitted("first", 5000);
+        assertFalse(r.inspect(SID, on, true, 5001));
+        assertFalse(r.consume("other", 5100, 5100, proof));
+        assertTrue(r.consume("first", 6000, 5100, proof));
+        assertFalse(r.consume("first", 6010, 5100, proof));
+        assertFalse(r.inspect(SID, on, true, 6011));
+        assertFalse(r.inspect("next", on, true, 6012));
+        assertFalse(r.consume("first", 6020, 5100, proof));
+        for (long[] times : new long[][]{{4999,5000}, {17001,16000}, {11100,5000}, {6100,4999}}) {
+            r = new SweepReconnect();
+            r.inspect(SID, off, false, 200);
+            assertTrue(r.inspect(SID, on, true, 5000));
+            r.submitted("expired", 5000);
+            assertFalse(r.consume("expired", times[0], times[1], proof));
+            assertFalse(r.consume("expired", 7000, 5200, proof));
+        }
+        r = new SweepReconnect();
+        r.inspect(SID, off, false, 100);
+        assertTrue(r.inspect(SID, on, true, 2000));
+        r.submitted("cancelled", 2000);
+        r.inspect(SID, off, true, 5000);
+        assertFalse(r.consume("cancelled", 6000, 5500, proof));
+        assertFalse(r.inspect(SID, on, true, 7000));
+        r = new SweepReconnect();
+        r.inspect(SID, off, true, 0);
+        r.inspect(SID, on, false, 200);
+        assertFalse(r.inspect(SID, on, true, 12201));
+        assertTrue(ManagedWifi.afterRecovery(1, 0));
+        assertFalse(ManagedWifi.afterRecovery(999, 1000));
+        assertTrue(ManagedWifi.afterRecovery(1000, 1000));
+        assertEquals(60000L, ManagedWifi.surveyDue(18000, 60000));
+        assertEquals(65000L, ManagedWifi.surveyDue(65000, 60000));
+    }
+
     private static final String SID = "a".repeat(32);
     private static final String PROFILE = "custom-60-60-60" + "-0".repeat(9);
 

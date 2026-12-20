@@ -512,8 +512,9 @@ public final class SweepAction extends Activity {
         .setTitle("Start collection?")
         .setMessage(
             schedule + "\n" + SweepBudget.describe(profile(), groupSize) + queue + "\n\nRoot Wi-Fi · " + description()
-                + ". Managed Wi-Fi pauses during the slot. The local watchdog restores its"
-                + " starting state."
+                + ". Managed Wi-Fi pauses during the slot. During powered screen-off recovery,"
+                + " Android may run a due scan after managed mode returns. Managed recording"
+                + " waits for verified recovery. The local watchdog remains active."
                 + (settings.getBoolean("classic", false)
                     ? (classicMinutes>0?" Classic every "+classicMinutes+" min when free. BLE resumes after inquiry.":" Bluetooth Classic runs last if Bluetooth is free.") : "")
                 + extra)

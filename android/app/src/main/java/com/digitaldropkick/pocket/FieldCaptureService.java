@@ -25,6 +25,7 @@ public final class FieldCaptureService extends Service {
     BluetoothLeScanner scanner;
     ScanCallback full, filtered;
     ManagedWifi wifiDiscovery;
+    final SweepReconnect reconnect = new SweepReconnect();
     long nextWifiScan;
     PhoneBluetooth phone;
     private Slot pausedBle;
@@ -733,7 +734,10 @@ public final class FieldCaptureService extends Service {
                             continue;
                         }
                         end = Math.max(end, s.end);
-                        if (s.source.equals(RfEvidence.WIFI) && wifiDiscovery != null) updateWifi(s, now, false);
+                        if (s.source.equals(RfEvidence.WIFI) && wifiDiscovery != null) {
+                            updateWifi(s, now, false);
+                            if (!closing && RoundNative.busy(FieldCaptureService.this)) recoveryScan(s, power);
+                        }
                         String detail = s.detail;
                         boolean screenOff =
                                 s.source.equals(RfEvidence.BLE)
@@ -1015,6 +1019,19 @@ public final class FieldCaptureService extends Service {
         return "bridge".equals(operation) || "inspect".equals(operation);
     }
 
+    void recoveryScan(Slot slot, Intent power) {
+        try {
+            if (!reconnect.due(this, round, wifiDiscovery, power, nextWifiScan)) return;
+            String outcome = wifiDiscovery.recoveryRequest();
+            if (outcome.isEmpty()) return;
+            nextWifiScan = SystemClock.elapsedRealtime() + ManagedWifi.SURVEY_INTERVAL;
+            journal(slot, "coverage", "Due Android scan during managed restoration · " + outcome
+                    + " · waiting for independent recovery verification");
+        } catch (RuntimeException unavailable) {
+            // An unavailable advisory cannot alter the ordinary recovery path.
+        }
+    }
+
     void updateWifi(Slot slot, long now, boolean first) {
         boolean busy = RoundNative.busy(this);
         if (wifiDiscovery.pause(busy)) {
@@ -1023,6 +1040,8 @@ public final class FieldCaptureService extends Service {
             if (!busy && roundOwnsReceivers() && round.getInt("groupSize", 0) > 0) {
                 // Start the reserved minute from resumption, even if handling the receipt was slow.
                 long until = SystemClock.elapsedRealtime() + ManagedWifi.SURVEY_INTERVAL;
+                // Leave room for a fresh reply if a moved scan consumed most of the minute.
+                until = Math.max(until, wifiDiscovery.due(nextWifiScan) + ManagedWifi.REPLY_TIMEOUT);
                 round.edit().putLong("managedUntil", Math.max(until, round.getLong("managedUntil", 0))).apply();
             }
         }
@@ -1040,7 +1059,9 @@ public final class FieldCaptureService extends Service {
             slot.detail = "Native preflight · managed request deferred · listener registered";
             return;
         }
-        if (slot.ready && (first || now >= nextWifiScan)) {
+        // A shared cooldown can outlive the previous recording. Retry on its actual deadline.
+        if (slot.ready) nextWifiScan = wifiDiscovery.due(nextWifiScan);
+        if (slot.ready && now >= nextWifiScan) {
             nextWifiScan = now + ManagedWifi.SURVEY_INTERVAL;
             wifiDiscovery.request();
         }

@@ -1,5 +1,26 @@
 # Engineering log
 
+## December 20 · field.pocket-sweep · screen-off reconnection
+
+During one powered code 61 repeat, the driver and Android returned to managed
+mode. Association and IP failed all 15 recovery checks. Connectivity returned
+after a brief wake. This suggests a screen-state dependency, with one trial
+insufficient to prove the cause. The original failed receipt remains intact.
+
+For an authorized powered Sweep, move one already due Android request when the
+screen is off and a fresh read-only inspection correlates the original
+connected target, live watchdog, restoration phase and measured driver state
+with the pending start. Expire the opportunity after 12 seconds. A decline
+consumes it too. Ignore paused broadcasts and late cache entries. Only a
+verified recovery receipt can resume the reservation. Ordinary managed
+requests now retry at the shared cooldown deadline.
+
+Regression coverage uses synthetic guard state, a real process birth time
+and an exclusive test lock in test_sweep_backend.py. SweepRecoveryTest
+exercises stale, mismatched, stopped and replaced inspections and delayed
+cache measurements. Compare powered 20-minute repeats with and without native
+groups on the handset. Keep any recovery failure in the saved assessment.
+
 ## December 20 · cycle.native-slot-readiness · GPS selection
 
 On Android 13, reopening Coverage cycle with native listening on and GPS

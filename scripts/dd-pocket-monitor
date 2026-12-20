@@ -134,11 +134,45 @@ def interfaces():
     return rows
 
 
+def restoring_sweep():
+    """Read-only correlation for an Android scan already due in a local Sweep."""
+    try:
+        token = (STATE.parent / "active-guard").read_text().strip()
+        if not re.fullmatch(r"guard-[A-Za-z0-9]{8}", token):
+            return None
+        lease = STATE.parent / token
+        sid = (STATE / "latest").read_text().strip()
+        folder = session_folder(sid)
+        current = read(folder / "session.json")
+        if (not isinstance(current, dict) or current.get("id") != sid
+                or current.get("state") != "starting" or current.get("sweep") is not True
+                or current.get("recovery_mode") != "handset" or (folder / "stop").exists()
+                or (lease / "unverified").exists() or not (lease / "ready").is_file()
+                or (lease / "handset-target").read_text().strip() not in ("connected", "associated")):
+            return None
+        actual = survey_folder(folder)
+        if (not actual or not actual.is_dir() or (actual / "recovery.json").exists()
+                or actual.name != (lease / "survey").read_text().strip()):
+            return None
+        with (folder / "collector.log").open("rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - 2048))
+            if b"Restoring managed Wi-Fi before processing saved observations..." not in f.read().splitlines():
+                return None
+        if not operation_busy() or common('DD_HANDSET_LEASE="$1" dd_handset_guard_alive', token,
+                                          timeout=2).returncode:
+            return None
+        return sid, token
+    except (OSError, ValueError):
+        return None
+
+
 def readiness(handset=False):
     root = common("""dd_root 'id -u' 4""").stdout.strip() == "0"
     restore = common("dd_recovery_available").returncode == 0
     tools = common("for t in iw tcpdump timeout python monreport; do command -v \"$t\" >/dev/null || exit 1; done").returncode == 0
     rows = interfaces() if root and not handset else []
+    # Require the same active restoration on both sides of the live driver read.
+    restoring = restoring_sweep() if handset else None
     stages = []
     if root and tools:
         response = common('iw_bin=$(command -v iw); dd_read_managed_stages; printf "%s %s %s %s" "$driver" "$android" "$association" "$ip"', timeout=20)
@@ -150,6 +184,10 @@ def readiness(handset=False):
             "managed": dict(zip(("driver", "android_wifi", "association", "global_ip"), stages)),
             "checked_at": now()}
     if handset:
+        if (guard and root and restore and tools and restoring
+                and stages == ["verified", "verified", "unverified", "unverified"]
+                and restoring == restoring_sweep()):
+            base["restoring_sweep"] = restoring[0]
         known = stages[:2] == ["verified", "verified"] and stages[2:] in (
             ["verified", "verified"], ["verified", "unverified"], ["unverified", "unverified"])
         return dict(base, recovery_mode="handset", ready=root and restore and tools and not guard and known)
@@ -317,6 +355,8 @@ def run_session(sid, profile, site="", *, handset=False, sweep=False, handset_ho
         state = {"id": sid, "profile": profile, "state": "checking", "started_at": now(),
                  "recovery_mode": "handset" if handset else "peer",
                  "planned": planned, "dwell_seconds": dwell, "requested_seconds": sum(custom.values()) if custom else planned * dwell}
+        if sweep:
+            state["sweep"] = True
         if custom:
             state["channel_plan"] = [{"frequency_mhz": f, "requested_seconds": s} for f, s in custom.items()]
         if hold:
