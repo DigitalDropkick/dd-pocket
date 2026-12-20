@@ -83,7 +83,7 @@ jobs:
           echo "DD_POCKET_PRODUCT_COMMIT=$recorder" >> "$GITHUB_ENV"
       - name: Test the dashboard with backend reports and assemble unsigned
         working-directory: android
-        run: gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :sweep:lintDebug :sweep:assembleRelease
+        run: gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :sweep:testDebugUnitTest :app:lintDebug :app:assembleRelease :sweep:lintDebug :sweep:assembleRelease
       - name: Record candidate provenance
         shell: bash
         run: |
@@ -92,13 +92,13 @@ jobs:
           product=$DD_POCKET_PRODUCT_COMMIT
           cd android/app/build/outputs/apk/release
           apk=app-release-unsigned.apk
-          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 44
+          ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 57
           printf '%s\n' "source_commit=$GITHUB_SHA" "product_commit=$product" "backend_fingerprint=$backend" "signing=unsigned" > candidate.txt
           "$build_tools/aapt" dump badging "$apk" | grep '^package:' >> candidate.txt
           sha256sum "$apk" > SHA256SUMS
           cd "$GITHUB_WORKSPACE/android/sweep/build/outputs/apk/release"
           apk=sweep-release-unsigned.apk
-          DD_POCKET_SIGN_PACKAGE=com.digitaldropkick.pocket.sweep ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 4
+          DD_POCKET_SIGN_PACKAGE=com.digitaldropkick.pocket.sweep ANDROID_BUILD_TOOLS="$build_tools" bash "$GITHUB_WORKSPACE/release/verify-apk.sh" unsigned "$apk" "$(sha256sum "$apk" | cut -d' ' -f1)" 7
           sha256sum "$apk" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
