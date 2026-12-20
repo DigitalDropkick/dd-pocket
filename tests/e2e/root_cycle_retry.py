@@ -52,6 +52,16 @@ def run(apk):
             ui(scrollable=True, className="android.widget.ScrollView").scroll.to(**selector)
         ui(**selector).click(timeout=8)
 
+    def cycle_checkbox(label):
+        # The Live tab remains visible while the new dialog is attaching.
+        assert ui(resourceId="android:id/button1", textMatches="(?i)^Start cycle$").wait(timeout=10)
+        selector = {"className": "android.widget.CheckBox", "text": label}
+        control = ui(**selector)
+        if not control.wait(timeout=1):
+            ui(scrollable=True, className="android.widget.ScrollView").scroll.to(**selector)
+        assert control.wait(timeout=6), label
+        return control
+
     def choose(description, text, hold_open=False):
         control = {"description": description, "className": "android.widget.Spinner"}
         if not ui(**control).exists:
@@ -121,8 +131,8 @@ def run(apk):
         ui.press("back")
     ui(resourceId="android:id/button1", textMatches="(?i)^Save place$").click(timeout=6)
     assert ui(text="Define receiver place").wait_gone(timeout=8), "Place editor did not save"
-    box = ui(text="Include guarded root Wi-Fi beacons each cycle")
-    ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
+    root_label = "Include guarded root Wi-Fi beacons each cycle"
+    box = cycle_checkbox(root_label)
     if not box.info["checked"]:
         box.click()
     choose("Root Wi-Fi listening time per cycle", longer)
@@ -167,9 +177,11 @@ def run(apk):
     launch()
     ui(description="Live tab").click(timeout=15)
     tap("Coverage cycle")
-    ui(scrollable=True, className="android.widget.ScrollView").scroll.to(text="Include guarded root Wi-Fi beacons each cycle")
-    assert box.info["checked"]
-    assert preferences()["rootProfile"] == "dual-15"
+    saved = preferences()
+    assert saved["root"] == "true" and saved["roundGps"] == "false"
+    assert saved["rootProfile"] == "dual-15"
+    assert cycle_checkbox("Record receiver GPS").info["checked"] is False
+    assert cycle_checkbox(root_label).info["checked"] is True
     tap("Cancel")
     print("PASS actual AVD foreground cycle · separate run approval, two GPS checks, visible per-cycle evidence, zero fabricated native rows, stop and preference readback.", flush=True)
 

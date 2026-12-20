@@ -62,7 +62,7 @@ final class RoundControls {
         ui.info(f,"BLE listens continuously. Managed Wi-Fi requests a scan about once a minute when available. Android can throttle requests. Classic uses the last 30 seconds when Bluetooth is free.");
         CheckBox classic=choice(f,"Include Bluetooth Classic inquiry",p.getBoolean("classic",false));
         boolean preferRoot=p.getBoolean("root",ReceiverPlace.selected(a)!=null);
-        CheckBox gps=choice(f,"Record receiver GPS",preferRoot || p.getBoolean("roundGps",false));
+        CheckBox gps=choice(f,"Record receiver GPS",p.getBoolean("roundGps",false));
         UsbManager manager=a.getSystemService(UsbManager.class);
         List<UsbDevice> radios=new ArrayList<>(new ReceiverUsb(a).radios);
         List<String> choices=new ArrayList<>();choices.add("Off");

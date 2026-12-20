@@ -1,5 +1,14 @@
 # Engineering log
 
+## December 20 · cycle.native-slot-readiness · GPS selection
+
+On Android 13, reopening Coverage cycle with native listening on and GPS
+recording saved off checked both boxes. The place gate can check a fix without
+recording a route. Restore the recording choice independently. Select all
+interfaces still explicitly checks both. The cold restart test now waits for
+the dialog before scrolling and checks both the stored and displayed values.
+The original CI failure to find a checkbox was intermittent on the emulator.
+
 ## December 20 · field.pocket-sweep · operating costs and independent repeat evidence
 
 The powered code 61 trial started distinct Android children at minute 20.
