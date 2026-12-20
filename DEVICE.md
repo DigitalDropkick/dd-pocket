@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 19 · mixed run and archive publication
+
+Run with Pocket 59 and Sweep 7, powered and interactive. Twelve requested 60-second holds completed in 60.003–60.200 seconds each. The archive matched all 19,324 saved records, including 12,873 native beacons and 6,322 BLE measurements. Managed Wi-Fi returned 79 fresh and 34 cached readings. GPS had an active request and no fix. The original ZIP was missing. The private supplementary copy recovered 12 PCAPs. All 12,873 accepted offsets, times, signals, frequencies and BSSIDs matched. The receiver marked 2,306 other frames as having bad checksums. No observation was added by replay.
+
+On this Android 13 target Python lacked the link API and coreutils received permission denied even inside a private disposable directory. In an isolated test the revised publisher created a private synthetic archive, verified its contents and refused a conflicting write. This does not establish end-to-end recording with the replacement backend. The existing signed build and prior sealed archives remain the evidence for this run.
+
 ## December 19 · LE2115, Android 13
 
 The initial owner-signed pair was Pocket RC4.37 code 55 and Sweep 0.3.0 code 5. The code 57 and 7 pair passed signed readback, upgrade and preservation checks. Matched BLE recording revealed one result could reach the two Android subscriptions with slightly different measurement timestamps. Updated Pocket to RC4.39 code 59 with the same signing identity. Sweep remains at 7. Both original install dates, 27 table counts, the installation, export profiles, sync state, reviewed equipment and site references matched the pre-update checks. Consistent backups, private replay and signed rollback files remain outside Git.

@@ -1,6 +1,6 @@
 # Pocket Sweep field guide
 
-Pocket Sweep 0.4.0 code 7 is a second launcher and application ID for the OnePlus 9. Pocket Internal RC4.39 code 59 owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
+Pocket Sweep 0.4.0 code 7 is a second launcher and application ID for the OnePlus 9. Pocket Internal owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
 
 ## Collect and inspect
 
@@ -11,6 +11,12 @@ Pocket Sweep 0.4.0 code 7 is a second launcher and application ID for the OnePlu
 5. For a home baseline, select a point → **Enroll exact interface** → choose or create your physical asset → verify the evidence and save. Then choose that point → **Add to site baseline** → select Home and review the change. Repeat for each independently verified interface. **Baselines** opens the existing manager, including review and reversal. Site presence, a recurring address and a change in RSSI are separate from verified ownership.
 6. After the pass ends, open **Saved → Survey-000001** (or a later number). You can also use **Stop and save** to finish early. Pocket already holds your journal and ZIP. To make a second copy, tap **Export complete ZIP**. Android’s document picker lets you choose the local destination. Sweep reopens it and verifies SHA-256. OnePlus originals stay in protected storage. An interrupted export can be retried. Tap **Coverage and integrity** for the counts, gaps and checksum. If a report folder was unavailable, link it in Pocket Integration, then **Rebuild from originals**.
 7. Open **Saved → a survey → View full beacon capture** for the original frame list, information elements and raw bytes. For one address use **Browse readings → Native Wi-Fi → a reading → Analyze BSSID history**. **Journal** shows the complete saved records even when no PCAP survives. [Viewer, recovery copies and limits](sweep-beacons.md).
+
+### When the archive reports a gap
+
+A complete listening interval can have a missing original-file attachment. Check both the saved observations and the original ZIP. Preserve the first export and its digest. Inspect the matching native receipt and the retained Termux files before attempting recovery. A verified local supplement in the viewer stays separate from **Export complete ZIP**. A missing attachment cannot justify marking a channel silent or adding new observations.
+
+Pocket RC4.40 code 61 requires its matching Termux bundle. It writes the native archive to a private temporary file, flushes and closes it, then publishes it without replacing an existing name. Where Android denies hard links, the backend uses the platform atomic rename with the no-replace flag. Missing support, a collision and write errors leave the original destination untouched and the native receipt records a publication failure. No new permission, radio mode, network access or retention option is required.
 
 ## Choosing a cycle
 

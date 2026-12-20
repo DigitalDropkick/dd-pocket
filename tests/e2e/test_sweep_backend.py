@@ -1,11 +1,15 @@
 """Synthetic radio, filesystem and SSH-free regression for offline acquisition and export."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import os
+import runpy
 import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 import zipfile
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import advanced_wifi
@@ -52,6 +56,92 @@ class SweepBackend(unittest.TestCase):
         self.assertEqual((result["state"], result["originals"]), ("complete", "unavailable"))
         self.assertEqual(archive.read_bytes(), b"prior archive")
         self.assertFalse(list(archive.parent.glob(".beacon-*.part")))
+
+    def denied_hardlinks(self):
+        archive = self.termux_python()
+        # The Android app sandbox can deny hard links even with both names in
+        # the same directory. Reproduce the refusal without changing host policy.
+        (self.bin / "ln").unlink()
+        (self.bin / "ln").write_text("#!/bin/sh\nexit 1\n")
+        (self.bin / "ln").chmod(0o700)
+        return archive
+
+    def test_termux_denied_hardlinks_still_publishes_complete_archive(self):
+        archive = self.denied_hardlinks()
+        result = self.request("start", self.sid, "sweep@quick", mode="noap")
+        self.assertEqual((result["state"], result["originals"]), ("complete", "available"))
+        self.assertEqual(archive.stat().st_mode & 0o077, 0)
+        with zipfile.ZipFile(archive) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(z.read("2412.beacons.pcap"), (self.home / "fixture.pcap").read_bytes())
+            for line in z.read("SHA256SUMS").decode().splitlines():
+                sha, name = line.split("  ", 1)
+                self.assertEqual(hashlib.sha256(z.read(name)).hexdigest(), sha)
+        self.assertFalse(list(archive.parent.glob(".beacon-*")))
+
+    def test_denied_hardlinks_do_not_replace_an_existing_name(self):
+        archive = self.denied_hardlinks()
+        archive.parent.mkdir(exist_ok=True)
+        for i, kind in enumerate(("file", "directory", "dangling link"), 1):
+            with self.subTest(kind=kind):
+                sid = str(i) * 32
+                dest = archive.with_name("beacons-" + sid + ".zip")
+                if kind == "file":
+                    dest.write_bytes(b"frozen evidence")
+                elif kind == "directory":
+                    dest.mkdir()
+                else:
+                    dest.symlink_to("absent")
+                original = dest.lstat().st_ino
+                result = self.request("start", sid, "sweep@quick", mode="noap")
+                self.assertEqual((result["state"], result["originals"]), ("complete", "unavailable"))
+                self.assertEqual(dest.lstat().st_ino, original)
+                if kind == "file":
+                    self.assertEqual(dest.read_bytes(), b"frozen evidence")
+                elif kind == "directory":
+                    self.assertEqual(list(dest.iterdir()), [])
+                else:
+                    self.assertTrue(dest.is_symlink())
+                    self.assertFalse((dest.parent / "absent").exists())
+                self.assertFalse(list(dest.parent.glob(".beacon-*")))
+
+    def originals_publisher(self):
+        with patch.dict(os.environ, HOME=str(self.home)), patch.object(
+            sys, "path", [str(self.bin), *sys.path]
+        ), patch.object(sys, "dont_write_bytecode", True):
+            return runpy.run_path(str(self.bin / "dd-pocket-monitor"))["sweep_originals"]
+
+    def test_two_publishers_one_complete_winner(self):
+        publish = self.originals_publisher()
+        reports = self.home / "DD-Pocket-Reports"
+        before = set(reports.iterdir())
+        dest = reports / ("beacons-" + self.sid + ".zip")
+
+        def writer(index):
+            try:
+                publish(self.sid, self.home, None, {"writer": index})
+                return index
+            except FileExistsError:
+                return None
+
+        with patch.object(os, "link", side_effect=PermissionError), ThreadPoolExecutor(2) as pool:
+            winners = [n for n in pool.map(writer, range(2)) if n is not None]
+        self.assertEqual(len(winners), 1)
+        with zipfile.ZipFile(dest) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(json.loads(z.read("session.json")), {"writer": winners[0]})
+        self.assertEqual(set(reports.iterdir()), before | {dest})
+
+    def test_unavailable_atomic_publication_or_failed_sync_leaves_no_partial(self):
+        publish = self.originals_publisher()
+        reports = self.home / "DD-Pocket-Reports"
+        before = set(reports.iterdir())
+        for fault in (patch("ctypes.CDLL", return_value=object()),
+                      patch.object(os, "fsync", side_effect=OSError("interrupted"))):
+            with patch.object(os, "link", side_effect=PermissionError), fault:
+                with self.assertRaises(OSError):
+                    publish(self.sid, self.home, None, {"state": "complete"})
+            self.assertEqual(set(reports.iterdir()), before)
 
     def test_archived_offline_sweep_has_originals_and_verifiable_manifest(self):
         profile = "custom-" + "-".join(["180"]*12)

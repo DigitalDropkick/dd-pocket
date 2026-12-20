@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 19 · RC4.40 code 61 archive candidate
+
+Code 61 changes the matching Termux publisher and keeps the Sweep 7 package and schema 13. [OnePlus validation](DEVICE.md) distinguishes the code 59 field run, archive recovery and isolated publisher check. Use the paired [rollback procedure](docs/ROLLBACK.md). Physical acceptance requires a fresh Sweep with its own attached original files and a second verified read.
+
 ## December 19 · RC4.39 code 59 and Sweep 0.4.0 code 7
 
 Owner-signed builds are installed on the OnePlus. The validation branch is `feature/radio-id`. Pocket product `6f95bb9b5ee442ecfbe965eb24973613f6e5dc0f` reproduces both unsigned APKs from a clean archive. Schema 13 and the existing Termux backend are unchanged. Station changes have only been exercised on a separate staging copy.

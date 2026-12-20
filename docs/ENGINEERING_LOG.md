@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 19 · field.pocket-sweep original archive publication
+
+A powered one-pass run saved the complete measured journal and reported a missing original archive. The earlier Termux fixture removed the Python link API but its Linux coreutils link succeeded. Denying both links reproduced the fault. The replacement uses a flushed, closed private file and an atomic no-replace rename when hard links are unavailable. The new backend requires a matching Pocket build. Signature, scheduler, capture scope and storage schema are unchanged.
+
+Eight isolated backend tests passed, including synthetic link denial, a concurrent winner, a preexisting archive, a directory, a dangling symlink, a failed flush and absent platform support. A disposable OnePlus test of the exact functions produced a verified private ZIP, preserved its original bytes on conflict and left no pending file. The original field archive stayed sealed. Recovered files remain distinct. See [field evidence](../DEVICE.md) and [the field guide](validation/pocket-sweep.md).
+
 ## December 19 · managed.scan on a slow Android 13 emulator
 
 Two hosted operator runs opened one or two genuine radar panels after a warm Home visit, yet failed before proof of a fresh update. One accessibility call timed out. A clean 1080 × 1920 local Android 13 run passed after the same three preceding workflows. Inspection age depends on runner latency. It cannot establish measurement age at callback.

@@ -1,5 +1,11 @@
 # Owner-controlled backup and rollback
 
+## RC4.40 and Sweep 0.4.0
+
+Keep Pocket and its matching Termux utilities together. Record the installation, version, signer and backend digest, then verify a fresh consistent database backup and both APK readbacks. Wait for all surveys and exports to close, the radio lock to be free and managed Wi-Fi to be verified. Use the original installation channel. Prevent new starts during the transition.
+
+To return from code 61 use the owner-signed higher-code 62 recovery build from the RC4.39 product and its matching saved Termux monitor. Compare the full backend fingerprint to the earlier verified receipt before opening the app. Use an in-place update with the original signer. Sweep 7 stays installed. Verify the earlier ordered rows, files, identity, cursors, current settings, backend and managed state before recording again. No schema rollback, storage clearing or reimport is necessary. Preserve later readings. The historical code 60 return package is below code 61.
+
 ## RC4.39 and Sweep 0.4.0
 
 For an immediate operational fallback, end a recording normally and leave optional balanced scanning and repeat off. Keep any native session under the existing watchdog until it reports recovery. Preserve the original manifests and a fresh verified online SQLite backup with app files and export checkpoints. Check that recorders, the native owner and exports are idle. Verify the USB target, installed packages and signer, recovery manifest, signed APK content and matching Termux fingerprint before proceeding.
