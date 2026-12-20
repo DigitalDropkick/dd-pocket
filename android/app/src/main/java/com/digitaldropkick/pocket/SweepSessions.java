@@ -17,6 +17,9 @@ import org.json.*;
  */
 final class SweepSessions {
   private static final String META = "session.json";
+  private static final String PENDING = "sweep-pending-receipts";
+  private static final java.util.concurrent.Executor RECEIPTS =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
 
   static File root(Context c) {
     return new File(c.getFilesDir(), "sweeps");
@@ -82,10 +85,12 @@ final class SweepSessions {
         JSONObject m = read(dir);
         if (!id.equals(m.optString("run"))) continue;
         SharedPreferences p = Rounds.prefs(c);
+        if (p.getBoolean("nativeWasSweep", false) && id.equals(p.getString("nativeOwner", "")))
+          m.put("closing_native_session", p.getString("nativeId", ""));
         m.put("ended", System.currentTimeMillis())
             .put("outcome", outcome)
             .put("native_status", p.getString("nativeNote", ""))
-            .put("profile", p.getString("rootProfile", ""))
+            .put("profile", p.getBoolean("root", false) ? p.getString("rootProfile", "") : "")
             .put("classic_requested", p.getBoolean("classic", false))
             .put("classic_interval_minutes",p.getInt("classicMinutes",0))
             .put("native_group_size",p.getInt("groupSize",0))
@@ -104,12 +109,53 @@ final class SweepSessions {
     schedule(c);
   }
 
-  static void nativeReceipt(Context c, String sid, JSONObject value) {
-    if (!sid.matches("[a-f0-9]{32}") || !sid.equals(value.optString("id"))) return;
-    // One receipt per slot; do not replace earlier recovery evidence on subsequent cycles.
-    try (RfLedger db = new RfLedger(c, false)) {
-      db.receipt("sweep-native/" + sid, value);
+  static void nativeReceipt(Context c, String owner, String sid, JSONObject value) {
+    if (!RoundNative.archiveCandidate(true, owner, sid, value)) return;
+    Context app = c.getApplicationContext();
+    String key = owner + "/" + sid;
+    SharedPreferences pending = app.getSharedPreferences(PENDING, 0);
+    // Survive the handoff from the broadcast receiver to the writer. A later Sweep cannot
+    // claim this receipt. The save job also drains it if the process exits mid-write.
+    pending.edit().putString(key, value.toString()).apply();
+    RECEIPTS.execute(() -> {
+      try (RfLedger db = new RfLedger(app, false)) {
+        storePending(db.getWritableDatabase(), pending, key);
+      } catch (Exception unavailable) {
+        // Keep the receipt pending for the archive job or an explicit repack.
+      }
+    });
+  }
+
+  private static void storePending(SQLiteDatabase db, SharedPreferences pending, String key)
+      throws JSONException {
+    String encoded = pending.getString(key, "");
+    int slash = key.indexOf('/');
+    if (slash <= 0 || encoded.isEmpty()) return;
+    String owner = key.substring(0, slash), sid = key.substring(slash + 1);
+    JSONObject value = new JSONObject(encoded);
+    if (!RoundNative.archiveCandidate(true, owner, sid, value)) return;
+    db.beginTransactionNonExclusive();
+    try {
+      // The original ownership link normally exists. A process death immediately after
+      // dispatch can interrupt that first write. Restore only the dispatcher's exact link.
+      db.execSQL("INSERT OR IGNORE INTO receipt(name,row) VALUES(?,?)",
+          new Object[]{CycleCoverage.key(owner, sid), new JSONObject().put("source", RfEvidence.NATIVE).toString()});
+      db.execSQL("INSERT OR IGNORE INTO receipt(name,row) VALUES(?,?)",
+          new Object[]{"sweep-native/" + sid, encoded});
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
     }
+    pending.edit().remove(key).apply();
+  }
+
+  static String receiptProblem(String sid, JSONObject receipt) {
+    if (receipt == null || !RoundNative.verified("session", receipt, sid, 0))
+      return "terminal recovery receipt unavailable";
+    String state = receipt.optString("state");
+    if (!RoundNative.completedGroup(state)) return "incomplete native capture · " + state;
+    return RoundNative.measuredPlan(receipt.optString("profile"), receipt)
+        ? "" : "short or unverified channel timing";
   }
 
   static void schedule(Context c) {
@@ -212,20 +258,32 @@ final class SweepSessions {
             + "),"
             + "(SELECT count(*) FROM session_event WHERE sid IN "
             + MEMBERS
-            + ")";
+            + "),"
+            + "(SELECT count(*) FROM receipt WHERE name LIKE 'sweep-native/%' AND "
+            + "substr(name,length('sweep-native/')+1) IN " + MEMBERS + ")";
     try (Cursor c = db.rawQuery(sql, new String[] {prefix})) {
       c.moveToFirst();
-      return c.getLong(0) + "/" + c.getLong(1) + "/" + c.getLong(2);
+      return c.getLong(0) + "/" + c.getLong(1) + "/" + c.getLong(2) + "/" + c.getLong(3);
     }
   }
 
   static boolean build(Context c, RfLedger ledger, File dir, JSONObject m) throws Exception {
     String prefix = prefix(m);
-    SQLiteDatabase db = ledger.getReadableDatabase();
-    boolean grace = System.currentTimeMillis() - m.getLong("ended") < 120000L;
+    SQLiteDatabase db = ledger.getWritableDatabase();
+    long age = System.currentTimeMillis() - m.getLong("ended");
+    boolean grace = age >= 0 && age < 120000L;
+    SharedPreferences pending = c.getSharedPreferences(PENDING, 0);
+    JSONArray gaps = new JSONArray();
+    for (String key : pending.getAll().keySet()) {
+      if (!key.startsWith(m.getString("run") + "/")) continue;
+      try { storePending(db, pending, key); }
+      catch (JSONException | SQLiteException unavailable) {
+        if (grace) return false;
+        gaps.put("A pending native receipt could not be stored");
+      }
+    }
     if (grace && openChildren(db, prefix)) return false;
     List<String> natives = new ArrayList<>();
-    JSONArray gaps = new JSONArray();
     try (Cursor cur =
         db.rawQuery(
             "SELECT substr(name,length(?1)+1),row FROM receipt WHERE name GLOB ?1||'*'",
@@ -234,8 +292,21 @@ final class SweepSessions {
         if (RfEvidence.NATIVE.equals(new JSONObject(cur.getString(1)).optString("source")))
           natives.add(cur.getString(0));
     }
+    String closing = m.optString("closing_native_session");
+    if (!closing.isEmpty() && !natives.contains(closing)) {
+      if (grace) return false;
+      gaps.put("Final native ownership receipt unavailable");
+    }
     RfFeed feed = new RfFeed(c, ledger);
     for (String sid : natives) {
+      JSONObject receipt = null;
+      try {
+        receipt = ledger.queryJson("SELECT row FROM receipt WHERE name=?", "sweep-native/" + sid)
+            .optJSONObject(0);
+      } catch (JSONException damaged) { /* Preserve all original rows and report the gap below. */ }
+      if (receipt == null && grace && sid.equals(closing)) return false;
+      String problem = receiptProblem(sid, receipt);
+      if (!problem.isEmpty()) gaps.put(sid + " · " + problem);
       try (InputStream in = feed.open("beacons-" + sid + ".index.json")) {
         JSONObject index = new JSONObject(RfFeed.read(in));
         if (Arrays.asList("starting", "listening", "restoring").contains(index.optString("state"))

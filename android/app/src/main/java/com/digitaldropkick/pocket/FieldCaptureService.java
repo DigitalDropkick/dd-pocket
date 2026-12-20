@@ -54,7 +54,7 @@ public final class FieldCaptureService extends Service {
         String source, id, detail = "Awaiting scanner";
         long start, end, last, boot;
         int seconds, retries;
-        boolean ready;
+        boolean ready, balancedRequested;
         final CaptureMetrics capture;
         BleWindow window;
         Boolean interactive;
@@ -166,6 +166,7 @@ public final class FieldCaptureService extends Service {
                                 prefs.getLong("end/" + src, 0),
                                 prefs.getInt("seconds/" + src, 0),
                                 prefs.getLong("boot/" + src, -1));
+                slot.balancedRequested = prefs.getBoolean(BleWindow.BALANCED + "/" + src, false);
                 runs.put(src, slot);
                 if (slot.boot != boot()
                         || slot.end <= SystemClock.elapsedRealtime()
@@ -220,7 +221,7 @@ public final class FieldCaptureService extends Service {
         if ("observe".equals(op) && !roundOwnsReceivers()
                 && Arrays.asList(30, 120, 300, 900, 1800, 3600).contains(seconds)) {
             if (i.getBooleanExtra("ble", false) && !runs.containsKey(PhoneBluetooth.CLASSIC))
-                add(RfEvidence.BLE, seconds);
+                add(RfEvidence.BLE, seconds, i.getBooleanExtra(BleWindow.BALANCED, false));
             if (i.getBooleanExtra("wifi", false)) add(RfEvidence.WIFI, seconds);
             if (i.getBooleanExtra("classic", false) && !runs.containsKey(RfEvidence.BLE))
                 add(PhoneBluetooth.CLASSIC, 30);
@@ -300,6 +301,7 @@ public final class FieldCaptureService extends Service {
         boolean useRadio=i.getBooleanExtra("radio",false);
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
+                .putBoolean(BleWindow.BALANCED, sweep && i.getBooleanExtra(BleWindow.BALANCED, false))
                 .putInt("requestedCycle",requestedCycle)
                 .putInt("groupSize",groupSize).putInt("nextGroup",0).remove("managedUntil").remove("lastRecoveredIndex")
                 .putInt("classicMinutes",interval).putLong("nextInquiry",start+interval*Rounds.MINUTE)
@@ -313,7 +315,7 @@ public final class FieldCaptureService extends Service {
                 .putBoolean("wantCycleUsb",useRadio || usbUnavailable).putBoolean("roundRadio",useRadio)
                 .putBoolean("roundGps",i.getBooleanExtra("gps",false))
                 .putInt("roundDevice",i.getIntExtra("device",-1)).putString("roundAntenna",i.getStringExtra("antenna"))
-                .putLong("usbNext",0).putLong("boot",boot()).putInt("phase",-1)
+                .putLong("usbNext",0).remove("usbTicket").remove("usbTries").putLong("boot",boot()).putInt("phase",-1)
                 .putBoolean("classic",i.getBooleanExtra("classic",false)).putBoolean("receiver",receiver)
                 .putBoolean("gap",usbUnavailable).putBoolean("wifiStarted",false).putString("outcome","")
                 .putString("stage","Starting recorders").putString("usbNote",usbUnavailable?"USB LoRa unavailable at setup · check receiver and USB access":"").apply();
@@ -321,11 +323,59 @@ public final class FieldCaptureService extends Service {
         if (receiver) {
             int seconds=(int)Math.min(3600,(length+999)/1000);
             if(guided!=null && seconds<15){round.edit().putBoolean("gap",true).putString("usbNote","Resumed interval shorter than the GPS recorder minimum").apply();return;}
-            try { startForegroundService(Rounds.receiver(this,i,id,seconds));
-                round.edit().putLong("usbNext",now+seconds*1000L+2500).apply(); }
-            catch (RuntimeException e) { round.edit().putBoolean("gap",true)
-                    .putString("usbNote","Android declined the optional receiver").apply(); }
+            dispatchReceiver(i, seconds, now);
         }
+    }
+
+    // Accept a lease only after the receiver worker has opened or resumed a matching session.
+    // A service start can be accepted by Android just as the previous worker is closing.
+    static final class ReceiverLease {
+        static final long ACK_MS = 12_000, CLOSE_MS = 2_500;
+        static final int MAX_TRIES = 3;
+
+        static boolean matches(String run, String pending, String owner, String ticket) {
+            return !run.isEmpty() && run.equals(owner) && !pending.isEmpty() && pending.equals(ticket);
+        }
+
+        static long next(long now, long end, long deadline) {
+            return (deadline > now ? deadline : end) + CLOSE_MS;
+        }
+    }
+
+    private void dispatchReceiver(Intent selection, int seconds, long now) {
+        String owner = round.getString("id", "");
+        Intent request = Rounds.receiver(this, selection, owner, seconds);
+        if (round.getBoolean("sweep", false) || round.getBoolean("continuous", false)) {
+            int tries = round.getInt("usbTries", 0);
+            if (tries >= ReceiverLease.MAX_TRIES) {
+                round.edit().remove("usbTicket").remove("usbTries").putBoolean("gap", true)
+                        .putString("usbNote", "USB / GPS lease unconfirmed · retry next cycle")
+                        .putLong("usbNext", round.getLong("end", now) + ReceiverLease.CLOSE_MS).apply();
+                return;
+            }
+            String ticket = UUID.randomUUID().toString();
+            request.putExtra("round_ticket", ticket);
+            round.edit().putString("usbTicket", ticket).putInt("usbTries", tries + 1)
+                    .putLong("usbNext", now + ReceiverLease.ACK_MS).apply();
+        }
+        try { startForegroundService(request); }
+        catch (RuntimeException unavailable) {
+            round.edit().putBoolean("gap",true).putString("usbNote","Android declined the optional receiver").apply();
+        }
+    }
+
+    static void receiverReply(Context context, String owner, String ticket, long deadline) {
+        if (ticket == null || ticket.isEmpty()) return;
+        Context app = context.getApplicationContext();
+        new Handler(Looper.getMainLooper()).post(() -> {
+            SharedPreferences p = Rounds.prefs(app);
+            if (!ReceiverLease.matches(p.getString("id", ""), p.getString("usbTicket", ""), owner, ticket)) return;
+            long now = SystemClock.elapsedRealtime();
+            if (deadline > 0 && deadline <= now) return; // Keep the bounded retry for an expired worker.
+            SharedPreferences.Editor e = p.edit().remove("usbTicket").remove("usbTries");
+            if (deadline <= 0) e.putBoolean("gap", true); // Independent owner. Do not compete.
+            e.putLong("usbNext", ReceiverLease.next(now, p.getLong("end", now), deadline)).apply();
+        });
     }
 
     void finishRounds(String reason) {
@@ -376,10 +426,9 @@ public final class FieldCaptureService extends Service {
                 Intent selection=new Intent().putExtra("device",round.getInt("roundDevice",-1))
                         .putExtra("antenna",round.getString("roundAntenna","mobile"))
                         .putExtra("radio",round.getBoolean("roundRadio",false)).putExtra("gps",round.getBoolean("roundGps",false));
-                try{startForegroundService(Rounds.receiver(this,selection,round.getString("id",""),seconds));}
-                catch(RuntimeException unavailable){round.edit().putBoolean("gap",true).putString("usbNote","Could not renew optional receiver").apply();}
-            }
-            round.edit().putLong("usbNext",seconds>=15 ? now+seconds*1000L+2500 : end+2500).apply();
+                dispatchReceiver(selection, seconds, now);
+            } else round.edit().remove("usbTicket").remove("usbTries")
+                    .putLong("usbNext", end + ReceiverLease.CLOSE_MS).apply();
         }
         if(nativeSlot.waitingForRecovery()){
             nativeSlot.checkRecovery(now);
@@ -474,13 +523,17 @@ public final class FieldCaptureService extends Service {
             phone=new PhoneBluetooth(this,slot.id);
             phone.start(false);
             if (runs.get(slot.source) != slot) return;
-            startBle(slot);
+            if (!startBle(slot)) return;
             journal(slot,"coverage","BLE resumed after Classic");
             round.edit().putString("stage","BLE listening · Classic every "+round.getInt("classicMinutes",0)+" min when free").apply();
         }catch(Exception failed){end(RfEvidence.BLE,"failed");}
     }
 
     void add(String src, int seconds) {
+        add(src, seconds, roundOwnsReceivers() && round.getBoolean(BleWindow.BALANCED, false));
+    }
+
+    private void add(String src, int seconds, boolean balanced) {
         if (runs.containsKey(src)) return;
         Slot slot =
                 new Slot(
@@ -490,8 +543,10 @@ public final class FieldCaptureService extends Service {
                         SystemClock.elapsedRealtime() + seconds * 1000L,
                         seconds,
                         boot());
+        slot.balancedRequested = balanced && RfEvidence.BLE.equals(src);
         runs.put(src, slot);
         prefs.edit()
+                .putBoolean(BleWindow.BALANCED + "/" + src, slot.balancedRequested)
                 .putString("id/" + src, slot.id)
                 .putLong("start/" + src, slot.start)
                 .putLong("end/" + src, slot.end)
@@ -704,27 +759,55 @@ public final class FieldCaptureService extends Service {
         slot.interactive = interactive;
     }
 
-    void startBle(Slot slot) {
+    // Re-evaluate on registration only. Restarting an active scan can create gaps or hit OS limits.
+    private boolean balancedStart(Slot slot) {
+        if (!slot.balancedRequested) return false;
+        try {
+            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            return BleWindow.balanced(true, battery != null
+                    && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+                    FieldPower.level(battery), getSystemService(PowerManager.class).getCurrentThermalStatus(),
+                    slot.retries);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    boolean startBle(Slot slot) {
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
         scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
         if (scanner == null) throw new IllegalStateException();
         full = callback(slot, false);
-        ScanSettings.Builder settings =
-                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER);
+        boolean balanced = balancedStart(slot);
+        ScanSettings.Builder settings = new ScanSettings.Builder().setScanMode(
+                balanced ? ScanSettings.SCAN_MODE_BALANCED : ScanSettings.SCAN_MODE_LOW_POWER);
         boolean extended = adapter.isLeExtendedAdvertisingSupported();
         if (extended) settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED);
+        ScanSettings options = settings.build();
         slot.window = new BleWindow(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis());
-        slot.capture.mode(extended ? "BLE low power · legacy and extended · all supported PHYs"
-                : "BLE low power · legacy", "Screen-off filter unavailable");
+        slot.capture.bleRequest(balanced);
+        String request = balanced ? "BLE balanced requested" : "BLE low power requested";
+        if (!balanced && slot.balancedRequested) {
+            request += " · power, heat or scanner retry";
+            journal(slot, "coverage", request);
+        }
+        slot.capture.mode(request + (extended ? " · legacy and extended · all supported PHYs"
+                : " · legacy"), "Screen-off filter unavailable");
         slot.interactive = getSystemService(PowerManager.class).isInteractive();
-        scanner.startScan(null, settings.build(), full);
+        try {
+            scanner.startScan(null, options, full);
+        } catch (RuntimeException unavailable) {
+            journal(slot, "scan_failure", "Android declined primary BLE registration");
+            primaryFailure(slot, "BLE registration failed", BleWindow.transientStart(unavailable));
+            return false;
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             try {
                 List<ScanFilter> filters = new ArrayList<>();
                 for (int ad : BleWindow.FILTER_TYPES)
                     filters.add(new ScanFilter.Builder().setAdvertisingDataType(ad).build());
                 filtered = callback(slot, true);
-                scanner.startScan(filters, settings.build(), filtered);
+                scanner.startScan(filters, options, filtered);
                 slot.capture.filter("Screen-off AD types requested · 01 02 03 06 07 08 09 16 20 21 FF");
             } catch (RuntimeException e) {
                 filtered = null;
@@ -733,8 +816,52 @@ public final class FieldCaptureService extends Service {
         }
         slot.ready = true;
         slot.nextCheck = 0;
-        slot.detail = "All advertisements requested · Android callback timestamps";
+        slot.detail = request + " · Android callback timestamps";
         transition(slot, "collecting", true);
+        return true;
+    }
+
+    private boolean bleAvailable() {
+        try {
+            BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+            return adapter != null && adapter.isEnabled()
+                    && checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        } catch (RuntimeException denied) {
+            return false;
+        }
+    }
+
+    private void primaryFailure(Slot slot, String detail, boolean retryable) {
+        stopBle();
+        slot.ready = false;
+        slot.detail = detail;
+        slot.capture.bleGap();
+        if (roundOwnsReceivers()) round.edit().putBoolean("gap", true).apply();
+        long now = SystemClock.elapsedRealtime();
+        if (!BleWindow.canRetry(retryable, slot.retries, now, slot.end) || !bleAvailable()) {
+            end(slot.source, "failed");
+            return;
+        }
+        int attempt = ++slot.retries;
+        slot.nextCheck = now + BleWindow.RETRY_MS;
+        transition(slot, "retry pending", false);
+        journal(slot, "coverage", "BLE listening suspended · retry in 31 s");
+        main.postDelayed(() -> {
+            if (runs.get(slot.source) != slot || slot == pausedBle || slot.ready
+                    || attempt != slot.retries || SystemClock.elapsedRealtime() >= slot.end || closing) return;
+            try {
+                if (!bleAvailable()) {
+                    end(slot.source, "failed");
+                    return;
+                }
+                if (startBle(slot)) journal(slot, "coverage", "BLE registration requested after scanner error");
+            } catch (RuntimeException unavailable) {
+                end(slot.source, "failed");
+            }
+        }, BleWindow.RETRY_MS);
     }
 
     ScanCallback callback(Slot slot, boolean background) {
@@ -803,26 +930,7 @@ public final class FieldCaptureService extends Service {
                     filtered = null;
                     return;
                 }
-                stopBle();
-                slot.ready = false;
-                slot.detail = "Scanner error " + error;
-                if (++slot.retries <= 2 && slot.end - SystemClock.elapsedRealtime() > 32000) {
-                    slot.nextCheck = SystemClock.elapsedRealtime() + 31000;
-                    transition(slot, "retry pending", false);
-                    journal(slot, "coverage", "BLE listening suspended · retry in 31 s");
-                    main.postDelayed(
-                            () -> {
-                                if (runs.get(slot.source) != slot || slot == pausedBle
-                                        || SystemClock.elapsedRealtime() >= slot.end || closing) return;
-                                try {
-                                    startBle(slot);
-                                    journal(slot, "coverage", "BLE listening resumed after scanner error");
-                                } catch (RuntimeException e) {
-                                    end(slot.source, "failed");
-                                }
-                            },
-                            31000);
-                } else end(slot.source, "failed");
+                primaryFailure(slot, "Scanner error " + error, BleWindow.transientFailure(error));
             }
         };
     }
@@ -861,11 +969,21 @@ public final class FieldCaptureService extends Service {
         updateWifi(slot, now, !defer);
     }
 
+    static boolean nativePreflight(String operation) {
+        return "bridge".equals(operation) || "inspect".equals(operation);
+    }
+
     void updateWifi(Slot slot, long now, boolean first) {
         boolean busy = RoundNative.busy(this);
-        if (wifiDiscovery.pause(busy))
+        if (wifiDiscovery.pause(busy)) {
             journal(slot, "coverage", busy ? "Managed Wi-Fi paused for native capture and restoration"
                     : "Native recovery verified · managed Wi-Fi eligible");
+            if (!busy && roundOwnsReceivers() && round.getInt("groupSize", 0) > 0) {
+                // Start the reserved minute from resumption, even if handling the receipt was slow.
+                long until = SystemClock.elapsedRealtime() + ManagedWifi.SURVEY_INTERVAL;
+                round.edit().putLong("managedUntil", Math.max(until, round.getLong("managedUntil", 0))).apply();
+            }
+        }
         if (busy) {
             slot.ready = false;
             slot.nextCheck = 0;
@@ -873,6 +991,13 @@ public final class FieldCaptureService extends Service {
             return;
         }
         slot.ready = wifiDiscovery.registered() && wifiDiscovery.prerequisite().isEmpty();
+        if (slot.ready && !first && roundOwnsReceivers() && round.getBoolean("root", false)
+                && nativePreflight(round.getString("nativeOp", "")) && now >= nextWifiScan) {
+            // Do not start a new platform request immediately before handing Wi-Fi to the backend.
+            slot.nextCheck = 0;
+            slot.detail = "Native preflight · managed request deferred · listener registered";
+            return;
+        }
         if (slot.ready && (first || now >= nextWifiScan)) {
             nextWifiScan = now + ManagedWifi.SURVEY_INTERVAL;
             wifiDiscovery.request();
@@ -1003,6 +1128,8 @@ public final class FieldCaptureService extends Service {
     void end(String src, String state) {
         Slot s = runs.get(src);
         if (s == null) return;
+        state = s.capture.closingState(state);
+        if (s.capture.bleGaps() > 0) s.detail = "BLE scanner coverage interrupted · " + s.detail;
         if (roundOwnsReceivers() && ("failed".equals(state) || "partial".equals(state) || "interrupted".equals(state)))
             round.edit().putBoolean("gap",true).putString("stage",src+" "+state+" · see receiver health").apply();
         runs.remove(src);
@@ -1036,6 +1163,7 @@ public final class FieldCaptureService extends Service {
             prefs.edit()
                     .putString(key, done.toString())
                     .remove("id/" + src)
+                    .remove(BleWindow.BALANCED + "/" + src)
                     .remove("end/" + src)
                     .apply();
             io.post(() -> finishRecorded(key));

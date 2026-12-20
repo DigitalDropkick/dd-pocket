@@ -1,5 +1,6 @@
 package com.digitaldropkick.pocket;
 
+import android.bluetooth.le.ScanCallback;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -8,6 +9,33 @@ final class BleWindow {
     // Preserve the verified request until the controller's filtering limits have been exercised.
     static final int[] FILTER_TYPES = {1, 2, 3, 6, 7, 8, 9, 0x16, 0x20, 0x21, 0xff};
     static final int MAX_KEYS = 2048;
+    static final long RETRY_MS = 31_000;
+    static final String BALANCED = "balancedBle";
+    static final String OPTION = "Request balanced BLE on powered starts";
+    static final String EXPLAIN = "More listening can use more power. At each scanner start, "
+            + "Pocket checks external power, battery above 20% and Android thermal status. "
+            + "It otherwise requests low power. Android can limit either mode, especially with the screen off.";
+
+    static boolean balanced(boolean selected, boolean powered, int percent, int thermal, int retries) {
+        return selected && powered && percent > 20 && percent <= 100 && retries == 0
+                && thermal >= 0 && thermal <= android.os.PowerManager.THERMAL_STATUS_LIGHT;
+    }
+
+    static boolean transientStart(RuntimeException failure) {
+        // Only the primary startScan call is eligible. Never retry policy or argument failures.
+        return failure instanceof IllegalStateException && failure.getCause() == null;
+    }
+
+    static boolean transientFailure(int error) {
+        return error == ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED
+                || error == ScanCallback.SCAN_FAILED_INTERNAL_ERROR
+                || error == ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES
+                || error == ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY;
+    }
+
+    static boolean canRetry(boolean transientFailure, int retries, long now, long end) {
+        return transientFailure && retries >= 0 && retries < 2 && end - now > RETRY_MS + 1000;
+    }
     enum Decision { ACCEPT, DUPLICATE, OUTSIDE }
 
     private final long openedNanos;

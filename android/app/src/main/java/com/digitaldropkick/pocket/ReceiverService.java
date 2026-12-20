@@ -186,7 +186,7 @@ public final class ReceiverService extends Service {
         io.post(
                 () -> {
                     try {
-                        handle(intent);
+                        handle(intent, id);
                     } catch (Exception e) {
                         fail();
                     }
@@ -206,14 +206,21 @@ public final class ReceiverService extends Service {
         return android.provider.Settings.Global.getInt(getContentResolver(), "boot_count", -1);
     }
 
-    private void handle(Intent i) throws Exception {
+    private void handle(Intent i, int startId) throws Exception {
         String op = i == null ? "restore" : i.getAction();
         String roundOwner = i == null ? "" : i.getStringExtra("round_owner");
+        String ticket = i == null ? null : i.getStringExtra("round_ticket");
         if (roundOwner == null) roundOwner = "";
-        if ("start".equals(op) && !roundOwner.isEmpty()
-                && !roundOwner.equals(Rounds.prefs(this).getString("id",""))) {
-            if (session==null && !temporary) stopSelf();
-            return;
+        if ("start".equals(op) && !roundOwner.isEmpty()) {
+            SharedPreferences p = Rounds.prefs(this);
+            String run = p.getString("id", "");
+            boolean ticketed = p.getBoolean("sweep", false) || p.getBoolean("continuous", false);
+            // A delayed command from a superseded attempt cannot open or replace a receiver.
+            if (!roundOwner.equals(run) || ((ticketed || ticket != null)
+                    && !FieldCaptureService.ReceiverLease.matches(run, p.getString("usbTicket", ""), roundOwner, ticket))) {
+                if (session == null && !temporary) stopSelfResult(startId);
+                return;
+            }
         }
         if ("stopRound".equals(op) && temporary) {
             // A cycle that never acquired the radio cannot stop an independent temporary owner.
@@ -228,6 +235,7 @@ public final class ReceiverService extends Service {
             if ("start".equals(op) && !roundOwner.isEmpty() && !i.getBooleanExtra("radio",true)){
                 Rounds.prefs(this).edit().putBoolean("gap",true)
                         .putString("usbNote","GPS unavailable · independent USB receiver active").apply();
+                FieldCaptureService.receiverReply(this, roundOwner, ticket, 0);
                 return;
             }
             if (!"start".equals(op) && !"restore".equals(op)) return;
@@ -345,6 +353,10 @@ public final class ReceiverService extends Service {
         if (session == null) {
             stopSelf();
             return;
+        }
+        if (!quitting && !temporary && !roundOwner.isEmpty() && "start".equals(op)) {
+            boolean ours = roundOwner.equals(session.optString("round_owner"));
+            FieldCaptureService.receiverReply(this, roundOwner, ticket, ours ? deadline : 0);
         }
         io.removeCallbacks(loop);
         io.post(loop);

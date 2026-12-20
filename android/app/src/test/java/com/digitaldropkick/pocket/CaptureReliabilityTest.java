@@ -7,7 +7,89 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public final class CaptureReliabilityTest {
+    @Test public void balancedListeningIsExplicitAndRequiresKnownPowerAndThermalHeadroom() throws Exception {
+        assertTrue(BleWindow.balanced(true, true, 90, 0, 0));
+        assertTrue(BleWindow.balanced(true, true, 21, 1, 0));
+        assertFalse(BleWindow.balanced(false, true, 90, 0, 0));
+        assertFalse(BleWindow.balanced(true, false, 90, 0, 0));
+        assertFalse(BleWindow.balanced(true, true, 90, 0, 1));
+        for (int power : new int[]{-1, 0, 5, 20, 101})
+            assertFalse(BleWindow.balanced(true, true, power, 0, 0));
+        for (int heat : new int[]{-1, 2, 3, 6})
+            assertFalse(BleWindow.balanced(true, true, 90, heat, 0));
+        CaptureMetrics m = new CaptureMetrics("Bluetooth LE","slot",1);
+        m.bleRequest(true);
+        m.bleRequest(false);
+        JSONObject snapshot = m.snapshot(2, 2);
+        assertEquals(1, snapshot.getInt("ble_balanced_requests"));
+        assertEquals(1, snapshot.getInt("ble_low_power_requests"));
+    }
     private static final long MS = 1_000_000L;
+
+    @Test public void onlyTransientPrimaryFailuresHaveABoundedRetryWindow() {
+        assertTrue(BleWindow.transientStart(new IllegalStateException()));
+        assertFalse(BleWindow.transientStart(new IllegalArgumentException()));
+        assertFalse(BleWindow.transientStart(new SecurityException()));
+        assertFalse(BleWindow.transientStart(new IllegalStateException(new SecurityException())));
+        assertFalse(BleWindow.transientStart(new UnsupportedOperationException()));
+        for (int code : new int[]{2, 3, 5, 6}) assertTrue(BleWindow.transientFailure(code));
+        for (int code : new int[]{-1, 0, 1, 4, 7}) assertFalse(BleWindow.transientFailure(code));
+        assertFalse(BleWindow.canRetry(false, 0, 1, 90_000));
+        assertFalse(BleWindow.canRetry(true, 0, 1, 32_001));
+        assertTrue(BleWindow.canRetry(true, 0, 1, 32_002));
+        assertTrue(BleWindow.canRetry(true, 1, 1, 32_002));
+        assertFalse(BleWindow.canRetry(true, 2, 1, 90_000));
+        assertFalse(BleWindow.balanced(true, true, 80, 0, 2));
+    }
+
+    @Test public void recoveredScanStillMarksPartialAndCoalescesRetriesUntilFreshData() throws Exception {
+        CaptureMetrics m = new CaptureMetrics("Bluetooth LE", "run", 1);
+        assertEquals("complete", m.closingState("complete"));
+        m.bleRequest(true);
+        m.bleGap();
+        m.transition("retry pending", "", false, 3, 3, 31_003);
+        m.bleRequest(false);
+        m.bleGap();
+        m.accept(4, true);
+        m.bleGap();
+        assertEquals(1, m.bleGaps());
+        assertEquals(0, m.snapshot(5, 5).getJSONArray("interval_modes").length());
+        m.transition("collecting", "", true, 62_003, 62_003, 0);
+        m.accept(62_004, false);
+        assertEquals("partial", m.closingState("complete"));
+        for (String state : new String[]{"failed", "stopped", "interrupted", "low_battery"})
+            assertEquals(state, m.closingState(state));
+        m.bleGap();
+        JSONObject summary = m.snapshot(63_000, 63_000);
+        assertEquals(2, summary.getInt("ble_scan_gaps"));
+        assertTrue(CaptureMetrics.describe(summary, 63_000).contains("BLE scan gaps 2"));
+    }
+
+    @Test public void intervalModesAlignAcrossClassicPausesClockChangesAndTruncation() throws Exception {
+        CaptureMetrics m = new CaptureMetrics("Bluetooth LE", "run", 0);
+        for (int n = 0; n < 70; n++) {
+            m.bleRequest(n % 2 == 0);
+            m.transition("open", "", true, 1_000 - n, n * 10, 0);
+            if (n < 69) m.transition("Classic", "", false, 1_005 - n, n * 10 + 5, 0);
+        }
+        JSONObject snapshot = m.snapshot(999, 695);
+        JSONArray modes = snapshot.getJSONArray("interval_modes"), spans = snapshot.getJSONArray("intervals");
+        assertEquals(65, modes.length());
+        assertEquals(modes.length(), spans.length());
+        for (int index = 0; index < modes.length(); index++) {
+            JSONArray interval = spans.getJSONArray(index);
+            assertEquals(3, interval.length());
+            int n = 1_000 - interval.getInt(0);
+            assertEquals(n % 2 == 0 ? "balanced" : "low_power", modes.getString(index));
+            assertEquals(5, interval.getLong(2));
+        }
+        assertTrue(spans.getJSONArray(64).isNull(1));
+        assertEquals(0, snapshot.getInt("ble_scan_gaps"));
+        CaptureMetrics other = new CaptureMetrics("other", "run", 0);
+        other.mode("arbitrary descriptive detail", "");
+        other.transition("open", "", true, 1, 1, 0);
+        assertEquals("unknown", other.snapshot(2, 2).getJSONArray("interval_modes").getString(0));
+    }
 
     @Test public void eitherSubscriptionMayDeliverFirstAcrossDisplayChanges() {
         BleWindow window = new BleWindow(5 * MS, 1_000);

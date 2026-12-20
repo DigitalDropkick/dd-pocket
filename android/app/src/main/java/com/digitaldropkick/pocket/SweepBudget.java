@@ -2,14 +2,16 @@ package com.digitaldropkick.pocket;
 
 /** Duration advice for handset Sweep. This does not authorize or schedule a native slot. */
 final class SweepBudget {
-    final int groups, dwell, pauses, floor, budget;
+    final int groups, dwell, pauses, fixedWait, floor, budget;
 
-    private SweepBudget(int groups, int dwell, int reserved) {
+    private SweepBudget(int groups, int channels, int dwell, int reserved) {
         this.groups = groups;
         this.dwell = dwell;
-        // Earliest local preflight is 10 s after start. Recovery and checks take additional time.
+        // monscan waits 3 s twice at mode entry plus 2 s after each selected tune. These waits
+        // are already inside the backend deadline. Only the minimum needs them added explicitly.
+        fixedWait = groups * 6 + channels * 2;
         pauses = (groups - 1) * (int) (ManagedWifi.SURVEY_INTERVAL / 1000);
-        floor = 10 + dwell + pauses;
+        floor = 10 + dwell + pauses + fixedWait;
         budget = 10 + reserved + pauses;
     }
 
@@ -22,7 +24,7 @@ final class SweepBudget {
                 case BAND_5G -> 8;
                 case DUAL, DUAL_10, DUAL_15 -> 12;
             };
-            return new SweepBudget(1, channels * preset.dwellSeconds,
+            return new SweepBudget(1, channels, channels * preset.dwellSeconds,
                     (int) (RoundNative.reserve(profile) / 1000));
         }
         CustomBeaconPlan plan = CustomBeaconPlan.parse(profile);
@@ -32,18 +34,18 @@ final class SweepBudget {
         int reserved = 0;
         for (int i = 0; i < groups; i++)
             reserved += (int) (RoundNative.reserve(Rotation.group(profile, size, i)) / 1000);
-        return new SweepBudget(groups, plan.total, reserved);
+        return new SweepBudget(groups, plan.count, plan.total, reserved);
     }
 
     static String describe(String profile, int groupSize) {
         try {
             SweepBudget b = estimate(profile, groupSize);
-            return "Full pass · " + CustomBeaconPlan.duration(b.dwell) + " listening"
+            return "Full native pass · " + CustomBeaconPlan.duration(b.dwell) + " requested"
                     + (b.groups > 1 ? " in " + b.groups + " groups · "
                         + CustomBeaconPlan.duration(b.pauses) + " managed between groups" : "")
-                    + "\nEarliest finish " + CustomBeaconPlan.duration(b.floor)
-                    + " from start · budget " + CustomBeaconPlan.duration(b.budget)
-                    + " with recovery reserves. Checks, retries and holds can add time.";
+                    + "\nMinimum plan time " + CustomBeaconPlan.duration(b.floor)
+                    + " including setup waits · budget " + CustomBeaconPlan.duration(b.budget)
+                    + " with reserves. Checks, recovery and holds can add time.";
         } catch (IllegalArgumentException invalid) {
             return "Pass timing unavailable · check the selected plan";
         }

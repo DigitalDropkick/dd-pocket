@@ -117,11 +117,13 @@ public final class ReceiverCoverageTest {
         assertEquals(4, grouped.groups);
         assertEquals(720, grouped.dwell);
         assertEquals(180, grouped.pauses);
-        assertEquals(910, grouped.floor);
+        assertEquals(48, grouped.fixedWait);
+        assertEquals(958, grouped.floor);
         assertEquals(1_690, grouped.budget);
         assertTrue(grouped.floor > Rotation.cycleMinutes(profile, 3) * 60);
         SweepBudget whole = SweepBudget.estimate(profile, 0);
-        assertEquals(730, whole.floor);
+        assertEquals(30, whole.fixedWait);
+        assertEquals(760, whole.floor);
         assertEquals(0, whole.pauses);
         assertTrue(whole.budget > whole.floor);
         assertEquals(1, SweepBudget.estimate("dual", 3).groups);

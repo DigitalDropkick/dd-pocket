@@ -17,12 +17,34 @@ final class CaptureMetrics {
     private final String source, sid;
     private final long started;
     private final ArrayDeque<long[]> intervals = new ArrayDeque<>();
+    private final ArrayDeque<String> intervalModes = new ArrayDeque<>();
+    private String requestedMode = "unknown", openMode = "unknown";
     private long openTick = -1, openWall, activeMillis, lastCallback, lastMeasured;
     private long lastCommit, lastSaved, lag = -1, maxLag = -1, callbacks, accepted, inserted;
     private long duplicates, rejected, failed, cached, filtered, queuePeak, omitted, next;
     private long lagCount, lagSum;
     private String mode = "pending", filter = "", state = "starting", detail = "";
     private boolean interrupted;
+    private int balancedRequests, lowPowerRequests, scanGaps;
+    private boolean scanGapOpen;
+
+    synchronized void bleRequest(boolean balanced) {
+        requestedMode = balanced ? "balanced" : "low_power";
+        if (balanced) balancedRequests++;
+        else lowPowerRequests++;
+    }
+
+    // Consecutive failures without a fresh accepted observation count as one known outage.
+    synchronized void bleGap() {
+        if (!scanGapOpen) scanGaps++;
+        scanGapOpen = true;
+    }
+
+    synchronized int bleGaps() { return scanGaps; }
+
+    synchronized String closingState(String requested) {
+        return scanGaps > 0 && "complete".equals(requested) ? "partial" : requested;
+    }
 
     CaptureMetrics(String source, String sid, long started) {
         this.source = source;
@@ -51,13 +73,16 @@ final class CaptureMetrics {
         if (listening && openTick < 0) {
             openWall = wall;
             openTick = elapsed;
+            openMode = requestedMode;
         } else if (!listening && openTick >= 0) {
             long duration = Math.max(0, elapsed - openTick);
             if (intervals.size() >= LIMIT) {
                 intervals.removeFirst();
+                intervalModes.removeFirst();
                 omitted++;
             }
             intervals.add(new long[]{openWall, wall, duration});
+            intervalModes.add(openMode);
             activeMillis += duration;
             openTick = -1;
         }
@@ -78,6 +103,7 @@ final class CaptureMetrics {
         if (cache) cached++;
         else {
             accepted++;
+            scanGapOpen = false;
             lastMeasured = Math.max(lastMeasured, measured);
         }
     }
@@ -104,23 +130,28 @@ final class CaptureMetrics {
     }
 
     synchronized JSONObject snapshot(long wall, long elapsed) throws JSONException {
-        JSONArray spans = new JSONArray();
+        JSONArray spans = new JSONArray(), modes = new JSONArray();
+        for (String value : intervalModes) modes.put(value);
         for (long[] part : intervals)
             spans.put(new JSONArray().put(part[0]).put(part[1]).put(part[2]));
         long duration = openTick >= 0 ? Math.max(0, elapsed - openTick) : 0;
-        if (openTick >= 0)
+        if (openTick >= 0) {
             spans.put(new JSONArray().put(openWall).put(JSONObject.NULL).put(duration));
+            modes.put(openMode);
+        }
         return new JSONObject()
                 .put("version", 1).put("source", source).put("session", sid)
                 .put("state", state).put("detail", detail).put("mode", mode)
                 .put("filter_status", filter).put("started_ms", started).put("updated_ms", wall)
                 .put("listener_registered", openTick >= 0).put("active_ms", activeMillis + duration)
                 .put("intervals", spans).put("omitted_intervals", omitted)
+                .put("interval_modes", modes).put("ble_scan_gaps", scanGaps)
                 .put("interrupted", interrupted).put("next_ms", next)
                 .put("last_callback_ms", lastCallback).put("last_measured_ms", lastMeasured)
                 .put("last_commit_ms", lastCommit).put("committed_measurement_ms", lastSaved)
                 .put("last_commit_lag_ms", lag).put("max_commit_lag_ms", maxLag)
                 .put("commit_lag_count", lagCount).put("commit_lag_total_ms", lagSum)
+                .put("ble_balanced_requests", balancedRequests).put("ble_low_power_requests", lowPowerRequests)
                 .put("callbacks", callbacks).put("filtered_callbacks", filtered)
                 .put("accepted", accepted).put("inserted", inserted)
                 .put("duplicates", duplicates).put("rejected", rejected).put("failed", failed)
@@ -156,6 +187,7 @@ final class CaptureMetrics {
                 + " · " + m.optString("mode") + (filter.isEmpty() ? "" : " · " + filter)
                 + "\nListener " + m.optLong("active_ms") / 1000 + " s"
                 + (m.optBoolean("interrupted") ? " since restart · gap" : "")
+                + (m.optInt("ble_scan_gaps") > 0 ? " · BLE scan gaps " + m.optInt("ble_scan_gaps") : "")
                 + " · last callback " + age(m.optLong("last_callback_ms"), now)
                 + "\nLatest saved measurement " + age(m.optLong("committed_measurement_ms"), now)
                 + " · write completed " + age(m.optLong("last_commit_ms"), now)

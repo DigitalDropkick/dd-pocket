@@ -40,12 +40,22 @@ public final class SweepProvider extends ContentProvider {
     if (!display.optBoolean("wifi_ap", true)) {
       for (String key : new String[] {"asset_name", "label", "name", "registry_confidence", "site_expected"})
         display.remove(key);
-      return;
     }
     if (RadioLabel.applies(row)) {
       display.put("radio_title", RadioLabel.title(row));
       display.put("interpretation", RadioLabel.facts(row).json());
     }
+  }
+
+  static JSONObject eventPresentation(String kind, JSONObject row) throws JSONException {
+    String source = "packet".equals(kind) ? "USB receiving radio"
+        : "fix".equals(kind) ? "Handset location provider" : "";
+    String category = row.optString("class", kind);
+    if (!com.digitaldropkick.radio.BroadcastFacts.supported(source,category)) return null;
+    com.digitaldropkick.radio.BroadcastFacts f =
+        com.digitaldropkick.radio.BroadcastFacts.from(row,source,category);
+    return new JSONObject().put("src",source).put("class",category)
+        .put("radio_title",f.title()).put("interpretation",f.json());
   }
 
   // Read only compact, exact receiver receipts. Cache misses for this query, never across polls.
@@ -67,6 +77,39 @@ public final class SweepProvider extends ContentProvider {
       dwells.put(sid, receipt);
     }
     display.put("wifi_dwell", WifiRoles.dwell(row, dwells.get(sid)));
+  }
+
+  // Never mutate a source object in the shared Live snapshot.
+  static JSONObject recorderStatus(JSONObject prior, JSONObject metrics, String lease, long now)
+      throws JSONException {
+    if (lease.isEmpty()) return prior;
+    if (metrics == null || metrics.optInt("version") != 1 || !lease.equals(metrics.optString("session")))
+      return new JSONObject().put("session", lease).put("state", "awaiting recorder receipt")
+          .put("detail", "A recording was requested. Listening and saved samples are unconfirmed.");
+    JSONObject copy = prior == null || !lease.equals(prior.optString("session"))
+        ? new JSONObject() : new JSONObject(prior.toString());
+    boolean current = RfEvidence.recent(metrics.optLong("updated_ms"), now, ReceiverEvidence.HEARTBEAT);
+    return copy.put("session", lease).put("at", metrics.optLong("updated_ms"))
+        .put("state", current ? metrics.optString("state") : "stale recorder receipt")
+        .put("detail", CaptureMetrics.describe(metrics, now, current));
+  }
+
+  private JSONObject health(Context c, JSONObject existing) throws JSONException {
+    JSONObject out = new JSONObject();
+    if (existing != null)
+      for (Iterator<String> keys = existing.keys(); keys.hasNext();) {
+        String k = keys.next();
+        out.put(k, existing.opt(k));
+      }
+    SharedPreferences runtime = c.getSharedPreferences(FieldCaptureService.PREF, 0);
+    for (String source : FieldCaptureService.TYPES) {
+      String lease = runtime.getString("id/" + source, "");
+      if (lease.isEmpty()) continue;
+      JSONObject m = CaptureMetrics.latest(ledger.getReadableDatabase(), source);
+      JSONObject sourceStatus = recorderStatus(out.optJSONObject(source), m, lease, System.currentTimeMillis());
+      if (sourceStatus != null) out.put(source, sourceStatus);
+    }
+    return out;
   }
 
   public Cursor query(Uri u, String[] columns, String selection, String[] args, String order) {
@@ -94,6 +137,10 @@ public final class SweepProvider extends ContentProvider {
                     .put("root_requested", p.getBoolean("root", false))
                     .put("lora_quick_start", true)
                     .put("product", BuildConfig.VERSION_NAME);
+            if (recording && state.optBoolean("ours")) {
+              state.put("cycle_minutes", p.getInt("cycle", 10))
+                  .put("requested_repeat_minutes", p.getInt("requestedCycle", 0));
+            }
             if (recording && state.optBoolean("ours") && state.optBoolean("root_requested")) {
               state.put("pass_timing", SweepBudget.describe(p.getString("rootProfile", ""),
                   p.getInt("groupSize", 0)));
@@ -102,11 +149,13 @@ public final class SweepProvider extends ContentProvider {
             }
             EnvironmentState s = EnvironmentEngine.get(c).latest;
             JSONArray points = new JSONArray();
+            if (recording && state.optBoolean("ours"))
+              state.put("health", health(c, s == null ? null : s.health));
+            else if (s != null) state.put("health", s.health);
             if (s != null) {
               state
                   .put("sequence", s.sequence)
                   .put("generated", s.generated)
-                  .put("health", s.health)
                   .put("gps", s.gps)
                   .put("backlog", s.backlog)
                   .put("projection_evictions", s.evictions)
@@ -131,6 +180,7 @@ public final class SweepProvider extends ContentProvider {
                       "site_expected",
                       "window_samples",
                       "window_median",
+                      "window_rssi_samples",
                       "saved_frame",
                       "class",
                       "session",
@@ -201,6 +251,9 @@ public final class SweepProvider extends ContentProvider {
                     present(row, display, dwells);
                   else present(row, display);
                   if (display.length() > 0) record.put("presentation", display);
+                } else {
+                  JSONObject display = eventPresentation(record.optString("kind"), row);
+                  if (display != null) record.put("presentation", display);
                 }
                 add(out, record);
               }

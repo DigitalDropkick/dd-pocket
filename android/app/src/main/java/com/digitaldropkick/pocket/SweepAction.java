@@ -137,6 +137,7 @@ public final class SweepAction extends Activity {
       case "enroll":
       case "bssid-history":
       case "fields":
+      case "raw":
         identity(action);
         break;
       case "sites":
@@ -188,8 +189,8 @@ public final class SweepAction extends Activity {
           },
           {
             "Bluetooth Classic",
-            "An optional discovery inquiry elicits responses from discoverable devices. The last 30"
-                + " seconds of each pass are reserved for this. A busy Bluetooth link can skip it."
+            "Optional discovery sends inquiries and pauses BLE. Use the last 30 seconds or a"
+                + " selected interval on repeated cycles. A busy Bluetooth link can skip it."
           },
           {
             "Phone Bluetooth",
@@ -292,6 +293,8 @@ public final class SweepAction extends Activity {
     SurveyLocation location = new SurveyLocation(this, f);
     CheckBox root = choice(f, "Root Wi-Fi beacon listening", settings.getBoolean("root", true));
     TextView plan = RegistryForms.text(f, description());
+    // Keep the draft local until the whole settings form is saved.
+    String[] draft = {profile()};
     Button timing = new Button(this);
     timing.setText("Set seconds per channel");
     f.addView(timing);
@@ -299,13 +302,9 @@ public final class SweepAction extends Activity {
         v ->
             new ChannelDwellEditor(
                 this,
-                settings.getString("custom", CustomBeaconPlan.DEFAULT),
+                draft[0].startsWith("custom-") ? draft[0] : settings.getString("custom", CustomBeaconPlan.DEFAULT),
                 p -> {
-                  settings
-                      .edit()
-                      .putString("custom", p.profile)
-                      .putString("plan", p.profile)
-                      .apply();
+                  draft[0] = p.profile;
                   plan.setText(p.summary());
                 }));
     CheckBox classic =
@@ -324,7 +323,7 @@ public final class SweepAction extends Activity {
             "20 minutes", "40 minutes", "60 minutes");
     cycle.setSelection(Rotation.choice(Rotation.REPEAT_MINUTES, settings.getInt("repeatCycle",20)));
     TextView budget = RegistryForms.text(f,"");
-    RegistryForms.text(f,"Each selected channel keeps its full dwell. Groups allow at least one managed Wi-Fi minute after verified recovery. Rotation continues across recording cycles.");
+    RegistryForms.text(f,"Custom tuning requests the full time per channel. Review measured dwell and any gaps after capture. Groups reserve one managed Wi-Fi minute after verified recovery. Android can decline a scan.");
     RegistryForms.text(f,"Root channels per group");
     Spinner groups = RegistryForms.options(f,"Custom root channels per group",
             "Whole plan","1 channel","3 channels","6 channels");
@@ -334,19 +333,21 @@ public final class SweepAction extends Activity {
     Spinner inquiry = RegistryForms.options(f,"Classic inquiry when Bluetooth is free",
             "Last 30 seconds only","Every minute","Every 2 minutes","Every 5 minutes");
     inquiry.setSelection(Rotation.choice(Rotation.CLASSIC,settings.getInt("classicMinutes",2)));
+    CheckBox balanced = choice(f, BleWindow.OPTION, settings.getBoolean(BleWindow.BALANCED, false));
+    RegistryForms.text(f, BleWindow.EXPLAIN);
     Runnable describe = () -> {
       boolean repeats = repeat.isChecked();
-      boolean grouped = repeats && root.isChecked() && profile().startsWith("custom-");
+      boolean grouped = repeats && root.isChecked() && draft[0].startsWith("custom-");
       cycle.setEnabled(repeats);
       groups.setEnabled(grouped);
       inquiry.setEnabled(repeats && classic.isChecked());
       int requested = Rotation.REPEAT_MINUTES[Math.max(0,cycle.getSelectedItemPosition())];
       int batch = grouped ? Rotation.GROUPS[Math.max(0,groups.getSelectedItemPosition())] : 0;
-      int effective = repeats ? Rotation.repeatMinutes(root.isChecked(),profile(),batch,requested)
-          : root.isChecked() ? Rotation.cycleMinutes(profile(),0) : 10;
+      int effective = repeats ? Rotation.repeatMinutes(root.isChecked(),draft[0],batch,requested)
+          : root.isChecked() ? Rotation.cycleMinutes(draft[0],0) : 10;
       budget.setText((repeats ? "Repeat · " : "Single pass · ") + effective + " min"
           + (repeats && effective != requested ? " · longer cycle required for selected dwell and recovery" : "")
-          + (root.isChecked() ? "\n"+SweepBudget.describe(profile(),batch) : ""));
+          + (root.isChecked() ? "\n"+SweepBudget.describe(draft[0],batch) : ""));
     };
     AdapterView.OnItemSelectedListener changed = new AdapterView.OnItemSelectedListener() {
       public void onItemSelected(AdapterView<?> v, android.view.View row, int index, long id) {
@@ -371,9 +372,10 @@ public final class SweepAction extends Activity {
         .setPositiveButton(
             "Save",
             (d, w) -> {
-              settings
-                  .edit()
-                  .putBoolean("root", root.isChecked())
+              SharedPreferences.Editor edit = settings.edit();
+              if (draft[0].startsWith("custom-"))
+                edit.putString("custom", draft[0]).putString("plan", draft[0]);
+              edit.putBoolean("root", root.isChecked())
                   .putBoolean("gps", gps.isChecked())
                   .putBoolean("usb", usb.isChecked())
                   .putBoolean("repeat", repeat.isChecked())
@@ -381,6 +383,7 @@ public final class SweepAction extends Activity {
                   .putInt("groupSize",Rotation.GROUPS[groups.getSelectedItemPosition()])
                   .putInt("classicMinutes",Rotation.CLASSIC[inquiry.getSelectedItemPosition()])
                   .putBoolean("classic", classic.isChecked())
+                  .putBoolean(BleWindow.BALANCED, balanced.isChecked())
                   .putString("location", location.token())
                   .apply();
               finish();
@@ -459,6 +462,7 @@ public final class SweepAction extends Activity {
             .putExtra("repeatCycle", selectedCycle)
             .putExtra("minutes", 0)
             .putExtra("sweep", true)
+            .putExtra(BleWindow.BALANCED, settings.getBoolean(BleWindow.BALANCED, false))
             .putExtra("onePass", !repeat)
             .putExtra("groupSize",groupSize).putExtra("classicMinutes",classicMinutes)
             .putExtra("root", root)
@@ -498,7 +502,7 @@ public final class SweepAction extends Activity {
     String schedule = repeat
         ? "Repeat until stopped · "+minutes+" min recording cycles. Stop and save creates the ZIP."
           +(minutes!=selectedCycle?"\nExtended from "+selectedCycle+" min to keep the complete dwell and recovery window.":"")
-          +(groupSize>0?"\nRotate in groups of up to "+groupSize+" channels. Allow at least one managed Wi-Fi minute after each recovery. A pass may span cycles.":"")
+          +(groupSize>0?"\nRotate in groups of up to "+groupSize+" channels. Reserve one managed Wi-Fi minute after each recovery. Android can decline scans. A pass may span cycles.":"")
         : "One " + minutes + " min pass. Pocket saves the readings and builds the ZIP automatically.";
     String queue = RoundNative.busy(this)
         ? "\n\nPocket checks the previous Wi-Fi recovery first. Other receivers can start"
@@ -545,6 +549,8 @@ public final class SweepAction extends Activity {
                   } else if ("bssid-history".equals(mode) && "wifi".equals(AssetRegistry.protocol(src))) {
                     SavedResultsActivity.bssid(this,row.optString("addr"));
                     finish();
+                  } else if ("raw".equals(mode)) {
+                    ObservationGuide.original(this, row, this::finish);
                   } else if ("fields".equals(mode)) {
                     ObservationGuide.show(this, row, this::finish);
                   } else
