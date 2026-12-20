@@ -1,5 +1,9 @@
 # Owner-controlled backup and rollback
 
+## RC4.41 and Sweep 0.4.0
+
+Pocket code 63 keeps the code 61 Termux backend and schema 13. Keep Sweep 7 in place. Stop through the recording controls, wait for exports and managed recovery and verify a new consistent backup, original APK, certificate, private files, installation ID and cursors. For a return to RC4.40 logic use the matching owner-signed code 64 recovery APK in place. Verify its unsigned content, original signer, version, backend and installed readback. Compare all previous rows and saved ZIPs and recheck the managed connection before use. Keep newer observations. Never install an older code, uninstall, clear storage or roll the database back.
+
 ## RC4.40 and Sweep 0.4.0
 
 Keep Pocket and its matching Termux utilities together. Record the installation, version, signer and backend digest, then verify a fresh consistent database backup and both APK readbacks. Wait for all surveys and exports to close, the radio lock to be free and managed Wi-Fi to be verified. Use the original installation channel. Prevent new starts during the transition.

@@ -13,6 +13,15 @@ import java.util.function.Consumer;
 
 /** Process-wide projection owner. Receivers keep their original service and storage ownership. */
 final class EnvironmentEngine {
+    // Find the latest run once per source. Joining health before choosing the
+    // run could show a stale writer while a new run waits for its first row.
+    private static final String LATEST_WRITERS =
+            "SELECT f.sources,f.id,f.started,f.state,w.received,w.inserted,w.duplicates,w.failed"
+                    + " FROM (SELECT DISTINCT sources FROM field_run) s"
+                    + " JOIN field_run f ON f.id=(SELECT x.id FROM field_run x"
+                    + " WHERE x.sources=s.sources ORDER BY x.started DESC,x.rowid LIMIT 1)"
+                    + " JOIN write_health w ON f.id=w.sid";
+
     private static EnvironmentEngine instance;
 
     static synchronized EnvironmentEngine get(Context context) {
@@ -324,15 +333,7 @@ final class EnvironmentEngine {
                         s.temporaryMesh.addAll(temporaryPackets);
                         s.lastIngestionLatency = window.lastLatency;
                         try (Cursor writer =
-                                disk.getReadableDatabase()
-                                        .rawQuery(
-                                                "SELECT"
-                                                        + " f.sources,f.id,f.started,f.state,w.received,w.inserted,w.duplicates,w.failed"
-                                                        + " FROM field_run f JOIN write_health w ON"
-                                                        + " f.id=w.sid WHERE f.id=(SELECT x.id FROM"
-                                                        + " field_run x WHERE x.sources=f.sources ORDER"
-                                                        + " BY x.started DESC LIMIT 1)",
-                                                null)) {
+                                disk.getReadableDatabase().rawQuery(LATEST_WRITERS, null)) {
                             while (writer.moveToNext())
                                 s.durableWriters.put(writer.getString(0), RfLedger.columns(writer));
                         }

@@ -9,6 +9,13 @@ import java.util.*;
 
 /** A published generation is built on the projection worker and never mutated by a view. */
 final class EnvironmentState {
+    // SQLite keeps the left side of CROSS JOIN outermost. Start with the few
+    // selected expectations and probe (src,radio_addr,t) for each exact sample.
+    private static final String REFERENCE_WIFI =
+            "SELECT e.addr,o.identity FROM site_expectation e CROSS JOIN observation o"
+                    + " ON o.radio_addr=e.addr AND o.t=e.observed AND o.src IN (?,?)"
+                    + " AND o.category IN ('beacon','platform_update') WHERE e.ref=? AND e.protocol='wifi'";
+
     final long sequence, generated;
     final Map<String, JSONObject> current = new LinkedHashMap<>(),
             strongest = new LinkedHashMap<>();
@@ -129,9 +136,7 @@ final class EnvironmentState {
         // Existing memberships can reuse the exact enrolled observation in the durable journal.
         // Keep an enrollment based solely on an equipment name or address explicitly unscoped.
         try (Cursor c = registry.rawQuery(
-                "SELECT e.addr,o.identity FROM site_expectation e JOIN observation o"
-                + " ON o.radio_addr=e.addr AND o.t=e.observed AND o.src IN (?,?)"
-                + " AND o.category IN ('beacon','platform_update') WHERE e.ref=? AND e.protocol='wifi'",
+                REFERENCE_WIFI,
                 new String[]{RfEvidence.NATIVE, RfEvidence.WIFI, "" + ref})) {
             while (c.moveToNext()) s.referenceFrequency(c.getString(0), frequencyOf(c.getString(1)));
         }

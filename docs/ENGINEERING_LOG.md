@@ -1,5 +1,13 @@
 # Engineering log
 
+## December 20 · awareness and soak · periodic reads on a large journal
+
+A foreground Home view with no active recording held about 60 percent of one CPU core. Returning to the Android launcher removed the sustained load. The same 500 ms projection also runs for background recorders. In the saved schema 13 journal, SQLite chose the historical observation table as the outer Wi-Fi join input. It scanned sources irrespective of which reference the operator selected. A second query sorted all recording sessions again for every prior run.
+
+On the LE2115 the original Wi-Fi statement took 424–482 ms in four read-only trials. Enumerating selected expectations first and looking up source, address and exact time took 0–3 ms at timer resolution. The writer statement took 44–95 ms with 574 runs and 4–7 ms after grouping sources before the latest-run lookup. Both directions of EXCEPT were empty. These are isolated statement timings. See DEVICE.md for any whole-application comparison.
+
+RC4.41 code 63 retains the current polling cadence, source roles, evidence filters, schema and backend. The newest recording can be awaiting its first writer receipt. A previous writer must not stand in for it. Equal start times use insertion order. Synthetic SQLite tests execute the Android SQL, exercise exact time and role filtering, and compare instruction counts as unrelated history grows. Run `python3 -B -m unittest discover -s tests/e2e -p test_projection_cost.py`. No index rebuild or new permission is required.
+
 ## December 20 · field.pocket-sweep rollover proof
 
 The displayed cycle advances with elapsed time. A synthetic run can cross the time boundary with no new child. The parent can seal before an asynchronous child reports insufficient samples or failed writes. To reproduce, keep a valid outer manifest and remove the second pair of sessions, change its measurements to cached results or inject a writer failure.

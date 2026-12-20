@@ -249,8 +249,8 @@ features:
     profile: "env"
     purpose: "Run temporary passive awareness and explicit persistent recording"
     entry_points: ["Live → Start passive monitoring; Home → BLE + Wi-Fi"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java"]
-    automated: ["tests/radar_window.py","tests/collection_engine_emulator.py"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentState.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java"]
+    automated: ["tests/e2e/test_projection_cost.py","tests/radar_window.py","tests/collection_engine_emulator.py"]
     emulator: "prior-suite · docs/rc4/collection-engine.md"
     physical: "pending · current candidate has no signed physical acceptance for this workflow"
     evidence: ["docs/rc4/operational-state.md","docs/rc4/collection-engine.md"]
@@ -971,8 +971,8 @@ features:
     profile: "ops"
     purpose: "Observe mixed BLE/Wi-Fi load, screen-off, memory, backlog and source evictions"
     entry_points: ["Home → BLE + Wi-Fi; Overview → Developer diagnostics"]
-    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
-    automated: ["tests/dashboard_backend.py","tests/collection_engine_emulator.py","tests/projection_capacity_emulator.py"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentState.java","android/app/src/main/java/com/digitaldropkick/pocket/EnvironmentEngine.java","android/app/src/main/java/com/digitaldropkick/pocket/ObservationWindow.java","android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java"]
+    automated: ["tests/e2e/test_projection_cost.py","tests/dashboard_backend.py","tests/collection_engine_emulator.py","tests/projection_capacity_emulator.py"]
     emulator: "pass · RC4.17 API 33 mixed BLE and Wi-Fi completed 30 minutes including screen-off, 7233 durable rows and zero failed writes"
     physical: "RC4.12 physical 30-minute BLE and managed Wi-Fi run reconciled 64958 records. Repeat on current candidate."
     evidence: ["docs/rc4/collection-engine.md","DEVICE.md","docs/rc4/operational-state.md","docs/ENGINEERING_LOG.md"]
