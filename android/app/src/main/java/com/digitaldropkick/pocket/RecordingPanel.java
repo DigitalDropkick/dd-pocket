@@ -243,12 +243,22 @@ final class RecordingPanel {
                     watching
                             ? "Temporary view · no open local recording"
                             : "No open local recording");
-        if (!status.finished.isEmpty()) {
+        // The previous result remains accessible from its button. Do not
+        // announce it as an expiry or show its saved time under a running lease.
+        if (status.active.isEmpty() && status.nativeState.isEmpty() && !status.finished.isEmpty()) {
             Run r = status.finished.get(0);
             text.add("RECORDING ENDED · Last result · " + r.source + " · " + ReportModel.human(r.outcome));
             Set<String> seen=new HashSet<>();
             for(Run done:status.finished) if(seen.add(done.source))
                 text.add(done.source+" · last saved "+done.saved);
+        }
+        else if (!status.active.isEmpty() || !status.nativeState.isEmpty()) {
+            Set<String> reported = new HashSet<>();
+            for (Run run : status.active) reported.add(run.source);
+            for (Run done : status.finished) {
+                if (reported.add(done.source) && RfEvidence.recent(done.ended, state.generated, 120000))
+                    text.add(done.source + " ended · last saved " + done.saved);
+            }
         }
         String next = String.join("\n", text);
         if (!next.contentEquals(label.getText())) label.setText(next);

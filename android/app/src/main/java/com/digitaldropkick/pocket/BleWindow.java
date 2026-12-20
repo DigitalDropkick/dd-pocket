@@ -38,6 +38,7 @@ final class BleWindow {
     }
     enum Decision { ACCEPT, DUPLICATE, OUTSIDE }
 
+    final BleOverlap overlap = new BleOverlap();
     private final long openedNanos;
     private final long wallOrigin;
     private final LinkedHashMap<String, Boolean> recent = new LinkedHashMap<>() {

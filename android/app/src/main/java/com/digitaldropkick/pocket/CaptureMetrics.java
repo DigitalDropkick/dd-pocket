@@ -23,6 +23,12 @@ final class CaptureMetrics {
     private long lastCommit, lastSaved, lag = -1, maxLag = -1, callbacks, accepted, inserted;
     private long duplicates, rejected, failed, cached, filtered, queuePeak, omitted, next;
     private long lagCount, lagSum;
+    private long overlaps, maxSkew;
+
+    synchronized void overlap(long skewNanos) {
+        overlaps++;
+        maxSkew = Math.max(maxSkew, skewNanos);
+    }
     private String mode = "pending", filter = "", state = "starting", detail = "";
     private boolean interrupted;
     private int balancedRequests, lowPowerRequests, scanGaps;
@@ -139,7 +145,7 @@ final class CaptureMetrics {
             spans.put(new JSONArray().put(openWall).put(JSONObject.NULL).put(duration));
             modes.put(openMode);
         }
-        return new JSONObject()
+        JSONObject result = new JSONObject()
                 .put("version", 1).put("source", source).put("session", sid)
                 .put("state", state).put("detail", detail).put("mode", mode)
                 .put("filter_status", filter).put("started_ms", started).put("updated_ms", wall)
@@ -156,6 +162,39 @@ final class CaptureMetrics {
                 .put("accepted", accepted).put("inserted", inserted)
                 .put("duplicates", duplicates).put("rejected", rejected).put("failed", failed)
                 .put("cached", cached).put("queue_peak", queuePeak).put("rf_loss", "unknown");
+        if (RfEvidence.BLE.equals(source)) result.put("ble_overlap_version", BleOverlap.VERSION)
+                .put("ble_overlap_callbacks", overlaps)
+                .put("ble_overlap_max_skew_ns", maxSkew);
+        return result;
+    }
+
+    static String deliveries(JSONObject m) {
+        if (m == null || !RfEvidence.BLE.equals(m.optString("source"))) return "";
+        long subset = m.optLong("filtered_callbacks"), total = m.optLong("callbacks");
+        if (m.optInt("ble_overlap_version") == BleOverlap.VERSION) {
+            return "BLE callbacks · " + (total - subset) + " unfiltered · " + subset
+                    + " filtered · " + m.optLong("ble_overlap_callbacks")
+                    + " probable overlaps counted once";
+        }
+        return subset > 0 && subset < total
+                ? "Both BLE scans delivered. Saved row counts may include overlapping callbacks."
+                : "";
+    }
+
+    static String sessionDeliveries(SQLiteDatabase db, String sid) {
+        try (Cursor c = db.rawQuery("SELECT row FROM session_event WHERE sid=? AND kind='receipt'"
+                + " ORDER BY seq DESC LIMIT 64", new String[]{sid})) {
+            while (c.moveToNext()) {
+                JSONObject row = new JSONObject(c.getString(0));
+                if (!"capture_summary".equals(row.optString("state"))
+                        || !("capture_summary-" + sid).equals(row.optString("receipt_id"))) continue;
+                JSONObject m = row.optJSONObject("capture");
+                if (m != null && sid.equals(m.optString("session"))) return deliveries(m);
+            }
+        } catch (JSONException | RuntimeException unavailable) {
+            // Historical summaries are optional. Never borrow another run's latest receipt.
+        }
+        return "";
     }
 
     static JSONObject latest(SQLiteDatabase db, String source) {
@@ -178,6 +217,7 @@ final class CaptureMetrics {
 
     static String describe(JSONObject m, long now, boolean active) {
         if (m == null || m.optInt("version") != 1) return "Recorder timing unavailable";
+        String delivery = deliveries(m);
         long lag = m.optLong("last_commit_lag_ms", -1);
         long next = m.optLong("next_ms");
         String filter = m.optString("filter_status");
@@ -197,6 +237,7 @@ final class CaptureMetrics {
                 + m.optLong("rejected") + " excluded · " + m.optLong("failed")
                 + " failed writes · peak queue " + m.optLong("queue_peak")
                 + " · RF loss unknown"
+                + (delivery.isEmpty() ? "" : "\n" + delivery)
                 + (active && !stale && next > now ? "\nNext check in " + (next - now + 999) / 1000 + " s" : "")
                 + (m.optString("detail").isEmpty() ? "" : "\n" + m.optString("detail"));
     }

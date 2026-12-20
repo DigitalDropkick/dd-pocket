@@ -89,6 +89,7 @@ final class IsolationPanel {
             }
             data.clear();
             names.clear();
+            String delivery=CaptureMetrics.sessionDeliveries(ledger.getReadableDatabase(),sid);
             try(Cursor c=ledger.getReadableDatabase().rawQuery(
                     "SELECT radio_addr,t,signal,row FROM observation WHERE sid=? AND src=? AND category='advertisement' AND signal IS NOT NULL ORDER BY t",
                     new String[]{sid,RfEvidence.BLE})){
@@ -124,10 +125,11 @@ final class IsolationPanel {
                     }
                 }
                 boolean collecting=remaining()>0 && recordingOpen();
-                show(()->setup(collecting));
+                show(()->setup(collecting,delivery));
                 return;
             }
-            String report=Isolation.report(data,test,System.currentTimeMillis());
+            String report=(delivery.isEmpty()?"":delivery+"\n")
+                    + Isolation.report(data,test,System.currentTimeMillis());
             List<IsolationTrials.Trial> trials=IsolationTrials.assess(test,data);
             List<IsolationTrials.Trial> previous=earlierTrials(test,trials);
             show(()->results(test,report,trials,previous));
@@ -225,8 +227,9 @@ final class IsolationPanel {
         });
     }
 
-    private void setup(boolean collecting){
+    private void setup(boolean collecting,String delivery){
         LinearLayout box=RegistryForms.form(owner);
+        if(!delivery.isEmpty())RegistryForms.text(box,delivery);
         if(!collecting){
             RegistryForms.text(box,"Saved run · "+data.size()+" addresses. For new movements, choose a collecting BLE run. To review a previous experiment, choose its saved test.");
             button(box,"Compare two raw addresses",()->compare(null));

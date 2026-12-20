@@ -27,8 +27,8 @@ android {
         applicationId 'com.digitaldropkick.pocket.internal'
         minSdk 31
         targetSdk 34
-        versionCode 57
-        versionName '0.6.0-rc4.38'
+        versionCode 59
+        versionName '0.6.0-rc4.39'
         buildConfigField 'String', 'PRODUCT_COMMIT', '"' + productCommit + '"'
         buildConfigField 'String', 'BACKEND_ID', '"' + backendId + '"'
     }

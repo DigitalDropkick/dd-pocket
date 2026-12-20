@@ -276,6 +276,7 @@ final class SessionReplay {
           try {
             SurveyTimeline.Summary summary =
                 SurveyTimeline.Summary.read(db.getReadableDatabase(), sid, first, last);
+            String delivery = CaptureMetrics.sessionDeliveries(db.getReadableDatabase(), sid);
             main.post(
                 () -> {
                   if (closed || owner.isDestroyed()) return;
@@ -287,7 +288,8 @@ final class SessionReplay {
                           + summary.measured
                           + " measured RF rows\n"
                           + "Color shows received RF. Gray includes other retained records. Each"
-                          + " source uses its own scale.");
+                          + " source uses its own scale."
+                          + (delivery.isEmpty() ? "" : "\n" + delivery));
                   peak.setEnabled(summary.measured > 0);
                   peak.setOnClickListener(v -> seek(summary.peakTime()));
                 });

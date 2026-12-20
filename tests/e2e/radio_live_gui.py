@@ -157,6 +157,18 @@ for _ in range(35):
     time.sleep(1)
 print(sql("select state,measured from field_run where id='" + sid + "'"))
 assert sql("select state from field_run where id='" + sid + "'") == "complete"
+# The two Android registrations may receive the same virtual advertisement at
+# slightly different boot timestamps. Unique SQLite keys do not prove good counts.
+receipt = json.loads(sql("select row from session_event where sid='" + sid
+                        + "' and kind='receipt' and instr(row,'capture_summary-')>0 limit 1"))["capture"]
+assert receipt["ble_overlap_version"] == 1 and receipt["filtered_callbacks"] > 0
+mirrors = receipt["ble_overlap_callbacks"]
+assert mirrors + receipt["duplicates"] > 0
+assert receipt["callbacks"] == receipt["inserted"] + mirrors + receipt["duplicates"]
+assert receipt["inserted"] == int(sql("select count(*) from observation where sid='" + sid
+                                      + "' and category='advertisement'"))
+assert not (receipt["failed"] or receipt["rejected"])
+print("PASS callbacks, mirrored, saved", receipt["callbacks"], mirrors, receipt["inserted"])
 assert ui(textContains="RECORDING ENDED").wait(timeout=8)
 shell("am", "force-stop", pkg)
 launch()

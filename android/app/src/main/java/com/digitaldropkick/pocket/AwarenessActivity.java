@@ -912,6 +912,9 @@ public final class AwarenessActivity extends Activity {
                                 @Override
                                 public void onScanResult(int type, ScanResult value) {
                                     if (token != generation || this != callback) return;
+                                    // A service lease can start before the next UI refresh.
+                                    if (!bluetoothEnrollment && (recordingSource(RfEvidence.BLE)
+                                            || Rounds.active(AwarenessActivity.this))) return;
                                     try {
                                         JSONObject e =
                                                 BleEvents.observation(

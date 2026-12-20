@@ -884,6 +884,8 @@ public final class FieldCaptureService extends Service {
                     long measured = r == null ? 0 : r.getTimestampNanos();
                     BleWindow.Decision d = slot.window.check(address, measured, nanos, slot.end);
                     if (d != BleWindow.Decision.ACCEPT) {
+                        if (d == BleWindow.Decision.DUPLICATE)
+                            slot.window.overlap.exact(address, measured, background);
                         slot.capture.reject(d == BleWindow.Decision.DUPLICATE);
                         return;
                     }
@@ -895,7 +897,16 @@ public final class FieldCaptureService extends Service {
                             .put("screen_state_basis", "callback");
                     long shift = slot.window.wallChange(nanos, received);
                     if (Math.abs(shift) >= 2000) e.put("wall_change_ms", shift);
+                    // Android may assign slightly different boot timestamps to the same
+                    // result on the two registrations. Remember both exact keys even when
+                    // only the first delivery is counted in the observation journal.
+                    long skew = slot.window.overlap.pair(address, measured, nanos, background,
+                            e.optJSONObject("metadata"));
                     slot.window.remember(address, measured);
+                    if (skew >= 0) {
+                        slot.capture.overlap(skew);
+                        return;
+                    }
                     slot.last = Math.max(slot.last, e.getLong("at"));
                     record(e, nanos / 1_000_000L);
                     // A display failure cannot discard an accepted journal observation.

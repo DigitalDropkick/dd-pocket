@@ -595,6 +595,8 @@ final class AnalysisExport {
       SurveyExports.bytes(out.section, "DD Pocket · " + mode + " · " + n + " journal rows\n"
               + "Counts include distinct journal sources. USB events can have normalized LoRa copies.\n"
               + "Measurements can include older cached results. See measurement time and class.\n"
+              + "BLE counts describe stored rows. Older scans may contain dual deliveries. "
+              + "Private recording receipts, when available, report overlap separately.\n"
               + ((opts & ORIGINALS) == 0
                   ? "Broadcast interpretations withheld. Private originals were excluded."
                   : "Private records contain separate broadcast evidence, never proof of ownership."));
