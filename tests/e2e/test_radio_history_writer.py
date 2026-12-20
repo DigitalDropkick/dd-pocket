@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import shlex
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -87,6 +88,48 @@ class PrivateWriter(unittest.TestCase):
 
     def rows(self, sql):
         return self.db.execute(sql).fetchall()
+
+    def test_channel_receipts_use_private_metadata_path_without_journal_rows(self):
+        root = self.folder / ".local/share/dd-pocket/rf-surveys"
+        cap = root / "synthetic"
+        cap.mkdir(parents=True)
+        meta = dict(frequency_mhz=2412, requested_seconds=60,
+                    started_ms=1700000000000, state="listening")
+        path = cap / "2412.dwell.json"
+        path.write_text(json.dumps(meta))
+        (cap / "notes.json").write_text("{}")
+        (cap / "packet.pcap").write_bytes(b"never transfer")
+        (cap / "5240.dwell.json").symlink_to(path)
+        (root / "other").symlink_to(cap, target_is_directory=True)
+        (cap / "inventory.json").write_text("{}")
+        def command(script):
+            return subprocess.check_output(["sh", "-c", script], env={"HOME": str(self.folder), "PATH": "/usr/bin:/bin"})
+        self.source.command = command
+        def sync():
+            return pull.native_files(self.db, self.source, "phone", self.folder)
+        self.assertEqual(sync(), 1)
+        meta.update(state="cancelled", listening_ms=18500)
+        path.write_text(json.dumps(meta))
+        self.assertEqual(sync(), 2)
+        self.assertEqual(sync(), 2)
+        self.assertEqual(self.rows("SELECT count(*) FROM reading"), [(0,)])
+        self.assertEqual(self.rows("SELECT count(*) FROM native_file"), [(2,)])
+        digest = store.sha(path.read_bytes())
+        original = self.folder / "native" / digest
+        self.assertEqual(original.read_bytes(), path.read_bytes())
+        # The same content at another channel must be validated even on a cache hit.
+        (cap / "2462.dwell.json").write_bytes(original.read_bytes())
+        with self.assertRaisesRegex(ValueError, "channel"):
+            sync()
+
+    def test_untrusted_or_malformed_timing_data(self):
+        good = dict(frequency_mhz=2412, requested_seconds=60, state="complete",
+                    started_ms=1700000000000, listening_ms=60013)
+        for extra in (dict(note="withheld"), dict(listening_ms=True),
+                      dict(state="unrecognized"), dict(started_ms=None),
+                      dict(requested_seconds=-1), dict(frequency_mhz=5000)):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                pull.sealed_dwell("2412.dwell.json", json.dumps(dict(good, **extra)))
 
     def test_unexplained_missing_cursor_and_later_tombstone(self):
         self.source.add(1, 3)

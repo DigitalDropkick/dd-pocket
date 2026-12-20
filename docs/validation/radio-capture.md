@@ -94,3 +94,14 @@ twice at 31-second intervals if the same permitted BLE slot still has time. Retr
 use low power for the remainder of the lease. A denied permission, invalid argument,
 unsupported feature or duplicate start closes the attempt. A filter-only rejection
 is shown separately from failure of the primary scanner.
+
+### Private channel reports
+
+The optional private relay reads sealed `NNNN.dwell.json` files beside the existing
+native inventory. It checks the digest, numeric filename and channel, duration,
+outcome, and a small allowlist of timer fields. A mutable listening receipt waits
+for the next refresh. Packet files and console logs stay out of this path.
+A final channel report may accompany zero beacons. Transfer and publication at an
+unchanged journal cursor are supported. Elapsed listening starts at capture tool
+readiness, independently of the recorded frame timestamps. Preserve any timing
+discrepancy without moving observations to fit a timer.

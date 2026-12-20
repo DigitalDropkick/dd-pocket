@@ -175,27 +175,83 @@ def context_index(db,inst,data):
                     continue
                 obj=packed(x);db.execute('INSERT INTO context VALUES(?,?,?,?)',(inst,kind,x.get('name') if kind=='receipt' else sha(obj.encode()),obj))
 
+def sealed_dwell(name, data):
+    """Allow only final receiver timing fields from dd_beacon_dwell.py."""
+    doc = json.loads(data)
+    required = {"frequency_mhz", "state", "requested_seconds", "listening_ms"}
+    if not isinstance(doc, dict) or doc.keys() - required - {"started_ms"}:
+        raise ValueError("Unexpected dwell fields")
+    frequency, seconds = doc.get("frequency_mhz"), doc.get("requested_seconds")
+    state, duration = doc.get("state"), doc.get("listening_ms")
+    started = doc.get("started_ms", 0)
+    if (type(frequency) is not int or name != f"{frequency}.dwell.json"
+            or type(seconds) is not int or not 5 <= seconds <= 900
+            or type(started) is not int or not 0 <= started <= 253402300799999):
+        raise ValueError("Invalid dwell channel or interval")
+    if state == "listening" and "listening_ms" not in doc:
+        # Mutable. The next private refresh will pick up the final receipt.
+        return False
+    if (state not in ("complete", "cancelled", "low_storage", "capture_failed")
+            or type(duration) is not int or not 0 <= duration <= 86400000
+            or ((duration or state == "complete") and not started)):
+        raise ValueError("Invalid dwell outcome")
+    return True
+
+
 def native_files(db,phone,inst,folder):
     root='"$HOME/.local/share/dd-pocket/rf-surveys"'
-    listing=phone.command('d='+root+'; [ -d "$d" ] || exit 0; cd "$d"; '
-        'for f in */inventory.json */coverage.csv */recovery.json */wifi-hold.json; do '
-        '[ -f "$f" ] && [ ! -L "$f" ] || continue; sha256sum -- "$f" || exit 1; done').decode()
-    saved=folder/'native';saved.mkdir(mode=0o700,exist_ok=True)
+    listing = phone.command(
+        'd=' + root + '; [ -d "$d" ] || exit 0; cd "$d" || exit 1; '
+        'for f in */inventory.json */coverage.csv */recovery.json */wifi-hold.json '
+        '*/[0-9][0-9][0-9][0-9].dwell.json; do '
+        '[ ! -L "${f%/*}" ] && [ -f "$f" ] && [ ! -L "$f" ] || continue; '
+        'sha256sum -- "$f" || exit 1; done'
+    ).decode()
+    saved = folder / 'native'
+    saved.mkdir(mode=0o700, exist_ok=True)
+    if saved.is_symlink():
+        raise ValueError("Native report directory cannot be a link")
+    verified = 0
     for line in listing.splitlines():
-        digest,name=line.split(None,1); parts=name.split('/')
-        if len(parts)!=2 or not re.fullmatch(r'[A-Za-z0-9_-]{1,96}',parts[0]) or parts[1] not in ('inventory.json','coverage.csv','recovery.json','wifi-hold.json') or not re.fullmatch('[0-9a-f]{64}',digest):
+        digest, name = line.split(None, 1)
+        parts = name.split('/')
+        if (len(parts) != 2 or not re.fullmatch(r'[A-Za-z0-9_-]{1,96}', parts[0])
+                or not re.fullmatch('[0-9a-f]{64}', digest)):
             raise ValueError('Unexpected native metadata path or digest')
-        path=saved/digest
+        dwell = bool(re.fullmatch(r'[0-9]{4}[.]dwell[.]json', parts[1]))
+        if not dwell and parts[1] not in ('inventory.json','coverage.csv','recovery.json','wifi-hold.json'):
+            raise ValueError('Unexpected native metadata file')
+        path = saved / digest
+        limit = 4096 if dwell else 8388608
+        if path.is_symlink():
+            raise ValueError("Native report cannot be a link")
         if not path.is_file():
-            data=phone.command('p='+root+'/'+shlex.quote(name)+'; [ -f "$p" ] && [ ! -L "$p" ] && [ "$(wc -c < "$p")" -le 8388608 ] && cat -- "$p"')
-            if sha(data)!=digest:raise ValueError('Native source changed; retry pending')
-            if parts[1].endswith('.json'):json.loads(data)
-            write_atomic(path,data)
-        if path.stat().st_size>8388608 or sha(path.read_bytes())!=digest:raise ValueError('Native original failed station readback')
+            data = phone.command(
+                'p=' + root + '/' + shlex.quote(name) + '; [ ! -L "${p%/*}" ] && '
+                '[ -f "$p" ] && [ ! -L "$p" ] && [ "$(wc -c < "$p")" -le '
+                + str(limit) + ' ] && cat -- "$p"')
+            if len(data) > limit or sha(data) != digest:
+                raise ValueError('Native source changed; retry pending')
+            if dwell and not sealed_dwell(parts[1], data):
+                continue
+            if parts[1].endswith('.json'):
+                json.loads(data)
+            write_atomic(path, data)
+        if path.stat().st_size > limit:
+            raise ValueError('Oversize native report')
+        data = path.read_bytes()
+        if sha(data) != digest:
+            raise ValueError('Native original failed station readback')
+        if dwell and not sealed_dwell(parts[1], data):
+            continue
         with db:
-            db.execute('INSERT OR IGNORE INTO artifact VALUES(?,?,?,?,?)',(digest,str(path),'native metadata',None,int(time.time()*1000)))
-            db.execute('INSERT OR REPLACE INTO native_file VALUES(?,?,?,?,?)',(inst,*parts,digest,path.stat().st_size))
-    return len(listing.splitlines())
+            db.execute('INSERT OR IGNORE INTO artifact VALUES(?,?,?,?,?)',
+                       (digest, str(path), 'native metadata', None, int(time.time()*1000)))
+            db.execute('INSERT OR REPLACE INTO native_file VALUES(?,?,?,?,?)',
+                       (inst, *parts, digest, len(data)))
+        verified += 1
+    return verified
+
 
 def verify_gaps(phone, after, last, count, ceiling):
     # AnalysisExport.deletion replaces an original with a later removal row.
