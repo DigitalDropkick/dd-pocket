@@ -10,6 +10,10 @@ CREATE TABLE IF NOT EXISTS broadcast_fact(
  ident INTEGER PRIMARY KEY, revision TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS broadcast_progress(
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL, last_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS broadcast_ready(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL);
+INSERT OR IGNORE INTO broadcast_ready SELECT singleton,revision FROM broadcast_progress
+ WHERE last_id >= (SELECT coalesce(max(id),0) FROM reading);
 """
 
 
@@ -55,6 +59,13 @@ def refresh(db, limit=8192):
             last = chunk[-1][0]
             db.execute(
                 "INSERT OR REPLACE INTO broadcast_progress VALUES(1,?,?)",
+                (radio_id.VERSION, last),
+            )
+            # While a later decoder is catching up, keep the last complete publication tag.
+            # New journal rows still publish immediately using their independent source cursor.
+            db.execute(
+                "INSERT OR REPLACE INTO broadcast_ready SELECT 1,? "
+                "WHERE NOT EXISTS(SELECT 1 FROM reading WHERE id>?)",
                 (radio_id.VERSION, last),
             )
         done += len(chunk)

@@ -116,6 +116,7 @@
     "rules": [
       "apple.company",
       "apple.nearby",
+      "ble.repeat",
       "apple.company",
       "apple.find-short"
     ],
@@ -255,5 +256,714 @@
       "mesh.other"
     ],
     "state": "withheld"
-  }
+  },
+  {
+    "test": "self-labelled unrelated headphones",
+    "meta": {
+      "raw_hex": "0b09426561747320466c6578020a01"
+    },
+    "rules": [
+      "ble.name",
+      "ble.power"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "invalid UTF8",
+    "meta": {
+      "raw_hex": "0209fe"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "short display",
+    "meta": {
+      "raw_hex": "0708576174636800"
+    },
+    "rules": [
+      "ble.short"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "headphone appearance",
+    "meta": {
+      "raw_hex": "03194309"
+    },
+    "rules": [
+      "appearance.0943"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "appearance invalid length",
+    "meta": {
+      "raw_hex": "021900"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "mixed company codes",
+    "meta": {
+      "raw_hex": "04ff75000005ff11021020"
+    },
+    "rules": [
+      "company.0075",
+      "ble.repeat",
+      "ble.multiple",
+      "company.0211"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "private variant",
+    "meta": {
+      "raw_hex": "14ff4c0001aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rules": [
+      "apple.company",
+      "apple.opaque"
+    ],
+    "state": "unknown"
+  },
+  {
+    "test": "iBeacon",
+    "meta": {
+      "raw_hex": "1aff4c000215adadadadadadadadadadadadadadadadadadadadad"
+    },
+    "rules": [
+      "apple.company",
+      "apple.beacon"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Handoff",
+    "meta": {
+      "raw_hex": "13ff4c000c0e5555555555555555555555555555"
+    },
+    "rules": [
+      "apple.company",
+      "apple.handoff"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Nearby unsupported size",
+    "meta": {
+      "raw_hex": "09ff4c00100400000000"
+    },
+    "rules": [
+      "apple.company",
+      "apple.other"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "CDP documented v1",
+    "meta": {
+      "raw_hex": "1eff0600012f20000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "company.0006",
+      "ms.cdp",
+      "cdp.type-15"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "CDP type version differs",
+    "meta": {
+      "raw_hex": "1eff0600010920000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "company.0006",
+      "ms.variant"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "CDP flags not supported",
+    "meta": {
+      "raw_hex": "1eff0600012f01000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "company.0006"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "CDP length mismatch",
+    "meta": {
+      "raw_hex": "1bff0600012f20000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "company.0006"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "HP and service allocation",
+    "meta": {
+      "raw_hex": "03ff6500030378fe"
+    },
+    "rules": [
+      "company.0065",
+      "service.fe78"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Unprovisioned beacon",
+    "meta": {
+      "raw_hex": "142b00000000000000000000000000000000000000"
+    },
+    "rules": [
+      "mesh.unprovisioned"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Unprovisioned with URI hash",
+    "meta": {
+      "raw_hex": "182b0000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "mesh.unprovisioned"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Mesh private beacon",
+    "meta": {
+      "raw_hex": "1c2b020000000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "mesh.private"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Unknown Mesh subtype",
+    "meta": {
+      "raw_hex": "022bff"
+    },
+    "rules": [
+      "mesh.other"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "Mesh message envelope",
+    "meta": {
+      "raw_hex": "1e2a0000000000000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "mesh.network"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Short mesh field",
+    "meta": {
+      "raw_hex": "0b2a00000000000000000000"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "Proxy network field",
+    "meta": {
+      "raw_hex": "0c162818000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "mesh.proxy",
+      "mesh.proxy-data"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Proxy field short",
+    "meta": {
+      "raw_hex": "0c162818010000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "mesh.proxy"
+    ],
+    "state": "malformed"
+  },
+  {
+    "test": "Repeated service, separate",
+    "meta": {
+      "raw_hex": "050328182718"
+    },
+    "rules": [
+      "mesh.proxy",
+      "mesh.provision"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "32-bit list",
+    "meta": {
+      "raw_hex": "050528180000"
+    },
+    "rules": [
+      "ble.uuid32",
+      "mesh.proxy"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "32-bit arbitrary first half",
+    "meta": {
+      "raw_hex": "05042818ff01"
+    },
+    "rules": [
+      "ble.uuid32",
+      "ble.service"
+    ],
+    "state": "unknown"
+  },
+  {
+    "test": "32-bit data",
+    "meta": {
+      "raw_hex": "08202cfe0000abcdef"
+    },
+    "rules": [
+      "ble.data",
+      "google.fast",
+      "google.fast-model"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "128-bit data",
+    "meta": {
+      "raw_hex": "1a21fb349b5f800000800010000028180000000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "mesh.proxy",
+      "mesh.proxy-data"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Meshtastic UUID",
+    "meta": {
+      "raw_hex": "1107fdea73e2ca5da89f1f46a81518b2a16b"
+    },
+    "rules": [
+      "ble.uuid128",
+      "meshtastic.service"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Unrelated 128-bit UUID",
+    "meta": {
+      "raw_hex": "1107fa349b5f800000800010000028180000"
+    },
+    "rules": [
+      "ble.uuid128",
+      "ble.service"
+    ],
+    "state": "unknown"
+  },
+  {
+    "test": "Service solicitation",
+    "meta": {
+      "raw_hex": "03142818"
+    },
+    "rules": [
+      "ble.solicit"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Fast Pair model",
+    "meta": {
+      "raw_hex": "06162cfe112233"
+    },
+    "rules": [
+      "ble.data",
+      "google.fast",
+      "google.fast-model"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Fast Pair filter",
+    "meta": {
+      "raw_hex": "09162cfe00100121aaaa"
+    },
+    "rules": [
+      "ble.data",
+      "google.fast",
+      "google.fast-filter"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Fast Pair invalid length",
+    "meta": {
+      "raw_hex": "09162cfe00c0ff21aabb"
+    },
+    "rules": [
+      "ble.data",
+      "google.fast"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "Eddystone UID",
+    "meta": {
+      "raw_hex": "1716aafe0000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "beacon.eddystone",
+      "beacon.uid"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Eddystone URL frame",
+    "meta": {
+      "raw_hex": "0716aafe10000041"
+    },
+    "rules": [
+      "ble.data",
+      "beacon.eddystone",
+      "beacon.url"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Eddystone telemetry",
+    "meta": {
+      "raw_hex": "1116aafe2000000000000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "beacon.eddystone",
+      "beacon.tlm"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Eddystone ephemeral",
+    "meta": {
+      "raw_hex": "0d16aafe30000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "beacon.eddystone",
+      "beacon.eid"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Remote ID envelope",
+    "meta": {
+      "raw_hex": "1e16faff0d0000000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "remote.service",
+      "remote.envelope"
+    ],
+    "state": "complete"
+  },
+  {
+    "test": "Remote ID invalid size",
+    "meta": {
+      "raw_hex": "1d16faff0d00000000000000000000000000000000000000000000000000"
+    },
+    "rules": [
+      "ble.data",
+      "remote.service"
+    ],
+    "state": "unsupported"
+  },
+  {
+    "test": "limit repeated structures",
+    "meta": {
+      "raw_hex": "020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102020102"
+    },
+    "rules": [
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags",
+      "ble.flags"
+    ],
+    "state": "truncated"
+  },
+  {
+    "test": "wrapped company code",
+    "meta": {
+      "companies": [
+        {
+          "id": -4294967220,
+          "hex": "10020300"
+        }
+      ]
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "non-string service",
+    "meta": {
+      "services": [
+        {
+          "uuid": 1828
+        }
+      ]
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "non-string body",
+    "meta": {
+      "companies": [
+        {
+          "id": 76,
+          "hex": 10020300
+        }
+      ]
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "non-string AD",
+    "meta": {
+      "raw_hex": 20106
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "invalid AD type",
+    "meta": {
+      "ad_fields": [
+        {
+          "type": "43"
+        }
+      ]
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "invalid company collection",
+    "meta": {
+      "companies": {}
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "invalid data status",
+    "meta": {
+      "data_status": "2"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "invalid record state",
+    "meta": {
+      "record_available": false,
+      "raw_hex": "03032818"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {
+    "test": "invalid truncation",
+    "meta": {
+      "truncated": "true"
+    },
+    "rules": [],
+    "state": "malformed"
+  },
+  {"test": "assigned appearance.0040", "rules": ["appearance.0040"], "state": "complete", "meta": {"raw_hex": "03194000"}},
+  {"test": "assigned appearance.0080", "rules": ["appearance.0080"], "state": "complete", "meta": {"raw_hex": "03198000"}},
+  {"test": "assigned appearance.00c0", "rules": ["appearance.00c0"], "state": "complete", "meta": {"raw_hex": "0319c000"}},
+  {"test": "assigned appearance.00c1", "rules": ["appearance.00c1"], "state": "complete", "meta": {"raw_hex": "0319c100"}},
+  {"test": "assigned appearance.0340", "rules": ["appearance.0340"], "state": "complete", "meta": {"raw_hex": "03194003"}},
+  {"test": "assigned appearance.03c0", "rules": ["appearance.03c0"], "state": "complete", "meta": {"raw_hex": "0319c003"}},
+  {"test": "assigned appearance.03c1", "rules": ["appearance.03c1"], "state": "complete", "meta": {"raw_hex": "0319c103"}},
+  {"test": "assigned appearance.03c2", "rules": ["appearance.03c2"], "state": "complete", "meta": {"raw_hex": "0319c203"}},
+  {"test": "assigned appearance.0940", "rules": ["appearance.0940"], "state": "complete", "meta": {"raw_hex": "03194009"}},
+  {"test": "assigned appearance.0941", "rules": ["appearance.0941"], "state": "complete", "meta": {"raw_hex": "03194109"}},
+  {"test": "assigned appearance.0942", "rules": ["appearance.0942"], "state": "complete", "meta": {"raw_hex": "03194209"}},
+  {"test": "assigned appearance.0944", "rules": ["appearance.0944"], "state": "complete", "meta": {"raw_hex": "03194409"}},
+  {"test": "assigned service.1800", "rules": ["service.1800"], "state": "complete", "meta": {"raw_hex": "03030018"}},
+  {"test": "assigned service.1801", "rules": ["service.1801"], "state": "complete", "meta": {"raw_hex": "03030118"}},
+  {"test": "assigned service.1802", "rules": ["service.1802"], "state": "complete", "meta": {"raw_hex": "03030218"}},
+  {"test": "assigned service.1803", "rules": ["service.1803"], "state": "complete", "meta": {"raw_hex": "03030318"}},
+  {"test": "assigned service.1804", "rules": ["service.1804"], "state": "complete", "meta": {"raw_hex": "03030418"}},
+  {"test": "assigned service.1805", "rules": ["service.1805"], "state": "complete", "meta": {"raw_hex": "03030518"}},
+  {"test": "assigned service.1806", "rules": ["service.1806"], "state": "complete", "meta": {"raw_hex": "03030618"}},
+  {"test": "assigned service.1807", "rules": ["service.1807"], "state": "complete", "meta": {"raw_hex": "03030718"}},
+  {"test": "assigned service.1808", "rules": ["service.1808"], "state": "complete", "meta": {"raw_hex": "03030818"}},
+  {"test": "assigned service.1809", "rules": ["service.1809"], "state": "complete", "meta": {"raw_hex": "03030918"}},
+  {"test": "assigned service.180a", "rules": ["service.180a"], "state": "complete", "meta": {"raw_hex": "03030a18"}},
+  {"test": "assigned service.180d", "rules": ["service.180d"], "state": "complete", "meta": {"raw_hex": "03030d18"}},
+  {"test": "assigned service.180e", "rules": ["service.180e"], "state": "complete", "meta": {"raw_hex": "03030e18"}},
+  {"test": "assigned service.180f", "rules": ["service.180f"], "state": "complete", "meta": {"raw_hex": "03030f18"}},
+  {"test": "assigned service.1810", "rules": ["service.1810"], "state": "complete", "meta": {"raw_hex": "03031018"}},
+  {"test": "assigned service.1811", "rules": ["service.1811"], "state": "complete", "meta": {"raw_hex": "03031118"}},
+  {"test": "assigned service.1812", "rules": ["service.1812"], "state": "complete", "meta": {"raw_hex": "03031218"}},
+  {"test": "assigned service.1813", "rules": ["service.1813"], "state": "complete", "meta": {"raw_hex": "03031318"}},
+  {"test": "assigned service.1814", "rules": ["service.1814"], "state": "complete", "meta": {"raw_hex": "03031418"}},
+  {"test": "assigned service.1815", "rules": ["service.1815"], "state": "complete", "meta": {"raw_hex": "03031518"}},
+  {"test": "assigned service.1816", "rules": ["service.1816"], "state": "complete", "meta": {"raw_hex": "03031618"}},
+  {"test": "assigned service.1818", "rules": ["service.1818"], "state": "complete", "meta": {"raw_hex": "03031818"}},
+  {"test": "assigned service.1819", "rules": ["service.1819"], "state": "complete", "meta": {"raw_hex": "03031918"}},
+  {"test": "assigned service.181a", "rules": ["service.181a"], "state": "complete", "meta": {"raw_hex": "03031a18"}},
+  {"test": "assigned service.181b", "rules": ["service.181b"], "state": "complete", "meta": {"raw_hex": "03031b18"}},
+  {"test": "assigned service.181c", "rules": ["service.181c"], "state": "complete", "meta": {"raw_hex": "03031c18"}},
+  {"test": "assigned service.181d", "rules": ["service.181d"], "state": "complete", "meta": {"raw_hex": "03031d18"}},
+  {"test": "assigned service.181e", "rules": ["service.181e"], "state": "complete", "meta": {"raw_hex": "03031e18"}},
+  {"test": "assigned service.181f", "rules": ["service.181f"], "state": "complete", "meta": {"raw_hex": "03031f18"}},
+  {"test": "assigned service.1820", "rules": ["service.1820"], "state": "complete", "meta": {"raw_hex": "03032018"}},
+  {"test": "assigned service.1821", "rules": ["service.1821"], "state": "complete", "meta": {"raw_hex": "03032118"}},
+  {"test": "assigned service.1822", "rules": ["service.1822"], "state": "complete", "meta": {"raw_hex": "03032218"}},
+  {"test": "assigned service.1823", "rules": ["service.1823"], "state": "complete", "meta": {"raw_hex": "03032318"}},
+  {"test": "assigned service.1824", "rules": ["service.1824"], "state": "complete", "meta": {"raw_hex": "03032418"}},
+  {"test": "assigned service.1825", "rules": ["service.1825"], "state": "complete", "meta": {"raw_hex": "03032518"}},
+  {"test": "assigned service.1826", "rules": ["service.1826"], "state": "complete", "meta": {"raw_hex": "03032618"}},
+  {"test": "assigned service.1829", "rules": ["service.1829"], "state": "complete", "meta": {"raw_hex": "03032918"}},
+  {"test": "assigned service.184e", "rules": ["service.184e"], "state": "complete", "meta": {"raw_hex": "03034e18"}},
+  {"test": "assigned service.184f", "rules": ["service.184f"], "state": "complete", "meta": {"raw_hex": "03034f18"}},
+  {"test": "assigned service.1850", "rules": ["service.1850"], "state": "complete", "meta": {"raw_hex": "03035018"}},
+  {"test": "assigned service.1853", "rules": ["service.1853"], "state": "complete", "meta": {"raw_hex": "03035318"}},
+  {"test": "assigned service.1855", "rules": ["service.1855"], "state": "complete", "meta": {"raw_hex": "03035518"}},
+  {"test": "assigned service.fcf1", "rules": ["service.fcf1"], "state": "complete", "meta": {"raw_hex": "0303f1fc"}},
+  {"test": "assigned service.fd5a", "rules": ["service.fd5a"], "state": "complete", "meta": {"raw_hex": "03035afd"}},
+  {"test": "assigned service.fdf7", "rules": ["service.fdf7"], "state": "complete", "meta": {"raw_hex": "0303f7fd"}},
+  {"test": "assigned service.fe9f", "rules": ["service.fe9f"], "state": "complete", "meta": {"raw_hex": "03039ffe"}},
+  {"test": "assigned service.fef3", "rules": ["service.fef3"], "state": "complete", "meta": {"raw_hex": "0303f3fe"}},
+  {"test": "assigned company.0000", "rules": ["company.0000"], "state": "complete", "meta": {"raw_hex": "03ff0000"}},
+  {"test": "assigned company.0002", "rules": ["company.0002"], "state": "complete", "meta": {"raw_hex": "03ff0200"}},
+  {"test": "assigned company.0009", "rules": ["company.0009"], "state": "complete", "meta": {"raw_hex": "03ff0900"}},
+  {"test": "assigned company.000a", "rules": ["company.000a"], "state": "complete", "meta": {"raw_hex": "03ff0a00"}},
+  {"test": "assigned company.000d", "rules": ["company.000d"], "state": "complete", "meta": {"raw_hex": "03ff0d00"}},
+  {"test": "assigned company.000f", "rules": ["company.000f"], "state": "complete", "meta": {"raw_hex": "03ff0f00"}},
+  {"test": "assigned company.001d", "rules": ["company.001d"], "state": "complete", "meta": {"raw_hex": "03ff1d00"}},
+  {"test": "assigned company.0030", "rules": ["company.0030"], "state": "complete", "meta": {"raw_hex": "03ff3000"}},
+  {"test": "assigned company.0039", "rules": ["company.0039"], "state": "complete", "meta": {"raw_hex": "03ff3900"}},
+  {"test": "assigned company.0057", "rules": ["company.0057"], "state": "complete", "meta": {"raw_hex": "03ff5700"}},
+  {"test": "assigned company.0059", "rules": ["company.0059"], "state": "complete", "meta": {"raw_hex": "03ff5900"}},
+  {"test": "assigned company.005d", "rules": ["company.005d"], "state": "complete", "meta": {"raw_hex": "03ff5d00"}},
+  {"test": "assigned company.0087", "rules": ["company.0087"], "state": "complete", "meta": {"raw_hex": "03ff8700"}},
+  {"test": "assigned company.009e", "rules": ["company.009e"], "state": "complete", "meta": {"raw_hex": "03ff9e00"}},
+  {"test": "assigned company.00e0", "rules": ["company.00e0"], "state": "complete", "meta": {"raw_hex": "03ffe000"}},
+  {"test": "assigned company.0131", "rules": ["company.0131"], "state": "complete", "meta": {"raw_hex": "03ff3101"}},
+  {"test": "assigned company.0171", "rules": ["company.0171"], "state": "complete", "meta": {"raw_hex": "03ff7101"}},
+  {"test": "assigned company.01da", "rules": ["company.01da"], "state": "complete", "meta": {"raw_hex": "03ffda01"}},
+  {"test": "assigned company.02e5", "rules": ["company.02e5"], "state": "complete", "meta": {"raw_hex": "03ffe502"}},
+  {"test": "assigned company.02ff", "rules": ["company.02ff"], "state": "complete", "meta": {"raw_hex": "03ffff02"}},
+  {"test": "assigned company.038f", "rules": ["company.038f"], "state": "complete", "meta": {"raw_hex": "03ff8f03"}},
+  {"test": "assigned company.0553", "rules": ["company.0553"], "state": "complete", "meta": {"raw_hex": "03ff5305"}},
+  {"test": "assigned company.067c", "rules": ["company.067c"], "state": "complete", "meta": {"raw_hex": "03ff7c06"}},
+  {"test": "assigned company.1040", "rules": ["company.1040"], "state": "complete", "meta": {"raw_hex": "03ff4010"}},
+  {"test": "declared cdp.type-1", "rules": ["company.0006", "ms.cdp", "cdp.type-1"], "state": "complete", "meta": {"raw_hex": "1eff0600012120000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-6", "rules": ["company.0006", "ms.cdp", "cdp.type-6"], "state": "complete", "meta": {"raw_hex": "1eff0600012620000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-7", "rules": ["company.0006", "ms.cdp", "cdp.type-7"], "state": "complete", "meta": {"raw_hex": "1eff0600012720000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-8", "rules": ["company.0006", "ms.cdp", "cdp.type-8"], "state": "complete", "meta": {"raw_hex": "1eff0600012820000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-9", "rules": ["company.0006", "ms.cdp", "cdp.type-9"], "state": "complete", "meta": {"raw_hex": "1eff0600012920000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-11", "rules": ["company.0006", "ms.cdp", "cdp.type-11"], "state": "complete", "meta": {"raw_hex": "1eff0600012b20000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-12", "rules": ["company.0006", "ms.cdp", "cdp.type-12"], "state": "complete", "meta": {"raw_hex": "1eff0600012c20000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-13", "rules": ["company.0006", "ms.cdp", "cdp.type-13"], "state": "complete", "meta": {"raw_hex": "1eff0600012d20000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-14", "rules": ["company.0006", "ms.cdp", "cdp.type-14"], "state": "complete", "meta": {"raw_hex": "1eff0600012e20000000000000000000000000000000000000000000000000"}},
+  {"test": "declared cdp.type-16", "rules": ["company.0006", "ms.cdp", "cdp.type-16"], "state": "complete", "meta": {"raw_hex": "1eff0600013020000000000000000000000000000000000000000000000000"}},
+  {"test": "unknown appearance", "rules": ["ble.appearance"], "state": "unknown", "meta": {"raw_hex": "0319ffff"}},
+  {"test": "LE address and interval", "rules": ["ble.address", "ble.interval"], "state": "complete", "meta": {"raw_hex": "081b2153005e000201051208001000"}},
+  {"test": "source Android Wi-Fi/platform_update", "rules": ["wifi.update"], "state": "complete", "row": {"src": "Android Wi-Fi", "class": "platform_update"}},
+  {"test": "source Android Wi-Fi/platform_cache", "rules": ["wifi.cache"], "state": "complete", "row": {"src": "Android Wi-Fi", "class": "platform_cache"}},
+  {"test": "source Native Wi-Fi/beacon", "rules": ["wifi.beacon"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "beacon"}},
+  {"test": "source Native Wi-Fi/dwell", "rules": ["wifi.dwell"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "dwell"}},
+  {"test": "source Native Wi-Fi/dwell_summary", "rules": ["wifi.dwell"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "dwell_summary"}},
+  {"test": "source Native Wi-Fi/historical_import", "rules": ["wifi.history"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "historical_import"}},
+  {"test": "source Bluetooth Classic/classic_response", "rules": ["classic.reply"], "state": "complete", "row": {"src": "Bluetooth Classic", "class": "classic_response"}},
+  {"test": "source Phone Bluetooth/local_event", "rules": ["classic.local"], "state": "complete", "row": {"src": "Phone Bluetooth", "class": "local_event"}},
+  {"test": "source Handset location provider/fix", "rules": ["gps.receiver"], "state": "complete", "row": {"src": "Handset location provider", "class": "fix"}},
+  {"test": "scope LoRa", "rules": ["lora.copy"], "state": "complete", "row": {"src": "LoRa", "class": "fresh"}},
+  {"test": "scope USB receiving radio", "rules": ["usb.packet"], "state": "complete", "row": {"src": "USB receiving radio", "class": "fresh"}},
+  {"test": "client with BSSID", "rules": ["wifi.client"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "beacon", "role": "client_heard", "bssid": "Synthetic"}},
+  {"test": "client search", "rules": ["wifi.search"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "beacon", "role": "client_heard"}},
+  {"test": "contradictory roles", "rules": ["wifi.ambiguous"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "beacon", "role": "client_heard", "address_role": "access point BSSID"}},
+  {"test": "hidden and conflicting channel", "rules": ["wifi.beacon", "wifi.hidden", "wifi.wps", "wifi.mismatch"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "beacon", "ssid_state": "hidden", "mhz": 2412, "advertisement": {"advertised_primary_channel": 6, "wps_product": {"model_name": "Private field"}}}},
+  {"test": "incomplete channel hold", "rules": ["wifi.dwell", "wifi.short"], "state": "complete", "row": {"src": "Native Wi-Fi", "class": "dwell", "requested_seconds": 60, "listening_ms": 59999}}
 ]

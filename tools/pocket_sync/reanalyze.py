@@ -18,6 +18,17 @@ from pathlib import Path
 import radio_id
 
 MAX_LINE = 4 * 1024 * 1024
+LEGACY_RADIO = "radio/1.0"
+REMOVAL_FIELDS = {"record_id", "cursor", "kind", "removed_record_id"}
+OBSERVATION_KEYS = ("record_id", "cursor", "source", "original_session_id", "journal_time_ms")
+RUN_MEMBERS = {
+    "context/field_run.jsonl",
+    "context/receiver_run.jsonl",
+    "context/write_health.jsonl",
+    "context/snapshot.jsonl",
+    "context/snapshot_member.jsonl",
+    "context/receipt.jsonl",
+}
 
 
 def digest(stream):
@@ -27,12 +38,15 @@ def digest(stream):
     return h.hexdigest()
 
 
-def verify_members(z):
+def verify_members(z, *, legacy=False):
     names = z.namelist()
-    if len(names) != len(set(names)) or not {"SHA256SUMS", "manifest.json"} <= set(names):
+    required = {"SHA256SUMS", "records.jsonl" if legacy else "manifest.json"}
+    if len(names) != len(set(names)) or not required <= set(names):
         raise ValueError("Missing or duplicate members")
     checks = {}
-    if max(z.getinfo(n).file_size for n in ("SHA256SUMS", "manifest.json")) > MAX_LINE:
+    if any(
+        z.getinfo(n).file_size > MAX_LINE for n in ("SHA256SUMS", "manifest.json") if n in names
+    ):
         raise ValueError("Oversize manifest")
     for line in z.read("SHA256SUMS").decode().splitlines():
         value, name = line.split(None, 1)
@@ -46,14 +60,83 @@ def verify_members(z):
         if name != "records.jsonl":
             with z.open(name) as f:
                 if digest(f) != value:
-                    raise ValueError("Member checksum mismatch")
+                    raise ValueError("Analysis member hash mismatch")
     return checks
+
+
+def envelope(row, *, private):
+    """Check the journal envelope without interpreting or repairing the retained bytes."""
+    if (
+        not isinstance(row, dict)
+        or not isinstance(row.get("record_id"), str)
+        or not row["record_id"]
+        or type(row.get("cursor")) is not int
+        or not 0 < row["cursor"] < 2**63
+    ):
+        raise ValueError("Invalid journal identity")
+    inst, _, seq = row["record_id"].rpartition("/")
+    if not inst or len(inst) > 80 or seq != str(row["cursor"]):
+        raise ValueError("Invalid journal identity")
+    if row.get("kind") == "removed":
+        if set(row) != REMOVAL_FIELDS or not isinstance(row["removed_record_id"], str):
+            raise ValueError("Invalid removal envelope")
+        owner, _, number = row["removed_record_id"].rpartition("/")
+        if (
+            owner != inst
+            or not 1 <= len(number) <= 19
+            or not number.isascii()
+            or not number.isdecimal()
+            or number.startswith("0")
+            or int(number) >= row["cursor"]
+        ):
+            raise ValueError("Invalid deletion reference")
+        return
+    ms = row.get("measurement")
+    if (
+        row.get("kind") not in ("observation", "receiver_event")
+        or not isinstance(row.get("source"), str)
+        or not row["source"]
+        or type(row.get("journal_time_ms")) is not int
+        or not 0 <= row["journal_time_ms"] < 2**63
+        or not isinstance(ms, dict)
+        or "removed_record_id" in row
+    ):
+        raise ValueError("Invalid observation envelope")
+    if not private:
+        if (
+            "retained_original" in ms
+            or "interpretation" in ms
+            or any(key in row for key in ("interpretation", "original_session_id", "event_seq"))
+        ):
+            raise ValueError("Unexpected private journal fields")
+        return
+    if (
+        not isinstance(ms.get("retained_original"), dict)
+        or not isinstance(row.get("original_session_id"), str)
+        or "interpretation" in row
+        and not isinstance(row["interpretation"], dict)
+    ):
+        raise ValueError("Private original and session required")
+    if "session_ref" in row:
+        sid = row["original_session_id"]
+        alias = hashlib.sha256((inst + "\n" + sid).encode()).hexdigest() if sid else ""
+        if row["session_ref"] != alias:
+            raise ValueError("Private session reference mismatch")
+    if "event_seq" in row and (
+        row["kind"] != "receiver_event"
+        or row["source"] != "USB receiving radio"
+        or type(row["event_seq"]) is not int
+        or not 0 < row["event_seq"] < 2**63
+    ):
+        raise ValueError("Invalid USB event sequence")
 
 
 class Continuity:
     """Full streams explain skipped cursors with append-only removal records."""
 
     def __init__(self, manifest):
+        if not isinstance(manifest, dict) or not manifest:
+            raise ValueError("Invalid manifest")
         self.manifest = manifest
         self.inst = manifest["installation_id"]
         self.mode = manifest["mode"]
@@ -84,25 +167,32 @@ class Continuity:
         ):
             raise ValueError("Inconsistent privacy mask")
         self.count = 0
+        self.private = bool(mask & 16)
+        self.sources = Counter()
         self.gaps = set()
         self.removed = set()
         self.window = None
         if self.mode == "period":
             span = manifest["window"]
             self.window = span["start_ms"], span["end_exclusive_ms"]
-            if not 0 <= self.window[0] < self.window[1]:
+            if (
+                not all(type(v) is int for v in self.window)
+                or not 0 <= self.window[0] < self.window[1] < 2**63
+            ):
                 raise ValueError("Invalid time window")
 
     def add(self, r):
+        envelope(r, private=self.private)
         seq = r["cursor"]
-        if (
-            type(seq) is not int
-            or not self.last < seq <= self.high
-            or r["record_id"] != f"{self.inst}/{seq}"
-        ):
+        if not self.last < seq <= self.high or r["record_id"] != f"{self.inst}/{seq}":
             raise ValueError("Invalid order, installation or cursor")
+        if r["kind"] != "removed":
+            self.sources[r["source"]] += 1
         if self.window:
-            if not self.window[0] <= r["journal_time_ms"] < self.window[1]:
+            if (
+                r["kind"] == "removed"
+                or not self.window[0] <= r["journal_time_ms"] < self.window[1]
+            ):
                 raise ValueError("Reading outside half-open period")
         else:
             if seq - self.last > 1:
@@ -110,15 +200,8 @@ class Continuity:
                     raise ValueError("Excessive cursor gap")
                 self.gaps.update(range(self.last + 1, seq))
             if r.get("kind") == "removed":
-                target = r["removed_record_id"]
-                k = int(target.rsplit("/", 1)[-1])
-                if (
-                    target != f"{self.inst}/{k}"
-                    or not 0 < k < seq
-                    or k in self.removed
-                    or k > self.lower
-                    and k not in self.gaps
-                ):
+                k = int(r["removed_record_id"].rsplit("/", 1)[-1])
+                if k in self.removed or k > self.lower and k not in self.gaps:
                     raise ValueError("Invalid deletion reference")
                 self.removed.add(k)
                 self.gaps.discard(k)
@@ -127,6 +210,16 @@ class Continuity:
 
     def finish(self):
         m = self.manifest
+        if any(type(m[k]) is not int or m[k] < 0 for k in ("records_exported", "indexed_in_range")):
+            raise ValueError("Invalid record counts")
+        if "records_by_source" in m:
+            counts = m["records_by_source"]
+            if (
+                not isinstance(counts, dict)
+                or any(type(v) is not int for v in counts.values())
+                or counts != dict(self.sources)
+            ):
+                raise ValueError("Source totals disagree")
         if self.mode == "diagnostic":
             if self.count or m["records_exported"]:
                 raise ValueError("Unexpected diagnostic records")
@@ -134,7 +227,7 @@ class Continuity:
         if self.gaps or not self.window and self.last != self.high:
             raise ValueError("Unexplained cursor gap")
         if any(
-            v != self.count
+            type(v) is not int or v != self.count
             for v in (
                 m["records_exported"],
                 m["indexed_in_range"],
@@ -144,27 +237,89 @@ class Continuity:
             raise ValueError("Record counts disagree")
 
 
-def records(z, checks, continuity):
+def checked_archive(z, *, legacy=False):
+    """Only the history writer accepts the pre-manifest private block format."""
+    checks = verify_members(z, legacy=legacy)
+    m = json.loads(z.read("manifest.json")) if "manifest.json" in checks else {}
+    if (
+        legacy
+        and isinstance(m, dict)
+        and ("manifest.json" not in checks or set(m) == {"installation_id"})
+    ):
+        return checks, m, None
+    c = Continuity(m)
+    entries = m["entries"]
+    if (
+        not isinstance(entries, dict)
+        or set(entries) != set(checks) - {"manifest.json"}
+        or any(type(v) is not int or v < 0 for v in entries.values())
+        or ("records.jsonl" in entries) == (c.mode == "diagnostic")
+    ):
+        raise ValueError("Manifest entries disagree")
+    mask = m["privacy_mask"]
+    if not c.private and m.get("interpretation", "withheld") != "withheld":
+        raise ValueError("Unexpected interpretation revision")
+    if not mask & 8 and "operator_context_entries" in m:
+        raise ValueError("Unexpected private context")
+    for name in entries:
+        if not c.private and (
+            name.startswith("reports/")
+            or name in ("context/receipt.jsonl", "context/snapshot_member.jsonl")
+        ):
+            raise ValueError("Unexpected private originals")
+        if not mask & 8 and name.startswith("context/") and name not in RUN_MEMBERS:
+            raise ValueError("Unexpected private context")
+    if ("termux/results.zip" in entries) != bool(mask & 32):
+        raise ValueError("Unexpected or missing native bundle")
+    if "context/receipt.jsonl" in entries and not mask & 8:
+        # Run receipts may accompany originals. Operator reviews and experiments may not.
+        with z.open("context/receipt.jsonl") as receipts:
+            for line in bounded_lines(receipts):
+                item = json.loads(line)
+                name = item.get("name") if isinstance(item, dict) else None
+                if not isinstance(name, str) or name.lower().startswith(
+                    ("inventory-", "isolation/v1/", "comparison/v1/")
+                ):
+                    raise ValueError("Unexpected private receipt")
+    return checks, m, c
+
+
+def bounded_lines(stream):
+    while True:
+        line = stream.readline(MAX_LINE + 1)
+        if not line:
+            return
+        if len(line) > MAX_LINE:
+            raise ValueError("Oversize journal record")
+        yield line
+
+
+def journal_lines(z, checks, continuity):
+    """Yield the exact input line alongside the validated row for lossless ingestion."""
     if "records.jsonl" not in checks:
-        if continuity.mode != "diagnostic":
+        if not continuity or continuity.mode != "diagnostic":
             raise ValueError("Journal missing")
         continuity.finish()
         return
     h = hashlib.sha256()
     with z.open("records.jsonl") as f:
-        while True:
-            line = f.readline(MAX_LINE + 1)
-            if not line:
-                break
-            if len(line) > MAX_LINE:
-                raise ValueError("Oversize journal record")
+        for line in bounded_lines(f):
             h.update(line)
             r = json.loads(line)
-            continuity.add(r)
-            yield r
+            if continuity:
+                continuity.add(r)
+            else:
+                envelope(r, private=True)
+            yield r, line
     if h.hexdigest() != checks["records.jsonl"]:
         raise ValueError("Journal checksum mismatch")
-    continuity.finish()
+    if continuity:
+        continuity.finish()
+
+
+def records(z, checks, continuity):
+    for row, _ in journal_lines(z, checks, continuity):
+        yield row
 
 
 def change(prev, facts):
@@ -179,6 +334,49 @@ def change(prev, facts):
     return "revision changed"
 
 
+def previous_rows(stream, checksum):
+    """One known decoder revision and one immutable journal per comparison."""
+    revision = None
+    for line in bounded_lines(stream):
+        item = json.loads(line)
+        p = item.get("interpretation") if isinstance(item, dict) else None
+        if (
+            not isinstance(p, dict)
+            or type(item.get("cursor")) is not int
+            or type(item.get("journal_time_ms")) is not int
+            or item.get("journal_sha256") != checksum
+            or p.get("v") not in (LEGACY_RADIO, radio_id.VERSION)
+            or revision is not None
+            and revision != p["v"]
+            or not isinstance(p.get("facts"), list)
+            or len(p["facts"]) > radio_id.MAX_FACTS
+            or not isinstance(p.get("issues"), list)
+            or len(p["issues"]) > len(radio_id.ISSUES)
+        ):
+            raise ValueError("Invalid comparison row or revision")
+        revision = p["v"]
+        for hit in p["facts"]:
+            if (
+                not isinstance(hit, list)
+                or len(hit) != 3
+                or not isinstance(hit[0], str)
+                or hit[0] not in radio_id.RULES
+                or type(hit[1]) is not int
+                or not -1 <= hit[1] <= radio_id.MAX_BYTES
+                or type(hit[2]) is not int
+                or not 0 <= hit[2] <= radio_id.MAX_BYTES
+            ):
+                raise ValueError("Invalid comparison evidence")
+        issues = [k for k in radio_id.ISSUES if k in p["issues"]]
+        if (
+            issues != p["issues"]
+            or not (p["facts"] or issues)
+            or p.get("state") != (issues[0] if issues else "complete")
+        ):
+            raise ValueError("Invalid comparison state")
+        yield item
+
+
 def analyze(path, private=None, expected=None, previous=None):
     stats = {k: Counter() for k in ("levels", "states", "rules", "changes", "added", "removed")}
     with ExitStack() as stack:
@@ -186,10 +384,8 @@ def analyze(path, private=None, expected=None, previous=None):
         if expected and digest(stream) != expected:
             raise ValueError("Archive hash mismatch")
         z = stack.enter_context(zipfile.ZipFile(stream))
-        checks = verify_members(z)
-        m = json.loads(z.read("manifest.json"))
-        c = Continuity(m)
-        permitted = bool(m["privacy_mask"] & 16)
+        checks, m, c = checked_archive(z)
+        permitted = c.private
         if not permitted and (private or previous):
             raise ValueError("Private originals required")
         out = (
@@ -199,14 +395,20 @@ def analyze(path, private=None, expected=None, previous=None):
             if private
             else None
         )
-        prior = stack.enter_context(Path(previous).open(encoding="utf-8")) if previous else None
+        prior = prev = None
+        if previous:
+            prior = previous_rows(
+                stack.enter_context(Path(previous).open("rb")), checks["records.jsonl"]
+            )
+            prev = next(prior, None)
+        ble_only = prev is not None and prev["interpretation"]["v"] == LEGACY_RADIO
         matches = failures = 0
         for r in records(z, checks, c):
-            ms = r.get("measurement") or {}
+            if r["kind"] == "removed":
+                continue
+            ms = r["measurement"]
             orig = ms.get("retained_original") if permitted else None
-            if not permitted and ("interpretation" in r or "retained_original" in ms):
-                raise ValueError("Unexpected derived or original fields")
-            category = (orig or ms).get("class") or r.get("event_type")
+            category = (orig if permitted else ms).get("class") or r.get("event_type")
             if not radio_id.eligible(r.get("source"), category):
                 continue
             facts = radio_id.classify(r) if permitted else radio_id.decode(None)
@@ -222,31 +424,38 @@ def analyze(path, private=None, expected=None, previous=None):
                     failures += 1
                 else:
                     matches += 1
-            old = embedded
-            if prior:
-                row = json.loads(prior.readline(MAX_LINE))
-                if (
-                    row.get("record_id") != r["record_id"]
-                    or row.get("journal_sha256") != checks["records.jsonl"]
-                ):
-                    raise ValueError("Comparison is for a different observation")
-                old = row["interpretation"]
+            old = (
+                embedded
+                if embedded and embedded.get("v") in (radio_id.VERSION, LEGACY_RADIO)
+                else None
+            )
+            if prior is not None:
+                old = None
+                # Only radio/1.0 legitimately omits all non-BLE observations.
+                if not ble_only or (r["source"] == radio_id.BLE and category == "advertisement"):
+                    if (
+                        prev is None
+                        or prev.get("receiver") != (orig.get("receiver_node") or "handset")
+                        or any(prev.get(k) != r[k] for k in OBSERVATION_KEYS)
+                    ):
+                        raise ValueError("Comparison is for a different observation")
+                    old = prev["interpretation"]
+                    prev = next(prior, None)
             reason = change(old, facts)
             stats["changes"][reason] += 1
-            old_hits = {x[0] for x in (old or {}).get("facts", []) if x and x[0] in radio_id.RULES}
+            previous_facts = (old or {}).get("facts")
+            old_hits = {
+                x[0]
+                for x in (previous_facts if isinstance(previous_facts, list) else ())
+                if isinstance(x, list)
+                and len(x) == 3
+                and isinstance(x[0], str)
+                and x[0] in radio_id.RULES
+            }
             stats["added"].update(sorted(hits - old_hits))
             stats["removed"].update(sorted(old_hits - hits))
             if out:
-                item = {
-                    k: r.get(k)
-                    for k in (
-                        "record_id",
-                        "cursor",
-                        "source",
-                        "original_session_id",
-                        "journal_time_ms",
-                    )
-                }
+                item = {k: r[k] for k in OBSERVATION_KEYS}
                 item.update(
                     interpretation=facts,
                     receiver=(orig or {}).get("receiver_node") or "handset",
@@ -255,7 +464,7 @@ def analyze(path, private=None, expected=None, previous=None):
                     reasons=radio_id.present(facts)["why"],
                 )
                 out.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
-        if prior and prior.read(1):
+        if prev is not None:
             raise ValueError("Comparison has additional observations")
         if out:
             out.flush()
@@ -288,6 +497,9 @@ if __name__ == "__main__":
         TypeError,
         KeyError,
         AttributeError,
+        RuntimeError,
+        OverflowError,
+        IndexError,
         zipfile.BadZipFile,
     ):
         raise SystemExit(

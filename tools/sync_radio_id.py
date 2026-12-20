@@ -37,7 +37,17 @@ final class RadioCatalog {
 
     code += f"    static final String VERSION = {lit(radio_id.VERSION)};\n"
     code += "    static final String[] ISSUES = {" + ", ".join(map(lit, radio_id.ISSUES)) + "};\n"
+    lookups = ("COMPANIES", "SERVICES", "APPEARANCES", "CDP_TYPES", "ROLES", "UUID_WIDTH")
+    for name in lookups:
+        k = "String" if name == "ROLES" else "Integer"
+        v = "Integer" if name == "UUID_WIDTH" else "String"
+        code += f"    static final Map<{k}, {v}> {name} = new HashMap<>();\n"
+    code += f"    static final String MESH_UUID = {lit(radio_id.MESH_UUID)};\n"
+    code += f"    static final String BASE = {lit(radio_id.BASE)};\n"
     code += "    static {\n"
+    for name in lookups:
+        for number, key in getattr(radio_id, name).items():
+            code += f"        {name}.put({lit(number)}, {lit(key)});\n"
     for key, rule in radio_id.RULES.items():
         args = ", ".join(map(lit, rule))
         code += f"        RULES.put({lit(key)}, new Rule({args}));\n"

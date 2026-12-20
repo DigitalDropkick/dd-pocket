@@ -42,14 +42,7 @@ final class Advertisement {
     }
 
     static boolean remoteEnvelope(byte[] b) {
-        if (b == null || b.length < 27 || (b[0] & 255) != 13) return false;
-        int type = (b[2] & 255) >>> 4;
-        if (type != 15) return type <= 5 && b.length == 27;
-        return b.length >= 5
-                && (b[3] & 255) == 25
-                && (b[4] & 255) >= 1
-                && (b[4] & 255) <= 9
-                && b.length == 5 + 25 * (b[4] & 255);
+        return com.digitaldropkick.radio.BroadcastFacts.remoteEnvelope(b);
     }
 
     static JSONObject metadata(ScanResult result, boolean includePayload, boolean temporary) throws JSONException {

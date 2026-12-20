@@ -20,9 +20,9 @@ public class BroadcastFactsTest {
             cases = new JSONArray(new String(in.readAllBytes(),StandardCharsets.UTF_8));
         }
         for (int i=0; i<cases.length(); i++) {
-            JSONObject c=cases.getJSONObject(i), meta=c.getJSONObject("meta");
+            JSONObject c=cases.getJSONObject(i), meta=c.optJSONObject("meta");
             String label=c.getString("test");
-            BroadcastFacts f=BroadcastFacts.from(frame(meta));
+            BroadcastFacts f=BroadcastFacts.from(meta == null ? c.getJSONObject("row") : frame(meta));
             JSONObject doc=f.json();
             assertEquals(label,c.getString("state"),f.state());
             if (c.has("title")) assertEquals(label,c.getString("title"),f.title());
@@ -31,7 +31,8 @@ public class BroadcastFactsTest {
             for (int k=0;k<rules.length();k++)
                 assertEquals(label,rules.getString(k),hits.getJSONArray(k).getString(0));
             assertFalse(doc.toString().contains("Misleading"));
-            if (meta.has("raw_hex") && !"malformed".equals(f.state())) {
+            assertFalse(f.explain().contains("Private field"));
+            if (meta != null && meta.has("raw_hex") && !"malformed".equals(f.state())) {
                 byte[] raw=HexFormat.of().parseHex(meta.getString("raw_hex"));
                 meta.remove("raw_hex");
                 BroadcastFacts live=BroadcastFacts.live(meta,raw);

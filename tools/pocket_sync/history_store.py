@@ -11,6 +11,7 @@ from pathlib import Path
 import home_signals
 import radio_id
 import radio_index
+from reanalyze import bounded_lines, checked_archive, envelope, journal_lines
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS installation(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
@@ -92,10 +93,8 @@ def original(rec):
     return m.get('retained_original',m)
 
 def unpack(rec):
+    envelope(rec, private=True)
     inst,seq=rec['record_id'].rsplit('/',1)
-    if (len(inst)>80 or not inst or type(rec['cursor']) is not int or
-            seq!=str(rec['cursor']) or not 0<rec['cursor']<2**63):
-        raise ValueError('Invalid journal identity')
     raw=original(rec)
     src=rec.get('source') or rec.get('kind',''); kind=rec['kind']
     cat=raw.get('class') or rec.get('event_type') or kind
@@ -218,59 +217,49 @@ def merge_isolation(db, inst, entry):
 
 def backfill_analysis(db,path,expected_sha):
     import zipfile
-    from reanalyze import Continuity
     path=Path(path).resolve()
-    with path.open('rb') as f: digest=stream_hash(f)
-    if expected_sha!=digest:raise ValueError('Analysis ZIP hash mismatch')
-    if db.execute('SELECT 1 FROM artifact WHERE digest=?',(digest,)).fetchone():return 0
-    with zipfile.ZipFile(path) as z,db:
-        names=z.namelist()
-        if len(names)!=len(set(names)) or 'records.jsonl' not in names or 'SHA256SUMS' not in names:raise ValueError('Invalid analysis archive')
-        hashes={}
-        for line in z.read('SHA256SUMS').decode().splitlines():
-            h,n=line.split(None,1);n=n.strip()
-            if len(h)!=64 or n in hashes:raise ValueError('Invalid analysis manifest')
-            hashes[n]=h
-        if set(hashes)!=set(names)-{'SHA256SUMS'}:raise ValueError('Incomplete analysis manifest')
-        for n,h in hashes.items():
-            with z.open(n) as f:
-                if stream_hash(f)!=h:raise ValueError('Analysis member hash mismatch')
-        # Only accepted originals carry the private installation and session keys.
-        # An incremental export may carry corrected experiment context with
-        # zero new observations. Legacy fixtures without a manifest still
-        # establish the installation from their original journal rows.
-        manifest=json.loads(z.read('manifest.json')) if 'manifest.json' in names else {}
-        inst=manifest.get('installation_id')
-        if inst is not None and (not isinstance(inst,str) or not 1<=len(inst)<=80):
-            raise ValueError('Invalid analysis installation')
-        continuity=Continuity(manifest) if manifest.get("schema")=="dd-pocket-analysis-v1" else None
-        if continuity and not manifest["privacy_mask"] & 16:
-            raise ValueError('Only private original exports can populate journal history')
-        count=0;added=0;batch=[]
-        with z.open('records.jsonl') as f:
-            for line in f:
-                r=json.loads(line)
-                if continuity:continuity.add(r)
-                current=r['record_id'].rsplit('/',1)[0]
-                if inst is not None and current!=inst:raise ValueError('Mixed installations')
-                inst=current
-                if r['kind']!='removed' and 'retained_original' not in r.get('measurement',{}):
-                    raise ValueError('Private originals required to verify overlapping records')
-                count+=1;batch.append(line)
-                if len(batch)==256:added+=write_block(db,b''.join(batch));batch=[]
-            if batch:added+=write_block(db,b''.join(batch))
-        if continuity:continuity.finish()
-        if inst and 'context/receipt.jsonl' in names:
-            for line in z.open('context/receipt.jsonl'):
-                entry=json.loads(line)
-                key=entry.get('name','')
-                if not key.startswith('isolation/v1/'):continue
-                if continuity and not manifest["privacy_mask"] & 8:
-                    raise ValueError('Private experiment context excluded by manifest')
-                merge_isolation(db,inst,entry)
-        # Period and manual backfills never advance the live ingestion checkpoint.
-        db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',(digest,str(path),'analysis export',count,int(time.time()*1000)))
-        return added
+    with path.open('rb') as f:
+        digest=stream_hash(f)
+        if expected_sha!=digest:raise ValueError('Analysis ZIP hash mismatch')
+        if db.execute('SELECT 1 FROM artifact WHERE digest=?',(digest,)).fetchone():return 0
+        with zipfile.ZipFile(f) as z, db:
+            return _ingest_analysis(db, path, digest, z)
+
+def _ingest_analysis(db, path, digest, z):
+    # An incremental export can carry corrected context with zero new readings.
+    # Pre-manifest archives establish the installation from their original rows.
+    checks, manifest, continuity = checked_archive(z, legacy=True)
+    inst = manifest.get('installation_id')
+    if inst is not None and (not isinstance(inst, str) or not 1 <= len(inst) <= 80):
+        raise ValueError('Invalid analysis installation')
+    if continuity and not continuity.private:
+        raise ValueError('Only private original exports can populate journal history')
+    count = added = 0
+    batch = []
+    for r, line in journal_lines(z, checks, continuity):
+        current = r['record_id'].rsplit('/', 1)[0]
+        if inst is not None and current != inst:
+            raise ValueError('Mixed installations')
+        inst = current
+        count += 1
+        batch.append(line)
+        if len(batch) == 256:
+            added += write_block(db, b''.join(batch))
+            batch = []
+    if batch:
+        added += write_block(db, b''.join(batch))
+    if inst and 'context/receipt.jsonl' in checks:
+        with z.open('context/receipt.jsonl') as receipts:
+            for line in bounded_lines(receipts):
+                entry = json.loads(line)
+                if not isinstance(entry, dict) or not isinstance(entry.get('name'), str) or not entry['name']:
+                    raise ValueError('Invalid receipt envelope')
+                if entry['name'].startswith('isolation/v1/'):
+                    merge_isolation(db, inst, entry)
+    # Manual backfills never advance the live ingestion checkpoint.
+    db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',
+               (digest, str(path), 'analysis export', count, int(time.time() * 1000)))
+    return added
 
 def backfill(db,path,expected_sha):
     path=Path(path).resolve()

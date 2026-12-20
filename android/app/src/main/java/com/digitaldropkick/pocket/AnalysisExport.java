@@ -295,8 +295,9 @@ final class AnalysisExport {
           if ((opts & ORIGINALS) != 0) {
             r.put("original_session_id", sid);
             if (!obs && "packet".equals(c.getString(6))) r.put("event_seq", c.getLong(9));
-            if (obs && RadioLabel.applies(raw))
-              r.put("interpretation", RadioLabel.facts(raw).json());
+            String category = raw.optString("class",r.optString("event_type"));
+            if (com.digitaldropkick.radio.BroadcastFacts.supported(provenance,category))
+              r.put("interpretation", com.digitaldropkick.radio.BroadcastFacts.from(raw,provenance,category).json());
           }
           line(r);
           total++;

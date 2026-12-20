@@ -13,6 +13,8 @@ public final class BroadcastFacts {
     private final List<Hit> hits = new ArrayList<>();
     private final Set<String> issues = new HashSet<>();
     private Rule best;
+    private int firstCompany=-1;
+    private boolean repeated, mixed;
 
     private static final class Hit {
         final String id;
@@ -55,12 +57,42 @@ public final class BroadcastFacts {
 
     private void company(int code, byte[] data, int pos) {
         int n = data == null ? 0 : data.length;
-        fact(code == 76 ? "apple.company" : "ble.company", pos, n);
+        if (firstCompany>=0 && !repeated) {
+            fact("ble.repeat",pos,0);
+            repeated=true;
+        }
+        if (firstCompany>=0 && firstCompany!=code && !mixed) {
+            fact("ble.multiple",pos,0);
+            mixed=true;
+        }
+        if (firstCompany<0) firstCompany=code;
+        fact(COMPANIES.getOrDefault(code,"ble.company"),pos,n);
         if (data == null) {
             issues.add("withheld");
             return;
         }
-        if (code != 76) {
+        if (code==6) {
+            if (n==27 && data[0]==1 && (data[2]==32 || data[2]==33)) {
+                int version=(data[1]&255)>>5, type=data[1]&31;
+                if (version==1) {
+                    fact("ms.cdp",pos,n);
+                    if(CDP_TYPES.containsKey(type)) fact(CDP_TYPES.get(type),pos,n);
+                    else issues.add("unknown");
+                } else if (version==0) {
+                    fact("ms.variant",pos,n);
+                    issues.add("unsupported");
+                } else issues.add("unsupported");
+            } else issues.add("unsupported");
+            return;
+        }
+        if (code!=76) {
+            if (!COMPANIES.containsKey(code)) issues.add("unknown");
+            else if (n>0) issues.add("unsupported");
+            return;
+        }
+        // The 17-byte type 01 record is opaque, not a series of length-delimited fields.
+        if(n==17 && data[0]==1) {
+            fact("apple.opaque",pos,n);
             issues.add("unknown");
             return;
         }
@@ -79,42 +111,144 @@ public final class BroadcastFacts {
                 fact("apple.pair", offset, size);
                 if (data[i] == 1 && le16(data,i+1) == 0x2010)
                     fact("apple.flex", offset, size);
-            } else if (tag == 16 && size >= 2) {
+            } else if (tag==2 && size==21) {
+                fact("apple.beacon",offset,size);
+            } else if (tag==12 && size==14) {
+                fact("apple.handoff",offset,size);
+            } else if (tag == 16 && (size==2 || size==5 || size==6 || size==7)) {
                 fact("apple.nearby", offset, size);
             } else if (tag == 18 && (size == 2 || size == 25)) {
                 fact(size == 2 ? "apple.find-short" : "apple.find-long", offset, size);
             } else {
                 fact("apple.other", offset, size);
-                issues.add(tag == 7 || tag == 16 || tag == 18 ? "unsupported" : "unknown");
+                issues.add(tag == 2 || tag == 7 || tag==12 || tag == 16 || tag == 18 ? "unsupported" : "unknown");
             }
             i += size;
         }
     }
 
+    private static int uuidCode(String digits) {
+        if (MESH_UUID.equals(digits)) return -2;
+        if (digits.length()==32 && digits.endsWith(BASE)) digits=digits.substring(0,8);
+        if (digits.length()!=4 && digits.length()!=8) return -1;
+        long value=Long.parseLong(digits,16);
+        return value<=65535 ? (int)value : -1;
+    }
+
+    private static int uuid(byte[] bytes, int i, int width) {
+        if (width==2) return le16(bytes,i);
+        if (width==4) return le16(bytes,i+2)==0 ? le16(bytes,i) : -1;
+        char[] rev=new char[width*2];
+        for (int k=0;k<width;k++) {
+            int v=bytes[i+width-1-k]&255;
+            rev[2*k]=Character.forDigit(v>>4,16);
+            rev[2*k+1]=Character.forDigit(v&15,16);
+        }
+        return uuidCode(new String(rev));
+    }
+
+    /** Only test the framing. Never resolve identifiers, process communications or open URLs. */
+    public static boolean remoteEnvelope(byte[] b) {
+        if (b == null || b.length < 27 || (b[0] & 255) != 13) return false;
+        int type = (b[2] & 255) >>> 4;
+        if (type != 15) return type <= 5 && b.length == 27;
+        return b[3]==25 && b[4]>=1 && b[4]<=9 && b.length==5+25*b[4];
+    }
+
     private void service(int uuid, byte[] data, int pos) {
-        fact(uuid == 0x1828 ? "mesh.proxy" : "ble.service", pos, data == null ? 0 : data.length);
+        int n=data==null?0:data.length;
+        String key=uuid==-2 ? "meshtastic.service" : SERVICES.getOrDefault(uuid,"ble.service");
+        fact(key,pos,n);
+        if ("ble.service".equals(key)) issues.add("unknown");
+        if (data==null) return;
+        int type=n>0?data[0]&255:-1;
+        if (uuid==0x1828) {
+            if (type==0 && n==9 || type>=1 && type<=3 && n==17)
+                fact("mesh.proxy-data",pos,n);
+            else issues.add(type>3?"unsupported":"malformed");
+        } else if (uuid==0xfe2c) {
+            int size=n>=2?(data[1]&255)>>4:0;
+            int kind=n>=2?data[1]&15:-1;
+            if (n==3) fact("google.fast-model",pos,n);
+            else if (n>=6 && type==0 && (kind==0 || kind==2) && size>0
+                    && n==5+size && data[2+size]==0x21)
+                fact("google.fast-filter",pos,n);
+            else issues.add("unsupported");
+        } else if (uuid==0xfeaa) {
+            if (type==0 && (n==18 || n==20 && data[18]==0 && data[19]==0))
+                fact("beacon.uid",pos,n);
+            else if (type==16 && n>=4 && n<=20 && (data[2]&255)<=3)
+                fact("beacon.url",pos,n);
+            else if (type==32 && n==14 && data[1]==0) fact("beacon.tlm",pos,n);
+            else if (type==48 && n==10) fact("beacon.eid",pos,n);
+            else issues.add("unsupported");
+        } else if (uuid==0xfffa) {
+            if (remoteEnvelope(data)) fact("remote.envelope",pos,n);
+            else issues.add("unsupported");
+        }
+    }
+
+    private static boolean validName(byte[] b) {
+        int n=b.length;
+        while(n>0 && b[n-1]==0)n--;
+        if(n==0)return false;
+        try {
+            java.nio.CharBuffer name=java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(b,0,n));
+            for (int i=0;i<name.length();i++)
+                if(Character.isISOControl(name.charAt(i))) return false;
+            return true;
+        } catch (java.nio.charset.CharacterCodingException badName) {
+            return false;
+        }
     }
 
     private void field(int tag, byte[] b, int pos) {
-        int n = b.length;
-        if (tag == 255) {
-            if (n < 2) issues.add("malformed");
-            else company(le16(b, 0), Arrays.copyOfRange(b,2,n), pos+2);
-        } else if (tag == 43) {
-            if (n == 22 && b[0] == 1) fact("mesh.secure", pos, n);
-            else if (n > 0 && b[0] != 1) {
-                fact("mesh.other", pos, n);
+        int n=b.length;
+        if (tag==255) {
+            if (n<2) issues.add("malformed");
+            else company(le16(b,0),Arrays.copyOfRange(b,2,n),pos+2);
+        } else if (tag==43) {
+            int type=n==0?-1:b[0]&255;
+            if (type==0 && (n==19 || n==23)) fact("mesh.unprovisioned",pos,n);
+            else if (type==1 && n==22) fact("mesh.secure",pos,n);
+            else if (type==2 && n==27) fact("mesh.private",pos,n);
+            else if (type>2) {
+                fact("mesh.other",pos,n);
                 issues.add("unsupported");
             } else issues.add("malformed");
-        } else if (tag == 1) {
-            if (n == 1) fact("ble.flags", pos, n);
+        } else if (tag==42) {
+            if (14<=n && n<=29) fact("mesh.network",pos,n);
             else issues.add("malformed");
-        } else if (tag == 2 || tag == 3 || tag == 22) {
-            if (n < 2 || (tag != 22 && n % 2 != 0)) issues.add("malformed");
-            else for (int j=0; j < (tag == 22 ? 2 : n); j+=2)
-                service(le16(b,j), tag == 22 ? Arrays.copyOfRange(b,2,n) : null, pos+j);
+        } else if (tag==1 || tag==10 || tag==27 || tag==18) {
+            if (tag==1 && n==1) fact("ble.flags",pos,n);
+            else if (tag==10 && n==1) fact("ble.power",pos,n);
+            else if (tag==27 && n==7) fact("ble.address",pos,n);
+            else if (tag==18 && n==4) fact("ble.interval",pos,n);
+            else issues.add("malformed");
+        } else if (tag==8 || tag==9) {
+            if (validName(b)) fact(tag==8?"ble.short":"ble.name",pos,n);
+            else issues.add("malformed");
+        } else if (tag==25) {
+            if (n!=2) issues.add("malformed");
+            else {
+                int code=le16(b,0);
+                fact(APPEARANCES.getOrDefault(code,"ble.appearance"),pos,n);
+                if (!APPEARANCES.containsKey(code)) issues.add("unknown");
+            }
+        } else if (UUID_WIDTH.containsKey(tag)) {
+            int width=UUID_WIDTH.get(tag);
+            boolean serviceData=tag==22 || tag==32 || tag==33;
+            if (n<width || !serviceData && n%width!=0) issues.add("malformed");
+            else if(tag==20 || tag==21 || tag==31) fact("ble.solicit",pos,n);
+            else {
+                if (serviceData) fact("ble.data",pos,n);
+                else if(width>2) fact(width==4?"ble.uuid32":"ble.uuid128",pos,n);
+                for(int j=0;j<(serviceData?width:n);j+=width)
+                    service(uuid(b,j,width), serviceData?Arrays.copyOfRange(b,width,n):null,pos+j);
+            }
         } else {
-            fact("ble.other", pos, n);
+            fact("ble.other",pos,n);
             issues.add("unsupported");
         }
     }
@@ -136,44 +270,61 @@ public final class BroadcastFacts {
     }
 
     private void status(JSONObject meta) {
-        if (meta.optInt("data_status") == 2 || meta.optBoolean("truncated"))
-            issues.add("truncated");
-        if (meta.optBoolean("malformed_ad")) issues.add("malformed");
+        if (meta.has("data_status") && !integer(meta.opt("data_status"))) issues.add("malformed");
+        for (String key : new String[]{"truncated","malformed_ad","record_available"})
+            if (meta.has(key) && !(meta.opt(key) instanceof Boolean)) issues.add("malformed");
+        if ((integer(meta.opt("data_status")) && meta.optLong("data_status") == 2)
+                || Boolean.TRUE.equals(meta.opt("truncated"))) issues.add("truncated");
+        if (Boolean.TRUE.equals(meta.opt("malformed_ad"))) issues.add("malformed");
+    }
+
+    private static byte[] encoded(JSONObject value, String key) {
+        if (!(value.opt(key) instanceof String)) throw new IllegalArgumentException("Invalid hex type");
+        return bytes(value.optString(key));
+    }
+
+    private JSONArray entries(JSONObject meta, String key) {
+        JSONArray values=meta.optJSONArray(key);
+        if (meta.has(key) && values==null) issues.add("malformed");
+        return values;
     }
 
     /** Older archives may have only the platform's manufacturer map and UUID list. */
     private void metadata(JSONObject meta) throws JSONException {
         status(meta);
-        if (meta.has("raw_hex")) {
-            scan(bytes(meta.getString("raw_hex")));
-        } else if (meta.has("record_available") && !meta.optBoolean("record_available")) {
+        if (Boolean.FALSE.equals(meta.opt("record_available"))) {
+            if (meta.has("raw_hex")) issues.add("malformed");
             issues.add("unavailable");
+        } else if (meta.has("raw_hex")) {
+            scan(encoded(meta,"raw_hex"));
         } else {
-            JSONArray values = meta.optJSONArray("companies");
+            JSONArray values = entries(meta,"companies");
             for (int i=0; values!=null && i<values.length(); i++) {
                 JSONObject item = values.getJSONObject(i);
-                int id = item.optInt("id",-1);
-                if (!(item.opt("id") instanceof Integer || item.opt("id") instanceof Long)
-                        || id < 0 || item.optLong("id") > 65535) {
+                long id = item.optLong("id",-1);
+                if (!integer(item.opt("id")) || id < 0 || id > 65535) {
                     issues.add("malformed");
                     continue;
                 }
-                company(id,item.has("hex") ? bytes(item.getString("hex")) : null,-1);
+                company((int)id,item.has("hex") ? encoded(item,"hex") : null,-1);
             }
-            values = meta.optJSONArray("services");
+            values = entries(meta,"services");
             for (int i=0; values!=null && i<values.length(); i++) {
                 JSONObject item = values.getJSONObject(i);
                 String uid = item.optString("uuid").toLowerCase(Locale.ROOT);
-                int code = -1;
-                if (uid.matches("(0000)?[0-9a-f]{4}(-0000-1000-8000-00805f9b34fb)?")) {
-                    String h = uid.split("-")[0];
-                    code = Integer.parseInt(h.substring(h.length()-4),16);
+                if (!(item.opt("uuid") instanceof String) || !uid.matches("[0-9a-f]{4}|[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+                    issues.add("malformed");
+                    continue;
                 }
-                service(code, item.has("data_hex") ? bytes(item.getString("data_hex")) : null,-1);
+                int code=uuidCode(uid.replace("-",""));
+                service(code, item.has("data_hex") ? encoded(item,"data_hex") : null,-1);
             }
-            values = meta.optJSONArray("ad_fields");
+            values = entries(meta,"ad_fields");
             for (int i=0; values!=null && i<values.length(); i++) {
-                if (values.getJSONObject(i).optInt("type")==43) {
+                JSONObject item=values.getJSONObject(i);
+                long type=item.optLong("type",-1);
+                if (!integer(item.opt("type")) || type < 0 || type > 255) issues.add("malformed");
+                else if (type==43) {
                     fact("mesh.other",-1,0);
                     issues.add("withheld");
                 }
@@ -226,11 +377,60 @@ public final class BroadcastFacts {
         }
     }
 
+    private static String role(String source, String category) {
+        if ("USB receiving radio".equals(source)) return "usb.packet";
+        if ("LoRa".equals(source)) return "lora.copy";
+        return ROLES.get(source+"/"+category);
+    }
+
+    public static boolean supported(String source, String category) {
+        return "Bluetooth LE".equals(source) && "advertisement".equals(category)
+                || role(source,category)!=null;
+    }
+
+    private static boolean integer(Object value) {
+        return value instanceof Integer || value instanceof Long;
+    }
+
+    private void wifi(JSONObject row) {
+        if ("hidden".equals(row.optString("ssid_state"))) fact("wifi.hidden",-1,0);
+        JSONObject ad=row.optJSONObject("advertisement");
+        if (ad!=null) {
+            JSONObject product=ad.optJSONObject("wps_product");
+            if (product!=null)
+                for (String key : new String[]{"manufacturer","model_name","model_number","device_type"})
+                    if (product.opt(key) instanceof String && !product.optString(key).trim().isEmpty()) {
+                        fact("wifi.wps",-1,0);
+                        break;
+                    }
+            if (integer(row.opt("mhz")) && integer(ad.opt("advertised_primary_channel"))) {
+                long f=row.optLong("mhz"), c=ad.optLong("advertised_primary_channel");
+                long heard=f==2484?14:f>=2412 && f<=2472 && (f-2407)%5==0?(f-2407)/5
+                        : f>=5005 && f<=5895 && f%5==0?(f-5000)/5:0;
+                if (c>0 && heard>0 && c!=heard) fact("wifi.mismatch",-1,0);
+            }
+        }
+        if (integer(row.opt("requested_seconds")) && integer(row.opt("listening_ms"))) {
+            long asked=row.optLong("requested_seconds"), logged=row.optLong("listening_ms");
+            if (asked>0 && asked<=7200 && logged>=0 && logged<asked*1000L)
+                fact("wifi.short",-1,0);
+        }
+    }
+
     public static BroadcastFacts from(JSONObject row) {
+        return row==null ? new BroadcastFacts().missing()
+                : from(row,row.optString("src"),row.optString("class"));
+    }
+
+    private BroadcastFacts missing() {
+        issues.add("withheld");
+        return this;
+    }
+
+    public static BroadcastFacts from(JSONObject row, String source, String category) {
         BroadcastFacts f = new BroadcastFacts();
         if (row == null) f.issues.add("withheld");
-        else if ("Bluetooth LE".equals(row.optString("src"))
-                && "advertisement".equals(row.optString("class"))) {
+        else if ("Bluetooth LE".equals(source) && "advertisement".equals(category)) {
             JSONObject meta = row.optJSONObject("metadata");
             if (meta != null && !meta.has("raw_hex") && "passive".equals(row.optString("session"))
                     && meta.optJSONObject("interpretation") != null) {
@@ -238,7 +438,32 @@ public final class BroadcastFacts {
                 if (live != null) return live;
             }
             f.interpret(meta);
-        } else f.issues.add("unsupported");
+        } else {
+            String key=role(source,category);
+            if (key==null) f.issues.add("unsupported");
+            else {
+                if (key.startsWith("wifi.")) {
+                    String role=row.isNull("role")?"":row.optString("role");
+                    String addr=row.isNull("address_role")?"":row.optString("address_role");
+                    if (!row.isNull("role") && !(row.opt("role") instanceof String)
+                            || !row.isNull("address_role") && !(row.opt("address_role") instanceof String)
+                            || !row.isNull("bssid") && !(row.opt("bssid") instanceof String)) {
+                        key="wifi.ambiguous";
+                        f.issues.add("malformed");
+                    } else if ("client_heard".equals(role) && "access point BSSID".equals(addr)
+                            || "advertising_wifi".equals(role) && "network_client".equals(addr))
+                        key="wifi.ambiguous";
+                    else if ("client_heard".equals(role) || "network_client".equals(addr))
+                        key=row.isNull("bssid") || row.optString("bssid").isEmpty()?"wifi.search":"wifi.client";
+                    else if (!role.isEmpty() && !"advertising_wifi".equals(role)
+                            || !addr.isEmpty() && !"access point BSSID".equals(addr))
+                        key="wifi.ambiguous";
+                }
+                f.fact(key,-1,0);
+                if (key.equals("wifi.update") || key.equals("wifi.cache") || key.equals("wifi.beacon")
+                        || key.equals("wifi.dwell")) f.wifi(row);
+            }
+        }
         return f;
     }
 
@@ -249,6 +474,16 @@ public final class BroadcastFacts {
 
     public String title() { return best == null ? "No classification" : best.label; }
     public String level() { return best == null ? "unknown" : best.level; }
+    /** Distinct public rule labels across all fields, including weaker evidence under a model. */
+    public Set<String> labelsAt(String... levels) {
+        Set<String> labels = new LinkedHashSet<>();
+        for (Hit h : hits) {
+            Rule r = RULES.get(h.id);
+            for (String level : levels) if (level.equals(r.level)) labels.add(r.label);
+        }
+        return labels;
+    }
+
     public String confirm() {
         return best == null ? "Compare one owned item at a time in two independent isolation trials." : best.check;
     }
