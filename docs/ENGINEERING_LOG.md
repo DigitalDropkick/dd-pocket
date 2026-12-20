@@ -1,5 +1,22 @@
 # Engineering log
 
+## December 20 · field.pocket-sweep · original publication and recovery
+
+In a powered code 61 screen-off run the backend published all three one-minute
+dwells, including 18 independently verified members, but the guard could not
+confirm the previous association or IP. The recorder kept checking a terminal
+failure and discarded that receipt. A separate replay showed that opening an
+archive by filename alone could attach a previous file after a failed publication.
+
+Code 63 preserves the exact owner's failed terminal receipt separately from the
+verified lease release. It shows the operator recovery path. The existing report
+grant suffices. Before attaching the original, check the publication result and
+its inner session. Check the journal index session before import and retain a
+previous ZIP if any original would be lost or changed. SweepRecoveryTest covers
+failed guards, substitutions, unconfirmed publication, malformed originals and
+loss on rebuild. No database migration or guard release rules changed. Recheck
+automatic publication on a signed run and audit its ZIP independently.
+
 ## December 20 · awareness and soak · periodic reads on a large journal
 
 A foreground Home view with no active recording held about 60 percent of one CPU core. Returning to the Android launcher removed the sustained load. The same 500 ms projection also runs for background recorders. In the saved schema 13 journal, SQLite chose the historical observation table as the outer Wi-Fi join input. It scanned sources irrespective of which reference the operator selected. A second query sorted all recording sessions again for every prior run.

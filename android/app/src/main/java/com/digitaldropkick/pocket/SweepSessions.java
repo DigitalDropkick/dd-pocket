@@ -150,12 +150,62 @@ final class SweepSessions {
   }
 
   static String receiptProblem(String sid, JSONObject receipt) {
+    if (receipt != null && RoundNative.recoveryBlocked(sid, receipt))
+      return "managed Wi-Fi recovery unverified";
     if (receipt == null || !RoundNative.verified("session", receipt, sid, 0))
       return "terminal recovery receipt unavailable";
     String state = receipt.optString("state");
     if (!RoundNative.completedGroup(state)) return "incomplete native capture · " + state;
     return RoundNative.measuredPlan(receipt.optString("profile"), receipt)
         ? "" : "short or unverified channel timing";
+  }
+
+  static boolean published(String owner, String sid, JSONObject receipt) {
+    return RoundNative.archiveCandidate(true, owner, sid, receipt)
+        && "available".equals(receipt.optString("originals"));
+  }
+
+  // Termux writes session.json first. Only the later terminal receipt knows whether its
+  // no-replace publication succeeded. A same-name file or successful restore proves neither.
+  static boolean matchesOriginal(BufferedInputStream in, JSONObject receipt) throws IOException {
+    in.mark(131072);
+    try (ZipInputStream zip = new ZipInputStream(new FilterInputStream(in) {
+      @Override public void close() {} // The caller will stream the original, without rewriting it.
+    })) {
+      ZipEntry first = zip.getNextEntry();
+      if (first == null || !"session.json".equals(first.getName())) return false;
+      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+      byte[] buf = new byte[4096];
+      int n;
+      while ((n = zip.read(buf)) != -1) {
+        if (bytes.size() + n > 65536) return false;
+        bytes.write(buf, 0, n);
+      }
+      JSONObject inner = new JSONObject(bytes.toString("UTF-8"));
+      for (String key : new String[] {"id", "profile", "state", "survey"}) {
+        if (!receipt.optString(key).equals(inner.optString(key))) return false;
+      }
+      in.reset();
+      return true;
+    } catch (JSONException malformed) {
+      return false;
+    }
+  }
+
+  static void preserveOriginals(File dest, String expected, Map<String, String> candidate)
+      throws Exception {
+    if (!dest.exists()) return;
+    if (!SurveyExports.digest(new FileInputStream(dest)).equals(expected))
+      throw new IOException("Previous ZIP checksum unverified. Kept the existing file.");
+    try (ZipFile prior = new ZipFile(dest)) {
+      Enumeration<? extends ZipEntry> entries = prior.entries();
+      while (entries.hasMoreElements()) {
+        ZipEntry entry = entries.nextElement();
+        if (!entry.getName().startsWith("native/")) continue;
+        if (!SurveyExports.digest(prior.getInputStream(entry)).equals(candidate.get(entry.getName())))
+          throw new IOException("Rebuild would lose or replace native evidence. Kept previous ZIP.");
+      }
+    }
   }
 
   static void schedule(Context c) {
@@ -298,7 +348,12 @@ final class SweepSessions {
       gaps.put("Final native ownership receipt unavailable");
     }
     RfFeed feed = new RfFeed(c, ledger);
+    Map<String, JSONObject> originals = new LinkedHashMap<>();
     for (String sid : natives) {
+      if (!sid.matches("[a-f0-9]{32}")) {
+        gaps.put("Invalid native session reference");
+        continue;
+      }
       JSONObject receipt = null;
       try {
         receipt = ledger.queryJson("SELECT row FROM receipt WHERE name=?", "sweep-native/" + sid)
@@ -307,8 +362,14 @@ final class SweepSessions {
       if (receipt == null && grace && sid.equals(closing)) return false;
       String problem = receiptProblem(sid, receipt);
       if (!problem.isEmpty()) gaps.put(sid + " · " + problem);
+      if (published(m.getString("run"), sid, receipt)) originals.put(sid, receipt);
+      else gaps.put(sid + " · native original publication "
+          + (receipt != null && "unavailable".equals(receipt.optString("originals"))
+              ? "failed" : "unconfirmed"));
       try (InputStream in = feed.open("beacons-" + sid + ".index.json")) {
         JSONObject index = new JSONObject(RfFeed.read(in));
+        if (!sid.equals(index.optString("session")))
+          throw new IOException("Native journal session mismatch");
         if (Arrays.asList("starting", "listening", "restoring").contains(index.optString("state"))
             && grace) return false;
         long target = index.getLong("seq"), seen = -1;
@@ -408,21 +469,32 @@ final class SweepSessions {
                 + " 'sweep-native/%')",
             prefix);
         if (!before.equals(watermark(db, prefix))) return false;
-        for (String sid : natives) {
-          InputStream in;
+        for (Map.Entry<String, JSONObject> original : originals.entrySet()) {
+          String sid = original.getKey();
+          InputStream source;
           try {
-            in = feed.open("beacons-" + sid + ".zip");
-          } catch (Exception missing) {
+            source = feed.open("beacons-" + sid + ".zip");
+          } catch (IOException | SecurityException missing) {
             if (grace && feed.tree() != null) return false;
             gaps.put(sid + " original native files unavailable");
             continue;
           }
-          member(zip, sums, "native/" + sid + ".zip", in);
+          try (BufferedInputStream in = new BufferedInputStream(source)) {
+            boolean matches;
+            try { matches = matchesOriginal(in, original.getValue()); }
+            catch (IOException damaged) { matches = false; }
+            if (!matches) {
+              gaps.put(sid + " · original native session unverified");
+              continue;
+            }
+            member(zip, sums, "native/" + sid + ".zip", in);
+          }
         }
         JSONObject manifest = new JSONObject(m.toString());
         manifest.remove("status");
         manifest.remove("sha256");
         manifest.remove("counts");
+        manifest.remove("error");
         manifest
             .put("counts", counts)
             .put("limitations", gaps)
@@ -446,7 +518,9 @@ final class SweepSessions {
             throw new IOException("Archive checksum mismatch");
       }
       String digest = SurveyExports.digest(new FileInputStream(tmp));
+      preserveOriginals(dest, m.optString("sha256"), sums);
       android.system.Os.rename(tmp.getPath(), dest.getPath());
+      m.remove("error");
       write(
           dir,
           m.put("status", gaps.length() == 0 ? "saved" : "saved with gaps")
@@ -460,6 +534,7 @@ final class SweepSessions {
   }
 
   static void failure(File dir, JSONObject m, Exception e) throws Exception {
-    write(dir, m.put("status", "save failed").put("error", String.valueOf(e.getMessage())));
+    write(dir, m.put("status", m.has("sha256") ? "rebuild failed · previous ZIP retained" : "save failed")
+        .put("error", String.valueOf(e.getMessage())));
   }
 }

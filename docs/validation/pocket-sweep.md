@@ -1,5 +1,22 @@
 # Pocket Sweep field guide
 
+### Original files and recovery
+
+On Pocket RC4.41, **Wi-Fi paused · recovery unverified** means the last guard
+could not verify the starting connection. Bluetooth and receiver GPS can still
+record. Use **Stop and save**, check the connection locally, then use Pocket
+**Advanced Wi-Fi → Emergency Wi-Fi restoration**. Wait for a verified receipt
+before starting another group. A later reconnection does not change the previous
+group's recovery result.
+
+Use **Saved → Coverage and integrity** to check limitations. An original ZIP can
+survive a failed recovery. Pocket checks the exact terminal publication receipt
+and compares the first session record in the file before attaching it. A missing
+or failed publication stays a gap, even if a same-name file exists. Older
+receipts might lack this evidence. Keep the first ZIP and digest. A rebuild
+that would omit or replace a previous native attachment retains the earlier ZIP.
+Use the independent audit below for the nested checksums and frame evidence.
+
 Pocket Sweep 0.4.0 code 7 is a second launcher and application ID for the OnePlus 9. Pocket Internal owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
 
 ## Collect and inspect

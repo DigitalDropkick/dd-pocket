@@ -2,6 +2,12 @@ package com.digitaldropkick.pocket;
 
 import static org.junit.Assert.*;
 
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -31,6 +37,77 @@ public final class SweepRecoveryTest {
         assertTrue(SweepSessions.receiptProblem(SID, receipt).contains("cancelled"));
         assertFalse(RoundNative.archiveCandidate(true, "previous", SID, receipt.put("state", "listening")));
         assertFalse(RoundNative.archiveCandidate(true, "previous", SID, terminal().put("restored", true)));
+    }
+
+    @Test public void failedRecoveryIsEvidenceButCannotUnlockTheNextLease() throws Exception {
+        JSONObject blocked = terminal().put("state", "recovery_unverified")
+                .put("recovery", new JSONObject().put("outcome", "unverified"))
+                .put("originals", "available");
+        assertTrue(RoundNative.archiveCandidate(true, "owner", SID, blocked));
+        assertTrue(SweepSessions.published("owner", SID, blocked));
+        assertTrue(SweepSessions.receiptProblem(SID, blocked).contains("unverified"));
+        for (String action : new String[]{"start", "stop", "session", "restore"})
+            assertFalse(RoundNative.verified(action, blocked, SID, 1));
+        assertFalse(SweepSessions.published("owner", "b".repeat(32), blocked));
+        assertFalse(SweepSessions.published("", SID, blocked));
+        blocked.remove("recovery");
+        assertFalse(SweepSessions.published("owner", SID, blocked));
+    }
+
+    private static byte[] archive(String name, byte[] data) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(out)) {
+            z.putNextEntry(new ZipEntry(name));
+            z.write(data);
+            z.closeEntry();
+        }
+        return out.toByteArray();
+    }
+
+    @Test public void bothPublicationAndExactInnerSessionAreRequired() throws Exception {
+        JSONObject t = terminal().put("survey", "example");
+        byte[] raw = archive("session.json", t.toString().getBytes(StandardCharsets.UTF_8));
+        assertFalse(SweepSessions.published("owner", SID, null));
+        assertFalse(SweepSessions.published("owner", SID, t));
+        assertFalse(SweepSessions.published("owner", SID, t.put("originals", "unavailable")));
+        assertTrue(SweepSessions.published("owner", SID, t.put("originals", "available")));
+        BufferedInputStream in = new BufferedInputStream(new ByteArrayInputStream(raw));
+        assertTrue(SweepSessions.matchesOriginal(in, t));
+        assertArrayEquals(raw, in.readAllBytes());
+        for (String field : new String[]{"id", "state", "profile", "survey"}) {
+            JSONObject swapped = new JSONObject(t.toString()).put(field, "substitute");
+            assertFalse(SweepSessions.matchesOriginal(new BufferedInputStream(
+                    new ByteArrayInputStream(raw)), swapped));
+        }
+        for (byte[] invalid : new byte[][]{new byte[4], archive("wrong.json", new byte[1]),
+                archive("session.json", new byte[65537])}) {
+            assertFalse(SweepSessions.matchesOriginal(
+                    new BufferedInputStream(new ByteArrayInputStream(invalid)), t));
+        }
+        assertTrue(SweepSessions.published("owner", SID, t.put("state", "cancelled")));
+        assertFalse(SweepSessions.published("owner", SID, t.put("state", "listening")));
+    }
+
+    @Test public void rebuildCannotReplaceAnOriginalWithALesserArchive() throws Exception {
+        String file = "native/" + SID + ".zip";
+        byte[] raw = archive("session.json", new byte[8]);
+        byte[] bytes = archive(file, raw);
+        File previous = File.createTempFile("previous", ".zip");
+        try {
+            Files.write(previous.toPath(), bytes);
+            String hash = SurveyExports.digest(new ByteArrayInputStream(bytes));
+            String inner = SurveyExports.digest(new ByteArrayInputStream(raw));
+            SweepSessions.preserveOriginals(previous, hash, Collections.singletonMap(file, inner));
+            assertThrows(IOException.class, () -> SweepSessions.preserveOriginals(
+                    previous, "unverified", Collections.singletonMap(file, inner)));
+            assertThrows(IOException.class, () -> SweepSessions.preserveOriginals(
+                    previous, hash, Collections.emptyMap()));
+            assertThrows(IOException.class, () -> SweepSessions.preserveOriginals(
+                    previous, hash, Collections.singletonMap(file, "wrong")));
+            assertArrayEquals(bytes, Files.readAllBytes(previous.toPath()));
+        } finally {
+            Files.delete(previous.toPath());
+        }
     }
 
     @Test public void aVerifiedRecoveryCanStillHaveAnIncompleteDwell() throws Exception {

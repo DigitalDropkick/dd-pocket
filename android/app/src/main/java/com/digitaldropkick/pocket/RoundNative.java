@@ -87,7 +87,23 @@ final class RoundNative {
 
   static boolean archiveCandidate(boolean sweep, String owner, String id, JSONObject receipt) {
     return sweep && !owner.isEmpty() && id.matches("[a-f0-9]{32}")
-        && !receipt.optBoolean("restored") && verified("session", receipt, id, 0);
+        && receipt != null && !receipt.optBoolean("restored")
+        && (verified("session", receipt, id, 0) || recoveryBlocked(id, receipt));
+  }
+
+  // The guard has a final failure receipt. It is evidence, never permission to release a lease.
+  static boolean recoveryBlocked(String id, JSONObject receipt) {
+    JSONObject proof = receipt.optJSONObject("recovery");
+    return !id.isEmpty() && id.equals(receipt.optString("id"))
+        && "recovery_unverified".equals(receipt.optString("state"))
+        && proof != null && "unverified".equals(proof.optString("outcome"));
+  }
+
+  private boolean blocked(String id) {
+    for (String action : new String[] {"start", "session", "stop"}) {
+      if (recoveryBlocked(id, MonitorBridge.result(bridge, action))) return true;
+    }
+    return false;
   }
 
   // Stopping the recording clears id before the monitor finishes restoring Wi-Fi. Its terminal
@@ -152,6 +168,11 @@ final class RoundNative {
     long retry = p.getLong("recoveryRetryAt", 0);
     if (now < retry && retry - now <= RETRY_MS) return;
     p.edit().putLong("recoveryRetryAt", now + RETRY_MS).apply();
+    if (blocked(p.getString("nativeId", ""))) {
+      note("Wi-Fi paused · recovery unverified. Stop and save, then use Advanced Wi-Fi"
+          + " → Emergency Wi-Fi restoration. Other receivers continue.", true);
+      return;
+    }
     String status = "Wi-Fi paused · checking previous recovery every 15 s";
     if (!root) {
       status = "Wi-Fi paused · check previous recovery in Advanced Wi-Fi";
@@ -633,14 +654,20 @@ final class RoundNative {
   static void idleReceipt(Context c, String action, JSONObject receipt) {
     SharedPreferences p = Rounds.prefs(c);
     String id = p.getString("nativeId", "");
-    if (id.isEmpty() || !p.getString("id", "").isEmpty()) return;
+    if (id.isEmpty()) return;
+    if (Arrays.asList("start", "session", "stop").contains(action) && recoveryBlocked(id, receipt)) {
+      // Keep the failed recovery attached to the dispatching Sweep, even after Stop and save.
+      new RoundNative(c).preserve(receipt);
+      return;
+    }
+    if (!p.getString("id", "").isEmpty()) return;
     if (verified(action, receipt, id, p.getLong("nativeBegan", Long.MAX_VALUE))) {
       new RoundNative(c).closeIdle(receipt);
     }
   }
 
   private String recoverOrStop(String id, String reason) {
-    cancel();
+    if (!blocked(id)) cancel();
     if (p.getBoolean("sweep", false) && !id.isEmpty()) {
       p.edit().putString("priorNative", id).remove("recoveryRetryAt").apply();
       note(reason + " · Wi-Fi paused for recovery · other receivers continue", true);
