@@ -1286,7 +1286,7 @@ features:
     emulator: "pass · API 33 verified 20, 40 and 60 minute selections, prior-owner preservation, delayed recovery, original readings and private export."
     physical: "partial · signed Pocket 59 and Sweep 7 completed all 12 one-minute holds. The original ZIP publisher hit an Android hard-link denial. The replacement publisher passed a synthetic OnePlus test. Code 61 published a device-verified original with three full dwells. The first screen-off attempt failed to verify managed reconnection and held the guard. See DEVICE.md for subsequent acceptance."
     evidence: ["docs/validation/pocket-sweep.md", "DEVICE.md", "docs/validation/sweep-recovery.md", "docs/validation/sweep-beacons.md", "docs/validation/radio-capture.md", "docs/validation/radio-identification.md"]
-    limitations: "Raw frames require retained broadcast beacon PCAPs. A matched signed Pocket owns the hardware; native live rows and originals require the specific read-only reports grant. Relative RSSI and receiver positions cannot establish transmitter range or bearing."
+    limitations: "A completed ZIP can lack fresh measurements. Check final writer, receiver and publication limitations before comparison. Raw frames require retained broadcast beacon PCAPs. A matched signed Pocket owns the hardware; native live rows and originals require the specific read-only reports grant. Relative RSSI and receiver positions cannot establish transmitter range or bearing."
     status: partial
   - id: station.broadcast-interpretation
     profile: field

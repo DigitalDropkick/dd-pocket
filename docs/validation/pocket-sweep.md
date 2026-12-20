@@ -17,6 +17,11 @@ receipts might lack this evidence. Keep the first ZIP and digest. A rebuild
 that would omit or replace a previous native attachment retains the earlier ZIP.
 Use the independent audit below for the nested checksums and frame evidence.
 
+**Saved with gaps** can also mean an owned recorder ended early, its write
+counts disagree, Android returned only cached results, or GPS recorded no
+fixes. Check each receiver separately. A quiet channel with a verified dwell
+differs from a missing measurement window. A zero count cannot prove absence.
+
 Pocket Sweep 0.4.0 code 7 is a second launcher and application ID for the OnePlus 9. Pocket Internal owns the collectors, equipment registry and original databases. Both apps require the same owner signature. The companion uses a read-only provider and a permission-protected activity that handles operator actions on the phone. Going Home, locking the screen or opening another view leaves collection with Pocket’s existing foreground services.
 
 ## Collect and inspect

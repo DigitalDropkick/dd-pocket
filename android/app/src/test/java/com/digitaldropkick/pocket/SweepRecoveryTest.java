@@ -16,6 +16,19 @@ public final class SweepRecoveryTest {
     private static final String SID = "a".repeat(32);
     private static final String PROFILE = "custom-60-60-60" + "-0".repeat(9);
 
+    @Test public void classifyFinalWriterIndependentlyOfParentStop() {
+        for (String ok : new String[]{"stopped", "complete"})
+            assertEquals("", SweepSessions.fieldProblem(ok, 7, 12, 10, 2, 0));
+        for (String state : new String[]{"interrupted", "failed", "partial", "collecting"})
+            assertTrue(SweepSessions.fieldProblem(state, 7, 8, 7, 1, 0).contains(state));
+        assertTrue(SweepSessions.fieldProblem("stopped", 0, 9, 9, 0, 0).contains("no fresh"));
+        assertTrue(SweepSessions.fieldProblem("insufficient", 0, -1, 0, 0, 0).contains("no fresh"));
+        assertTrue(SweepSessions.fieldProblem("stopped", 1, -1, 0, 0, 0).contains("missing"));
+        assertTrue(SweepSessions.fieldProblem("complete", 1, 3, 1, 1, 1).contains("failures"));
+        assertTrue(SweepSessions.fieldProblem("complete", 1, 3, 1, 1, 0).contains("disagree"));
+        assertTrue(SweepSessions.fieldProblem("complete", 2, 2, 1, 1, 0).contains("disagree"));
+    }
+
     private static JSONObject terminal() throws Exception {
         JSONArray channels = new JSONArray();
         for (int mhz : new int[]{2412, 2427, 2437})

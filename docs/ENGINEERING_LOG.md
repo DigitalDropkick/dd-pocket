@@ -1,5 +1,16 @@
 # Engineering log
 
+## December 20 · field.pocket-sweep · final child coverage
+
+The parent can clear before the writer sets a final partial or insufficient
+state. A completed file could therefore look fully measured. At archive time
+read only the owned recording receipts, write counters and existence of GPS
+fixes. Include missing requested sources, interrupted windows, zero fresh
+samples and inconsistent writer counts in limitations. Replaying historical
+ownership links showed cache-only windows and writer failures. Preserve each
+row and allow an ordinary measured stop. Regression cases use synthetic counts
+in SweepRecoveryTest. No new permission, schema or raw GPS fields.
+
 ## December 20 · field.pocket-sweep · original publication and recovery
 
 In a powered code 61 screen-off run the backend published all three one-minute

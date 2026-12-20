@@ -300,6 +300,61 @@ final class SweepSessions {
     }
   }
 
+  // The service can release its parent before the writer's final transaction commits.
+  // Report the persisted child outcomes, including cache-only windows and failed writes.
+  static String fieldProblem(String state, long measured, long received, long inserted,
+      long duplicates, long failed) {
+    if (!Arrays.asList("complete", "stopped", "insufficient").contains(state))
+      return "recording " + state;
+    if (failed > 0) return "writer failures";
+    if (received < 0) return measured == 0 ? "no fresh measurements" : "writer receipt missing";
+    if (inserted < 0 || duplicates < 0 || failed < 0 || measured < 0 || inserted < measured
+        || received != inserted + duplicates + failed) return "writer counts disagree";
+    return "insufficient".equals(state) || measured == 0 ? "no fresh measurements" : "";
+  }
+
+  private static void childLimitations(SQLiteDatabase db, String prefix, JSONObject meta,
+      JSONArray gaps) throws JSONException {
+    Set<String> missing = new LinkedHashSet<>(Arrays.asList(RfEvidence.BLE, RfEvidence.WIFI));
+    if (meta.optBoolean("classic_requested")) missing.add(PhoneBluetooth.CLASSIC);
+    if (meta.optBoolean("gps_requested")) missing.add("USB / GPS");
+    Map<String, Integer> problems = new LinkedHashMap<>();
+    String sql = "SELECT o.row,f.sources,f.state,f.ended,f.measured,w.received,w.inserted,"
+        + "w.duplicates,w.failed,r.body,r.ended,EXISTS(SELECT 1 FROM session_event e"
+        + " WHERE e.sid=r.id AND e.kind='fix') FROM receipt o"
+        + " LEFT JOIN field_run f ON f.id=substr(o.name,length(?1)+1)"
+        + " LEFT JOIN write_health w ON w.sid=f.id"
+        + " LEFT JOIN receiver_run r ON r.id=substr(o.name,length(?1)+1)"
+        + " WHERE o.name GLOB ?2";
+    try (Cursor c = db.rawQuery(sql, new String[] {prefix, prefix + "*"})) {
+      while (c.moveToNext()) {
+        String source = new JSONObject(c.getString(0)).optString("source");
+        if (RfEvidence.NATIVE.equals(source)) continue;
+        missing.remove(source);
+        String problem;
+        if ("USB / GPS".equals(source)) {
+          if (c.isNull(9) || c.isNull(10)) problem = "final receiver receipt missing";
+          else {
+            JSONObject body = new JSONObject(c.getString(9));
+            String state = body.optString("state", "unknown");
+            problem = Arrays.asList("complete", "stopped").contains(state) ? "" : "receiver " + state;
+            if (body.optInt("gps") == 1 && c.getInt(11) == 0)
+              problems.merge("Receiver GPS · no saved fixes", 1, Integer::sum);
+          }
+        } else if (!source.equals(c.getString(1)) || c.isNull(2) || c.isNull(3)) {
+          problem = "final recording receipt missing";
+        } else {
+          problem = fieldProblem(c.getString(2), c.getLong(4), c.isNull(5) ? -1 : c.getLong(5),
+              c.getLong(6), c.getLong(7), c.getLong(8));
+        }
+        if (!problem.isEmpty()) problems.merge(source + " · " + problem, 1, Integer::sum);
+      }
+    }
+    for (String source : missing) gaps.put(source + " · no owned session");
+    for (Map.Entry<String, Integer> entry : problems.entrySet())
+      gaps.put(entry.getKey() + (entry.getValue() == 1 ? "" : " (" + entry.getValue() + " windows)"));
+  }
+
   private static String watermark(SQLiteDatabase db, String prefix) {
     String sql =
         "SELECT (SELECT count(*) FROM receipt WHERE name GLOB ?1||'*'),"
@@ -389,7 +444,7 @@ final class SweepSessions {
         gaps.put(sid + " native journal unavailable: " + ex.getMessage());
       }
     }
-    if (openChildren(db, prefix)) gaps.put("A writer had no final receipt at export time");
+    childLimitations(db, prefix, m, gaps);
     if (m.optBoolean("root_requested") && natives.isEmpty()) gaps.put("No native session started");
     if (m.optString("outcome").contains("partial")) gaps.put(m.optString("outcome"));
     if (!m.optString("usb_status").isEmpty()) gaps.put(m.optString("usb_status"));
