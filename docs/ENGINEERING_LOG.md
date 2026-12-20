@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 20 · field.pocket-sweep rollover proof
+
+The displayed cycle advances with elapsed time. A synthetic run can cross the time boundary with no new child. The parent can seal before an asynchronous child reports insufficient samples or failed writes. To reproduce, keep a valid outer manifest and remove the second pair of sessions, change its measurements to cached results or inject a writer failure.
+
+The offline report now checks ownership, Android child timing, terminal capture receipts, writer counts and measurements independently. It separates callback screen state from measurement time, reports receiver outcomes, and distinguishes a native group spanning a boundary from one that started after rollover. The [acceptance procedure](validation/pocket-sweep.md) explains the stricter opt-in test, its clock assumptions and recovery. Earlier bundles remain readable. No capture settings or synchronization state change during replay.
+
 ## December 20 · field.pocket-sweep original integrity
 
 A valid outer checksum protected the bytes of each attachment but did not prove publication, recovery or agreement with the journal. A same-name file survives a refused publication. A synthetic failed receipt plus that valid ZIP reproduced the misleading result. A parent save alone cannot establish an intact native run.

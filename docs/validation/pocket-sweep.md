@@ -95,3 +95,20 @@ python3 -B tools/pocket_sync/sweep_audit.py "$SWEEP" --sha256 "$DIGEST" --requir
 Strict mode returns a failure when the group list is empty or any group lacks proof. Keep an interrupted or older recording intact. Drop the strict flag to inspect the partial evidence, preserve any separately recovered originals as a supplement and use a new recording to verify automatic publication. An outer hash cannot authenticate its own source. Verify the independent digest and compare the individual Termux copies first.
 
 The default report exposes aggregate results. To retain the nested ZIP and PCAP digests, add `--native-private "$NEW_FILE"` and use a new path in a private directory. It writes an owner-only JSONL file. Use a separate invocation for `--private` interpretations. There is no import or acknowledgement. Keep temporary storage private and allow space for the largest group plus a temporary SQLite index. The verifier accepts up to 4 GiB per native group, 64 GiB total, 128 members per attachment and 256 KiB per parsed native metadata file. If a limit or a structural check fails, keep the original and inspect a separate working copy.
+
+## Prove a screen-off repeat
+
+For a supervised powered run, choose **Sweep → Settings**, turn off Classic, enable **Repeat until stopped** and select the recording cycle. Save, then start through Sweep. For a custom native plan, check the effective length on the confirmation screen. The initial Pocket recording controls have their own duration. Verify the phone is cool and the independent recovery connection is working before a remotely led run.
+
+Switch the screen off after start. Allow fresh readings in the second cycle. For a mixed run, allow an entire new group to start and finish after the boundary. Stop and save during managed recovery. The Android child recorders roll over under a single owner. Each native group publishes its own original ZIP. The combined Survey ZIP is sealed after Stop and save. Keep independent copies of the digests.
+
+```sh
+python3 -B tools/pocket_sync/sweep_audit.py "$SWEEP" --sha256 "$DIGEST" \
+    --require-repeat 20 --require-native
+```
+
+Choose 20, 40 or 60 to match both the requested and effective cycle. Omit the native flag for an Android-only check. With both flags, a successful result also requires an independently verified native group whose first measured dwell began in cycle two. A group already in progress as the Android cycle changed cannot meet that requirement alone.
+
+The `recording` section describes relative timing, writer health, fresh and cached counts, received seconds, gaps including both edges, and receipt outcomes. The repeat test requires a completed first pair and distinct BLE and managed Wi-Fi children starting near rollover. Each pair needs fresh measured observations in its own interval, including explicit non-interactive BLE callbacks. Four seconds of wall-time tolerance on starts and first closure match the service polling interval. A changed wall clock, missing writer or completion receipt, failed writes, unconfirmed legacy metadata and cached-only delivery can block verification. Recheck saved child rows and power logs before repeating. Preserve partial data.
+
+A pass establishes the first rollover. It cannot prove continuous screen state, uninterrupted listening, the number of broadcasts missed over the air, thermal stability or a GPS fix. Review gaps, field limitations, receiver outcomes and independent power samples separately. The archive and local history remain unchanged.

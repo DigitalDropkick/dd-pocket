@@ -1,0 +1,278 @@
+"""Reconcile saved Android children independently of Sweep's elapsed-time display."""
+
+from collections import Counter, defaultdict
+from itertools import pairwise
+
+import radio_id
+
+BLE = radio_id.BLE
+WIFI = "Android Wi-Fi"
+CLASSIC = "Bluetooth Classic"
+MEASURED = {BLE: "advertisement", WIFI: "platform_update", CLASSIC: "classic_response"}
+# FieldCaptureService schedules the next check within four seconds. This bounds
+# how far from a nominal boundary we will attest a rollover from wall times.
+TICK_MS = 4000
+GOOD = ("complete", "stopped")
+
+
+def count(value):
+    return type(value) is int and 0 <= value < 2**53
+
+
+def value(obj, key):
+    return obj[key] if count(obj.get(key)) else None
+
+
+class Recording:
+    """Summarize counts and relative timing only, never session IDs, names or coordinates."""
+
+    def __init__(self, meta, owners):
+        self.meta = meta
+        self.owners = owners
+        self.fields, self.writers, self.receivers, self.summaries = {}, {}, {}, {}
+        self.rows = Counter()
+        self.samples = defaultdict(list)
+        self.cache = Counter()
+        self.issues = Counter()
+        self.classic = False
+
+    def row(self, member, sid, row, quality=None):
+        if member in ("field-runs.jsonl", "writer-health.jsonl", "receiver-runs.jsonl"):
+            table = {
+                "field-runs.jsonl": self.fields,
+                "writer-health.jsonl": self.writers,
+                "receiver-runs.jsonl": self.receivers,
+            }[member]
+            if sid in table:
+                self.issues["duplicate_child_record"] += 1
+            if row.get("sid" if table is self.writers else "id") != sid:
+                self.issues["child_reference_mismatch"] += 1
+            table[sid] = row
+            return
+
+        raw = row["row"]
+        if member == "receiver-events.jsonl":
+            if row["kind"] == "receipt" and raw.get("state") == "capture_summary":
+                if sid in self.summaries:
+                    self.issues["duplicate_summary"] += 1
+                self.summaries[sid] = (row["t"], raw, quality)
+            return
+
+        src = row["src"]
+        self.rows[sid] += 1
+        if src == CLASSIC:
+            self.classic = True
+        if src not in MEASURED:
+            return  # Local Bluetooth state contributes to writer counts only.
+        if self.owners[sid] != src:
+            self.issues["source_mismatch"] += 1
+        if src == WIFI and raw.get("class") == "platform_cache":
+            self.cache[sid] += 1
+            return
+        if raw.get("class") != MEASURED[src]:
+            self.issues["unexpected_measurement_type"] += 1
+            return
+        # An older foreground collector wrote false unconditionally. An absent
+        # callback basis must never support a screen-state assertion.
+        off = raw.get("screen_off")
+        cb = value(raw, "callback_ms")
+        if (
+            src != BLE
+            or raw.get("screen_state_basis") != "callback"
+            or type(off) is not bool
+            or cb is None
+            or cb < row["t"] - 1
+        ):
+            off = None
+        self.samples[sid].append((row["t"], off, cb))
+
+    def _reconcile(self, sid, source, run, issues):
+        writer = self.writers.get(sid, {})
+        if (
+            not all(count(writer.get(k)) for k in ("received", "failed", "inserted", "duplicates"))
+            or writer["failed"]
+            or writer["received"] != writer["inserted"] + writer["duplicates"]
+            or self.rows[sid] != writer["inserted"]
+        ):
+            issues.add("writer_unconfirmed")
+        at, receipt, quality = self.summaries.get(sid, (None, {}, None))
+        capture = receipt.get("capture")
+        if not isinstance(capture, dict):
+            capture = {}
+        n = len(self.samples[sid])
+        if not count(run.get("measured")) or run["measured"] != n:
+            issues.add("measurement_count_mismatch")
+        if (
+            capture.get("session") != sid
+            or capture.get("source") != source
+            or receipt.get("receipt_id") != "capture_summary-" + sid
+            or at != receipt.get("at")
+            or at != run.get("ended")
+            or capture.get("started_ms") != run.get("started")
+            or capture.get("state") != run.get("state")
+            or capture.get("listener_registered") is not False
+            or capture.get("interrupted") is not False
+            or value(capture, "version") != 1
+            or value(capture, "failed") != 0
+            or not value(capture, "active_ms")
+            or value(capture, "accepted") != n
+            or value(capture, "inserted") != n
+            or value(capture, "cached") != self.cache[sid]
+            or source == BLE
+            and quality not in ("paired_overlaps_reported", "overlap_check_clear")
+        ):
+            issues.add("capture_unconfirmed")
+        return capture
+
+    def _child(self, sid, source, epoch):
+        run = self.fields.get(sid, {})
+        issues = set()
+        if run.get("sources") != source or self.owners.get(sid) != source:
+            issues.add("owner_unconfirmed")
+        started, ended = value(run, "started"), value(run, "ended")
+        state = run.get("state")
+        if state not in GOOD:
+            issues.add("child_not_complete_or_stopped")
+        capture = self._reconcile(sid, source, run, issues)
+        valid = bool(started and ended and started < ended)
+        if not valid:
+            issues.add("timing_unconfirmed")
+        fresh = sorted(
+            (r for r in self.samples[sid] if valid and started <= r[0] < ended), key=lambda r: r[0]
+        )
+        if not fresh:
+            issues.add("no_fresh_measurements")
+        result = {
+            "source": source,
+            "state": state
+            if state in (*GOOD, "partial", "insufficient", "interrupted", "failed")
+            else "unknown",
+            "start_offset_ms": started - epoch if started and epoch else None,
+            "elapsed_ms": ended - started if valid else None,
+            "measured": len(self.samples[sid]),
+            "in_session": len(fresh),
+            "cached": self.cache[sid],
+            "registered_ms": value(capture, "active_ms"),
+            "writer_failures": value(self.writers.get(sid, {}), "failed"),
+            "issues": sorted(issues),
+        }
+        if fresh:
+            times = [started, *(t for t, _, _ in fresh), ended]
+            result.update(
+                occupied_seconds=len({(t - started) // 1000 for t, _, _ in fresh}),
+                largest_gap_ms=max(y - x for x, y in pairwise(times)),
+            )
+        if source == BLE:
+            states = Counter(
+                off if cb is not None and started <= cb <= ended else None for _, off, cb in fresh
+            )
+            result.update(
+                off_callbacks=states[True],
+                interactive_callbacks=states[False],
+                unknown_screen_callbacks=states[None],
+                reported_scan_gaps=value(capture, "ble_scan_gaps"),
+                paired_deliveries=value(capture, "ble_overlap_callbacks"),
+                balanced_requests=value(capture, "ble_balanced_requests"),
+                low_power_requests=value(capture, "ble_low_power_requests"),
+            )
+        self.issues.update(issues)
+        return result
+
+    def report(self, native_receipts):
+        epoch = value(self.meta, "started")
+        minutes = value(self.meta, "cycle_minutes")
+        requested = value(self.meta, "requested_repeat_minutes")
+        ended = value(self.meta, "ended")
+        period = (minutes or 0) * 60000
+        children = []
+        candidates = defaultdict(list)
+        for sid, owner in self.owners.items():
+            source = self.fields.get(sid, {}).get("sources", owner)
+            if source not in MEASURED:
+                if (
+                    owner in MEASURED
+                    or sid in self.fields
+                    or sid in self.writers
+                    or sid in self.summaries
+                ):
+                    self.issues["unknown_field_child"] += 1
+                continue
+            child = self._child(sid, source, epoch)
+            children.append(child)
+            candidates[source].append((child["start_offset_ms"] or 0, sid, child))
+        if not children:
+            self.issues["no_android_children"] += 1
+        receivers = Counter()
+        for sid, owner in self.owners.items():
+            if owner == "USB / GPS" or sid in self.receivers:
+                run = self.receivers.get(sid, {})
+                body = run.get("body") or {}
+                state = body.get("state") if isinstance(body, dict) else None
+                if (
+                    not isinstance(body, dict)
+                    or owner != "USB / GPS"
+                    or not run.get("ended")
+                    or body.get("id") != sid
+                    or body.get("round_owner") != self.meta["run"]
+                ):
+                    state = "unknown"
+                receivers[
+                    state if state in (*GOOD, "partial", "interrupted", "failed") else "unknown"
+                ] += 1
+        result = {
+            "requested_minutes": requested,
+            "effective_minutes": minutes,
+            "android_children": sorted(
+                children, key=lambda child: (child["start_offset_ms"] or 0, child["source"])
+            ),
+            "receiver_outcomes": receivers,
+            "issues": self.issues,
+            "classic_disabled": self.meta.get("classic_requested") is False
+            and not self.classic
+            and not candidates[CLASSIC],
+            "repeat_verified": False,
+            "native_groups_started_in_second_cycle": 0,
+        }
+        if (
+            not epoch
+            or not ended
+            or not period
+            or requested not in (20, 40, 60)
+            or minutes < requested
+            or ended <= epoch + period
+        ):
+            return result
+
+        boundary = epoch + period
+        second_end = min(ended, boundary + period)
+        for receipts in native_receipts.values():
+            plan = receipts.get("sweep-native", {}).get("channel_plan", [])
+            starts = [value(channel, "started_ms") for channel in plan]
+            if starts and all(starts) and boundary <= min(starts) < second_end:
+                result["native_groups_started_in_second_cycle"] += 1
+
+        if self.issues or not result["classic_disabled"]:
+            return result
+        for source in (BLE, WIFI):
+            ordered = sorted(candidates[source])
+            if len(ordered) < 2:
+                return result
+            (initial, first, before), (offset, second, _) = ordered[:2]
+            if (
+                abs(initial) > TICK_MS
+                or abs(offset - period) > TICK_MS
+                or before["state"] != "complete"
+                or abs(self.fields[first]["ended"] - boundary) > TICK_MS
+                or self.fields[first]["ended"] > self.fields[second]["started"]
+            ):
+                return result
+            for sid, lo, hi in ((first, epoch, boundary), (second, boundary, second_end)):
+                lower = max(self.fields[sid]["started"], lo)
+                upper = min(self.fields[sid]["ended"], hi)
+                if not any(
+                    lower <= t < upper and (source != BLE or (off is True and lower <= cb <= upper))
+                    for t, off, cb in self.samples[sid]
+                ):
+                    return result
+        result["repeat_verified"] = True
+        return result

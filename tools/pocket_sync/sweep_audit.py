@@ -21,6 +21,7 @@ from pathlib import Path
 import history_store
 import radio_id
 import sweep_native
+import sweep_repeat
 from reanalyze import ble_delivery, bounded_lines, digest, receiver, verify_members
 
 TABLES = {
@@ -173,6 +174,7 @@ def audit(path, history=None, private=None, expected=None, *, native_private=Non
         meta, checks, sessions, native = header(z)
         index = stack.enter_context(closing(sqlite3.connect("")))
         evidence = sweep_native.NativeAudit(sessions, index)
+        recording = sweep_repeat.Recording(meta, sessions)
         for receipt in lines(z, "native-receipts.jsonl"):
             evidence.receipt(receipt)
         out = (
@@ -192,6 +194,7 @@ def audit(path, history=None, private=None, expected=None, *, native_private=Non
                 if sid not in sessions:
                     raise ValueError("Unowned session")
                 if member not in ("observations.jsonl", "receiver-events.jsonl"):
+                    recording.row(member, sid, r)
                     continue
                 key, signature, item = reading(r, member == "observations.jsonl")
                 if key in seen:
@@ -206,6 +209,7 @@ def audit(path, history=None, private=None, expected=None, *, native_private=Non
                 if src == sweep_native.SOURCE:
                     evidence.observation(sid, raw)
                 quality = ble_delivery(item, raw)
+                recording.row(member, sid, r, quality)
                 if quality:
                     receipts[quality] += 1
                 if not radio_id.eligible(src, raw.get("class") or item["event_type"]):
@@ -237,6 +241,7 @@ def audit(path, history=None, private=None, expected=None, *, native_private=Non
             "native_evidence": evidence.verify(
                 z, checks, archive_sha, out if native_private else None
             ),
+            "recording": recording.report(evidence.receipts),
             "limitations": len(meta["limitations"]),
             "rows_by_source": counts,
             "levels": levels,
@@ -267,6 +272,10 @@ if __name__ == "__main__":
         "--require-native", action="store_true",
         help="Require at least one native session and complete proof for every group",
     )
+    cli.add_argument(
+        "--require-repeat", metavar="MINUTES", type=int, choices=(20, 40, 60),
+        help="Require a verified Classic-off repeat with fresh managed Wi-Fi and screen-off BLE in both cycles",
+    )
     args = cli.parse_args()
     try:
         result = audit(
@@ -294,3 +303,12 @@ if __name__ == "__main__":
         not native["sessions"] or native["verified_complete"] != native["sessions"]
     ):
         cli.exit(1, "Complete native evidence unavailable for one or more groups.\n")
+
+    if args.require_repeat:
+        proof = result["recording"]
+        if (proof["requested_minutes"] != args.require_repeat
+                or proof["effective_minutes"] != args.require_repeat
+                or not proof["repeat_verified"]):
+            cli.exit(1, "Requested screen-off Android repeat could not be established.\n")
+        if args.require_native and not proof["native_groups_started_in_second_cycle"]:
+            cli.exit(1, "No new verified native group began during the second cycle.\n")
