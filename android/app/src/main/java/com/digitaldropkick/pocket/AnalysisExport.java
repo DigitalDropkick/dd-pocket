@@ -243,7 +243,10 @@ final class AnalysisExport {
           identities.observe(c.getString(8), raw.optString("addr"), c.getLong(3), raw);
       if (!ref.isEmpty()) r.put("identity_ref", ref);
     }
-    if (!obs) r.put("event_type", safeKind(c.getString(6)));
+    if (!obs) {
+      String event = c.getString(6);
+      r.put("event_type", (opts & ORIGINALS) != 0 ? event : safeKind(event));
+    }
     String provenance =
         obs
             ? fields.optString("src")

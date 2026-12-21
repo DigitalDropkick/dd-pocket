@@ -73,8 +73,8 @@ final class RunEvidence {
         try (Cursor rows =
                 db.rawQuery(
                         "SELECT id,started,sources FROM field_run WHERE state!='collecting' AND"
-                            + " ended IS NOT NULL UNION ALL SELECT id,started,'USB / GPS' FROM"
-                            + " receiver_run WHERE ended IS NOT NULL",
+                                + " ended IS NOT NULL UNION ALL SELECT id,started,'USB / GPS' FROM"
+                                + " receiver_run WHERE ended IS NOT NULL",
                         null)) {
             while (rows.moveToNext()) {
                 String source = rows.getString(2);
@@ -90,7 +90,7 @@ final class RunEvidence {
         try (Cursor rows =
                 db.rawQuery(
                         "SELECT name,row FROM receipt WHERE name GLOB 'beacon-complete/*' OR name"
-                            + " GLOB 'archive-index/*'",
+                                + " GLOB 'archive-index/*'",
                         null)) {
             while (rows.moveToNext()) {
                 String key = rows.getString(0), sid = key.substring(key.indexOf('/') + 1);
@@ -148,7 +148,7 @@ final class RunEvidence {
             try (Cursor c =
                     db.rawQuery(
                             "SELECT substr(name,length(?1)+1),row FROM receipt WHERE name GLOB"
-                                + " ?1||'*' ORDER BY name",
+                                    + " ?1||'*' ORDER BY name",
                             new String[] {SweepSessions.prefix(sweep)})) {
                 while (c.moveToNext())
                     child(db, c.getString(0), new JSONObject(c.getString(1)).getString("source"));
@@ -188,7 +188,7 @@ final class RunEvidence {
                                 ? " AND 0"
                                 : " AND o.src=" + DatabaseUtils.sqlEscapeString(source);
         return "SELECT a.seq FROM observation o LEFT JOIN analysis_stream a ON a.kind='observation'"
-                   + " AND a.src=o.src AND a.k=o.k WHERE o.sid IN "
+                + " AND a.src=o.src AND a.k=o.k WHERE o.sid IN "
                 + sids
                 + obs
                 + " UNION ALL SELECT a.seq FROM session_event e LEFT JOIN analysis_stream a ON"
@@ -261,7 +261,7 @@ final class RunEvidence {
                         out.original(c, install, PRIVATE, null);
                         if ("observation".equals(c.getString(1)))
                             recordState(totals, new JSONObject(c.getString(4)), c.getString(8));
-                        else bump(totals, "event_" + AnalysisExport.safeKind(c.getString(6)));
+                        else bump(totals, "event_" + c.getString(6));
                         count++;
                         batch--;
                     }
@@ -467,7 +467,7 @@ final class RunEvidence {
                             != counts.optLong("observations") + counts.optLong("receiver_events"))
                 gaps.put(
                         "Current retained journal count differs from the sealed export. Preserve"
-                            + " both.");
+                                + " both.");
         }
         if (expected == 0) gaps.put("No retained journal entries for this selection");
         JSONObject manifest =
@@ -489,7 +489,7 @@ final class RunEvidence {
                         .put(
                                 "synchronization",
                                 "Private subset. Original cursors may be sparse. No"
-                                    + " acknowledgement.")
+                                        + " acknowledgement.")
                         .put("journal_time_unit", "Unix milliseconds")
                         .put("rssi_unit", "dBm")
                         .put("position_role", "receiver")
@@ -530,6 +530,57 @@ final class RunEvidence {
         return manifest;
     }
 
+    // Check the original stream in the finished outer file. A valid checksum for a ZIP
+    // alone does not establish the session that supplied it or validate its PCAPs.
+    static void verifyNative(InputStream source, String sid) throws Exception {
+        final int maxMetadata = 256 * 1024;
+        long remaining = 4096L * 1024 * 1024;
+        Map<String, String> actual = new HashMap<>(), expected = new HashMap<>();
+        Set<String> names = new HashSet<>();
+        byte[] buffer = new byte[32768];
+        try (ZipInputStream z = new ZipInputStream(new BufferedInputStream(source))) {
+            ZipEntry item;
+            while ((item = z.getNextEntry()) != null) {
+                String name = item.getName();
+                if (names.size() >= 128
+                        || !names.add(name)
+                        || !name.matches(
+                                "SHA256SUMS|session\\.json|collector\\.log|coverage\\.csv|inventory\\.(csv|json)|"
+                                    + "recovery\\.json|[0-9]{4}\\.(log|tune\\.txt|dwell\\.json|beacons\\.pcap)"))
+                    throw new IOException("Unexpected native member");
+                boolean meta = name.equals("session.json") || name.equals("SHA256SUMS");
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                ByteArrayOutputStream note = new ByteArrayOutputStream();
+                int n;
+                while ((n = z.read(buffer)) != -1) {
+                    remaining -= n;
+                    if (remaining < 0 || (meta && note.size() + n > maxMetadata))
+                        throw new IOException("Excessive native member");
+                    md.update(buffer, 0, n);
+                    if (meta) note.write(buffer, 0, n);
+                }
+                if (name.equals("SHA256SUMS")) {
+                    try (BufferedReader lines =
+                            new BufferedReader(new StringReader(note.toString("UTF-8")))) {
+                        String line;
+                        while ((line = lines.readLine()) != null) {
+                            if (!line.matches("[a-f0-9]{64}  .+")
+                                    || expected.put(line.substring(66), line.substring(0, 64))
+                                            != null)
+                                throw new IOException("Invalid native checksums");
+                        }
+                    }
+                } else {
+                    actual.put(name, SurveyExports.hex(md.digest()));
+                    if (meta && !sid.equals(new JSONObject(note.toString("UTF-8")).optString("id")))
+                        throw new IOException("Native session mismatch");
+                }
+            }
+        }
+        if (!actual.containsKey("session.json") || !expected.equals(actual))
+            throw new IOException("Native verification failed");
+    }
+
     static void verify(File file) throws Exception {
         try (ZipFile z = new ZipFile(file);
                 BufferedReader lines =
@@ -549,6 +600,11 @@ final class RunEvidence {
                         || !line.substring(0, 64)
                                 .equals(SurveyExports.digest(z.getInputStream(item))))
                     throw new IOException("Archive verification failed");
+                if (member.startsWith("native/")) {
+                    if (!member.matches("native/[0-9a-f]{32}\\.zip"))
+                        throw new IOException("Invalid native name");
+                    verifyNative(z.getInputStream(item), member.substring(7, 39));
+                }
             }
             if (checked.size() + 1 != z.size()
                     || !checked.contains("records.jsonl")

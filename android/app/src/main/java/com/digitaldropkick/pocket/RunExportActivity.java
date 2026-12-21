@@ -34,7 +34,7 @@ public final class RunExportActivity extends Activity {
         ui.info(
                 ui.body,
                 "Keep original bytes and measurements for future decoders. Only closed runs with a"
-                    + " recorded session ID can be selected.");
+                        + " recorded session ID can be selected.");
         LinearLayout selector = RegistryForms.form(this);
         ui.body.addView(selector);
         choices = RegistryForms.form(this);
@@ -110,14 +110,19 @@ public final class RunExportActivity extends Activity {
                                     if (token == generation)
                                         status.setText(
                                                 "No verified session membership. Use the original"
-                                                    + " ZIP or Complete analysis.");
+                                                        + " ZIP or Complete analysis.");
                                 });
                     }
                 });
     }
 
     private void show(RunEvidence item) {
-        ui.info(choices, item.title() + "\n" + item.children.size() + " linked sessions");
+        ui.info(
+                choices,
+                item.title()
+                        + "\n"
+                        + item.children.size()
+                        + (item.children.size() == 1 ? " linked session" : " linked sessions"));
         ui.section(choices, "Source");
         List<String> names = new ArrayList<>();
         names.add(RunEvidence.ALL);
@@ -126,8 +131,8 @@ public final class RunExportActivity extends Activity {
         ui.info(
                 choices,
                 "Includes the selected source and shared recording receipts. A LoRa packet can"
-                    + " include a paired receiver fix. Cursors and the original archives stay"
-                    + " unchanged.");
+                        + " include a paired receiver fix. Cursors and the original archives stay"
+                        + " unchanged.");
         CheckBox privateRows = new CheckBox(this);
         privateRows.setText(
                 "Include private originals · names, addresses, payloads and any receiver location");
