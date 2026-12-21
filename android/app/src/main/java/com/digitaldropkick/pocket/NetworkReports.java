@@ -19,6 +19,20 @@ import java.util.Set;
 /** Comparison of explicitly imported client lists and scoped survey summaries. */
 final class NetworkReports {
     static final String AP = "dd-pocket-ap-clients-v1";
+
+    static JSONObject verified(java.nio.file.Path path) throws Exception {
+        String file = path.getFileName().toString();
+        if (!java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || !file.matches("[a-f0-9]{64}\\.json")
+                || java.nio.file.Files.size(path) > 1024 * 1024)
+            throw new JSONException("Choose an original local report up to 1 MiB.");
+        byte[] bytes = java.nio.file.Files.readAllBytes(path);
+        String digest = SurveyExports.hex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        if (!file.equals(digest + ".json"))
+            throw new JSONException("Saved report checksum changed. Review the original.");
+        return new JSONObject(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+    }
     static final String WIFI = "private-home-review-v1";
 
     static boolean numericIp(String s) {

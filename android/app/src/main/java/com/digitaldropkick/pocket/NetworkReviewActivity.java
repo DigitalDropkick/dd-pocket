@@ -77,18 +77,18 @@ public final class NetworkReviewActivity extends Activity {
         return paths;
     }
 
-    private JSONObject read(Path p) throws Exception {
-        try (InputStream in = Files.newInputStream(p)) {
-            return DashboardActivity.readObject(in);
-        }
-    }
-
     private JSONObject previous(JSONObject current) throws Exception {
         Instant at = NetworkReports.captured(current), best = null;
         JSONObject choice = null;
         boolean tie = false;
         for (Path p : files()) {
-            JSONObject d = read(p);
+            JSONObject d;
+            try {
+                d = NetworkReports.verified(p);
+            } catch (Exception invalid) {
+                // A damaged list could be the closest comparison. Never silently skip it.
+                return null;
+            }
             if (!NetworkReports.sameScope(current, d) || !d.optBoolean("complete")) continue;
             Instant when = NetworkReports.captured(d);
             if (!when.isBefore(at)) continue;
@@ -148,21 +148,14 @@ public final class NetworkReviewActivity extends Activity {
                         for (Path path : files()) {
                             JSONObject d;
                             try {
-                                if(specific) {
-                                    if(!Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                                            || Files.size(path)>1024*1024)throw new java.io.IOException();
-                                    byte[] bytes=Files.readAllBytes(path);
-                                    if(!path.getFileName().toString().equals(SurveyExports.hex(
-                                            java.security.MessageDigest.getInstance("SHA-256").digest(bytes))+".json"))
-                                        throw new java.io.IOException();
-                                    d=new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                                d = NetworkReports.verified(path);
+                                if (specific) {
                                     String line=NetworkReports.associatedSummary(d,radio,
                                             getIntent().getStringExtra("band"),System.currentTimeMillis());
                                     if(line.isEmpty())continue;
                                     paths.add(path);titles.add(line);
                                     continue;
                                 }
-                                d=read(path);
                             }catch(Exception bad){omitted++;continue;}
                             paths.add(path);
                             titles.add(
@@ -201,7 +194,8 @@ public final class NetworkReviewActivity extends Activity {
         worker.execute(
                 () -> {
                     try {
-                        ReportModel result = model(read(path));
+                        JSONObject original = NetworkReports.verified(path);
+                        ReportModel result = model(original);
                         display(
                                 ticket,
                                 () -> {
@@ -216,7 +210,7 @@ public final class NetworkReviewActivity extends Activity {
                     } catch (Exception err) {
                         display(
                                 ticket,
-                                () -> caption.setText("This saved record could not be compared."));
+                                () -> caption.setText("This record could not be verified or compared. Check the original report."));
                     }
                 });
     }
@@ -231,7 +225,9 @@ public final class NetworkReviewActivity extends Activity {
             hash.append(String.format(Locale.ROOT, "%02x", b & 255));
         Files.createDirectories(folder);
         Path path = folder.resolve(hash + ".json");
-        if (!Files.exists(path)) BleArchive.writeAtomic(path, bytes);
+        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            BleArchive.writeAtomic(path, bytes);
+        NetworkReports.verified(path);
         return path;
     }
 

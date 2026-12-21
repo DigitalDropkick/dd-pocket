@@ -3,7 +3,6 @@ package com.digitaldropkick.pocket;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import java.nio.file.*;
-import java.security.MessageDigest;
 import java.util.*;
 import org.json.*;
 
@@ -130,14 +129,9 @@ final class CameraBook {
     }
 
     static JSONObject fromFile(JSONObject profile, JSONObject link, Path path, long now) throws Exception {
-        if (!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)
-                || !path.getFileName().toString().matches("[a-f0-9]{64}\\.json")
-                || Files.size(path) > 1024*1024) return null;
-        byte[] bytes = Files.readAllBytes(path);
-        String digest = SurveyExports.hex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        if (!path.getFileName().toString().equals(digest+".json"))
-            throw new JSONException("Saved AP list checksum changed. Review the original.");
-        return snapshot(profile,link,new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8)),digest,now);
+        if (!path.getFileName().toString().matches("[a-f0-9]{64}\\.json")) return null;
+        return snapshot(profile,link,NetworkReports.verified(path),
+                path.getFileName().toString().substring(0,64),now);
     }
 
     static String summary(JSONObject s, long now) {

@@ -10,6 +10,29 @@ import org.junit.Test;
 public class NetworkEvidenceTest {
     private static final String MAC = "02:00:00:AB:00:01", OTHER = "02:00:00:AB:00:02";
 
+    @Test public void verifyTheBytesOnEveryOpen() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("ap-evidence");
+        byte[] sample = "{\"ok\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String digest = SurveyExports.hex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(sample));
+        java.nio.file.Path file = dir.resolve(digest + ".json");
+        java.nio.file.Path other = dir.resolve("other.json");
+        try {
+            java.nio.file.Files.write(file, sample);
+            assertTrue(NetworkReports.verified(file).getBoolean("ok"));
+            java.nio.file.Files.write(file, "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThrows(JSONException.class, () -> NetworkReports.verified(file));
+            java.nio.file.Files.move(file, other);
+            java.nio.file.Files.write(other, sample);
+            java.nio.file.Files.createSymbolicLink(file, other);
+            assertThrows(JSONException.class, () -> NetworkReports.verified(file));
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(other);
+            java.nio.file.Files.deleteIfExists(dir);
+        }
+    }
+
     static JSONObject portable() throws Exception {
         JSONObject nic =
                 new JSONObject()
