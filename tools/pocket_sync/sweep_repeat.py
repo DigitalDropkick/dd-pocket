@@ -41,6 +41,7 @@ def timed_stop(meta):
     reasons = {
         "Completed and saved · timed stop": "timed stop",
         "Stopped and saved · Battery reached the 39°C limit": "battery temperature",
+        "Stopped and saved · Battery reached the supervised 40°C limit": "supervised battery temperature",
         "Stopped and saved · External power lost": "external power",
         "Stopped and saved · Android thermal warning": "thermal warning",
         "Stopped and saved · Battery health warning": "battery health warning",
@@ -60,11 +61,20 @@ def timed_stop(meta):
                 and duration <= min(planned, 3_600_000))):
         return {"state": "unverified"}
     check = {}
+    if "supervised_limit_deci_c" in meta:
+        if not duration or value(meta,"supervised_limit_deci_c") != 400:
+            return {"state":"unverified"}
+        check["supervised_limit_deci_c"] = 400
     if "guard_battery_deci_c" in meta or "guard_elapsed_ms" in meta:
         t, when = meta.get("guard_battery_deci_c"), value(meta, "guard_elapsed_ms")
         if type(t) is not int or when is None or when > actual:
             return {"state": "unverified"}
-        check = {"guard_battery_deci_c": t, "guard_elapsed_ms": when}
+        check.update(guard_battery_deci_c=t, guard_elapsed_ms=when)
+    if reason == "supervised battery temperature" and (
+        "supervised_limit_deci_c" not in check or check.get("guard_battery_deci_c",0)<400
+        or check.get("guard_elapsed_ms",duration)>=duration
+    ):
+        return {"state":"unverified"}
     return {
         **check,
         **({"thermal_policy": policy, "supervised_ms": duration} if "thermal_policy" in meta else {}),

@@ -556,7 +556,7 @@ public final class SweepAction extends Activity {
     Runnable supervise = () -> new AlertDialog.Builder(this)
         .setTitle("Supervise the first cycle?")
         .setMessage("Stay with the phone. Only for this run’s first "+supervisedMinutes
-            +" minutes or until the earlier timed stop, Pocket accepts temperatures above 39°C. "
+            +" minutes or until the earlier timed stop, the Pocket stop changes from 39°C to 40°C. "
             +"Stop and save if the phone gets hot. Android thermal warnings, battery health, missing readings, "
             +"loss of power and all Wi-Fi recovery checks still apply. The 39°C stop returns at rollover. "
             +"A pass may span cycles. This choice is never saved as a preference.")

@@ -96,11 +96,11 @@ def main(natural=False):
         assert find(textContains="Timed repeat requires external power")
         press("Save")
         with cast("C2:00:5E:00:53:8B", "03032818"):
-            for condition in ["heat", "supervised", "power"] + (["clock"] if natural else []):
+            for condition in ["heat", "supervised", "ceiling", "power"] + (["clock"] if natural else []):
                 battery("set", "ac", "1")
                 battery("set", "temp", "325")
                 press("Start collection")
-                if condition == "supervised":
+                if condition in ("supervised","ceiling"):
                     press("Supervise…")
                     press("Start supervised cycle")
                 else:
@@ -119,14 +119,18 @@ def main(natural=False):
                 if condition == "heat":
                     battery("set", "temp", "390")
                     expected = "39°C"
-                elif condition == "supervised":
+                elif condition in ("supervised","ceiling"):
                     assert s["supervisedUntilElapsed"] == s["end"]
                     battery("set", "temp", "394")
                     time.sleep(9)
                     assert state().get("id") == run
-                    assert ui(textContains="Supervised · Android").exists
-                    battery("unplug")
-                    expected = "External power lost"
+                    assert ui(textContains="Supervised · 40°C").exists
+                    if condition == "ceiling":
+                        battery("set", "temp", "400")
+                        expected = "40°C"
+                    else:
+                        battery("unplug")
+                        expected = "External power lost"
                 elif condition == "power":
                     assert int(s["supervisedUntilElapsed"]) == 0
                     battery("unplug")
@@ -147,11 +151,12 @@ def main(natural=False):
                 saved, rows = await_value(lambda run=run: archive(run), 60)
                 assert expected in saved["outcome"]
                 if condition!="clock":
-                    assert saved["guard_battery_deci_c"] == {"heat":390,"supervised":394,"power":325}[condition]
+                    assert saved["guard_battery_deci_c"] == {"heat":390,"supervised":394,"ceiling":400,"power":325}[condition]
                     assert saved["guard_elapsed_ms"] <= saved["elapsed_duration_ms"]
-                if condition == "supervised":
+                if condition in ("supervised","ceiling"):
                     assert saved["thermal_policy"] == "supervised_first_cycle"
                     assert saved["supervised_ms"] == 1200000
+                    assert saved["supervised_limit_deci_c"] == 400
                 else:
                     assert saved["thermal_policy"] == "standard" and saved["supervised_ms"] == 0
                 assert sql("SELECT count(*) FROM field_run WHERE ended IS NULL") == "0"

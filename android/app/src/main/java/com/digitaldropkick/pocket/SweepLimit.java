@@ -32,6 +32,8 @@ final class SweepLimit {
             + "power loss, any Android thermal warning, battery at 39°C or missing safety readings. "
             + "The timer follows elapsed time even if the clock changes.";
     static final long MAX = 25 * 60 * Rounds.MINUTE; // Fall-back day.
+    static final int ATTENDED_STOP = 400;
+    static final String ATTENDED_HOT = "Battery reached the supervised 40°C limit";
     static final String HOT = "Battery reached the 39°C limit";
     private static final DateTimeFormatter FORMAT =
             DateTimeFormatter.ofPattern("EEE HH:mm z", Locale.US);
@@ -97,7 +99,7 @@ final class SweepLimit {
         if (!attending) return hold;
         if (health != BatteryManager.BATTERY_HEALTH_GOOD || temp <= 0)
             return "Safety reading unavailable";
-        return "";
+        return temp >= ATTENDED_STOP ? ATTENDED_HOT : "";
     }
 
     static String check(Context context, Intent battery, boolean attending) {
@@ -125,7 +127,7 @@ final class SweepLimit {
         long seconds = Math.max(0, (deadline - now + 999) / 1000);
         return String.format(Locale.US, "\nAuto-save · %s · %dh %02dm %02ds left",
                 when(prefs.getLong(WALL, 0)), seconds / 3600, seconds / 60 % 60, seconds % 60)
-                + (supervised(prefs,now) ? "\nSupervised · Android thermal and battery warnings active"
+                + (supervised(prefs,now) ? "\nSupervised · 40°C stop and Android warnings active"
                     : "\n39°C stop active");
     }
 }

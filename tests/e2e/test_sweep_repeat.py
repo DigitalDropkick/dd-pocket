@@ -27,6 +27,12 @@ class Repeat(unittest.TestCase):
         result = timed_stop(m)
         self.assertEqual(result["state"], "external power")
         self.assertEqual(result["guard_battery_deci_c"], 394)
+        limited = dict(m, guard_battery_deci_c=400, supervised_limit_deci_c=400,
+                       outcome="Stopped and saved · Battery reached the supervised 40°C limit")
+        self.assertEqual(timed_stop(limited)["state"], "supervised battery temperature")
+        for change in [dict(guard_battery_deci_c=399), dict(supervised_limit_deci_c=401),
+                       dict(supervised_ms=50900)]:
+            self.assertEqual(timed_stop(limited | change)["state"], "unverified")
         for change in [dict(guard_elapsed_ms=51100), dict(thermal_policy="standard"),
                        dict(supervised_ms=1800001), dict(supervised_ms=True)]:
             self.assertEqual(timed_stop(m | change)["state"], "unverified")

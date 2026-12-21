@@ -83,6 +83,10 @@ public final class SweepLimitTest {
 
     @Test public void supervisedStillNeedsAndroidAndBatteryHealth() {
         assertEquals("",SweepLimit.policy(true,394,0,2,true));
+        assertEquals("",SweepLimit.policy(true,399,0,2,true));
+        assertEquals(SweepLimit.ATTENDED_HOT,SweepLimit.policy(true,400,0,2,true));
+        assertEquals(SweepLimit.ATTENDED_HOT,SweepLimit.policy(true,440,0,2,true));
+        assertEquals("Android thermal warning",SweepLimit.policy(true,400,1,2,true));
         assertEquals(SweepLimit.HOT,SweepLimit.policy(true,394,0,2,false));
         for (boolean active : new boolean[]{false,true}) {
             assertEquals("Android thermal warning",SweepLimit.policy(true,391,1,2,active));

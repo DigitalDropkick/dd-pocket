@@ -95,6 +95,8 @@ final class SweepSessions {
               .put("powered_guard", true)
               .put("thermal_policy", p.getLong(SweepLimit.UNTIL,0)>0 ? "supervised_first_cycle" : "standard")
               .put("supervised_ms", Math.max(0,p.getLong(SweepLimit.UNTIL,0)-p.getLong("start",0)));
+          if (m.optLong("supervised_ms") > 0)
+            m.put("supervised_limit_deci_c", SweepLimit.ATTENDED_STOP);
           if (p.contains("guardTemperature") && p.getLong("guardAt",0)>=p.getLong("start",0))
             m.put("guard_battery_deci_c", p.getInt("guardTemperature",0))
                 .put("guard_elapsed_ms", p.getLong("guardAt",0)-p.getLong("start",0));
