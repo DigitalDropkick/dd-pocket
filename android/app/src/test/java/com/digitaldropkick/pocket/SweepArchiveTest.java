@@ -18,4 +18,15 @@ public class SweepArchiveTest {
         assertFalse(SweepSessions.quickCandidate(new JSONObject(sample.toString()).put("outcome","Stopped and saved · heat")));
         assertFalse(SweepSessions.quickCandidate(sample.put("status","saved")));
     }
+    @Test public void measuredCloseLatencyDoesNotDisqualifyTheThirtyMinutePreset() throws Exception {
+        JSONObject run = new JSONObject().put("status","saving").put("started",1)
+                .put("ended",1800205).put("root_requested",false).put("gps_requested",false)
+                .put("outcome","Completed and saved · timed stop").put("stop_basis","elapsed")
+                .put("planned_duration_ms",1799630).put("elapsed_duration_ms",1800229);
+        assertTrue(SweepSessions.quickCandidate(run));
+        assertFalse(SweepSessions.quickCandidate(run.put("elapsed_duration_ms",1810001)));
+        assertFalse(SweepSessions.quickCandidate(run.put("planned_duration_ms",1800001)));
+        assertFalse(SweepSessions.quickCandidate(run.put("planned_duration_ms",1800000)
+                .put("elapsed_duration_ms",1800001).put("stop_basis","unknown")));
+    }
 }

@@ -136,8 +136,15 @@ final class SweepSessions {
   // a receiver, or delay closing the foreground service to package the archive.
   static boolean quickCandidate(JSONObject m) {
     long start=m.optLong("started"), end=m.optLong("ended");
+    long planned=m.optLong("planned_duration_ms",-1);
+    long elapsed=m.optLong("elapsed_duration_ms",-1);
+    // Closing the last child and draining its journal can put a nominal 30-minute
+    // timer just over the wall-time boundary. This affects dispatch only. It never
+    // changes a recorder deadline, thermal guard, journal limit or recovery check.
+    boolean timed="elapsed".equals(m.optString("stop_basis")) && planned>0
+        && planned<=30*60_000L && elapsed>=planned && elapsed-planned<=10_000L;
     return "saving".equals(m.optString("status")) && start>0 && end>=start
-        && end-start<=30*60_000L && !m.has("sha256")
+        && (end-start<=30*60_000L || timed) && !m.has("sha256")
         && m.optString("outcome").startsWith("Completed")
         && !m.optBoolean("root_requested", true) && !m.optBoolean("gps_requested", true)
         && m.optString("closing_native_session").isEmpty()
