@@ -1365,3 +1365,69 @@ features:
     physical: "pending · signed control used manual stop on the prior version."
     limitations: "A deadline depends on service execution. Mixed recovery and sustained thermal stability require separate physical acceptance."
     status: "partial"
+  - id: inventory.camera-review
+    profile: "reg"
+    purpose: "Review authorized equipment and retain dated setup evidence independently of broadcast product claims."
+    entry_points: ["Known equipment → Add my camera", "Known equipment → Camera review", "AP client snapshots"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CameraBook.java", "android/app/src/main/java/com/digitaldropkick/pocket/CameraReviewActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReviewLog.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReviewActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/RegistryActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/RegistryForms.java", "android/app/src/main/java/com/digitaldropkick/pocket/NetworkReports.java", "android/app/src/main/java/com/digitaldropkick/pocket/NetworkReviewActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/ManagedProduct.java", "android/app/src/main/java/com/digitaldropkick/pocket/WpsClaim.java", "android/app/src/main/java/com/digitaldropkick/pocket/WifiRoles.java", "android/radio/java/com/digitaldropkick/radio/ApAdmission.java", "android/radio/java/com/digitaldropkick/radio/BssLoad.java", "scripts/dd_wifi_frames.py", "tools/pocket_sync/review_projection.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/CameraBookTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/WpsClaimTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/ApEvidenceTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/NetworkEvidenceTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/ReviewProjectionTest.java", "tests/e2e/test_product_type.py", "tests/e2e/test_review_history.py", "tests/e2e/camera_review_gui.py"]
+    evidence: ["docs/validation/inventory-range.md", "DEVICE.md"]
+    emulator: "partial · Camera, printer, vendor-only, dated AP, private and shared correction paths."
+    physical: "pending · see the separate receipts for each installed receiver."
+    limitations: "Only confirmed exact interfaces qualify. A camera product type supplies no evidence of activity."
+    status: "partial"
+  - id: field.signal-review
+    profile: "field"
+    purpose: "Review scoped signal history and validate placement profiles on independent stops."
+    entry_points: ["Known equipment → Signal history and calibrated range", "Signal trend", "Field panel"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SignalReviewActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalEvidence.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalTrend.java", "android/app/src/main/java/com/digitaldropkick/pocket/TrendPlot.java", "android/app/src/main/java/com/digitaldropkick/pocket/RangeBook.java", "android/app/src/main/java/com/digitaldropkick/pocket/RangeFit.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldPanel.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReviewLog.java", "android/app/src/main/java/com/digitaldropkick/pocket/SignalLocator.java", "android/app/src/main/java/com/digitaldropkick/pocket/LiveDetails.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SignalTrendTest.java", "tests/e2e/signal_review_gui.py", "tests/e2e/closed_pass_gui.py"]
+    evidence: ["docs/validation/inventory-range.md", "DEVICE.md"]
+    emulator: "partial · Separate tests for ageing, gaps, scope and held-out estimates."
+    physical: "pending · see the separate receipts for each installed receiver."
+    limitations: "No physical calibration is implied. Results depend on the same placement, environment and receiver."
+    status: "partial"
+  - id: field.public-originals
+    profile: "field"
+    purpose: "Record available platform broadcast buffers before interpretation and retain original formats."
+    entry_points: ["Pocket → Raw observation", "Sweep → Other broadcast fields", "Inspect original frames"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/BroadcastFields.java", "android/app/src/main/java/com/digitaldropkick/pocket/BleEvents.java", "android/app/src/main/java/com/digitaldropkick/pocket/WifiMetadata.java", "android/app/src/main/java/com/digitaldropkick/pocket/ManagedWifi.java", "android/app/src/main/java/com/digitaldropkick/pocket/PhoneBluetooth.java", "android/app/src/main/java/com/digitaldropkick/pocket/ObservationGuide.java", "android/app/src/main/java/com/digitaldropkick/pocket/MeshWire.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/BeaconFrame.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java", "scripts/dd_wifi_frames.py", "tools/pocket_sync/environment_replay.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/BroadcastFieldsTest.java", "tests/e2e/test_environment_replay.py", "tests/e2e/run_export_gui.py", "tests/mesh_wire_fixtures.py"]
+    evidence: ["docs/validation/inventory-range.md", "DEVICE.md"]
+    emulator: "partial · Exact octets, unknown and partial fields, approved radio metadata and native replay."
+    physical: "pending · see the separate receipts for each installed receiver."
+    limitations: "Platform and controller omissions cannot be recovered. No private radio message content."
+    status: "partial"
+  - id: gps.source-data
+    profile: "gps"
+    purpose: "Allow receiver source events during opted-in GPS recording."
+    entry_points: ["Sweep → Settings → Save GPS source data", "Pocket → LoRa survey"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/GnssEvidence.java", "android/app/src/main/java/com/digitaldropkick/pocket/ReceiverService.java", "android/app/src/main/java/com/digitaldropkick/pocket/LoRaSurveyActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/GnssEvidenceTest.java", "tests/e2e/run_export_gui.py"]
+    evidence: ["docs/validation/inventory-range.md", "DEVICE.md"]
+    emulator: "partial · Synthetic GNSS, NMEA and receiver-fix separation and private run export."
+    physical: "pending · see the separate receipts for each installed receiver."
+    limitations: "Support, rates and fields are device-dependent. A GPS fix remains its own event."
+    status: "partial"
+  - id: analysis.saved-run
+    profile: "archive"
+    purpose: "Export a closed parent or exact child with original cursor identities and private attachment checks."
+    entry_points: ["Analysis export → Export a saved run by source", "Sweep → Saved → Export a saved run by source", "receiver_pair.py"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/RunEvidence.java", "android/app/src/main/java/com/digitaldropkick/pocket/RunExportActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExport.java", "android/app/src/main/java/com/digitaldropkick/pocket/AnalysisExportActivity.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java", "tools/pocket_sync/run_evidence.py", "tools/pocket_sync/history_store.py", "tools/pocket_sync/receiver_pair.py", "tools/pocket_sync/reanalyze.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/RunEvidenceTest.java", "tests/e2e/run_export_gui.py", "tests/e2e/test_run_evidence.py", "tests/e2e/test_receiver_pair.py", "tests/e2e/analysis_emulator.py"]
+    evidence: ["docs/validation/inventory-range.md", "DEVICE.md"]
+    emulator: "partial · Individual, combined, repeated, nested checksum and conflict cases."
+    physical: "pending · see the separate receipts for each installed receiver."
+    limitations: "Sparse runs cannot advance a live cursor. Unlinked records remain available in full original analysis."
+    status: "partial"
+  - id: field.managed-archive
+    profile: "field"
+    purpose: "Publish completed short managed recordings after draining writes. Preserve scheduled retries and supervised temperature stops."
+    entry_points: ["Sweep → Settings", "Sweep → Start collection", "Sweep → Saved"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepSaveJob.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepHealth.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepLimit.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SweepArchiveTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/SweepLimitTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/DisplayCadenceTest.java", "android/app/src/test/java/com/digitaldropkick/pocket/SweepRecoveryTest.java", "tests/e2e/sweep_recovery_gui.py", "tests/e2e/timed_sweep_gui.py", "tests/e2e/test_sweep_repeat.py"]
+    evidence: ["docs/validation/inventory-range.md", "DEVICE.md"]
+    emulator: "partial · Deadline, power loss, thermal, recovery and archive verification."
+    physical: "pending · see the separate receipts for each installed receiver."
+    limitations: "Long or mixed recordings may wait for Android. Supervision requires the operator. No unattended override."
+    status: "partial"

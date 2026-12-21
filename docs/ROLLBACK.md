@@ -1,5 +1,15 @@
 # Owner-controlled backup and rollback
 
+## RC4.43 and Sweep 0.4.2
+
+Save the current journal and all app files using the verified consistent backup
+procedure with collection, export and recovery idle. Check integrity, row counts and
+the actual signer. Use the matching owner-signed RC4.42 return APKs (68 and 11)
+together with the retained RC4.42 backend on the OnePlus. Check that their version
+codes exceed the installed pair. Preserve schema 13, the exact original private ZIPs
+and the sync cursor. Verify installed bytes, backend status and table counts again.
+On an Android-only handset leave the backend alone. Never uninstall or clear data.
+
 ## RC4.42 and Sweep 0.4.1
 
 Do this only when all recorders, export and native recovery are idle. Verify power, locked radio state through the supported readiness check, package identity, installed signing certificates, and a consistent SQLite backup independently opened with integrity, schema, cursor and table counts checked. Save original APKs, backend, managed recovery materials, shared preferences and attachments privately. Check update and return packages against their reviewed unsigned inputs with release/verify-apk.sh before changing either package.

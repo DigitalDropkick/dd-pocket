@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 21 · Android 13 paired control
+
+Both handsets accepted the same locally signed 67/10 pair. The OnePlus still uses the
+matching native backend. The stock Motorola has no root requirement. During the
+OnePlus managed control both writers retained every submitted row. Measured battery
+temperature was 32.6–35.0°C and no thermal warning was reported. These are short
+observations under external power. They do not establish overnight stability.
+
 ## Powered control on the existing signed app
 
 A supervised 20-minute repeat with low power BLE and Android Wi-Fi, GPS, Classic, USB radio and native holds disabled, renewed both collectors. Both sides contained fresh rows. The ZIP matched its independent device digest. Android reported no thermal warning and the highest battery reading was 34.1 °C. Callback clock inconsistencies remain on the installed build. This control used a manual stop. It cannot validate the new clock, a timed stop, or native recovery.

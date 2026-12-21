@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## December 21 · original records and inventory
+
+RC4.43 code 67 with Sweep 0.4.2 code 10 passed the in-place schema 13 check on
+OnePlus and fresh installation on stock Motorola. See the [evidence record](docs/validation/inventory-range.md)
+for run-level export, calibration, identity and physical proof limits.
+
 ## December 20 · environment evidence candidate
 
 RC4.42 code 65 and Sweep 0.4.1 code 8 target schema 13. Install with the matching Termux backend. The earlier signed handset reference remains code 63 and Sweep 7 at candidate preparation. [Validation and limitations](docs/validation/environment-evidence.md) cover retained AP advertisements, optional receiver context, comparison and the signed-device checks still due. The earlier mixed repeat remains partial. A powered repeat can now save after a duration or at a local time. The early stops and deadline need signed handset validation. No unattended profile has been validated.

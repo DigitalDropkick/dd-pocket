@@ -1,5 +1,14 @@
 # Engineering log
 
+## December 21 · acquisition and interpretation
+
+The parent folder used to outlive multiple child recordings without a convenient
+source-specific export. Scoped run ZIPs now retain original journal members, child
+headers and explicit completeness information. Import never changes a contiguous sync
+cursor. A private replay and a paired receiver control tested duplicate handling,
+hardware callback state, future decoder access and receiver-specific timing.
+[Procedure and measured limits](validation/inventory-range.md).
+
 ## Powered repeats · field.timed-repeat
 
 Repeated cycles required a manual finish even when the operator knew when collection should end. Retain that default. An opt-in limit holds one elapsed deadline across cycles, checks power and temperature on each service tick, and respects the existing native recovery reserve. Show the projected stop during confirmation, the remaining time during recording, and the planned and observed end in Saved. The ZIP includes the planned limit, elapsed duration when available and stop reason.
