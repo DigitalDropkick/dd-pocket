@@ -37,7 +37,7 @@ public final class SweepActivity extends Activity {
   private final Deque<Long> pages = new ArrayDeque<>();
   private LinearLayout body, tabs;
   private TextView heading, info, status;
-  private Button control, recovery;
+  private Button control, recovery, station;
   private SignalScope radar;
   private JSONObject state = new JSONObject();
   private String page = "Live",
@@ -164,11 +164,17 @@ public final class SweepActivity extends Activity {
     control = button(controls, "Start collection", this::toggle, true);
     control.setEnabled(false);
     button(controls, "Settings", () -> action("settings", null), false);
-    button(pageView, "LoRa survey", () -> {
+    LinearLayout shortcuts=strip(pageView);
+    button(shortcuts, "LoRa survey", () -> {
       if (state.optBoolean("lora_quick_start")) action("lora", null);
       else if (!canRead) alert("Recorder access", "Waiting for DD Pocket. Check that both apps are installed with the same owner certificate.");
       else alert("Update DD Pocket", "LoRa quick start requires DD Pocket RC4.30 or later.");
     }, false);
+    station=button(shortcuts,"Station setup",()->{
+      if (state.optBoolean("active")||!state.optBoolean("station_configured")) action("station-settings",null);
+      else action("station",null);
+    },false);
+    station.setEnabled(false);
     tabs = strip(pageView);
     for (String p : new String[] {"Live", "Readings", "Saved", "Baselines"})
       button(
@@ -212,6 +218,7 @@ public final class SweepActivity extends Activity {
             .setClassName(BuildConfig.POCKET, "com.digitaldropkick.pocket.SweepAction")
             .putExtra("operation", op)
             .putExtra("run", state.optString("run"))
+            .putExtra("series", state.optString("station_series"))
             .putExtra("folder", folder);
     if (row != null) i.putExtra("src", row.optString("src")).putExtra("key", row.optString("key"));
     try {
@@ -344,6 +351,12 @@ public final class SweepActivity extends Activity {
       statusText += "\n" + device.optString("detail").split("\\n", 2)[0]
           + " · " + device.optString("state");
     }
+    station.setEnabled(canRead && state.optBoolean("station_available"));
+    station.setText(state.optBoolean("active")?"Station details":
+        state.optBoolean("station_configured")?"Start station":"Station setup");
+    String delivery=state.optString("station_delivery");
+    if (!delivery.isEmpty() && (!state.optBoolean("active") || state.optBoolean("station_running")))
+      statusText+="\n"+delivery;
     status.setText(statusText);
     heading.setText(
         page.equals("Live")
@@ -823,36 +836,51 @@ public final class SweepActivity extends Activity {
     Uri dest = data.getData();
     files.execute(
         () -> {
+          boolean sourceChecked=false;
           try {
+            if(!expected.matches("[0-9a-f]{64}"))throw new IOException();
+            MessageDigest hash=MessageDigest.getInstance("SHA-256");
             try (InputStream in =
-                    getContentResolver().openInputStream(uri("archive").appendPath(name).build());
-                OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
-              if (in == null || out == null)
-                throw new IOException("Could not open the selected document");
-              byte[] buf = new byte[65536];
+                     getContentResolver().openInputStream(uri("archive").appendPath(name).build());
+                 OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
+              if(in==null||out==null)throw new IOException();
+              byte[] buf=new byte[65536];
               int n;
-              while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+              while((n=in.read(buf))!=-1){hash.update(buf,0,n);out.write(buf,0,n);}
             }
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            try (InputStream verify = getContentResolver().openInputStream(dest)) {
-              if (verify == null) throw new IOException("Could not reopen saved file");
-              byte[] buf = new byte[65536];
-              int n;
-              while ((n = verify.read(buf)) != -1) md.update(buf, 0, n);
+            if(!hex(hash.digest()).equals(expected))throw new IOException();
+            sourceChecked=true;
+            // Some document providers expose the previous size briefly after close. Never
+            // rewrite the destination on verification failure. Reopen the same URI read-only.
+            for(int delay:new int[]{0,300,1200}){
+              if(delay>0)Thread.sleep(delay);
+              hash.reset();
+              try(InputStream file=getContentResolver().openInputStream(dest)){
+                if(file==null)continue;
+                byte[] buf=new byte[65536];
+                int n;
+                while((n=file.read(buf))!=-1)hash.update(buf,0,n);
+                if(!hex(hash.digest()).equals(expected))continue;
+              }catch(IOException|SecurityException retry){continue;}
+              runOnUiThread(()->alert("Export verified",name+" · SHA-256\n"+expected));
+              return;
             }
-            StringBuilder sha = new StringBuilder();
-            for (byte b : md.digest()) sha.append(String.format(Locale.ROOT, "%02x", b & 255));
-            if (!sha.toString().equals(expected))
-              throw new IOException("Saved ZIP failed SHA-256 verification");
-            runOnUiThread(() -> alert("Export verified", name + " · SHA-256\n" + expected));
-          } catch (Exception e) {
-            runOnUiThread(
-                () ->
-                    alert(
-                        "Export incomplete",
-                        e.getMessage() + ". The protected survey is available for retry."));
+            runOnUiThread(()->alert("Copy unconfirmed",
+                name+" · protected source verified. The destination could not be verified after three reads. "
+                +"Keep both files. Check the exported ZIP independently before importing.\nExpected SHA-256\n"+expected));
+          }catch(Exception problem){
+            boolean originalConfirmed=sourceChecked;
+            runOnUiThread(()->alert(originalConfirmed?"Copy unconfirmed":"Export incomplete",
+              name+" · "+(originalConfirmed?"Destination readback interrupted.":"Could not finish a verified write.")
+              +" The protected survey is still available. Preserve any destination file and retry to a new local file."));
           }
         });
+  }
+
+  private static String hex(byte[] bytes) {
+    StringBuilder value=new StringBuilder();
+    for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));
+    return value.toString();
   }
 
   private String when(long t) {

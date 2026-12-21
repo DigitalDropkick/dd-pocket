@@ -1431,3 +1431,14 @@ features:
     physical: "pending · see the separate receipts for each installed receiver."
     limitations: "Long or mixed recordings may wait for Android. Supervision requires the operator. No unattended override."
     status: "partial"
+  - id: field.managed-station
+    profile: "field"
+    purpose: "Record independent 15-minute BLE and Android Wi-Fi intervals. Deliver original ZIPs to a paired private station with a verified receipt."
+    entry_points: ["Sweep → Station setup", "Sweep → Start station", "Sweep → Settings → Station"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/CaptureMetrics.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/Rounds.java", "android/app/src/main/java/com/digitaldropkick/pocket/StationFilters.java", "android/app/src/main/java/com/digitaldropkick/pocket/StationJob.java", "android/app/src/main/java/com/digitaldropkick/pocket/StationMode.java", "android/app/src/main/java/com/digitaldropkick/pocket/StationOutbox.java", "android/app/src/main/java/com/digitaldropkick/pocket/StationSettings.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepProvider.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java", "android/radio/java/com/digitaldropkick/radio/StationEndpoint.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/StationTransfer.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java", "tools/pocket_sync/collector_station.py", "tools/pocket_sync/collector_store.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/StationModeTest.java", "tests/e2e/test_collector_station.py"]
+    evidence: ["docs/validation/managed-station.md", "DEVICE.md"]
+    emulator: "partial · Local consent, unplug, thermal stop, certificate verification, receipt and rollover."
+    physical: "pending · confirm both handset receipts and Motorola coverage."
+    limitations: "Android can suspend delivery. Public protocol filters favor selected formats. No reboot restart or automatic enrollment."
+    status: "partial"

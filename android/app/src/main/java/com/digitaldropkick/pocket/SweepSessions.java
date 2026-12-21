@@ -55,15 +55,17 @@ final class SweepSessions {
   }
 
   static synchronized void begin(Context c, String id) throws Exception {
+    begin(c,id,"",0);
+  }
+
+  static synchronized void begin(Context c, String id, String series, int slice) throws Exception {
     File[] old = folders(c);
     File dir =
         new File(
             root(c),
             String.format(Locale.ROOT, "Survey-%06d", old.length == 0 ? 1 : number(old[0]) + 1));
     if (!dir.mkdirs()) throw new IOException("Could not create survey directory");
-    write(
-        dir,
-        new JSONObject()
+    JSONObject session = new JSONObject()
             .put("schema", "dd-pocket-sweep-v1")
             .put("folder", dir.getName())
             .put("run", id)
@@ -72,7 +74,20 @@ final class SweepSessions {
             .put("receiver_api", android.os.Build.VERSION.SDK_INT)
             .put("capture_product_commit", BuildConfig.PRODUCT_COMMIT)
             .put("started", System.currentTimeMillis())
-            .put("status", "recording"));
+            .put("status", "recording");
+    if (!series.isEmpty()) {
+      session.put("collector",StationMode.PROFILE).put("series",series).put("slice",slice);
+    }
+    write(dir,session);
+    if (!series.isEmpty()) {
+      try { StationOutbox.reserve(c,dir,session); }
+      catch (Exception problem) {
+        write(dir,session.put("status","failed").put("ended",System.currentTimeMillis())
+                .put("outcome","Station queue unavailable · no recording started"));
+        throw problem;
+      }
+    }
+
   }
 
   static File find(Context c, String folder) throws FileNotFoundException {
@@ -107,6 +122,16 @@ final class SweepSessions {
           long elapsed = android.os.SystemClock.elapsedRealtime() - p.getLong("start", 0);
           if (elapsed >= 0 && p.getLong("boot", -2) == android.provider.Settings.Global.getInt(
               c.getContentResolver(), "boot_count", -1)) m.put("elapsed_duration_ms", elapsed);
+        }
+        if (StationMode.station(m)) {
+          m.put("filter_request",p.getBoolean(StationFilters.KEY,false)?"company_service":"ad_type")
+              .put("stop_basis","managed_station").put("thermal_policy","standard")
+              .put("planned_duration_ms",StationMode.PERIOD);
+          if (id.equals(p.getString("lastRun",""))) {
+            m.put("elapsed_duration_ms",android.os.SystemClock.elapsedRealtime()-p.getLong("start",0));
+            if (p.contains("guardTemperature") && p.getLong("guardAt",0)>=p.getLong("start",0))
+              m.put("guard_battery_deci_c",p.getInt("guardTemperature",0));
+          }
         }
         m.put("ended", System.currentTimeMillis())
             .put("outcome", outcome)
@@ -149,7 +174,7 @@ final class SweepSessions {
         && planned<=30*60_000L && elapsed>=planned && elapsed-planned<=10_000L;
     return "saving".equals(m.optString("status")) && start>0 && end>=start
         && (end-start<=30*60_000L || timed) && !m.has("sha256")
-        && m.optString("outcome").startsWith("Completed")
+        && (StationMode.station(m) || m.optString("outcome").startsWith("Completed"))
         && !m.optBoolean("root_requested", true) && !m.optBoolean("gps_requested", true)
         && m.optString("closing_native_session").isEmpty()
         && m.optString("usb_status").isEmpty();
@@ -175,7 +200,8 @@ final class SweepSessions {
       JSONObject m=read(dir);
       if(!"saving".equals(m.optString("status"))) return true;
       if(immediate) {
-        if(!quickCandidate(m) || !Rounds.prefs(c).getString("id","").isEmpty()) return false;
+        String active=Rounds.prefs(c).getString("id","");
+        if(!quickCandidate(m) || (!active.isEmpty() && (!StationMode.station(m) || active.equals(m.optString("run"))))) return false;
         SQLiteDatabase db=ledger.getReadableDatabase();
         String prefix=prefix(m);
         if(openChildren(db,prefix))return false;
@@ -315,7 +341,7 @@ final class SweepSessions {
   static synchronized boolean repack(Context c, String folder) throws Exception {
     File dir = find(c, folder);
     JSONObject m = read(dir);
-    if (!m.has("ended")) return false;
+    if (!m.has("ended") || (StationMode.station(m) && m.has("sha256"))) return false;
     write(dir, m.put("status", "saving"));
     schedule(c);
     return true;
@@ -668,6 +694,7 @@ final class SweepSessions {
               .put("counts", counts)
               .put("limitations", gaps)
               .put("sha256", digest));
+      if (StationMode.station(m)) StationOutbox.ready(c,dir);
       return true;
     } finally {
       if (tmp.exists()) tmp.delete();

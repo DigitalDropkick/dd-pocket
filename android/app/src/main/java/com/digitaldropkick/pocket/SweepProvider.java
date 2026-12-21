@@ -146,6 +146,11 @@ public final class SweepProvider extends ContentProvider {
                         ? new RoundNative(c).recoveryReview() : "")
                     .put("report_folder", FieldDashboard.linkedTree(c) != null)
                     .put("root_requested", p.getBoolean("root", false))
+                    .put("station_available",true)
+                    .put("station_configured",StationMode.valid(StationMode.target(c)))
+                    .put("station_running",recording && p.getBoolean(StationMode.KEY,false))
+                    .put("station_series",p.getString(StationMode.SERIES,""))
+                    .put("station_delivery",StationMode.status(c))
                     .put("lora_quick_start", true)
                     .put("product", BuildConfig.VERSION_NAME);
             if (recording && state.optBoolean("ours")) {

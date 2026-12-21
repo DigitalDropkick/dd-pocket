@@ -191,7 +191,11 @@ public final class FieldCaptureService extends Service {
             startRounds(i,null);
         }
         if(HomeTrial.START.equals(op) || HomeTrial.PAUSE.equals(op) || HomeTrial.ABORT.equals(op))homeTrial.command(i);
-        if ((Rounds.STOP.equals(op) && (!i.hasExtra("sweepStop") || (round.getBoolean("sweep", false) && round.getString("id","").equals(i.getStringExtra("sweepStop"))))) || "stopAndroid".equals(op)) finishRounds("Stopped and saved");
+        if ("stopAndroid".equals(op) || (Rounds.STOP.equals(op) && (!i.hasExtra("sweepStop")
+                || (round.getBoolean("sweep",false) && StationMode.stopMatches(round.getString("id",""),
+                        round.getBoolean(StationMode.KEY,false),round.getString(StationMode.SERIES,""),
+                        i.getStringExtra("sweepStop"),i.getStringExtra("series"))))))
+            finishRounds("Stopped and saved");
         if ("stopAndroid".equals(op)) {
             for (String src : new ArrayList<>(runs.keySet())) end(src, "stopped");
         }
@@ -304,8 +308,22 @@ public final class FieldCaptureService extends Service {
                 return;
             }
         }
+        boolean station=sweep && i.getBooleanExtra(StationMode.KEY,false);
+        if (station) {
+            String problem=StationMode.preflight(this);
+            if (!problem.isEmpty() || !StationMode.valid(StationMode.target(this)) || useRoot
+                    || total!=0 || stopAt!=0 || i.getBooleanExtra("radio",false)
+                    || i.getBooleanExtra("gps",false) || i.getBooleanExtra("classic",false)
+                    || i.getBooleanExtra(ReceiverContext.OPTION,false) || i.getBooleanExtra(BleWindow.MESH,false)
+                    || RoundNative.busy(this)) {
+                round.edit().putString("outcome","Station declined · "+(problem.isEmpty()?
+                        "review station settings and Wi-Fi recovery":problem)).apply();
+                return;
+            }
+            locationChoice="{\"site\":\"\",\"auto\":false}";
+        }
         if(sweep) {
-            try { SweepSessions.begin(this,id); }
+            try { SweepSessions.begin(this,id,station?id:"",station?1:0); }
             catch(Exception problem) { round.edit().putString("outcome","Could not reserve a survey folder: "+problem.getMessage()).apply(); return; }
         }
         int groupSize=sweep && custom && total==0 ? i.getIntExtra("groupSize",0):0;
@@ -317,13 +335,16 @@ public final class FieldCaptureService extends Service {
             requestedCycle = Rotation.selected(i.getIntExtra("repeatCycle",20));
             cycle = Rotation.repeatMinutes(useRoot, profile, groupSize, requestedCycle);
         }
+        if (station) requestedCycle=cycle=StationMode.MINUTES;
         long start=guided==null?now:guided.optLong("start_elapsed",now);
         long length=guided==null?(total==0?cycle:total)*Rounds.MINUTE:guided.optLong("planned_ms");
         length = SweepLimit.cap(start+length, stopAt) - start;
         boolean usbUnavailable=i.getBooleanExtra("usbUnavailable",false);
         boolean useRadio=i.getBooleanExtra("radio",false);
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
-        round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
+        round.edit().putBoolean(StationFilters.KEY,station && StationFilters.selected(this))
+                .putBoolean(StationMode.KEY,station).putString(StationMode.SERIES,station?id:"")
+                .putInt(StationMode.SLICE,station?1:0).putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
                 .remove("guardTemperature").remove("guardAt")
                 .putLong(SweepLimit.END,stopAt)
                 .putLong(SweepLimit.UNTIL,SweepLimit.supervisedEnd(supervised,start,length,stopAt))
@@ -424,7 +445,7 @@ public final class FieldCaptureService extends Service {
         if(round.getBoolean("sweep",false)) {
             java.io.File dir=SweepSessions.ended(this,id,outcome);
             if (dir!=null && !usb && !round.getBoolean("root",false)
-                    && !round.getBoolean("roundGps",false) && reason.startsWith("Completed"))
+                    && !round.getBoolean("roundGps",false) && (reason.startsWith("Completed") || round.getBoolean(StationMode.KEY,false)))
                 io.post(()->SweepSessions.afterDrain(this,dir));
         }
         if(wasGuided)homeTrial.finish(id,reason,round.getString("stage","")+" · "+outcome+" · "+round.getString("usbNote",""));
@@ -445,12 +466,13 @@ public final class FieldCaptureService extends Service {
             return;
         }
         long stopAt=round.getLong(SweepLimit.END,0);
-        if (stopAt != 0) {
-            if (now >= stopAt) {
+        boolean station=round.getBoolean(StationMode.KEY,false);
+        if (stopAt != 0 || station) {
+            if (stopAt!=0 && now >= stopAt) {
                 finishRounds("Completed and saved · timed stop");
                 return;
             }
-            String hold=SweepLimit.check(this,battery,SweepLimit.supervised(round,now));
+            String hold=station?StationMode.hold(this,battery):SweepLimit.check(this,battery,SweepLimit.supervised(round,now));
             if (!hold.isEmpty()) {
                 // The last periodic health sample can precede a thermal stop by 30 seconds.
                 if (battery != null && battery.hasExtra(BatteryManager.EXTRA_TEMPERATURE)) {
@@ -468,9 +490,34 @@ public final class FieldCaptureService extends Service {
         }
         if(continuous && now>=end){
             for(String src:new ArrayList<>(runs.keySet()))end(src,"complete");
-            long period=cycle*Rounds.MINUTE;
-            end=SweepLimit.cap(start+((now-start)/period+1)*period,stopAt);
-            round.edit().putLong("end",end).putBoolean("wifiStarted",false).putInt("phase",-1).apply();
+            if (station) {
+                String owner=round.getString("id","");
+                String series=round.getString(StationMode.SERIES,"");
+                int next=round.getInt(StationMode.SLICE,1)+1;
+                String result="Completed and saved"+(round.getBoolean("gap",false)?" · partial coverage":"");
+                java.io.File closed=SweepSessions.ended(this,owner,result);
+                if (closed==null) { finishRounds("Station archive index unavailable"); return; }
+                String fresh=UUID.randomUUID().toString();
+                try { SweepSessions.begin(this,fresh,series,next); }
+                catch(Exception unavailable) {
+                    round.edit().remove("id").putLong("wallEnd",System.currentTimeMillis())
+                            .putString("outcome","Station stopped · cannot reserve next archive").apply();
+                    io.post(()->SweepSessions.afterDrain(this,closed));
+                    return;
+                }
+                // A late tick never fabricates the missing time or truncates the next interval.
+                start=now;
+                end=start+StationMode.PERIOD;
+                round.edit().putString("id",fresh).putString("lastRun",fresh).putLong("start",start)
+                        .putLong("wallStart",System.currentTimeMillis()).putBoolean("gap",false)
+                        .putInt(StationMode.SLICE,next).putLong("end",end)
+                        .putBoolean("wifiStarted",false).putInt("phase",-1).apply();
+                io.post(()->SweepSessions.afterDrain(this,closed));
+            } else {
+                long period=cycle*Rounds.MINUTE;
+                end=SweepLimit.cap(start+((now-start)/period+1)*period,stopAt);
+                round.edit().putLong("end",end).putBoolean("wifiStarted",false).putInt("phase",-1).apply();
+            }
         }
         // ReceiverService leases are capped at an hour. Custom single passes can be longer.
         if((continuous || round.getBoolean("sweep",false)) && round.getBoolean("receiver",false) && now>=round.getLong("usbNext",Long.MAX_VALUE)){
@@ -644,7 +691,8 @@ public final class FieldCaptureService extends Service {
         try {
             if (slot.source.equals(RfEvidence.WIFI)) startWifi(slot);
             else {
-                if (phone == null) {
+                // A station listens for broadcasts. It does not inventory unrelated phone pairings.
+                if (phone == null && !(roundOwnsReceivers() && round.getBoolean(StationMode.KEY,false))) {
                     phone = new PhoneBluetooth(this, slot.id);
                     phone.start(slot.source.equals(PhoneBluetooth.CLASSIC));
                 }
@@ -914,12 +962,19 @@ public final class FieldCaptureService extends Service {
         if (Build.VERSION.SDK_INT >= 33) {
             try {
                 List<ScanFilter> filters = new ArrayList<>();
-                for (int ad : BleWindow.filters(slot.meshRequested))
-                    filters.add(new ScanFilter.Builder().setAdvertisingDataType(ad).build());
+                String note;
+                if(roundOwnsReceivers() && round.getBoolean(StationMode.KEY,false)
+                        && round.getBoolean(StationFilters.KEY,false)) {
+                    note=StationFilters.add(this,filters);
+                } else {
+                    for (int ad : BleWindow.filters(slot.meshRequested))
+                        filters.add(new ScanFilter.Builder().setAdvertisingDataType(ad).build());
+                    note="Screen-off AD types requested · 01 02 03 06 07 08 09 16 20 21 FF"
+                            + (slot.meshRequested ? " 2A 2B" : "");
+                }
                 filtered = callback(slot, true);
                 scanner.startScan(filters, options, filtered);
-                slot.capture.filter("Screen-off AD types requested · 01 02 03 06 07 08 09 16 20 21 FF"
-                        + (slot.meshRequested ? " 2A 2B" : ""));
+                slot.capture.filter(note);
             } catch (RuntimeException e) {
                 filtered = null;
                 journal(slot, "coverage", "Screen-off filter registration unavailable");
@@ -1007,6 +1062,8 @@ public final class FieldCaptureService extends Service {
                             .put("ble_request", slot.balancedRegistration ? "balanced" : "low_power")
                             .put("delivery_path", background ? "filtered" : "unfiltered")
                             .put("screen_state_basis", "callback");
+                    if(roundOwnsReceivers() && round.getBoolean(StationMode.KEY,false))
+                        e.put("filter_request",round.getBoolean(StationFilters.KEY,false)?"company_service":"ad_type");
                     long shift = slot.window.wallChange(nanos, received);
                     if (Math.abs(shift) >= 2000) e.put("wall_change_ms", shift);
                     // Android may assign slightly different boot timestamps to the same

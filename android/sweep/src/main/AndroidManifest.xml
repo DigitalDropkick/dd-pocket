@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="${pocket}.permission.SWEEP"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
     <queries><package android:name="${pocket}"/></queries>
-    <application android:allowBackup="false" android:label="Pocket Sweep" android:icon="@drawable/sweep" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:usesCleartextTraffic="false" android:allowBackup="false" android:label="Pocket Sweep" android:icon="@drawable/sweep" android:theme="@android:style/Theme.Material.NoActionBar">
+        <provider android:name=".StationTransfer" android:authorities="${applicationId}.delivery" android:exported="true" android:grantUriPermissions="false" android:permission="${pocket}.permission.SWEEP"/>
         <activity android:name=".BeaconActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".SweepActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

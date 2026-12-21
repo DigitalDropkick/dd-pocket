@@ -105,6 +105,11 @@ public final class SweepAction extends Activity {
         LoRaSurveyActivity.open(this, true, -1, true);
         finish();
         break;
+      case "station-settings":
+        startActivity(new Intent(this, StationSettings.class));
+        finish();
+        break;
+      case "station":
       case "start":
         starting = true;
         if (state != null) {
@@ -123,13 +128,14 @@ public final class SweepAction extends Activity {
       case "stop":
         {
           SharedPreferences p = Rounds.prefs(this);
-          if (p.getBoolean("sweep", false)
-              && !p.getString("id", "").isEmpty()
-              && p.getString("id", "").equals(getIntent().getStringExtra("run")))
+          if (p.getBoolean("sweep",false) && StationMode.stopMatches(
+                  p.getString("id",""), p.getBoolean(StationMode.KEY,false),p.getString(StationMode.SERIES,""),
+                  getIntent().getStringExtra("run"),getIntent().getStringExtra("series")))
             startService(
                 new Intent(this, FieldCaptureService.class)
                     .setAction(Rounds.STOP)
-                    .putExtra("sweepStop", p.getString("id", "")));
+                    .putExtra("sweepStop", getIntent().getStringExtra("run"))
+                    .putExtra("series",getIntent().getStringExtra("series")));
           finish();
           break;
         }
@@ -420,6 +426,7 @@ public final class SweepAction extends Activity {
     RegistryForms.text(f, "Repeat ends at your timed stop, a manual stop or a safety stop. A single pass saves automatically.");
     new AlertDialog.Builder(this)
         .setTitle("Receiver settings")
+        .setNeutralButton("Station", (d,w) -> {startActivity(new Intent(this,StationSettings.class));finish();})
         .setView(RegistryForms.scroll(this, f))
         .setPositiveButton(
             "Save",
@@ -461,6 +468,18 @@ public final class SweepAction extends Activity {
     if (!starting) return;
     if (Rounds.active(this)) {
       message("Pocket already has a cycle running. Its readings are available in Sweep.");
+      return;
+    }
+    if ("station".equals(getIntent().getStringExtra("operation"))) {
+      starting=false;
+      if (!StationMode.valid(StationMode.target(this))) {
+        startActivity(new Intent(this,StationSettings.class)); finish(); return;
+      }
+      String hold=StationMode.preflight(this);
+      if (!hold.isEmpty()) {message(hold+" · station did not start"); return;}
+      if (RoundNative.busy(this)) {message("Finish native Wi-Fi recovery before starting the station.");return;}
+      try {startForegroundService(StationMode.request(this));finish();}
+      catch(RuntimeException failure){message("Android declined station recording.");}
       return;
     }
     boolean root = rootRequested();

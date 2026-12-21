@@ -22,7 +22,7 @@ final class CaptureMetrics {
     private long openTick = -1, openWall, activeMillis, lastCallback, lastMeasured;
     private long lastCommit, lastSaved, lag = -1, maxLag = -1, callbacks, accepted, inserted;
     private long duplicates, rejected, failed, cached, filtered, queuePeak, omitted, next;
-    private long lagCount, lagSum;
+    private long lagCount, lagSum, maxQuiet;
     private long overlaps, maxSkew;
 
     synchronized void overlap(long skewNanos) {
@@ -95,6 +95,8 @@ final class CaptureMetrics {
     }
 
     synchronized void callback(long wall, boolean background) {
+        if (wall >= lastCallback)
+            maxQuiet=Math.max(maxQuiet,wall-(lastCallback>0?lastCallback:started));
         lastCallback = wall;
         callbacks++;
         if (background) filtered++;
@@ -153,6 +155,7 @@ final class CaptureMetrics {
                 .put("intervals", spans).put("omitted_intervals", omitted)
                 .put("interval_modes", modes).put("ble_scan_gaps", scanGaps)
                 .put("interrupted", interrupted).put("next_ms", next)
+                .put("max_callback_silence_ms",Math.max(maxQuiet,wall-(lastCallback>0?lastCallback:started)))
                 .put("last_callback_ms", lastCallback).put("last_measured_ms", lastMeasured)
                 .put("last_commit_ms", lastCommit).put("committed_measurement_ms", lastSaved)
                 .put("last_commit_lag_ms", lag).put("max_commit_lag_ms", maxLag)
@@ -225,7 +228,9 @@ final class CaptureMetrics {
         boolean stale = heartbeat > now || now - heartbeat > 15000;
         return (stale ? "Previous receipt · " : "") + m.optString("state")
                 + " · " + m.optString("mode") + (filter.isEmpty() ? "" : " · " + filter)
-                + "\nListener " + m.optLong("active_ms") / 1000 + " s"
+                + "\nRegistered " + m.optLong("active_ms") / 1000 + " s"
+                + (RfEvidence.BLE.equals(m.optString("source")) && m.has("max_callback_silence_ms")
+                    ? " · longest time without a BLE callback " + m.optLong("max_callback_silence_ms")/1000 + " s" : "")
                 + (m.optBoolean("interrupted") ? " since restart · gap" : "")
                 + (m.optInt("ble_scan_gaps") > 0 ? " · BLE scan gaps " + m.optInt("ble_scan_gaps") : "")
                 + " · last callback " + age(m.optLong("last_callback_ms"), now)

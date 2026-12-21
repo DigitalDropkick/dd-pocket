@@ -40,6 +40,8 @@ final class Rounds {
         long elapsed=Math.max(0,now-p.getLong("start",now)), end=p.getLong("end",now);
         String stage = p.getString("stage","Starting recorders");
         long remain=Math.max(0,(end-now+999)/1000);
+        if (p.getBoolean(StationMode.KEY,false))
+            return "Station · slice "+p.getInt(StationMode.SLICE,1)+" · save in "+remain/60+"m "+remain%60+"s · until stopped\n"+stage;
         return "Cycle "+(elapsed/(cycle*MINUTE)+1)
                 +(p.getBoolean("sweep",false) && p.getBoolean("continuous",false) ? " of "+cycle+" min" : "")
                 +" · "+remain/60+"m "+remain%60+"s "+(p.getBoolean("continuous",false)
