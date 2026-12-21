@@ -136,6 +136,7 @@ public final class SweepAction extends Activity {
       case "baseline":
       case "enroll":
       case "bssid-history":
+      case "ap-clients":
       case "signal-trend":
       case "fields":
       case "raw":
@@ -628,6 +629,9 @@ public final class SweepAction extends Activity {
                     finish();
                   } else if ("bssid-history".equals(mode) && "wifi".equals(AssetRegistry.protocol(src))) {
                     SavedResultsActivity.bssid(this,row.optString("addr"));
+                    finish();
+                  } else if ("ap-clients".equals(mode)) {
+                    NetworkReviewActivity.forRadio(this,row);
                     finish();
                   } else if ("signal-trend".equals(mode)) {
                     if (!SignalTrend.fresh(row)) { message("Select an individual measured signal."); return; }

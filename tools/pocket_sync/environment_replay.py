@@ -17,7 +17,7 @@ from reanalyze import checked_archive, digest, records, verify_members
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import dd_beacon
-from dd_wifi_frames import LOAD_VERSION, TYPE_VERSION, packet_records, pcap_header
+from dd_wifi_frames import ADMISSION_VERSION, LOAD_VERSION, TYPE_VERSION, packet_records, pcap_header
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS environment_fact(
@@ -163,6 +163,7 @@ def verified_frames(bundle, references):
                         fact = {
                             "load": load_from_row(value),
                             "wps_type": value["advertisement"]["wps_type"],
+                            "association_policy": value["advertisement"]["association_policy"],
                             "pcap_sha256": checksum,
                             "offset": offset,
                             "frequency_mhz": hz,
@@ -215,11 +216,14 @@ def ingest(db, artifact, inst, session, path, checksum, size, matches):
                 raise ValueError("Original index mismatch")
             # Preserve the exact bytes of the previous load projection. Independent
             # revisions allow old and new readers to coexist on the same index.
-            load = {k: v for k, v in fact.items() if k != "wps_type"}
+            load = {k: v for k, v in fact.items() if k not in ("wps_type","association_policy")}
             claim = {k: fact[k] for k in (
                 "pcap_sha256", "offset", "frequency_mhz", "measurement_ms", "member", "wps_type"
             )}
-            for revision, body in ((LOAD_VERSION, load), (TYPE_VERSION, claim)):
+            policy = {k: fact[k] for k in (
+                "pcap_sha256", "offset", "frequency_mhz", "measurement_ms", "member", "association_policy"
+            )}
+            for revision, body in ((LOAD_VERSION, load), (TYPE_VERSION, claim), (ADMISSION_VERSION, policy)):
                 key = (saved[0], revision, artifact)
                 content = json.dumps(body, sort_keys=True, separators=(",", ":"))
                 old = db.execute(
@@ -375,6 +379,7 @@ def replay(path, expected, db=None):
                             )
                             result["added"] += added[LOAD_VERSION]
                             result["types_added"] += added[TYPE_VERSION]
+                            result["policies_added"] += added[ADMISSION_VERSION]
                         channel_values = set()
                         for rec, fact in matches:
                             addr = store.original(rec)["addr"].upper()

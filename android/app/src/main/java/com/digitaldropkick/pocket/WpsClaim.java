@@ -41,15 +41,16 @@ final class WpsClaim {
         long at = row.optLong("advertisement_at_ms", row.optLong("at"));
         JSONObject product = ad == null ? null : ad.optJSONObject("wps_product");
         String legacy = product == null ? "" : product.optString("device_type", "");
-        JSONObject claim = ad == null ? null : ad.optJSONObject("wps_type");
+        boolean managed=ad==null && "Android Wi-Fi".equals(row.optString("src"));
+        JSONObject claim = managed?row.optJSONObject("wps_type"):ad == null ? null : ad.optJSONObject("wps_type");
         String rev = claim == null ? "saved summary · revision unavailable" : claim.optString("revision");
         JSONObject history = row.optJSONObject("product_evidence");
         JSONArray variants = history == null ? null : history.optJSONArray("device_type");
         String state;
         int c = -1, s = -1;
         if (variants != null && variants.length() > 1) state = "conflict";
-        else if (ad == null || !ad.has("information_elements_complete")) state = "missing";
-        else if (!ad.optBoolean("information_elements_complete")) state = "incomplete";
+        else if (!managed && (ad == null || !ad.has("information_elements_complete"))) state = "missing";
+        else if (!managed && !ad.optBoolean("information_elements_complete")) state = "incomplete";
         else if (claim != null && !REVISION.equals(rev)) state = "unknown";
         else if (claim != null) {
             state = claim.optString("state");
@@ -91,7 +92,8 @@ final class WpsClaim {
 
     String explain(JSONObject row, long now) {
         String ref = row.optString("raw_ref", "");
-        return description + "\nTransmitter WPS · " + revision + " · " + WifiRoles.stamp(when)
+        return description + ("Android Wi-Fi".equals(row.optString("src"))?
+                "\nAndroid-supplied WPS subset · ":"\nTransmitter WPS · ") + revision + " · " + WifiRoles.stamp(when)
                 + (when > now ? " · check clock" : when > 0 && now-when > 300000 ? " · historical" : "")
                 + (ref.isEmpty() ? "\nNo original frame link here" : "\nFrame · " + ref)
                 + "\nThis describes the advertising interface. Check Known equipment for approved links.";

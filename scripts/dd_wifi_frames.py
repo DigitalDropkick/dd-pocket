@@ -346,6 +346,38 @@ def remember_advertisement(row, ad, at, kind):
 
 
 
+ADMISSION_VERSION = "ap-association/1"
+
+
+def association_policy(elements, complete):
+    """Multi-band operation attribute 4. Silence never proves a radio accepts clients."""
+    result = {"revision": ADMISSION_VERSION, "state": "absent"}
+    if not complete:
+        result["state"] = "incomplete"
+        return result
+    reasons = set()
+    for value in elements:
+        pos = 0
+        while pos < len(value):
+            if len(value)-pos < 2:
+                return dict(result, state="malformed")
+            field, length = value[pos:pos+2]
+            pos += 2
+            if pos+length > len(value) or field == 4 and length != 1:
+                return dict(result, state="malformed")
+            if field == 4:
+                reasons.add(value[pos])
+            pos += length
+    if len(reasons) > 1:
+        return dict(result, state="conflict")
+    if reasons:
+        reason = next(iter(reasons))
+        return dict(result, state="disallowed" if 1 <= reason <= 5 else "unknown", reason=reason)
+    if elements:
+        result["state"] = "unspecified"
+    return result
+
+
 LOAD_VERSION = "bss-load/1"
 
 
@@ -399,7 +431,7 @@ def reported_neighbors(elements):
 def advertisement(frame, complete):
     """Only public beacon/probe-response elements. Absence in a prefix proves nothing."""
     if len(frame) < 36:
-        return {"bss_load": bss_load([], False), "security": "Unknown", "ssid_state": "unavailable", "information_elements_complete": False, "clues": []}
+        return {"association_policy": association_policy([], False), "bss_load": bss_load([], False), "security": "Unknown", "ssid_state": "unavailable", "information_elements_complete": False, "clues": []}
     privacy = bool(frame[34] & 16)
     ssid, state, channels, clues, security = None, "unavailable", {}, [], []
     auth = []
@@ -409,7 +441,7 @@ def advertisement(frame, complete):
     country = None
     dtim_period = None
     ies = set()
-    loads, neighbors = [], []
+    loads, neighbors, mbo = [], [], []
     pos = 36
     while pos + 2 <= len(frame):
         tag, size = frame[pos:pos + 2]
@@ -461,6 +493,8 @@ def advertisement(frame, complete):
             elif vendor == "0050f204":
                 clues.append("WPS vendor element")
                 wps.append(value[4:])
+            elif vendor == "506f9a16":
+                mbo.append(value[4:])
             elif vendor == "506f9a09":
                 clues.append("Wi-Fi Direct (P2P) vendor element")
     complete = complete and pos == len(frame)
@@ -473,6 +507,7 @@ def advertisement(frame, complete):
     suites = sorted(set(auth))
     return {"ssid": ssid, "ssid_state": state, "channel_evidence": channels,
             "bss_load": bss_load(loads, complete),
+            "association_policy": association_policy(mbo, complete),
             **({"neighbor_report": reported_neighbors(neighbors)} if neighbors and complete else {}),
             "beacon_interval_tu": interval or None, "country_code": country, "dtim_period": dtim_period,
             "advertised_phy": sorted(phys), "supported_rates_mbps": sorted(rates),

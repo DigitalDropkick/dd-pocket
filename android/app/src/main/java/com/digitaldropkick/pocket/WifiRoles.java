@@ -321,7 +321,9 @@ final class WifiRoles {
         boolean conflict=false;
         if (primary!=null && ch>0) for (String key:new String[]{"DS Parameter Set","HT Operation"})
             if (primary.optInt(key)>0 && primary.optInt(key)!=ch) conflict=true;
-        return "Width "+width(r.optInt("channel_width",-1))
+        return WifiMetadata.loadDetails(r)+"\n"
+                +(r.has("wps_type")?WpsClaim.read(r).explain(r,System.currentTimeMillis())+"\n":"")
+                +"Width "+width(r.optInt("channel_width",-1))
                 +(center>0?" · center "+center+" MHz":"")+" · "+WifiMetadata.standard(r.optInt("wifi_standard"))
                 +"\nAdvertised primary channel elements "+(primary==null||primary.length()==0?"unknown":primary.toString())
                 +(conflict?"\nPrimary channel differs from Android scan frequency":"")

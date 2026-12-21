@@ -121,6 +121,12 @@ final class ObservationGuide {
         flatten(row,"",fields);
         LinearLayout body=RegistryForms.form(a);
         if (RadioLabel.applies(row)) RegistryForms.text(body,RadioLabel.details(row));
+        if (WifiRoles.accessPoint(row)) {
+            RegistryForms.text(body,WifiRoles.discoveryDetails(row));
+            android.widget.Button clients=new android.widget.Button(a);
+            clients.setText("Who was connected? · AP reports");clients.setAllCaps(false);
+            clients.setOnClickListener(v->NetworkReviewActivity.forRadio(a,row));body.addView(clients);
+        }
         if (SignalTrend.fresh(row) && row.has("key") && row.has("session")
                 && row.optBoolean("saved_frame",true)) {
             android.widget.Button history=new android.widget.Button(a);

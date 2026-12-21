@@ -659,6 +659,7 @@ public final class SweepActivity extends Activity {
             && java.util.Arrays.asList("advertisement","platform_update","beacon","classic_response")
                 .contains(o.optString("class")))
       actions.put("Signal trend and range", () -> action("signal-trend", o));
+    if (wifi && ap) actions.put("Who was connected? · AP reports", () -> action("ap-clients", o));
     if (wifi) actions.put("Wi-Fi evidence",
         () -> alert(pointLabel(o), liveEvidence(o) + wifiEvidence(o)));
     if (broadcast(o)) {

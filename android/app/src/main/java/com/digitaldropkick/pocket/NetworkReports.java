@@ -60,11 +60,34 @@ final class NetworkReports {
         }
     }
 
+    private static String fieldBssid(JSONObject doc) throws JSONException {
+        return AssetRegistry.fieldText(doc,"bssid",17,true);
+    }
+
+    static String associatedSummary(JSONObject doc, String address, String band, long now)
+            throws JSONException {
+        if (!AP.equals(doc.optString("schema")) || !WifiRoles.unicast(address)
+                || !address.equalsIgnoreCase(doc.optString("bssid"))) return "";
+        long at=captured(doc).toEpochMilli();
+        if (at<=0 || at>now) return "";
+        int links=0;
+        for(JSONObject row:snapshotRows(doc).values()) {
+            if (!"associated".equals(row.optString("state"))) continue;
+            if (!SignalTrend.UNKNOWN.equals(band) && !row.optString("band").isEmpty()
+                    && !band.equals(row.optString("band"))) return "";
+            links++;
+        }
+        return doc.getString("ap")+" · "+doc.getString("site")+"\n"
+                +links+" associated clients listed · "+(doc.getBoolean("complete")?"complete list":"partial list")
+                +"\n"+doc.getString("observed_at")+" · "+ReviewLog.age(at,now);
+    }
+
     static boolean sameScope(JSONObject a, JSONObject b) {
         return AP.equals(b.optString("schema"))
                 && a.optString("site").equals(b.optString("site"))
                 && a.optString("ap").equals(b.optString("ap"))
-                && a.optString("ssid").equals(b.optString("ssid"));
+                && a.optString("ssid").equals(b.optString("ssid"))
+                && a.optString("bssid").equalsIgnoreCase(b.optString("bssid"));
     }
 
     static JSONObject manual(
@@ -100,6 +123,34 @@ final class NetworkReports {
                 .put("clients", clients);
     }
 
+    // Deltas only from one AP's per-association byte counters. Never derive
+    // application traffic or client membership from airtime, DHCP or beacons.
+    static String counterChange(JSONObject doc, JSONObject row, JSONObject prior, JSONObject before)
+            throws JSONException {
+        if (!row.has("ap_tx_bytes")) return "";
+        String total="\nAP counters · sent "+row.getLong("ap_tx_bytes")+" B to client · received "
+                +row.getLong("ap_rx_bytes")+" B from client";
+        if (before==null || prior==null || !doc.optBoolean("complete") || !prior.optBoolean("complete")
+                || !WifiRoles.unicast(doc.optString("bssid")) || !sameScope(doc,prior)
+                || !before.has("ap_tx_bytes") || !before.has("ap_rx_bytes")
+                || !"associated".equals(before.optString("state"))
+                || !"associated".equals(row.optString("state"))
+                || !row.optString("client_mac").equalsIgnoreCase(before.optString("client_mac"))
+                || !row.optString("ssid",doc.optString("ssid")).equals(before.optString("ssid",prior.optString("ssid")))
+                || !row.optString("band").equals(before.optString("band"))
+                || row.optString("counter_epoch").isEmpty()
+                || !row.optString("counter_epoch").equals(before.optString("counter_epoch")))
+            return total+"\nChange unknown · need two matching complete AP lists in one counter interval.";
+        long dt=java.time.Duration.between(captured(prior),captured(doc)).toMillis();
+        long to=row.getLong("ap_tx_bytes")-before.getLong("ap_tx_bytes");
+        long from=row.getLong("ap_rx_bytes")-before.getLong("ap_rx_bytes");
+        if (dt<=0 || to<0 || from<0) return total+"\nChange unknown · counter reset or invalid time.";
+        return total+String.format(java.util.Locale.ROOT,
+                "\nOver %.1f s · %d B to client · %d B from client · %.3f Mbit/s combined average."
+                +" These are AP counter differences, not current throughput or Internet traffic.",
+                dt/1000.,to,from,(to+(double)from)*.008/dt);
+    }
+
     static Map<String, JSONObject> snapshotRows(JSONObject doc) throws JSONException {
         AssetRegistry.fieldText(doc, "site", 80, true);
         AssetRegistry.fieldText(doc, "ap", 100, true);
@@ -109,6 +160,8 @@ final class NetworkReports {
                 || !"ap_client_list".equals(doc.optString("source_kind"))
                 || !(doc.get("complete") instanceof Boolean))
             throw new JSONException("Expected a dated AP client list with explicit coverage");
+        if (doc.has("bssid") && !WifiRoles.unicast(fieldBssid(doc)))
+            throw new JSONException("Use one exact BSSID from the authorized AP report");
         JSONArray rows = doc.getJSONArray("clients");
         if (rows.length() > 4096) throw new JSONException("Too many client rows");
         Map<String, JSONObject> result = new LinkedHashMap<>();
@@ -131,6 +184,15 @@ final class NetworkReports {
                     || !(row.opt("rssi_dbm") instanceof Integer)
                     || row.optInt("rssi_dbm") < -127 || row.optInt("rssi_dbm") >= 0))
                 throw new JSONException("Only associated clients support AP-measured RSSI (-127 to -1 dBm)");
+            if (row.has("ap_tx_bytes") || row.has("ap_rx_bytes") || row.has("counter_epoch")) {
+                if (!"associated".equals(state)) throw new JSONException("AP counters require an associated client");
+                for(String key:new String[]{"ap_tx_bytes","ap_rx_bytes"}) {
+                    Object v=row.opt(key);
+                    if (!(v instanceof Integer || v instanceof Long) || row.getLong(key)<0)
+                        throw new JSONException("Use both nonnegative, whole AP byte counters");
+                }
+                if (row.has("counter_epoch")) AssetRegistry.fieldText(row,"counter_epoch",64,true);
+            }
             if (result.put(mac, row) != null)
                 throw new JSONException("Duplicate client MAC in one AP list");
         }
@@ -164,6 +226,7 @@ final class NetworkReports {
                 doc.getString("site")
                         + " · "
                         + doc.getString("ap")
+                        + (doc.has("bssid")?" · "+doc.getString("bssid"):"")
                         + " · "
                         + ReportModel.timestamp(doc.getString("observed_at"));
         int connected = 0, unmatched = 0, changes = 0;
@@ -228,7 +291,7 @@ final class NetworkReports {
                             category,
                             label + (check.isEmpty() ? "" : " · " + check.trim()),
                             "Client MAC  "
-                                    + mac
+                                    + mac + counterChange(doc,row,prior,previous==null?null:previous.get(mac))
                                     + "\nSSID  "
                                     + (ssid.isEmpty() ? "Unreported" : ssid)
                                     + "\nBand  "

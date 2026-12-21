@@ -192,6 +192,7 @@ class BeaconLoad(unittest.TestCase):
                 self.assertEqual(result["counts"]["eligible"], 1)
                 self.assertEqual(result["counts"]["added"], expected)
                 self.assertEqual(result["counts"]["types_added"], expected)
+                self.assertEqual(result["counts"]["policies_added"], expected)
                 self.assertEqual(result["product_types"]["revision"], "wps-type/1")
                 self.assertEqual(sum(result["product_types"]["bssids"].values()), 1)
                 prior = db.execute(

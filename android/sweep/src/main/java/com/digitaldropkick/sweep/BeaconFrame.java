@@ -1,6 +1,7 @@
 package com.digitaldropkick.sweep;
 
 import com.digitaldropkick.radio.BssLoad;
+import com.digitaldropkick.radio.ApAdmission;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -121,6 +122,7 @@ final class BeaconFrame {
           .append(" µs\nInterval  ").append(b.getShort(h + 32) & 65535)
           .append(" TU\nCapabilities  0x").append(Integer.toHexString(b.getShort(h + 34) & 65535));
       byte[] load = null;
+      ApAdmission policy = new ApAdmission();
       boolean complete = end == original - ((flags & 0x10) != 0 ? 4 : 0);
       int count = 0;
       for (int i = h + 36; i < end;) {
@@ -129,6 +131,7 @@ final class BeaconFrame {
         if (i + 1 >= end) { complete = false; ies.append(" · missing length"); break; }
         int size = data[i + 1] & 255, start = i + 2, limit = Math.min(start + size, end);
         ies.append(" · ").append(size).append(" B");
+        if (id == 221 && limit == start + size) policy.vendor(Arrays.copyOfRange(data, start, limit));
         if (id == 11 && limit == start + size && ++count == 1) load = Arrays.copyOfRange(data, start, limit);
         if (limit < start + size) complete = false;
         if (limit < start + size) ies.append(" · truncated");
@@ -143,6 +146,7 @@ final class BeaconFrame {
       }
       info.append("\n").append((flags & 0x40) != 0 ? "BSS load excluded · bad FCS"
               : BssLoad.decode(load, count, complete).describe());
+      info.append("\n").append(ApAdmission.describe(policy.state(complete && (flags & 0x40) == 0), policy.reason()));
     } else ies.append("Incomplete headers · see stored bytes");
     title = name + " · " + address;
     details = info.toString();

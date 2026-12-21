@@ -2,6 +2,7 @@ package com.digitaldropkick.pocket;
 
 import android.net.wifi.ScanResult;
 import com.digitaldropkick.radio.BssLoad;
+import com.digitaldropkick.radio.ApAdmission;
 
 import org.json.*;
 
@@ -22,6 +23,8 @@ final class WifiMetadata {
         Set<String> clues = new LinkedHashSet<>();
         if (named && name.toLowerCase(Locale.ROOT).matches("^(tapo[_-]|direct-).*"))
             clues.add("SSID prefix suggests setup or Wi-Fi Direct; name only");
+        ManagedProduct product=new ManagedProduct();
+        ApAdmission policy=new ApAdmission();
         int reports = 0;
         byte[] first = null;
         boolean available = false;
@@ -44,6 +47,8 @@ final class WifiMetadata {
                 if (id == 3 && value.length == 1 && value[0] != 0) primary.put("DS Parameter Set", value[0] & 255);
                 if (id == 61 && value.length >= 22 && value[0] != 0) primary.put("HT Operation", value[0] & 255);
                 if (id == 221 && value.length >= 4) {
+                    policy.vendor(value);
+                    product.vendor(value);
                     int vendor = ByteBuffer.wrap(value).getInt();
                     if (vendor == 0x0050f204) clues.add("WPS vendor element");
                     if (vendor == 0x506f9a09) clues.add("Wi-Fi Direct (P2P) vendor element");
@@ -73,6 +78,14 @@ final class WifiMetadata {
                     .put("utilization_percent", load.percent()).put("admission_32us_per_s", load.admission);
         }
         row.put("bss_load", fact);
+        JSONObject wps=product.result(available);
+        if(wps!=null) row.put("wps_type",wps);
+        String stateOfPolicy=available ? policy.state(true) : "unavailable";
+        if ("absent".equals(stateOfPolicy)) stateOfPolicy="unavailable";
+        JSONObject restriction=new JSONObject().put("revision",ApAdmission.REVISION).put("state",stateOfPolicy);
+        if ("disallowed".equals(stateOfPolicy) || "unknown".equals(stateOfPolicy))
+            restriction.put("reason",policy.reason());
+        row.put("association_policy",restriction);
         row.put("ssid_state", state)
                 .put("scan_batch_ms", batch)
                 .put(
@@ -93,7 +106,14 @@ final class WifiMetadata {
             report = BssLoad.values(integer(load, "stations"), integer(load, "utilization_255"),
                     integer(load, "admission_32us_per_s"));
         }
-        String text = report.describe();
+        JSONObject field=ad==null?row:ad;
+        boolean partial=ad!=null && ad.has("information_elements_complete") && !ad.optBoolean("information_elements_complete");
+        if(partial)report=BssLoad.missing("truncated");
+        JSONObject policy=field.optJSONObject("association_policy");
+        String notice=policy!=null && ApAdmission.REVISION.equals(policy.optString("revision"))
+                ?policy.optString("state"):"unavailable";
+        String text = report.describe()+"\n"+ApAdmission.describe(partial?"incomplete":notice,
+                policy==null?-1:integer(policy,"reason"));
         if ("platform_cache".equals(row.optString("class"))) text = "Cached · " + text;
         JSONObject neighbors = ad == null ? null : ad.optJSONObject("neighbor_report");
         if (neighbors != null && "reported".equals(neighbors.optString("state"))

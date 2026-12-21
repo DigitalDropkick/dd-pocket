@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from dd_wifi_frames import product_attributes
+from dd_wifi_frames import advertisement, association_policy, product_attributes
 from dd_beacon import beacon_record
 from beacon_fixture import frame, ie
 
@@ -15,6 +15,20 @@ def field(category, subtype, namespace=0x0050F204):
 
 
 class ProductClaim(unittest.TestCase):
+    def test_association_notice_never_implies_acceptance(self):
+        notice = bytes.fromhex("040102")
+        vendor = bytes.fromhex("506f9a16")
+        for parts, state in (([], "absent"), ([b""], "unspecified"), ([notice], "disallowed"),
+                             ([b"\x04"], "malformed"), ([b"\x04\x01"], "malformed"),
+                             ([bytes.fromhex("04020000")],"malformed"), ([b"\x04\x01\x00"], "unknown"),
+                             ([notice, notice],"disallowed"), ([notice, b"\x04\x01\x01"], "conflict")):
+            self.assertEqual(association_policy(parts, True)["state"],state)
+        d = advertisement(bytes(36) + ie(221, vendor+notice), True)
+        self.assertEqual(d["association_policy"]["reason"],2)
+        self.assertEqual(association_policy([notice],False)["state"],"incomplete")
+        self.assertEqual(advertisement(bytes(36) + ie(221, vendor+notice)+b"\x01", True)
+                         ["association_policy"]["state"], "incomplete")
+
     def test_specific_and_generic_camera(self):
         for c, s, label in ((4, 0, "Camera"), (4, 4, "Security camera"), (4, 1, "Digital still camera"),
                             (3, 5, "All-in-one printer"), (7, 1, "Television"), (7, 4, "Monitor")):

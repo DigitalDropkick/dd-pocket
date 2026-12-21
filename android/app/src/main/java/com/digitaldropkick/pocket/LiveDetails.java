@@ -458,6 +458,7 @@ final class LiveDetails {
         }
         if (wifi) {
             RegistryForms.text(body, WifiRoles.discoveryDetails(measured));
+            action(body,"Who was connected? · AP reports",()->NetworkReviewActivity.forRadio(owner,measured));
             action(body, "Analyze BSSID history", () -> SavedResultsActivity.bssid(owner, addr));
         }
         if (row.has("review_status") && "unclassified".equals(rank))
@@ -613,7 +614,7 @@ final class LiveDetails {
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
-        if (wifi) proof.append("\n").append(WifiMetadata.loadDetails(measured));
+        if (wifi && !WifiRoles.accessPoint(measured)) proof.append("\n").append("AP relationship unknown.");
         if (data.reading.limited)
             proof.append("\nHistory limited to the latest ").append(SignalReading.LIMIT)
                     .append(" measurements through selection.");

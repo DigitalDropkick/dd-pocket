@@ -29,6 +29,12 @@ import java.util.stream.Stream;
 
 /** Private, operator-imported reports. No radio permissions or network requests. */
 public final class NetworkReviewActivity extends Activity {
+    static void forRadio(Activity a,JSONObject r) {
+        if (!WifiRoles.accessPoint(r))return;
+        a.startActivity(new Intent(a,NetworkReviewActivity.class)
+                .putExtra("bssid",r.optString("addr")).putExtra("band",SignalTrend.band(r)));
+    }
+
     private PocketUi ui;
     private Path folder, selected;
     private RfLedger ledger;
@@ -107,7 +113,13 @@ public final class NetworkReviewActivity extends Activity {
         selected = null;
         observations = null;
         filters = new Bundle();
-        ui = new PocketUi(this, "Network evidence", this::finish);
+        String radio=getIntent().getStringExtra("bssid");
+        final boolean specific=WifiRoles.unicast(radio);
+        ui = new PocketUi(this, specific?"AP client evidence":"Network evidence", this::finish);
+        if (specific) ui.info(ui.body,radio+" · "+getIntent().getStringExtra("band")
+                +"\nOnly dated lists from an authorized AP explicitly naming this BSSID appear here."
+                +" Compare the site and date. A beacon, shared name, DHCP lease or nearby device cannot establish membership."
+                +" Each association applies at the listed time. An empty list says nothing about the current network.");
         ui.button(ui.body, "Record AP client list", true, this::manual);
         ui.button(
                 ui.body,
@@ -130,10 +142,29 @@ public final class NetworkReviewActivity extends Activity {
         worker.execute(
                 () -> {
                     try {
-                        List<Path> paths = files();
+                        List<Path> paths = new ArrayList<>();
                         List<String> titles = new ArrayList<>();
-                        for (Path path : paths) {
-                            JSONObject d = read(path);
+                        int omitted=0;
+                        for (Path path : files()) {
+                            JSONObject d;
+                            try {
+                                if(specific) {
+                                    if(!Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                                            || Files.size(path)>1024*1024)throw new java.io.IOException();
+                                    byte[] bytes=Files.readAllBytes(path);
+                                    if(!path.getFileName().toString().equals(SurveyExports.hex(
+                                            java.security.MessageDigest.getInstance("SHA-256").digest(bytes))+".json"))
+                                        throw new java.io.IOException();
+                                    d=new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                                    String line=NetworkReports.associatedSummary(d,radio,
+                                            getIntent().getStringExtra("band"),System.currentTimeMillis());
+                                    if(line.isEmpty())continue;
+                                    paths.add(path);titles.add(line);
+                                    continue;
+                                }
+                                d=read(path);
+                            }catch(Exception bad){omitted++;continue;}
+                            paths.add(path);
                             titles.add(
                                     NetworkReports.AP.equals(d.optString("schema"))
                                             ? d.optString("ap")
@@ -142,13 +173,15 @@ public final class NetworkReviewActivity extends Activity {
                                                             d.optString("observed_at"))
                                             : "Wi-Fi signal review · " + d.optString("site"));
                         }
+                        final int ignored=omitted;
                         display(
                                 ticket,
                                 () -> {
-                                    status.setText(
-                                            paths.isEmpty()
-                                                    ? "No saved AP lists or Wi-Fi signal reviews."
-                                                    : paths.size() + " saved records");
+                                    status.setText((paths.isEmpty()
+                                            ? (specific ? "No matching dated list. Client membership unknown."
+                                                : "No saved AP lists or Wi-Fi signal reviews.")
+                                            : paths.size() + " saved records")
+                                            +(ignored>0?" · "+ignored+" could not be verified":""));
                                     for (int i = 0; i < paths.size(); i++) {
                                         Path path = paths.get(i);
                                         ui.button(ui.body, titles.get(i), false, () -> show(path));
@@ -230,6 +263,9 @@ public final class NetworkReviewActivity extends Activity {
         EditText site = RegistryForms.input(form, "Site", ""),
                 ap = RegistryForms.input(form, "Access point", ""),
                 ssid = RegistryForms.input(form, "SSID scope (optional)", "");
+        RegistryForms.text(form,"Only enter a BSSID if your authorized client list identifies one specific radio."
+                +" Leave it blank for a whole router or site. A network name alone is insufficient.");
+        EditText bssid=RegistryForms.input(form,"Exact BSSID from AP list (optional)","");
         EditText at =
                 RegistryForms.input(
                         form,
@@ -272,6 +308,8 @@ public final class NetworkReviewActivity extends Activity {
                                                                 at.getText().toString(),
                                                                 full.isChecked(),
                                                                 rows.getText().toString());
+                                                String radio=bssid.getText().toString().trim();
+                                                if(!radio.isEmpty())input.put("bssid",radio.toUpperCase(Locale.ROOT));
                                                 NetworkReports.snapshotRows(input);
                                                 dialog.getButton(-1).setEnabled(false);
                                                 final int ticket = generation;

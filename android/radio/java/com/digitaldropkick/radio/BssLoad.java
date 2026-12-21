@@ -45,7 +45,8 @@ public final class BssLoad {
         if (!"reported".equals(state)) return "BSS load · " + state + " · no usable values";
         return String.format(Locale.ROOT,
                 "AP-reported BSS load · %d associated stations · %.2f%% busy (%d/255)"
-                + "\nAvailable admission capacity · %d × 32 µs/s\nOne advertised value. Repeats can share a reporting window.",
+                + "\nThe count belongs to this BSSID. Channel use includes other transmitters. Traffic volume and client names are unknown."
+                + "\nAdmission capacity · %d × 32 µs/s of reservable airtime. Repeated reports can share a measurement window.",
                 stations, percent(), busy, admission);
     }
 }

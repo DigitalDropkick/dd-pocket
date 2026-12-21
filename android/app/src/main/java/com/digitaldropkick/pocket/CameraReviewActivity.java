@@ -149,13 +149,16 @@ public final class CameraReviewActivity extends ReviewActivity {
             while (c.moveToNext()) {
                 String id=c.getString(0),mac=c.getString(1);
                 if (!ReviewLog.verified(db,id,"wifi",mac)) continue;
+                for(String source:new String[]{RfEvidence.NATIVE,RfEvidence.WIFI})
                 try (Cursor rows=db.rawQuery("SELECT row FROM observation WHERE src=? AND radio_addr=? "
-                        +"AND row LIKE '%device_type%' ORDER BY t DESC LIMIT 128",new String[]{RfEvidence.NATIVE,mac})) {
+                        +"AND category IN ('beacon','platform_update') AND (row LIKE '%device_type%' "
+                        +"OR row LIKE '%wps_type%') ORDER BY t DESC LIMIT 128",new String[]{source,mac})) {
                     JSONObject sample=null; String last="";
                     while (rows.moveToNext()) {
                         JSONObject row=new JSONObject(rows.getString(0));
                         if (!WifiRoles.accessPoint(row)) continue;
                         WpsClaim claim=WpsClaim.read(row);
+                        if ("absent".equals(claim.state) || "unavailable".equals(claim.state)) continue;
                         if (sample==null) { sample=row; last=claim.description; }
                         if (claim.camera) sample.put("mentioned",true);
                         if (!last.equals(claim.description) || "conflict".equals(claim.state)) sample.put("mixed",true);
