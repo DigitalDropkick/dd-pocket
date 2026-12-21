@@ -448,6 +448,14 @@ final class LiveDetails {
         }
         RegistryForms.text(body, title);
         action(body,"Raw observation",()->ObservationGuide.show(owner,measured));
+        if (SignalTrend.fresh(measured)) {
+            SignalTrend recent = new SignalTrend(measured,data.reading.broadcasts,measured.optLong("at"),
+                    SignalReviewActivity.seconds(owner,measured.optString("src")),Collections.emptyList());
+            RegistryForms.text(body,"Held sample · "+recent.summary(System.currentTimeMillis()));
+            if (measured.optBoolean("saved_frame"))
+                action(body,"Signal trend and range",()->SignalReviewActivity.open(owner,measured));
+            else RegistryForms.text(body,"Temporary history · no saved copy confirmed.");
+        }
         if (wifi) {
             RegistryForms.text(body, WifiRoles.discoveryDetails(measured));
             action(body, "Analyze BSSID history", () -> SavedResultsActivity.bssid(owner, addr));

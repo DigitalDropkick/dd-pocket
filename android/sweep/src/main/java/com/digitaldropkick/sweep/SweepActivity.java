@@ -655,6 +655,10 @@ public final class SweepActivity extends Activity {
     }
     Map<String, Runnable> actions = new LinkedHashMap<>();
     actions.put("Raw observation", () -> action("raw", o));
+    if (o.has("rssi") && (!wifi || ap)
+            && java.util.Arrays.asList("advertisement","platform_update","beacon","classic_response")
+                .contains(o.optString("class")))
+      actions.put("Signal trend and range", () -> action("signal-trend", o));
     if (wifi) actions.put("Wi-Fi evidence",
         () -> alert(pointLabel(o), liveEvidence(o) + wifiEvidence(o)));
     if (broadcast(o)) {

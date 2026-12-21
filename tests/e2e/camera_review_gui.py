@@ -10,13 +10,14 @@ from live_radar_emulator import adb, enable_live_ui, launch, pkg, shell, sql, tr
 from asset_registry_emulator import wait_for
 
 
-def open_registry(apk, *, install=True):
+def open_registry(apk, *, install=True, restart=True):
     assert shell("getprop", "ro.kernel.qemu") == "1" and shell("getprop", "ro.build.version.sdk") == "33"
     assert pkg.endswith(".debug")
     if install:
         assert "Success" in adb("install", "-r", Path(apk).resolve())
     ui = enable_live_ui()
-    shell("am", "force-stop", pkg)
+    if restart:
+        shell("am", "force-stop", pkg)
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
     launch()

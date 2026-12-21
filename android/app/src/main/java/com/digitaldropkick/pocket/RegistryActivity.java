@@ -30,6 +30,8 @@ public final class RegistryActivity extends Activity {
         ui.pair(ui.body, "Add my camera",
                 () -> startActivity(new Intent(this, CameraReviewActivity.class).putExtra("add",true)),
                 "Camera review", () -> startActivity(new Intent(this, CameraReviewActivity.class)));
+        ui.button(ui.body,"Signal history and calibrated range",false,
+                () -> startActivity(new Intent(this,SignalReviewActivity.class)));
         ui.button(ui.body, "Asset coverage and site sightings", true,
                 () -> startActivity(new Intent(this, InventoryCoverage.class)));
         ui.button(

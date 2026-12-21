@@ -702,6 +702,10 @@ final class FieldPanel {
                                             () -> label(e),
                                             ble ? "Calibrate boundary" : null,
                                             () -> calibrate(e));
+                                    if (!a.demo && SignalTrend.supported(e.optString("src")))
+                                        a.ui.entry(body,"Measured range profiles",
+                                                "For verified transmitters. One boundary cannot establish a distance curve.", RfPlot.TEXT,
+                                                () -> a.startActivity(new android.content.Intent(a,SignalReviewActivity.class)));
                                     a.ui.entry(
                                             body,
                                             "Technical evidence",

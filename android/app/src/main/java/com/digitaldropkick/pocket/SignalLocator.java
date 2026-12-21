@@ -333,6 +333,11 @@ final class SignalLocator {
                             r.maximum,
                             r.sum / r.history.size(),
                             r.maximum - r.minimum));
+        if (latest != null && SignalTrend.fresh(latest)) {
+            SignalTrend trend=new SignalTrend(latest,r.broadcasts,now,
+                    SignalReviewActivity.seconds(activity,latest.optString("src")),java.util.Collections.emptyList());
+            history.append("\nRolling signal · "+trend.summary(now));
+        }
         if (latest == null) {
             measurement.setText("Expired · waiting for another measurement.");
             clearMeter();

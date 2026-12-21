@@ -56,7 +56,7 @@ public final class FieldCaptureService extends Service {
         String source, id, detail = "Awaiting scanner";
         long start, end, last, boot;
         int seconds, retries;
-        boolean ready, balancedRequested, contextRequested, meshRequested;
+        boolean ready, balancedRequested, contextRequested, meshRequested, balancedRegistration;
         ReceiverContext context;
         final CaptureMetrics capture;
         BleWindow window;
@@ -889,6 +889,7 @@ public final class FieldCaptureService extends Service {
         if (extended) settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED);
         ScanSettings options = settings.build();
         slot.window = new BleWindow(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis());
+        slot.balancedRegistration = balanced;
         slot.capture.bleRequest(balanced);
         String request = balanced ? "BLE balanced requested" : "BLE low power requested";
         if (!balanced && slot.balancedRequested) {
@@ -998,6 +999,7 @@ public final class FieldCaptureService extends Service {
                     if (e == null) { slot.capture.reject(false); return; }
                     e.put("callback_ms", received).put("callback_delay_ms", (nanos - measured) / 1_000_000L)
                             .put("timestamp_source", "Android ScanResult.timestampNanos")
+                            .put("ble_request", slot.balancedRegistration ? "balanced" : "low_power")
                             .put("delivery_path", background ? "filtered" : "unfiltered")
                             .put("screen_state_basis", "callback");
                     long shift = slot.window.wallChange(nanos, received);

@@ -121,6 +121,12 @@ final class ObservationGuide {
         flatten(row,"",fields);
         LinearLayout body=RegistryForms.form(a);
         if (RadioLabel.applies(row)) RegistryForms.text(body,RadioLabel.details(row));
+        if (SignalTrend.fresh(row) && row.has("key") && row.has("session")
+                && row.optBoolean("saved_frame",true)) {
+            android.widget.Button history=new android.widget.Button(a);
+            history.setText("Signal trend and range");history.setAllCaps(false);
+            history.setOnClickListener(v->SignalReviewActivity.open(a,row));body.addView(history);
+        }
         EditText search=new EditText(a);
         search.setSingleLine(true); search.setHint("Find a field or meaning");
         body.addView(search);

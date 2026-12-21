@@ -70,8 +70,10 @@ abstract class ReviewActivity extends Activity {
                     d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                     d.setCancelable(true);
                     d.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
-                    RegistryForms.error(this,bad instanceof JSONException ? bad.getMessage()
-                            : "Could not save. Check available storage and the original evidence, then retry.");
+                    new AlertDialog.Builder(this).setTitle("Review not saved")
+                            .setMessage(bad instanceof JSONException ? bad.getMessage()
+                            : "Check available storage and the original evidence, then retry.")
+                            .setPositiveButton("OK",null).show();
                 });
             }
         });

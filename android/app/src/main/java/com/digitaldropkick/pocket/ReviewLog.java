@@ -10,6 +10,7 @@ import java.util.*;
  * No new survey events, cursor changes or receiver actions. */
 final class ReviewLog {
     static final String PREFIX = "inventory-review/v1/";
+    static final String STATION = "inventory-share/v1/";
     static final String LOCAL = "inventory-local-review/v1/";
 
     static JSONObject start(String topic, String asset, boolean share, long time) throws JSONException {
@@ -45,10 +46,27 @@ final class ReviewLog {
         return (e.getBoolean("share") ? PREFIX : LOCAL) + e.getString("id");
     }
 
+    // Separate privacy boundary at the sender. The sync reader never selects
+    // full review rows, even for an approved profile. Reuse the same event ID.
+    static JSONObject station(JSONObject e) throws JSONException {
+        if (!e.getBoolean("share") || !Arrays.asList("camera","range").contains(e.getString("topic")))
+            throw new JSONException("Review is private");
+        JSONObject out=new JSONObject();
+        for (String key:new String[]{"id","profile","asset_id","started","ended","topic","event","share",
+                "sequence","target","also","model","source","protocol","address","role","link","digest",
+                "measured","state","band","rssi_dbm","revision","receiver","mode","path","begin",
+                "index","metres","duration_s","n","occupied","gap_ms","q1","q3","median","clean"})
+            if (e.has(key)) out.put(key,e.get(key));
+        return out;
+    }
+
     static void append(SQLiteDatabase db, JSONObject event, int count) throws JSONException {
         if (!db.inTransaction()) throw new IllegalStateException("Transaction required");
         event.put("sequence",count+1);
         db.execSQL("INSERT INTO receipt(name,row) VALUES(?,?)",new Object[]{key(event),event.toString()});
+        if (event.getBoolean("share"))
+            db.execSQL("INSERT INTO receipt(name,row) VALUES(?,?)",
+                    new Object[]{STATION+event.getString("id"),station(event).toString()});
     }
 
     static List<JSONObject> group(List<JSONObject> events, String profile) {
@@ -61,7 +79,7 @@ final class ReviewLog {
     static List<JSONObject> active(List<JSONObject> items) {
         Set<String> withdrawn = new HashSet<>();
         for (JSONObject e:items)
-            if ("withdraw".equals(e.optString("event"))) withdrawn.add(e.optString("target"));
+            if ("withdraw".equals(e.optString("event"))) { withdrawn.add(e.optString("target")); if ("range".equals(e.optString("topic")) && e.has("also")) withdrawn.add(e.optString("also")); }
         List<JSONObject> kept = new ArrayList<>();
         for (JSONObject e:items)
             if (!withdrawn.contains(e.optString("id")) && !"withdraw".equals(e.optString("event"))) kept.add(e);
