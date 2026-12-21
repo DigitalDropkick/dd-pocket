@@ -11,6 +11,9 @@ import org.json.*;
 final class ObservationGuide {
     static String meaning(String key) {
         switch (key) {
+            case "wifi_elements": return "All supplied Android information-element buffers, in order. Android can omit radio fields.";
+            case "timestamp_ns": case "timestamp_us": return "Original measurement clock since boot in nanoseconds or microseconds as labeled.";
+            case "rtt_responder": return "The scan reported ranging support. Pocket made no ranging request.";
             case "record_available": return "Android supplied a readable Bluetooth LE ScanRecord for this callback. A false value means metadata was unavailable here. Survey recording and file saving have their own status.";
             case "screen_off": return "Whether the receiving OnePlus was non-interactive when Pocket handled the advertisement. False means interactive on current collectors. Older foreground collectors always wrote false.";
             case "record": return "In survey exports this contains the original row inside the export wrapper. Check the session outcome to see what was saved.";
@@ -132,6 +135,21 @@ final class ObservationGuide {
             android.widget.Button history=new android.widget.Button(a);
             history.setText("Signal trend and range");history.setAllCaps(false);
             history.setOnClickListener(v->SignalReviewActivity.open(a,row));body.addView(history);
+        }
+        String elements=BroadcastFields.describe(row);
+        if (!elements.isEmpty()) {
+            Button other=new Button(a);
+            other.setText("Other broadcast fields"); other.setAllCaps(false);
+            other.setOnClickListener(v->{
+                LinearLayout content=RegistryForms.form(a);
+                TextView dump=RegistryForms.text(content, elements);
+                dump.setTextIsSelectable(true);
+                dump.setTypeface(Typeface.MONOSPACE);
+                ScrollView scroll=RegistryForms.scroll(a,content);
+                new AlertDialog.Builder(a).setTitle("Other broadcast fields").setView(scroll)
+                        .setPositiveButton("Back",null).show();
+            });
+            body.addView(other);
         }
         EditText search=new EditText(a);
         search.setSingleLine(true); search.setHint("Find a field or meaning");

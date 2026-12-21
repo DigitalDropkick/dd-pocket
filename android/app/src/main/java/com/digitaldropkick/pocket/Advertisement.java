@@ -63,64 +63,53 @@ final class Advertisement {
         ScanRecord r = result.getScanRecord();
         if (r == null) return out.put("record_available", false);
         byte[] raw = r.getBytes();
-        JSONArray ads = new JSONArray(), companies = new JSONArray(), services = new JSONArray();
-        if (raw != null) {
-            int n = Math.min(raw.length, 1650);
-            out.put("raw_bytes", raw.length).put("truncated", n < raw.length);
-            if (includePayload) out.put("raw_hex", SurveyExports.hex(Arrays.copyOf(raw, n)));
-            for (int i = 0; i < n; ) {
-                int size = raw[i++] & 255;
-                if (size == 0) break;
-                if (i + size > n) {
-                    out.put("malformed_ad", true);
-                    break;
+        BroadcastFields.advertisement(out, raw, includePayload);
+        JSONArray companies = new JSONArray(), services = new JSONArray();
+        try {
+            if (r.getTxPowerLevel() != Integer.MIN_VALUE)
+                out.put("advertised_tx_dbm", r.getTxPowerLevel());
+            if (r.getAdvertiseFlags() >= 0) out.put("flags", r.getAdvertiseFlags());
+            android.util.SparseArray<byte[]> m = r.getManufacturerSpecificData();
+            for (int i = 0; m != null && i < m.size(); i++) {
+                int code = m.keyAt(i);
+                byte[] data = m.valueAt(i);
+                JSONObject item =
+                        new JSONObject()
+                                .put("id", code)
+                                .put(
+                                        "company",
+                                        AssignedNumbers.COMPANIES.getOrDefault(
+                                                code, "Unknown in local reference"));
+                if (includePayload) item.put("hex", SurveyExports.hex(data));
+                if (code == 76
+                        && data.length >= 2
+                        && (data[0] & 255) == 0x12
+                        && (data[1] & 255) == data.length - 2)
+                    item.put("format", "Apple type 0x12 advertising frame");
+                companies.put(item);
+            }
+            Set<ParcelUuid> ids = new LinkedHashSet<>();
+            if (r.getServiceUuids() != null) ids.addAll(r.getServiceUuids());
+            if (r.getServiceData() != null) ids.addAll(r.getServiceData().keySet());
+            for (ParcelUuid id : ids) {
+                byte[] b = r.getServiceData(id);
+                JSONObject item =
+                        new JSONObject()
+                                .put("uuid", id.toString())
+                                .put("signature", family(id.toString()));
+                if (b != null) {
+                    if (includePayload) item.put("data_hex", SurveyExports.hex(b));
+                    if (alias(id.toString()).equals("fffa"))
+                        item.put("valid_remote_id_envelope", remoteEnvelope(b));
                 }
-                ads.put(new JSONObject().put("type", raw[i] & 255).put("bytes", size - 1));
-                i += size;
+                services.put(item);
             }
+            if (r.getServiceSolicitationUuids() != null)
+                out.put("solicited_services", new JSONArray(r.getServiceSolicitationUuids()));
+        } catch (RuntimeException malformed) {
+            out.put("decode_incomplete", true);
         }
-        if (r.getTxPowerLevel() != Integer.MIN_VALUE)
-            out.put("advertised_tx_dbm", r.getTxPowerLevel());
-        if (r.getAdvertiseFlags() >= 0) out.put("flags", r.getAdvertiseFlags());
-        android.util.SparseArray<byte[]> m = r.getManufacturerSpecificData();
-        for (int i = 0; m != null && i < m.size(); i++) {
-            int code = m.keyAt(i);
-            byte[] data = m.valueAt(i);
-            JSONObject item =
-                    new JSONObject()
-                            .put("id", code)
-                            .put(
-                                    "company",
-                                    AssignedNumbers.COMPANIES.getOrDefault(
-                                            code, "Unknown in local reference"));
-            if (includePayload) item.put("hex", SurveyExports.hex(data));
-            if (code == 76
-                    && data.length >= 2
-                    && (data[0] & 255) == 0x12
-                    && (data[1] & 255) == data.length - 2)
-                item.put("format", "Apple type 0x12 advertising frame");
-            companies.put(item);
-        }
-        Set<ParcelUuid> ids = new LinkedHashSet<>();
-        if (r.getServiceUuids() != null) ids.addAll(r.getServiceUuids());
-        if (r.getServiceData() != null) ids.addAll(r.getServiceData().keySet());
-        for (ParcelUuid id : ids) {
-            byte[] b = r.getServiceData(id);
-            JSONObject item =
-                    new JSONObject()
-                            .put("uuid", id.toString())
-                            .put("signature", family(id.toString()));
-            if (b != null) {
-                if (includePayload) item.put("data_hex", SurveyExports.hex(b));
-                if (alias(id.toString()).equals("fffa"))
-                    item.put("valid_remote_id_envelope", remoteEnvelope(b));
-            }
-            services.put(item);
-        }
-        if (r.getServiceSolicitationUuids() != null)
-            out.put("solicited_services", new JSONArray(r.getServiceSolicitationUuids()));
         out.put("record_available", true)
-                .put("ad_fields", ads)
                 .put("companies", companies)
                 .put("services", services);
         // The controller buffer is still available here. Only the transient projection

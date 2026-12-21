@@ -27,23 +27,35 @@ final class WifiMetadata {
         ApAdmission policy=new ApAdmission();
         int reports = 0;
         byte[] first = null;
-        boolean available = false;
+        BroadcastFields.Wifi input = new BroadcastFields.Wifi();
         try {
-            for (ScanResult.InformationElement element : result.getInformationElements()) {
-                int id = element.getId();
-                if (id != 11 && id != 0 && id != 71 && id != 3 && id != 61 && id != 221) continue;
-                ByteBuffer bytes = element.getBytes().duplicate();
+            List<ScanResult.InformationElement> supplied = result.getInformationElements();
+            input.count = supplied.size();
+            for (int n = 0; n < input.count; n++) {
+                int id = -1;
+                try {
+                    ScanResult.InformationElement field = supplied.get(n);
+                    id = field.getId();
+                    input.add(id, id == 255 ? field.getIdExt() : -1, field.getBytes());
+                } catch (RuntimeException unavailable) {
+                    input.unavailable(id);
+                }
+            }
+        } catch (RuntimeException withheld) {
+            // The platform may omit the entire list.
+        }
+        row.put("wifi_elements",input.json());
+        boolean available = input.complete();
+        for (BroadcastFields.Element element : input.values) {
+            try {
+                int id = element.id;
+                byte[] value = element.bytes;
                 if (id == 11) {
                     reports++;
-                    if (reports == 1 && bytes.remaining() == 5) {
-                        first = new byte[5];
-                        bytes.get(first);
-                    }
+                    if (reports == 1 && value.length == 5) first = value;
                     continue;
                 }
-                if (bytes.remaining() > 255) continue;
-                byte[] value = new byte[bytes.remaining()];
-                bytes.get(value);
+                if (value.length > 255) continue;
                 if (id == 3 && value.length == 1 && value[0] != 0) primary.put("DS Parameter Set", value[0] & 255);
                 if (id == 61 && value.length >= 22 && value[0] != 0) primary.put("HT Operation", value[0] & 255);
                 if (id == 221 && value.length >= 4) {
@@ -64,10 +76,10 @@ final class WifiMetadata {
                     if (blank && !named) state = "hidden";
                     else if (!named) state = "nontext";
                 }
+            } catch (RuntimeException malformed) {
+                available = false;
+                row.put("wifi_decode_incomplete", true);
             }
-            available = true;
-        } catch (RuntimeException withheld) {
-            /* Frequency, RSSI and prior clues still apply. */
         }
         // Android supplies a subset of the original elements. An omission cannot establish absence.
         BssLoad load = available && reports > 0 ? BssLoad.decode(first, reports, true)

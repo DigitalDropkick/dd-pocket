@@ -273,12 +273,29 @@ final class ManagedWifi {
                                 .put("mhz", r.frequency)
                                 .put("channel_width", r.channelWidth)
                                 .put("center_freq0_mhz", r.centerFreq0)
+                                .put("center_freq1_mhz", r.centerFreq1)
+                                .put("timestamp_us", r.timestamp)
+                                .put("read_elapsed_us", elapsed)
+                                .put("platform_capabilities", r.capabilities)
+                                .put("platform_ssid", r.SSID)
+                                .put("passpoint", r.isPasspointNetwork())
+                                .put("rtt_responder", r.is80211mcResponder())
                                 .put("session", session)
                                 .put(
                                         "capabilities",
                                         RfEvidence.bounded(
                                                 r.capabilities == null ? "" : r.capabilities));
-                WifiMetadata.add(row, r, now);
+                try {
+                    if (Build.VERSION.SDK_INT >= 33 && r.getWifiSsid() != null)
+                        row.put("ssid_hex", SurveyExports.hex(r.getWifiSsid().getBytes()));
+                    row.put("security_types", new org.json.JSONArray(r.getSecurityTypes()));
+                } catch (RuntimeException missing) {
+                    row.put("platform_details_incomplete", true);
+                }
+                try { WifiMetadata.add(row, r, now); }
+                catch (RuntimeException | JSONException malformed) {
+                    row.put("wifi_decode_incomplete", true);
+                }
                 sink.observation(row);
                 if (live) {
                     newRows++;

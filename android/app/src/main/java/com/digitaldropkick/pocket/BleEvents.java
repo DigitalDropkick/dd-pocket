@@ -43,7 +43,9 @@ final class BleEvents {
         if (at <= 0 || at < start) return null;
         String address = result.getDevice().getAddress();
         ScanRecord record = result.getScanRecord();
-        String name = record == null ? null : record.getDeviceName();
+        String name = null;
+        try { if (record != null) name = record.getDeviceName(); }
+        catch (RuntimeException ignored) { /* Preserve the buffer even without a name. */ }
         JSONObject event =
                 RfEvidence.event(
                                 RfEvidence.BLE,
@@ -55,6 +57,8 @@ final class BleEvents {
                                 result.getRssi(),
                                 1)
                         .put("session", session)
+                        .put("timestamp_ns", tick)
+                        .put("callback_elapsed_ns", callbackNanos)
                         .put("screen_off", screenOff);
         try {
             if (android.os.Build.VERSION.SDK_INT >= 35) {
@@ -76,7 +80,13 @@ final class BleEvents {
         try {
             event.put("metadata", Advertisement.metadata(result, includePayload, "passive".equals(session)));
         } catch (RuntimeException | JSONException unavailable) {
-            event.put("metadata", new JSONObject().put("record_available", false));
+            JSONObject fallback = new JSONObject().put("record_available", record != null)
+                    .put("decode_incomplete", true);
+            if (record != null) {
+                try { BroadcastFields.advertisement(fallback, record.getBytes(), includePayload); }
+                catch (RuntimeException missing) { fallback.put("byte_state", "unavailable"); }
+            }
+            event.put("metadata", fallback);
         }
         return event;
     }

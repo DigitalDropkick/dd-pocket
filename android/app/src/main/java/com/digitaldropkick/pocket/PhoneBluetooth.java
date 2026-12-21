@@ -92,8 +92,7 @@ final class PhoneBluetooth {
                                 short signal =
                                         i.getShortExtra(
                                                 BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE);
-                                service.record(
-                                        RfEvidence.event(
+                                JSONObject response = RfEvidence.event(
                                                         CLASSIC,
                                                         UUID.randomUUID().toString(),
                                                         addr,
@@ -104,7 +103,18 @@ final class PhoneBluetooth {
                                                         1)
                                                 .put("session", sid)
                                                 .put("timestamp_source", "Android ACTION_FOUND receipt")
-                                                .put("callback_ms", received));
+                                                .put("callback_ms", received)
+                                                .put("byte_state", "framework_summary")
+                                                .put("platform_rssi", signal == Short.MIN_VALUE ? null : signal);
+                                try {
+                                    response.put("reported_name", i.getStringExtra(BluetoothDevice.EXTRA_NAME));
+                                    BluetoothClass type=i.getParcelableExtra(BluetoothDevice.EXTRA_CLASS);
+                                    if (type != null) response.put("device_class", type.getDeviceClass())
+                                            .put("major_device_class", type.getMajorDeviceClass());
+                                } catch (RuntimeException unavailable) {
+                                    response.put("platform_details_incomplete", true);
+                                }
+                                service.record(response);
                                 return;
                             }
                             String event = action.substring(action.lastIndexOf('.') + 1);

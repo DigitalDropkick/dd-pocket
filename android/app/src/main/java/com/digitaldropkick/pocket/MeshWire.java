@@ -173,8 +173,25 @@ final class MeshWire {
 
     private static JSONObject packet(ByteBuffer b) throws Exception {
         JSONObject row = new JSONObject().put("transport", 0).put("via_mqtt", false);
+        JSONArray fields = new JSONArray();
+        row.put("wire_fields", fields).put("wire_scope", "MeshPacket reception metadata only");
         while (b.hasRemaining()) {
+            int start = b.position();
             Field f = new Field(b);
+            // Keep exact encoded reception fields, including repeats and noncanonical varints.
+            // Never copy application data, keys, configuration or unknown submessages.
+            boolean fixed = f.number == 1 || f.number == 2 || f.number == 6
+                    || f.number == 7 || f.number == 8;
+            boolean scalar = f.number == 9 || f.number == 12 || f.number == 14
+                    || f.number == 15 || f.number == 18 || f.number == 19 || f.number == 21;
+            if (fixed && f.wire == 5 || scalar && f.wire == 0) {
+                byte[] original = new byte[b.position() - start];
+                ByteBuffer encoded = b.duplicate();
+                encoded.position(start);
+                encoded.get(original);
+                fields.put(new JSONObject().put("id", f.number).put("offset", start)
+                        .put("bytes", original.length).put("hex", SurveyExports.hex(original)));
+            } else row.put("excluded_fields", row.optInt("excluded_fields")+1);
             switch (f.number) {
                 case 1:
                     if (f.wire == 5 && f.value != 0)
