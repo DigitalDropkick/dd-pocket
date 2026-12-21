@@ -80,8 +80,7 @@ def verify(apk):
         action("Confirm resting spot")
         ui(description="Resting spot name").set_text(target)
         assert ui(description="Resting spot name").get_text()==target
-        assert ui(resourceId="android:id/button1").wait(timeout=5)
-        ui(resourceId="android:id/button1").click(timeout=6)
+        confirm("Save confirmed spot")
         for _ in range(4):
             if ui(textContains="Last confirmed · "+target).wait(timeout=1):break
             if ui(scrollable=True,className="android.widget.ScrollView").exists:
@@ -116,21 +115,30 @@ def verify(apk):
     insert(radio_rows(now))
     def signal(label):
         return ui(descriptionStartsWith="Signal lane · "+label)
-    for _ in range(12):
-        if signal("Bench beacon").exists: break
-        ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith="Signal lane · Bench beacon")
-        time.sleep(.3)
-    assert signal("Bench beacon").wait(timeout=12),"Registered bench measurement did not reach the waterfall"
+    def reveal_beacon():
+        # Android exposes visible lanes only. Selecting a filter scrolls back to its controls.
+        for _ in range(12):
+            if signal("Bench beacon").exists: break
+            ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith="Signal lane · Bench beacon")
+            time.sleep(.3)
+        assert signal("Bench beacon").wait(timeout=12),"Registered bench measurement did not reach the waterfall"
+    def choose_filter(label):
+        action(label)
+        assert ui(textMatches="(?i)^"+re.escape(label)+"$",selected=True).wait(timeout=6),label
+    reveal_beacon()
     signal("Bench beacon").click()
     highlighted=ui(descriptionMatches="^Signal lane · Bench beacon.*Highlighted$")
     assert highlighted.wait(timeout=10),"Tapping the trace did not highlight its exact identity"
     highlighted.click(timeout=8)
     assert ui(textContains="02:00:5E:00:00:01").wait(timeout=8)
     shell("input","keyevent","KEYCODE_BACK")
-    action("Hide my devices")
+    choose_filter("Hide my devices")
+    # Do not mistake an off-screen waterfall for a successful filter.
+    ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith="Signal lane · ")
+    assert ui(descriptionStartsWith="Signal lane · ").wait(timeout=8)
     assert not signal("Bench beacon").exists
-    action("All identities")
-    assert signal("Bench beacon").wait(timeout=8)
+    choose_filter("All identities")
+    reveal_beacon()
     action("Radar trail duration",True);action("60 seconds")
     ui(scrollable=True,className="android.widget.ScrollView").scroll.to(descriptionStartsWith="Signal lane · Bench beacon")
     screen("live-waterfall")
