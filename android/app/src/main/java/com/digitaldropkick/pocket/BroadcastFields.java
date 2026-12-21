@@ -91,13 +91,119 @@ final class BroadcastFields {
         out.put("ad_fields", fields);
     }
 
+    // Same public assignments as the native frame inspector. Unknown IDs remain visible.
+    static String meaning(int id, int ext, String data) {
+        if (id == 51) {
+            if (data.length() < 4) return "Incomplete AP channel report";
+            StringBuilder list =
+                    new StringBuilder("AP channel report · operating class ")
+                            .append(Integer.parseInt(data.substring(0, 2), 16))
+                            .append(" · listed channels ");
+            for (int i = 2; i < data.length(); i += 2) {
+                if (i > 2) list.append(", ");
+                list.append(Integer.parseInt(data.substring(i, i + 2), 16));
+            }
+            return list.append(" · advertised only").toString();
+        }
+        if (id == 255) {
+            switch (ext) {
+                case 35:
+                    return "HE capabilities";
+                case 36:
+                    return "HE operation";
+                case 38:
+                    return "Multi-user EDCA parameters";
+                case 39:
+                    return "Spatial reuse parameters";
+                case 106:
+                    return "EHT operation";
+                case 107:
+                    return "Multi-link element";
+                case 108:
+                    return "EHT capabilities";
+                case 110:
+                    return "Multi-link traffic indication";
+                default:
+                    return "Unrecognized extension";
+            }
+        }
+        switch (id) {
+            case 0:
+                return "Network name (SSID)";
+            case 1:
+                return "Supported rates";
+            case 3:
+                return "DS primary channel";
+            case 5:
+                return "Traffic indication map (TIM)";
+            case 7:
+                return "Country";
+            case 11:
+                return "BSS load";
+            case 32:
+                return "Power constraint";
+            case 35:
+                return "Transmit power control report";
+            case 37:
+                return "Channel switch announcement";
+            case 42:
+                return "ERP information";
+            case 45:
+                return "HT capabilities";
+            case 48:
+                return "RSN security";
+            case 50:
+                return "Extended supported rates";
+            case 54:
+                return "Mobility domain";
+            case 59:
+                return "Supported operating classes";
+            case 60:
+                return "Extended channel switch";
+            case 61:
+                return "HT operation";
+            case 70:
+                return "Radio measurement capabilities";
+            case 71:
+                return "Multiple BSSID";
+            case 74:
+                return "Overlapping BSS scan parameters";
+            case 107:
+                return "Interworking";
+            case 108:
+                return "Advertisement protocol";
+            case 111:
+                return "Roaming consortium";
+            case 127:
+                return "Extended capabilities";
+            case 191:
+                return "VHT capabilities";
+            case 192:
+                return "VHT operation";
+            case 195:
+                return "Transmit power envelope";
+            case 199:
+                return "Operating mode notification";
+            case 201:
+                return "Reduced neighbor report";
+            case 221:
+                return "Vendor-specific";
+            case 240:
+                return "Fast initial link setup indication";
+            case 244:
+                return "RSN extension";
+            default:
+                return "Unrecognized element";
+        }
+    }
+
     static String describe(JSONObject row) {
         String source = row.optString("src");
         if (RfEvidence.WIFI.equals(source)) {
             JSONObject list = row.optJSONObject("wifi_elements");
             if (list == null)
                 return "No element buffers in this reading. Older Android summaries cannot"
-                           + " reconstruct the frame.";
+                        + " reconstruct the frame.";
             JSONArray fields = list.optJSONArray("fields");
             StringBuilder out =
                     new StringBuilder("Android element buffers · ")
@@ -124,6 +230,9 @@ final class BroadcastFields {
                 out.append(" · ").append(count).append(" bytes");
                 if (count < 0 || value.length() != 2L * count || !value.matches("[a-fA-F0-9]*"))
                     out.append(" · malformed or partial");
+                else
+                    out.append(" · ")
+                            .append(meaning(f.optInt("id", -1), f.optInt("extension", -1), value));
                 out.append("\n").append(value);
             }
             return out.toString();
@@ -140,7 +249,7 @@ final class BroadcastFields {
         JSONObject m = row.optJSONObject("metadata");
         if (m == null || !m.has("raw_hex"))
             return "No original scan record in this reading. Check the saved survey for retained"
-                       + " data.";
+                    + " data.";
         String hex = m.optString("raw_hex");
         StringBuilder out =
                 new StringBuilder("BLE · Android scan record · ")

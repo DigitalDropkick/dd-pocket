@@ -117,6 +117,24 @@ def synthetic(out, *, sample=None, extra=b"", seconds=5000, receipt=True, **chan
 
 
 class BeaconLoad(unittest.TestCase):
+    def test_original_channel_reports_and_extensions(self):
+        from dd_wifi_frames import inspect_frame
+
+        extra = (
+            ie(51, b"\x51\x01\x06\x0b")
+            + ie(51, b"\x51")
+            + ie(255, b"\x23\xa4")
+            + ie(255, b"\xfe\x5a")
+        )
+        packet = frame(extra=extra, flags=0)
+        row, _ = dd_beacon.beacon_record(STAMP, len(packet), packet, 2412, archival=True)
+        report, short, known, other = inspect_frame(packet, len(packet), row, 24, {})["fields"][-4:]
+        self.assertEqual(report["meaning"], "Operating class 81 · listed channels 1, 6, 11 · advertised only")
+        self.assertEqual(short["meaning"], "Incomplete channel report")
+        self.assertIn("HE capabilities", known["meaning"])
+        self.assertIn("Unrecognized extension", other["meaning"])
+        self.assertEqual(other["value_hex"], "fe5a")
+
     def test_ie(self):
         self.assertEqual(bss_load([bytes(5)], True)["stations"], 0)
         self.assertEqual(bss_load([LOAD], True)["admission_32us_per_s"], 31250)

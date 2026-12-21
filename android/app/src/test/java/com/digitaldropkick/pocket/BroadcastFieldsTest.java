@@ -43,6 +43,17 @@ public class BroadcastFieldsTest {
     }
 
     @Test
+    public void nameKnownFieldsWithoutInventingChannelActivity() {
+        assertEquals(
+                "AP channel report · operating class 81 · listed channels 1, 6, 11 · advertised only",
+                BroadcastFields.meaning(51, -1, "5101060b"));
+        assertEquals("Incomplete AP channel report", BroadcastFields.meaning(51, -1, "51"));
+        assertEquals("HE capabilities", BroadcastFields.meaning(255, 35, "0000"));
+        assertEquals("EHT operation", BroadcastFields.meaning(255, 106, ""));
+        assertEquals("Unrecognized extension", BroadcastFields.meaning(255, 254, "0354"));
+    }
+
+    @Test
     public void preserveTailPaddingAndLongAdvertisingData() throws Exception {
         byte[] raw = new byte[1701];
         raw[0] = 2;

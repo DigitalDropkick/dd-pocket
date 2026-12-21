@@ -142,12 +142,20 @@ ELEMENT_NAMES = {0:"Network name (SSID)", 1:"Supported rates", 3:"DS primary cha
                  5:"Traffic indication map (TIM)", 7:"Country", 11:"BSS load",
                  32:"Power constraint", 35:"Transmit power control report", 37:"Channel switch announcement",
                  42:"ERP information", 45:"HT capabilities", 48:"RSN security", 50:"Extended supported rates",
+                 51:"AP channel report",
                  54:"Mobility domain", 59:"Supported operating classes", 60:"Extended channel switch",
                  61:"HT operation", 70:"Radio measurement capabilities", 71:"Multiple BSSID",
                  74:"Overlapping BSS scan parameters", 107:"Interworking", 108:"Advertisement protocol",
                  111:"Roaming consortium", 127:"Extended capabilities", 191:"VHT capabilities",
-                 192:"VHT operation", 195:"Transmit power envelope", 201:"Reduced neighbor report",
-                 221:"Vendor-specific", 255:"Extension"}
+                 192:"VHT operation", 195:"Transmit power envelope", 199:"Operating mode notification",
+                 201:"Reduced neighbor report",
+                 221:"Vendor-specific", 240:"Fast initial link setup indication",
+                 244:"RSN extension", 255:"Extension"}
+
+# Public 802.11 element assignments. A numeric ID does not establish active operation.
+EXTENSION_NAMES = {35:"HE capabilities", 36:"HE operation", 38:"Multi-user EDCA parameters",
+                   39:"Spatial reuse parameters", 106:"EHT operation", 107:"Multi-link element",
+                   108:"EHT capabilities", 110:"Multi-link traffic indication"}
 
 
 def inspect_frame(packet, original, row, offset, rx):
@@ -191,8 +199,15 @@ def inspect_frame(packet, original, row, offset, rx):
             detail["meaning"] = {b"\x00\x50\xf2\x04":"WPS vendor advertisement",
                                  b"\x50\x6f\x9a\x09":"Wi-Fi Direct advertisement"}.get(data[:4],
                                  "Vendor element prefix "+data[:4].hex(":")+"; internal meaning unresolved")
+        elif tag == 51:
+            if detail["complete"] and len(data) >= 2:
+                detail["meaning"] = ("Operating class " + str(data[0]) + " · listed channels " +
+                                     ", ".join(map(str, data[1:])) + " · advertised only")
+            else:
+                detail["meaning"] = "Incomplete channel report"
         elif tag == 255 and data:
-            detail["meaning"] = "Extension ID " + str(data[0])
+            detail["meaning"] = ("Extension ID " + str(data[0]) + " · " +
+                                 EXTENSION_NAMES.get(data[0], "Unrecognized extension"))
         fields.append(detail)
     omitted = max(0, original-len(packet))
     words = []
