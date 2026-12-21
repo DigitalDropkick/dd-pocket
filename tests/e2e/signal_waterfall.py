@@ -94,7 +94,8 @@ def verify(apk):
     assert sql("select count(*) from receipt where name like 'inventory-equipment-position/v1/%'")=="3"
     # Emulate a separately running GPS journal. All fixes and coordinates below are synthetic.
     gpsid="bench-receiver-route";start=int(time.time()*1000)
-    sql("INSERT INTO receiver_run VALUES("+quote(gpsid)+","+str(start)+",NULL,"+quote(json.dumps({"id":gpsid,"gps":1,"state":"listening"}))+")")
+    recorder={"id":gpsid,"gps":1,"radio":False,"state":"listening","started":start/1000,"ended":None}
+    sql("INSERT INTO receiver_run VALUES("+quote(gpsid)+","+str(start)+",NULL,"+quote(json.dumps(recorder))+")")
     action("Start carrying this equipment");confirm("I am carrying it")
     expect("Carried route active")
     carried=json.loads(sql("select row from receipt where name like 'inventory-equipment-position/%' order by name desc limit 1"))["at"]
@@ -106,7 +107,11 @@ def verify(apk):
     expect("2 displayed fixes")
     action("End carried route")
     expect("Latest carried route")
-    sql("UPDATE receiver_run SET ended="+str(int(time.time()*1000))+" WHERE id="+quote(gpsid))
+    # The controls also read the JSON receipt. Close it with the same time as the index.
+    ended=int(time.time()*1000)
+    recorder.update(ended=ended/1000,state="stopped")
+    sql("UPDATE receiver_run SET ended="+str(ended)+",body="+quote(json.dumps(recorder))+" WHERE id="+quote(gpsid))
+    assert json.loads(sql("SELECT body FROM receiver_run WHERE ended="+str(ended)+" AND id="+quote(gpsid)))==recorder
     print("PASS operator-declared carried interval and two dated synthetic receiver fixes.",flush=True)
     print("PASS named resting places, graphical room sequence, cold readback and reversible withdrawal.",flush=True)
     home();action("Live tab",True);action("Signal radar")

@@ -41,6 +41,21 @@ def run(apk, pictures):
             time.sleep(.2)
         raise AssertionError("Missing control " + label)
 
+    def expect_graph(total, samples, reading, chart=""):
+        # An accessibility snapshot can see the meter before the graph refresh.
+        # Require the counter, text and plot to agree in one frame on the open run.
+        end = time.monotonic() + 18
+        while time.monotonic() < end:
+            tree = ET.fromstring(ui.dump_hierarchy())
+            labels = [node.get("text", "") for node in tree.iter("node")]
+            plots = [node.get("content-desc", "") for node in tree.iter("node")]
+            if (any(f"{total} packet deliveries" in t for t in labels)
+                    and any(reading in t for t in labels)
+                    and any(f"{chart}{samples} plotted samples" in t for t in plots)):
+                return
+            time.sleep(.3)
+        raise AssertionError(f"Expected {total} deliveries with {samples} plotted samples")
+
     def open_workspace():
         # Home reflows when its first recorder receipt arrives. Confirm the destination
         # before interacting, and retry only if Home is still in the foreground.
@@ -82,14 +97,10 @@ def run(apk, pictures):
         packet("local",-61)
         packet("historical",-65,gap=600)
         packet("mqtt",-59,via=True)
-        wait_for(lambda:ui(textContains="3 packet deliveries").exists)
-        assert ui(textContains="Waiting for a measured incoming RF packet").exists
-        assert ui(descriptionContains="0 plotted samples").exists
+        expect_graph(3, 0, "Waiting for a measured incoming RF packet")
         heartbeat()
         packet("fresh",-115,"relayed")
-        wait_for(lambda:ui(textContains="4 packet deliveries").exists)
-        assert ui(textContains="-115 dBm · -5.25 dB SNR").exists
-        assert ui(descriptionContains="1 plotted samples").exists
+        expect_graph(4, 1, "-115 dBm · -5.25 dB SNR")
         assert ui(textContains="1 historical").exists
         shot("sweep-bench")
         click("Camera overlay")
@@ -98,9 +109,7 @@ def run(apk, pictures):
         assert ui(textContains="SNR (dB)").wait(timeout=5)
         heartbeat()
         packet("fresh",-91,"no_hop_decrement")
-        wait_for(lambda:ui(textContains="-91 dBm").exists)
-        assert ui(descriptionContains="2 plotted samples").exists
-        assert ui(textContains="5 packet deliveries").exists
+        expect_graph(5, 2, "-91 dBm", "Received link SNR, dB · ")
         assert sql("SELECT count(*) FROM session_event WHERE kind='packet' AND sid="+quoted(sid)) == "5"
         assert sql("SELECT ended IS NULL FROM receiver_run WHERE id="+quoted(sid)) == "1"
         print("Open synthetic USB session: 5 deliveries, 2 measured points. The camera graph updated with a second packet before closure.",flush=True)
