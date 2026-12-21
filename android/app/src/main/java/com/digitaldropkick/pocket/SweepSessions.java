@@ -67,6 +67,10 @@ final class SweepSessions {
             .put("schema", "dd-pocket-sweep-v1")
             .put("folder", dir.getName())
             .put("run", id)
+            .put("receiver_model", android.os.Build.MODEL)
+            .put("receiver_manufacturer", android.os.Build.MANUFACTURER)
+            .put("receiver_api", android.os.Build.VERSION.SDK_INT)
+            .put("capture_product_commit", BuildConfig.PRODUCT_COMMIT)
             .put("started", System.currentTimeMillis())
             .put("status", "recording"));
   }
@@ -637,7 +641,7 @@ final class SweepSessions {
             .put("limitations", gaps)
             .put("product_commit", BuildConfig.PRODUCT_COMMIT)
             .put("saved_at", System.currentTimeMillis())
-            .put("receiver_coordinates", "OnePlus receiver only");
+            .put("receiver_coordinates", "Recording handset only");
         jsonFile(zip, sums, "manifest.json", manifest.toString(2));
         StringBuilder lines = new StringBuilder();
         for (Map.Entry<String, String> e : sums.entrySet())

@@ -217,7 +217,7 @@ public final class SweepAction extends Activity {
           {
             "Receiver GPS",
             "Fix time, coordinates, accuracy and other fields reported by Android. These place the"
-                + " receiving OnePlus. A missing fix leaves the observation unlocated."
+                + " receiving handset. A missing fix leaves the observation unlocated."
           },
           {
             "Additional handset hardware",

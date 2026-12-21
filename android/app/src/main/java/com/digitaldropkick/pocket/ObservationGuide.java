@@ -15,7 +15,7 @@ final class ObservationGuide {
             case "timestamp_ns": case "timestamp_us": return "Original measurement clock since boot in nanoseconds or microseconds as labeled.";
             case "rtt_responder": return "The scan reported ranging support. Pocket made no ranging request.";
             case "record_available": return "Android supplied a readable Bluetooth LE ScanRecord for this callback. A false value means metadata was unavailable here. Survey recording and file saving have their own status.";
-            case "screen_off": return "Whether the receiving OnePlus was non-interactive when Pocket handled the advertisement. False means interactive on current collectors. Older foreground collectors always wrote false.";
+            case "screen_off": return "Whether the receiving handset was non-interactive when Pocket handled the advertisement. False means interactive on current collectors. Older foreground collectors always wrote false.";
             case "record": return "In survey exports this contains the original row inside the export wrapper. Check the session outcome to see what was saved.";
             case "src": return "Receiver that produced this observation.";
             case "class": return "How the collector classified the observation. Cached, local and historical reports have different meanings from fresh reception.";
@@ -48,9 +48,9 @@ final class ObservationGuide {
             case "channel_evidence": case "advertised_primary_channel": return "Primary channel claimed in broadcast elements, independently of the listening frequency.";
             case "information_elements_complete": return "Whether capture covered the full frame and its element lengths were readable.";
             case "wifi_standard": case "standard": return "Wi-Fi generation reported by the Android scan.";
-            case "bonded": return "Android reported an existing saved pairing on this OnePlus when checked.";
+            case "bonded": return "Android reported an existing saved pairing on this handset when checked.";
             case "connectable": return "Android says this advertisement supports a connection. Pocket only observed it.";
-            case "advertised_tx_dbm": case "tx_dbm": case "tx_power_dbm": return "Transmit power in dBm if reported. It is separate from the signal strength received by the OnePlus.";
+            case "advertised_tx_dbm": case "tx_dbm": case "tx_power_dbm": return "Transmit power in dBm if reported. It is separate from the signal strength received by the recording handset.";
             case "site_expected": return "Whether the operator included this exact identity in the selected site reference.";
             case "relationship": case "label": return "Operator-supplied familiarity or display label for this identity.";
             case "min": case "max": case "avg": return "Summary of received signal measurements in this window, in dBm.";

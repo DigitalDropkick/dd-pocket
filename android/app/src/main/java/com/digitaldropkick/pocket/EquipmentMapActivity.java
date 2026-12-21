@@ -381,7 +381,7 @@ public final class EquipmentMapActivity extends Activity {
     new AlertDialog.Builder(this)
         .setTitle("Carry " + name + " with the phone?")
         .setMessage(
-            "Confirm you are taking this equipment with the OnePlus. The map uses the current"
+            "Confirm you are taking this equipment with the recording handset. The map uses the current"
                 + " Pocket GPS recording for up to one hour. End the carried route when you put the"
                 + " equipment down.")
         .setNegativeButton("Cancel", null)
