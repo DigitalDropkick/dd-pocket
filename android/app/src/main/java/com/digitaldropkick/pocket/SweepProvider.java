@@ -156,7 +156,10 @@ public final class SweepProvider extends ContentProvider {
               long remaining = p.getLong("managedUntil", 0) - android.os.SystemClock.elapsedRealtime();
               if (remaining > 0) state.put("managed_wait_s", (remaining + 999) / 1000);
             }
-            EnvironmentState s = EnvironmentEngine.get(c).latest;
+            EnvironmentEngine engine = EnvironmentEngine.get(c);
+            boolean needPoints = !"1".equals(u.getQueryParameter("summary"));
+            if (needPoints) engine.sweepView();
+            EnvironmentState s = engine.latest;
             JSONArray points = new JSONArray();
             if (recording && state.optBoolean("ours"))
               state.put("health", health(c, s == null ? null : s.health));
@@ -170,7 +173,7 @@ public final class SweepProvider extends ContentProvider {
                   .put("projection_evictions", s.evictions)
                   .put("site", s.site);
               long now = System.currentTimeMillis();
-              for (JSONObject row : s.measurements) {
+              if (needPoints) for (JSONObject row : s.measurements) {
                 if (!RfEvidence.recent(
                     row.optLong("at"), now, RfEvidence.freshFor(row.optString("src")))) continue;
                 JSONObject brief = new JSONObject();

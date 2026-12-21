@@ -255,7 +255,9 @@ public final class SweepActivity extends Activity {
     feed.execute(
         () -> {
           try {
-            List<JSONObject> live = query(uri("state").build());
+            Uri.Builder statusQuery = uri("state");
+            if (!view.equals("Live")) statusQuery.appendQueryParameter("summary", "1");
+            List<JSONObject> live = query(statusQuery.build());
             if (live.isEmpty()) throw new IOException("Pocket status unavailable");
             List<JSONObject> list = Collections.emptyList();
             if (view.equals("Saved")) list = query(uri("history").build());

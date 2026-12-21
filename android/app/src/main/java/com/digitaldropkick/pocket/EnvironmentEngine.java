@@ -94,6 +94,17 @@ final class EnvironmentEngine {
 
     private long seq, started, lastPoll, previousRef = -1;
     private volatile long pollMs;
+    private volatile long sweepViewAt = -1, projectedAt = -1;
+
+    void sweepView() { sweepViewAt = SystemClock.elapsedRealtime(); }
+
+    // Reduce only the cost of constructing a display frame. Never throttle the
+    // receiver, durable journal, feed refresh, rolling window or frozen snapshots.
+    static boolean displayDue(long now, long last, long sweep, boolean recordingOnly) {
+        if (!recordingOnly || last < 0 || last > now) return true;
+        long period = sweep >= 0 && sweep <= now && now-sweep < 3000 ? 900 : 4000;
+        return now-last >= period;
+    }
     private volatile String pollError = "", ingestError = "";
     volatile EnvironmentState latest;
 
@@ -187,12 +198,14 @@ final class EnvironmentEngine {
             new Runnable() {
                 public void run() {
                     if (owners.isEmpty()) return;
-                    request();
+                    request(true);
                     main.postDelayed(this, 500);
                 }
             };
 
-    private void request() {
+    private void request() { request(false); }
+
+    private void request(boolean periodic) {
         long scheduled = SystemClock.elapsedRealtime();
         if (scheduled - lastPoll >= 1000 && reading.compareAndSet(false, true)) {
             lastPoll = scheduled;
@@ -215,6 +228,8 @@ final class EnvironmentEngine {
                     });
         }
         if (!building.compareAndSet(false, true)) return;
+        boolean receiversOnly = periodic && listeners.isEmpty() && !owners.isEmpty()
+                && owners.stream().allMatch(o -> o instanceof FieldCaptureService || o instanceof ReceiverService);
         long opened = started;
         worker.execute(
                 () -> {
@@ -225,6 +240,8 @@ final class EnvironmentEngine {
                         long now = System.currentTimeMillis();
                         window.refresh(now);
                         long projected = SystemClock.elapsedRealtime();
+                        if (requests.isEmpty() && latest != null
+                                && !displayDue(projected, projectedAt, sweepViewAt, receiversOnly)) return;
                         JSONObject health = disk.observationHealth();
                         for (Map.Entry<String, JSONObject> e : temporaryHealth.entrySet()) {
                             JSONObject durable = health.optJSONObject(e.getKey());
@@ -362,6 +379,7 @@ final class EnvironmentEngine {
                         Held result = held;
                         main.post(
                                 () -> {
+                                    projectedAt = projected;
                                     latest = s;
                                     for (Consumer<Held> r : requests) r.accept(result);
                                     for (Consumer<EnvironmentState> l : new ArrayList<>(listeners))
