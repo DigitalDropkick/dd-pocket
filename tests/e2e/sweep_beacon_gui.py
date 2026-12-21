@@ -10,7 +10,7 @@ if (not SERIAL.startswith("emulator-") or shell("getprop","ro.kernel.qemu") != "
 sid="e"*32
 run="44554455-3311-4211-8122-000000000061"
 folder="Survey-000061"
-p=frame(extra=ie(250,b"\x7b\x4e")+ie(250,b"\x00"))
+p=frame(extra=ie(250,b"\x7b\x4e")+ie(250,b"\x00")+ie(11,bytes.fromhex("0300800403")))
 def z(files):
     b=io.BytesIO()
     with zipfile.ZipFile(b,"w",zipfile.ZIP_DEFLATED) as f:
@@ -67,10 +67,14 @@ expect("Beacon 1 of 4")
 expect("ZIP verified")
 expect("1 file issues")
 expect("Fixture")
+expect("3 associated stations")
+expect("50.20% busy (128/255)")
+expect("772 × 32 µs/s")
 tap("This BSSID")
 expect("Beacon 1 of 3")
 tap("Next ›")
 expect("bad FCS")
+expect("BSS load excluded")
 tap("All beacons")
 expect("Beacon 2 of 4")
 tap("Channels")
@@ -78,7 +82,13 @@ d(textContains="5180 MHz").click(timeout=8)
 expect("Beacon 4 of 4")
 tap("Jump")
 d(className="android.widget.EditText").set_text("1")
-d(textMatches="(?i)^Go$").click(timeout=5)
+if "mInputShown=true" in shell("dumpsys","input_method"):
+    d.press("back")
+# Wait for the dialog button to settle after the keyboard moves it.
+go=d(resourceId="android:id/button1",textMatches="(?i)^Go$")
+go.click(timeout=5)
+if not go.wait_gone(timeout=2):
+    go.click(timeout=5)
 expect("Beacon 1 of 4")
 tap("Journal")
 expect("Complete saved record")

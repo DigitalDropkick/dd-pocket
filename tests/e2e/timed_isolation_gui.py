@@ -130,6 +130,12 @@ def run(apk):
     ui(description="Duration", className="android.widget.Spinner").click(timeout=8)
     ui(text="5 minutes", resourceId="android:id/text1").click(timeout=8)
     assert ui(description="Duration").child(text="5 minutes").wait(timeout=5)
+    for option in ("Record receiver movement hints", "Request Mesh message and beacon filters"):
+        if not ui(text=option).exists:
+            ui(scrollable=True).scroll.to(text=option)
+        assert not ui(text=option).info["checked"]
+        click(text=option)
+        assert ui(text=option).info["checked"]
     with virtual(a), virtual(b):
         click(textMatches="(?i)^start collection$")
         wait_for(
@@ -229,6 +235,14 @@ def run(apk):
             lambda: sql(f"select state from field_run where id='{sid}'") == "complete",
             80,
         )
+    contexts = [json.loads(line).get("receiver_context") for line in sql(
+        f"SELECT row FROM session_event WHERE sid='{sid}' AND kind='receipt'"
+    ).splitlines()]
+    contexts = [v for v in contexts if v]
+    assert len(contexts) >= 6
+    assert all(v["position"] == "not_requested" and not {"lat","lon","x","y","z"} & v.keys()
+               for v in contexts)
+    print("PASS opt-in private motion summaries",len(contexts),sum(v["samples"] for v in contexts))
     shell("am", "force-stop", pkg)
     launch()
     assert ui(description="Home tab").wait(timeout=15)

@@ -6,8 +6,8 @@ android {
         applicationId 'com.digitaldropkick.pocket.sweep'
         minSdk 31
         targetSdk 34
-        versionCode 7
-        versionName '0.4.0'
+        versionCode 8
+        versionName '0.4.1'
         manifestPlaceholders = [pocket: 'com.digitaldropkick.pocket.internal']
         buildConfigField 'String', 'POCKET', '"com.digitaldropkick.pocket.internal"'
     }

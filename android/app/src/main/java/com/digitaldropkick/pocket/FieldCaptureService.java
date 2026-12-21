@@ -56,7 +56,8 @@ public final class FieldCaptureService extends Service {
         String source, id, detail = "Awaiting scanner";
         long start, end, last, boot;
         int seconds, retries;
-        boolean ready, balancedRequested;
+        boolean ready, balancedRequested, contextRequested, meshRequested;
+        ReceiverContext context;
         final CaptureMetrics capture;
         BleWindow window;
         Boolean interactive;
@@ -169,6 +170,8 @@ public final class FieldCaptureService extends Service {
                                 prefs.getInt("seconds/" + src, 0),
                                 prefs.getLong("boot/" + src, -1));
                 slot.balancedRequested = prefs.getBoolean(BleWindow.BALANCED + "/" + src, false);
+                slot.contextRequested = prefs.getBoolean(ReceiverContext.OPTION + "/" + src, false);
+                slot.meshRequested = prefs.getBoolean(BleWindow.MESH + "/" + src, false);
                 runs.put(src, slot);
                 if (slot.boot != boot()
                         || slot.end <= SystemClock.elapsedRealtime()
@@ -223,7 +226,9 @@ public final class FieldCaptureService extends Service {
         if ("observe".equals(op) && !roundOwnsReceivers()
                 && Arrays.asList(30, 120, 300, 900, 1800, 3600).contains(seconds)) {
             if (i.getBooleanExtra("ble", false) && !runs.containsKey(PhoneBluetooth.CLASSIC))
-                add(RfEvidence.BLE, seconds, i.getBooleanExtra(BleWindow.BALANCED, false));
+                add(RfEvidence.BLE, seconds, i.getBooleanExtra(BleWindow.BALANCED, false),
+                        i.getBooleanExtra(ReceiverContext.OPTION, false),
+                        i.getBooleanExtra(BleWindow.MESH, false));
             if (i.getBooleanExtra("wifi", false)) add(RfEvidence.WIFI, seconds);
             if (i.getBooleanExtra("classic", false) && !runs.containsKey(RfEvidence.BLE))
                 add(PhoneBluetooth.CLASSIC, 30);
@@ -304,6 +309,8 @@ public final class FieldCaptureService extends Service {
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
                 .putBoolean(BleWindow.BALANCED, sweep && i.getBooleanExtra(BleWindow.BALANCED, false))
+                .putBoolean(ReceiverContext.OPTION, sweep && i.getBooleanExtra(ReceiverContext.OPTION, false))
+                .putBoolean(BleWindow.MESH, sweep && i.getBooleanExtra(BleWindow.MESH, false))
                 .putInt("requestedCycle",requestedCycle)
                 .putInt("groupSize",groupSize).putInt("nextGroup",0).remove("managedUntil").remove("lastRecoveredIndex")
                 .putInt("classicMinutes",interval).putLong("nextInquiry",start+interval*Rounds.MINUTE)
@@ -532,10 +539,12 @@ public final class FieldCaptureService extends Service {
     }
 
     void add(String src, int seconds) {
-        add(src, seconds, roundOwnsReceivers() && round.getBoolean(BleWindow.BALANCED, false));
+        add(src, seconds, roundOwnsReceivers() && round.getBoolean(BleWindow.BALANCED, false),
+                roundOwnsReceivers() && round.getBoolean(ReceiverContext.OPTION, false),
+                roundOwnsReceivers() && round.getBoolean(BleWindow.MESH, false));
     }
 
-    private void add(String src, int seconds, boolean balanced) {
+    private void add(String src, int seconds, boolean balanced, boolean motion, boolean mesh) {
         if (runs.containsKey(src)) return;
         Slot slot =
                 new Slot(
@@ -546,9 +555,13 @@ public final class FieldCaptureService extends Service {
                         seconds,
                         boot());
         slot.balancedRequested = balanced && RfEvidence.BLE.equals(src);
+        slot.contextRequested = motion && RfEvidence.BLE.equals(src);
+        slot.meshRequested = mesh && RfEvidence.BLE.equals(src);
         runs.put(src, slot);
         prefs.edit()
                 .putBoolean(BleWindow.BALANCED + "/" + src, slot.balancedRequested)
+                .putBoolean(ReceiverContext.OPTION + "/" + src, slot.contextRequested)
+                .putBoolean(BleWindow.MESH + "/" + src, slot.meshRequested)
                 .putString("id/" + src, slot.id)
                 .putLong("start/" + src, slot.start)
                 .putLong("end/" + src, slot.end)
@@ -592,7 +605,13 @@ public final class FieldCaptureService extends Service {
                     phone.start(slot.source.equals(PhoneBluetooth.CLASSIC));
                 }
                 if (runs.get(slot.source) != slot) return;
-                if (slot.source.equals(RfEvidence.BLE)) startBle(slot);
+                if (slot.source.equals(RfEvidence.BLE)) {
+                    if (slot.contextRequested) {
+                        slot.context = new ReceiverContext(this, runOwner,
+                                !runOwner.isEmpty() && round.getBoolean("roundGps", false));
+                    }
+                    startBle(slot);
+                }
                 else {
                     slot.ready = true;
                     slot.detail = "Operator-requested Classic inquiry";
@@ -691,13 +710,19 @@ public final class FieldCaptureService extends Service {
     }
 
     private void sampleSweep(long now, Intent battery) {
-        if (runs.isEmpty() || !roundOwnsReceivers() || !round.getBoolean("sweep", false)) return;
-        String run = round.getString("id", "");
+        if (runs.isEmpty()) return;
+        boolean sweep = roundOwnsReceivers() && round.getBoolean("sweep", false);
+        Slot ble = runs.get(RfEvidence.BLE);
+        if (!sweep && (ble == null || ble.context == null)) return;
+        String run = sweep ? round.getString("id", "") : ble.id;
         if (!sweepHealth.due(run, now)) return;
         long at = System.currentTimeMillis();
         try {
             JSONObject row = sweepHealth.frame(run, at, now, android.os.Process.getElapsedCpuTime());
             SweepHealth.power(row, this, battery);
+            if (ble != null && ble.context != null)
+                row.put("receiver_context", ble.context.summary(now, at));
+            if (!sweep) row.put("scope", "saved_ble");
             row.put("native_reserved", RoundNative.busy(this));
             JSONObject sources = new JSONObject();
             for (Slot s : runs.values())
@@ -839,11 +864,12 @@ public final class FieldCaptureService extends Service {
         if (Build.VERSION.SDK_INT >= 33) {
             try {
                 List<ScanFilter> filters = new ArrayList<>();
-                for (int ad : BleWindow.FILTER_TYPES)
+                for (int ad : BleWindow.filters(slot.meshRequested))
                     filters.add(new ScanFilter.Builder().setAdvertisingDataType(ad).build());
                 filtered = callback(slot, true);
                 scanner.startScan(filters, options, filtered);
-                slot.capture.filter("Screen-off AD types requested · 01 02 03 06 07 08 09 16 20 21 FF");
+                slot.capture.filter("Screen-off AD types requested · 01 02 03 06 07 08 09 16 20 21 FF"
+                        + (slot.meshRequested ? " 2A 2B" : ""));
             } catch (RuntimeException e) {
                 filtered = null;
                 journal(slot, "coverage", "Screen-off filter registration unavailable");
@@ -1195,6 +1221,10 @@ public final class FieldCaptureService extends Service {
         if (s.capture.bleGaps() > 0) s.detail = "BLE scanner coverage interrupted · " + s.detail;
         if (roundOwnsReceivers() && ("failed".equals(state) || "partial".equals(state) || "interrupted".equals(state)))
             round.edit().putBoolean("gap",true).putString("stage",src+" "+state+" · see receiver health").apply();
+        if (s.context != null) {
+            s.context.close();
+            s.context = null;
+        }
         runs.remove(src);
         s.nextCheck = 0;
         transition(s, state, false);
@@ -1227,6 +1257,8 @@ public final class FieldCaptureService extends Service {
                     .putString(key, done.toString())
                     .remove("id/" + src)
                     .remove(BleWindow.BALANCED + "/" + src)
+                    .remove(ReceiverContext.OPTION + "/" + src)
+                    .remove(BleWindow.MESH + "/" + src)
                     .remove("end/" + src)
                     .apply();
             io.post(() -> finishRecorded(key));

@@ -98,6 +98,7 @@ final class IsolationPanel {
                     Isolation.Series s=data.computeIfAbsent(address,k->new Isolation.Series());
                     s.add(c.getLong(1),c.getDouble(2));
                     JSONObject reading=new JSONObject(c.getString(3));
+                    s.delivery(c.getLong(1),reading);
                     String name=RfEvidence.bounded(reading.optString("name"));
                     if(name.isEmpty() || "BLE advertisement".equals(name))names.remove(address);
                     else names.put(address,"Advertised "+name);
@@ -128,12 +129,33 @@ final class IsolationPanel {
                 show(()->setup(collecting,delivery));
                 return;
             }
-            String report=(delivery.isEmpty()?"":delivery+"\n")
+            String context=receiverContext(ledger.getReadableDatabase(),sid,data);
+            String report=(delivery.isEmpty()?"":delivery+"\n")+context
                     + Isolation.report(data,test,System.currentTimeMillis());
             List<IsolationTrials.Trial> trials=IsolationTrials.assess(test,data);
             List<IsolationTrials.Trial> previous=earlierTrials(test,trials);
             show(()->results(test,report,trials,previous));
         });
+    }
+
+    private static String receiverContext(SQLiteDatabase db,String session,Map<String,Isolation.Series> series)
+            throws JSONException {
+        Isolation.Series trace=new Isolation.Series();
+        int reports=0, unknown=0;
+        try(Cursor c=db.rawQuery("SELECT row FROM session_event WHERE sid=? AND kind='receipt' ORDER BY seq",
+                new String[]{session})){
+            while(c.moveToNext()){
+                JSONObject row=new JSONObject(c.getString(0));
+                JSONObject context=row.optJSONObject("receiver_context");
+                if(context==null)continue;
+                trace.context(row);
+                reports++;
+                if("unknown".equals(context.optString("motion")))unknown++;
+            }
+        }
+        for(Isolation.Series s:series.values())s.context.addAll(trace.context);
+        return reports==0?"Receiver sensor context unavailable\n":
+                "Receiver context · "+reports+" intervals · "+unknown+" unknown. Quiet cannot prove stationary.\n";
     }
 
     // Compare only manually selected exact targets. Never scan unrelated sessions for matches.
@@ -156,14 +178,18 @@ final class IsolationPanel {
                     JSONArray refs=r.optJSONArray("references");
                     for(int i=0;refs!=null&&i<refs.length();i++)selected.put(refs.getString(i),new Isolation.Series());
                     try(Cursor rows=db.rawQuery(
-                            "SELECT radio_addr,t,signal FROM observation WHERE sid=? AND src=? AND category='advertisement'"
+                            "SELECT radio_addr,t,signal,row FROM observation WHERE sid=? AND src=? AND category='advertisement'"
                             +" AND signal IS NOT NULL AND t>=? AND t<?",
                             new String[]{r.getString("session"),RfEvidence.BLE,Long.toString(r.getLong("started")),Long.toString(r.getLong("ended"))})){
                         while(rows.moveToNext()){
                             Isolation.Series line=selected.get(rows.getString(0));
-                            if(line!=null)line.add(rows.getLong(1),rows.getDouble(2));
+                            if(line!=null){
+                                line.add(rows.getLong(1),rows.getDouble(2));
+                                line.delivery(rows.getLong(1),new JSONObject(rows.getString(3)));
+                            }
                         }
                     }
+                    receiverContext(db,r.getString("session"),selected);
                     out.add(new IsolationTrials.Trial(r,index,selected));
                 }
             }

@@ -1,5 +1,11 @@
 # Engineering log
 
+## December 20 · environmental interpretation and coverage
+
+Archived beacons could carry BSS Load even when the normalized record retained only the element list. Replaying the original packet by digest, file offset, session, measurement time, channel, BSSID and RSSI recovered verified reports and explicit omissions. A sealed listen interval remains a separate requirement for comparing coverage. Period headers can supply original times without asserting ownership. Reindexing now preserves earlier interpretations and resumes by source or globally. The comparison is generated locally from one read transaction.
+
+A large-history powered repeat used less CPU with the newer signed app. Both managed trials requested balanced BLE and GPS. A paired low-power control is outstanding. Emulator receipt of the three simulated Mesh formats under both filter configurations gives no measured reason to enable extra filters by default. Optional recorder-clock movement summaries and explicit prompt review help identify inconclusive comparisons. See [tests and interpretation](validation/environment-evidence.md).
+
 ## December 20 · field.receiver-coverage · BLE clock consistency
 
 The field recorder should project the Android boot timestamp onto the same

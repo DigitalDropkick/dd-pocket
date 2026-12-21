@@ -335,6 +335,10 @@ public final class SweepAction extends Activity {
     inquiry.setSelection(Rotation.choice(Rotation.CLASSIC,settings.getInt("classicMinutes",2)));
     CheckBox balanced = choice(f, BleWindow.OPTION, settings.getBoolean(BleWindow.BALANCED, false));
     RegistryForms.text(f, BleWindow.EXPLAIN);
+    CheckBox motion = choice(f, ReceiverContext.LABEL, settings.getBoolean(ReceiverContext.OPTION, false));
+    RegistryForms.text(f, ReceiverContext.EXPLAIN);
+    CheckBox meshFilter = choice(f, BleWindow.MESH_LABEL, settings.getBoolean(BleWindow.MESH, false));
+    RegistryForms.text(f, BleWindow.MESH_NOTE);
     Runnable describe = () -> {
       boolean repeats = repeat.isChecked();
       boolean grouped = repeats && root.isChecked() && draft[0].startsWith("custom-");
@@ -384,6 +388,8 @@ public final class SweepAction extends Activity {
                   .putInt("classicMinutes",Rotation.CLASSIC[inquiry.getSelectedItemPosition()])
                   .putBoolean("classic", classic.isChecked())
                   .putBoolean(BleWindow.BALANCED, balanced.isChecked())
+                  .putBoolean(ReceiverContext.OPTION, motion.isChecked())
+                  .putBoolean(BleWindow.MESH, meshFilter.isChecked())
                   .putString("location", location.token())
                   .apply();
               finish();
@@ -463,6 +469,8 @@ public final class SweepAction extends Activity {
             .putExtra("minutes", 0)
             .putExtra("sweep", true)
             .putExtra(BleWindow.BALANCED, settings.getBoolean(BleWindow.BALANCED, false))
+            .putExtra(ReceiverContext.OPTION, settings.getBoolean(ReceiverContext.OPTION, false))
+            .putExtra(BleWindow.MESH, settings.getBoolean(BleWindow.MESH, false))
             .putExtra("onePass", !repeat)
             .putExtra("groupSize",groupSize).putExtra("classicMinutes",classicMinutes)
             .putExtra("root", root)

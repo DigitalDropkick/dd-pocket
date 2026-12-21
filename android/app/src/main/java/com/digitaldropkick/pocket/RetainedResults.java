@@ -182,7 +182,8 @@ final class RetainedResults {
                                 ReportModel.RECORD,
                                 c.getString(0) + measured + " · " + new Date(c.getLong(2))
                                     + (RadioLabel.applies(o) ? "\nSaved · " + o.optString("addr") + " · " + RadioLabel.facts(o).level() : ""),
-                                (RfEvidence.NATIVE.equals(o.optString("src"))?WifiRoles.beaconDetails(o)+"\n":"")+RadioLabel.details(o)+"\n"+ReportModel.fields(o),
+                                (RfEvidence.NATIVE.equals(o.optString("src"))?WifiRoles.beaconDetails(o)+"\n":
+                                 "Android Wi-Fi".equals(o.optString("src"))?WifiMetadata.loadDetails(o)+"\n":"")+RadioLabel.details(o)+"\n"+ReportModel.fields(o),
                                 1).transmitter("wifi".equals(AssetRegistry.protocol(o.optString("src"))) ? o.optString("addr") : "",o.optInt("mhz"),false));
             }
         }

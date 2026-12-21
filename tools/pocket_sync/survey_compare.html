@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Pocket · Survey comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6ef;color:#112b30;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:26px clamp(14px,3vw,38px) 48px}
+header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #bed0ce;padding-bottom:16px}
+h1{font-size:clamp(26px,4vw,42px);line-height:1.1;letter-spacing:-1px;margin:8px 0}
+h2{font-size:19px;margin:14px 0 6px}
+small,label{font-size:14px;color:#405c60}label{display:block;font-weight:600}
+button,select{font:inherit;font-weight:500;background:#fff;color:#18383c;border:1px solid #7d9694;border-radius:6px;padding:10px;max-width:100%;min-height:44px}
+button{cursor:pointer}button:hover{background:#e0f2ee}
+select{display:block;width:100%;margin-top:5px;min-width:0}
+.grid,.pair{display:grid;gap:16px;margin:13px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
+.slab{border:1px solid #c4d3d1;background:white;padding:13px 17px;border-radius:9px;overflow-wrap:anywhere}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e6ecea}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.flag{padding:12px 15px;background:#f9ebcd;color:#613f0d;border-left:4px solid #c78528}
+.ok{background:#e4f3ef;border-color:#146957;color:#163e37}
+.tag{font-size:13px;text-transform:uppercase;letter-spacing:1.6px;font-weight:750;color:#24635a}
+.track{background:#dee8e5;border-radius:4px;overflow:hidden;margin:8px 0}
+.track>div{background:#167364;height:10px}
+#right .track>div{background:#395ba8}
+#right .tag{color:#395ba8}
+p{margin:8px 0}code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px;background:#f4f6f7;font-size:13px}
+summary{padding:12px 0;color:#165953;font-weight:700;cursor:pointer}
+#empty{padding:20px 0;font-size:17px}
+@media(max-width:680px){.pair{grid-template-columns:1fr}.row{font-size:14px}.slab{padding:10px 12px}#filters{grid-template-columns:1fr 1fr}}
+</style>
+<main>
+<header><div><div class="tag">DD Pocket · Private field history</div><h1>Compare recordings</h1><small id="total"></small></div>
+<button id="ap" hidden>Review verified AP load</button></header>
+<div id="filters" class="grid"><label>Source<select id="src"></select></label><label>Site<select id="site"></select></label>
+<label>Receiver<select id="receiver"></select></label><label>Screen at callback<select id="screen"></select></label>
+<label>Motion<select id="motion"></select></label><label>Plan or channel<select id="profile"></select></label></div>
+<label><input id="close" type="checkbox"> Same plan, receiver and site within 60 minutes of the same local time</label>
+<div id="empty" hidden>No recordings meet these filters. Broaden the selection or allow other times.</div>
+<section id="body">
+<div class="pair"><label>First selection · A<select id="a"></select></label><label>Comparison · B<select id="b"></select></label></div>
+<div class="grid"><label>Registry evidence<select id="role"></select></label><label>Interface and received channel<select id="identity"></select></label></div>
+<div id="reason" class="flag" aria-live="polite"></div>
+<div class="pair"><section class="slab" id="left"></section><section class="slab" id="right"></section></div>
+<section class="slab" id="review"></section></section>
+<details><summary>How to read this comparison</summary>
+<p>All times are Eastern. Each native row covers one channel. BLE and managed Wi-Fi rows cover one recorded child session. Receipt bounds are half-open. Screen state describes callback delivery. A quiet accelerometer cannot prove a stationary receiver.</p>
+<p>One address can rotate. A device can advertise on several interfaces. Numbers in this file label exact addresses within one receiver installation and protocol. No address changes were linked. A verified registry match and a site expectation are independent.</p>
+<p>Signal uses individual fresh RSSI readings. Gaps include both edges when timing is known. Occupied seconds per minute are scaled to the window. Missing readings are never assigned a signal. Cached Android results stay outside fresh totals. AP values can repeat across one reporting interval.</p>
+<p>The comparison check requires matching conditions, at least three occupied ten-second bins per interface, known listening bounds and a worst gap of at most 30 seconds. It screens out weak comparisons. It cannot establish transmitter movement, identity, range or continuous monitoring.</p>
+<p>Open a listed record in the same private index with the Pocket History terminal reader. The row links to the original journal, and a verified replay includes the capture digest and byte offset when available. This page works offline and makes no network requests.</p></details>
+</main>
+<script type="application/json" id="saved">__SAVED_ROWS__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('saved').textContent);
+const $=id=>document.getElementById(id),fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+const seconds=n=>n==null?'Unknown':fmt(n/1000)+' s';
+const text=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;return e};
+const option=(id,items,selected)=>{const n=$(id);n.replaceChildren(...items.map(([key,t])=>new Option(t,key)));if(items.some(([k])=>String(k)===String(selected)))n.value=selected;};
+const filters=['src','site','receiver','screen','motion','profile'],classes=['Verified','Probable','Familiar','Disputed','Unreviewed'];
+const frequency=x=>x.frequency?' · '+x.frequency+' MHz':'';
+const key=x=>x.alias+'/'+(x.frequency||0);
+const label=s=>s.day+' · '+s.site+' · '+s.profile+' · '+fmt(s.total.n)+' fresh';
+const distance=(x,y)=>Math.min(Math.abs(x.minute-y.minute),1440-Math.abs(x.minute-y.minute));
+const close=(x,y)=>x.site===y.site&&x.receiver===y.receiver&&x.profile===y.profile&&
+    x.site!=='unassigned'&&x.site!=='split'&&x.profile!=='unknown'&&distance(x,y)<=60&&
+    x.group.length>0&&x.group.join(' ')===y.group.join(' ');
+function list(){
+ return data.map((x,i)=>[i,x]).filter(([,x])=>filters.every(f=>!$(f).value||$(f).value===x[f]));
+}
+function selectA(id){
+ const options=list(),all=$('close').checked?options.filter(([i,x])=>options.some(([j,y])=>j!==i&&x.src===y.src&&close(x,y))):options;
+ option('a',all.map(([i,x])=>[i,label(x)]),id??all[1]?.[0]);selectB();
+}
+function selectB(id){
+ const x=data[$('a').value],others=list().filter(([i,y])=>x&&i!==+$('a').value&&x.src===y.src&&(!$('close').checked||close(x,y)));
+ others.sort(([,u],[,v])=>Number(close(x,v))-Number(close(x,u)));
+ option('b',others.map(([i,s])=>[i,label(s)]),id);
+ $('body').hidden=!others.length;$('empty').hidden=!!others.length;
+ if(others.length)selectInterface();
+}
+function selectInterface(preferred){
+ const a=data[$('a').value],b=data[$('b').value];
+ const items=new Map([...a.items,...b.items].map(x=>[key(x),x]));
+ const common=new Set(a.items.map(key).filter(k=>b.items.some(x=>key(x)===k)));
+ const ranked=[...items.values()].filter(x=>!$('role').value||$('role').value===x.role)
+ .sort((x,y)=>Number(common.has(key(y)))-Number(common.has(key(x)))||classes.indexOf(x.role)-classes.indexOf(y.role)||x.alias-y.alias);
+ option('identity',ranked.length?ranked.map(x=>[key(x),x.role+' · #'+x.alias+frequency(x)+(common.has(key(x))?' · both':' · one recording')]):[['','No matching readings']],preferred);
+ render();
+}
+function row(parent,label,value){
+ const n=text('div','');n.className='row';n.append(text('span',label),text('b',value));parent.append(n);
+}
+function panel(el,s,x,name){
+ el.replaceChildren();const tag=text('div',name+' · '+s.src);tag.className='tag';el.append(tag,text('h2',s.day+' ET'),text('p',s.site+' · '+s.profile));
+ el.append(text('small',s.group.length?'Linked sources · '+s.group.join(', '):'Companion sources unverified'));
+ row(el,'Measurements in scope',fmt(s.total.n)+' / '+fmt(s.recorded??s.total.n));
+ if(s.cached)row(el,'Cached rows excluded',fmt(s.cached));
+ row(el,'Window',seconds(s.total.duration));
+ row(el,'Callback screen · motion',s.screen+' · '+s.motion);
+ if(s.states.on||s.states.off)row(el,'On / off / unknown', [s.states.on,s.states.off,s.states.unknown].map(v=>fmt(v||0)).join(' / '));
+ if(s.issues.length)el.append(text('p',s.issues.join(' · ')));
+ const health=s.health;
+ if(health.count){
+  const t=health.battery_deci_c;
+  if(t)row(el,'Battery °C · start / peak / end',[t.first,t.high,t.last].map(v=>fmt(v/10)).join(' / '));
+  if(health.app_cpu_one_core_pct!=null)row(el,'Pocket CPU',fmt(health.app_cpu_one_core_pct)+'% of one core');
+  row(el,'Phone samples',health.count+' · '+(health.noninteractive_count??'?')+' noninteractive');
+ }else row(el,'Thermal cost','No health receipts');
+ const census=classes.map(k=>[k,new Set(s.items.filter(v=>v.role===k).map(v=>v.alias)).size]).filter(([,n])=>n);
+ el.append(text('small',census.map(([k,n])=>k+' '+n).join(' · ')||'No fresh interfaces'));
+ el.append(text('h2',x?x.role+' · #'+x.alias+frequency(x):'No matching readings'));
+ if(!x){el.append(text('p','Absence cannot be established.'));return;}
+ row(el,'Site expectation',x.expected?'Listed':'No confirmed match');
+ row(el,'Measured signal',x.median==null?'Unavailable':fmt(x.median)+' dBm · n='+fmt(x.signal_n));
+ row(el,'Occupied 10 s bins',fmt(x.bins));
+ if(x.duration){
+  row(el,'Seconds with readings / min',fmt(x.seconds_per_min));
+  const meter=text('div','');meter.className='track';const bar=text('div','');bar.style.width=x.seconds_per_min/60*100+'%';meter.append(bar);el.append(meter);
+  row(el,'Gaps · median / P95 / worst',[x.gap50,x.gap95,x.worst].map(seconds).join(' / '));
+ }else row(el,'Edge gaps','Unverified duration');
+ if(s.src.includes('Wi-Fi')){
+   row(el,'BSS load',x.reports?fmt(x.reports)+' reports · '+x.values+' distinct':'No usable load evidence');
+   for(const [n,b,c] of x.load)el.append(text('p',n+' associated stations · '+fmt(100*b/255)+'% busy ('+b+'/255) · '+c+' × 32 µs/s available admission'));
+   if(x.values>3)el.append(text('small','First three distinct values shown.'));
+ }
+ row(el,'Original station record','#'+x.record);
+ el.append(text('code','python3 -m meshdeck.pocket_history --record '+x.record));
+}
+function render(){
+ const a=data[$('a').value],b=data[$('b').value];
+ const selected=s=>s.items.find(x=>key(x)===$('identity').value),x=selected(a),y=selected(b);
+ panel($('left'),a,x,'A');panel($('right'),b,y,'B');
+ const reasons=new Set([...a.issues,...b.issues]);
+ if(!close(a,b))reasons.add('site, receiver, plan or local time unmatched');
+ if(!a.group.length||!b.group.length)reasons.add('companion sources unknown');
+ if(a.screen!==b.screen||['unknown','mixed'].includes(a.screen))reasons.add('screen conditions differ or are uncertain');
+ if(a.motion!=='quiet samples'||b.motion!=='quiet samples')reasons.add('receiver motion unresolved');
+ if(!x||!y||a.receiver!==b.receiver)reasons.add('no exact interface pair');
+ if([x,y].some(z=>!z?.duration||z.bins<3||z.worst>30000||z.signal_n<3))reasons.add('insufficient signal coverage');
+ if(x?.duration&&y?.duration&&Math.max(x.duration,y.duration)/Math.min(x.duration,y.duration)>1.05)reasons.add('windows differ by over 5%');
+ $('reason').className='flag'+(reasons.size?'':' ok');
+ $('reason').textContent=reasons.size?'Descriptive only · '+[...reasons].join(' · '):'Matched recorded conditions · verify the receiver remained fixed.';
+ const result=$('review');result.replaceChildren(text('h2','What changed'));
+ if(a.at>b.at)result.append(text('p','B was recorded before A. Differences below still subtract A from B.'));
+ if(x?.median!=null&&y?.median!=null&&a.receiver===b.receiver){
+    const d=y.median-x.median;
+    result.append(text('p','Median signal, B minus A · '+(d>0?'+':'')+fmt(d)+' dB. '+(reasons.size?'Reception conditions could explain the difference.':'This difference is present in the original readings. A controlled repeat can test whether it persists.')));
+ }
+ if(x?.reports&&y?.reports)result.append(text('p',x.values===1&&y.values===1&&String(x.load[0])===String(y.load[0])?
+  'Both samples advertised the same load values. Conditions between the samples are unknown.':'Advertised values vary. Compare matched holds with a simultaneous status reading from an owned AP.'));
+ const changes=(x?.reinterpreted||0)+(y?.reinterpreted||0);
+ result.append(text('p',changes?fmt(changes)+' readings have a documented decoder change. The original signal values are unchanged.':
+ 'Labels alone cannot establish a radio change. Both medians use recorded RSSI.'));
+ if(reasons.size)result.append(text('p','Next check · repeat with the same receiver, time, channel plan and power source. Keep one known reference fixed and mark actual movement.'));
+}
+$('total').textContent=fmt(data.length)+' recordings or channel windows · Eastern time · exact addresses only';
+for(const f of filters){
+ const vals=[...new Set(data.map(x=>x[f]))].sort();
+ option(f,[...(f==='src'?[]:[['','Any']]),...vals.map(v=>[v,f==='receiver'?'Installation '+v:v])],f==='src'?'Bluetooth LE':'');
+ $(f).onchange=()=>selectA();
+}
+option('role',[['','All roles'],...classes.map(x=>[x,x])]);
+$('role').onchange=()=>selectInterface();$('identity').onchange=render;$('a').onchange=()=>selectB();$('b').onchange=()=>selectInterface();$('close').onchange=()=>selectA();
+const reports=data.flatMap((s,i)=>s.items.filter(x=>s.src==='Native Wi-Fi'&&x.role==='Verified'&&x.reports).map(x=>[i,key(x)]));
+const match=reports.find(([i,k])=>reports.some(([j,q])=>j!==i&&k===q));
+if(match){
+ $('ap').hidden=false;
+ $('ap').onclick=()=>{
+    filters.forEach(f=>$(f).value=f==='src'?'Native Wi-Fi':'');$('role').value='Verified';$('close').checked=false;
+    const [newer,k]=match,[older]=reports.find(([j,q])=>j!==newer&&k===q);
+    selectA(older);selectB(newer);selectInterface(k);
+ };
+}
+selectA();
+</script>
+</html>

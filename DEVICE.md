@@ -1,5 +1,11 @@
 # OnePlus 9 device record
 
+## December 20 · environmental measurement reference
+
+Verified on the LE2115 running Android 13. Pocket code 63, Sweep code 7 and the code 63 Termux fingerprint matched the earlier signed readbacks. The receiver was idle during inventory and backup. The standard managed-mode channel survey returned no busy-time rows. Monitor reception is established on two bands, while direct 6 GHz reception, controller losses, direction and CSI remain unknown. Motion sensors were enumerated, with delivery during Doze and incremental power still unmeasured.
+
+The prior powered managed repeat had GPS enabled and requested balanced BLE twice. Both cycles produced fresh Android Wi-Fi and BLE, including noninteractive BLE callbacks. The earlier mixed repeat had working BLE rollover and failed managed recovery. See [environment evidence](docs/validation/environment-evidence.md) for scope, comparison rules and hardware acceptance.
+
 ## December 19 · mixed run and archive publication
 
 Run with Pocket 59 and Sweep 7, powered and interactive. Twelve requested 60-second holds completed in 60.003–60.200 seconds each. The archive matched all 19,324 saved records, including 12,873 native beacons and 6,322 BLE measurements. Managed Wi-Fi returned 79 fresh and 34 cached readings. GPS had an active request and no fix. The original ZIP was missing. The private supplementary copy recovered 12 PCAPs. All 12,873 accepted offsets, times, signals, frequencies and BSSIDs matched. The receiver marked 2,306 other frames as having bad checksums. No observation was added by replay.

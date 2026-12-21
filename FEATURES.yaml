@@ -1321,3 +1321,36 @@ features:
     physical: "partial · matched stationary BLE display-on and display-off runs verified callbacks, committed data, end notice and delivery overlap reporting on LE2115. The single callback clock pair awaits a signed handset test. RF losses remain unknown."
     limitations: "A scheduled opportunity alone cannot verify RF reception. The controller does not report upstream losses. Native recovery needs an independent management link."
     status: "partial"
+  - id: field.bss-load
+    profile: field
+    purpose: "Distinguish valid BSS load, missing bytes and replayed facts from exact original frames."
+    entry_points: ["Live → Wi-Fi", "Saved results → Wi-Fi", "Sweep → original frame"]
+    implementation: ["android/radio/java/com/digitaldropkick/radio/BssLoad.java", "android/app/src/main/java/com/digitaldropkick/pocket/WifiMetadata.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/BeaconFrame.java", "scripts/dd_wifi_frames.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/BssLoadTest.java", "tests/e2e/sweep_beacon_gui.py", "tests/e2e/test_environment_replay.py"]
+    evidence: ["docs/validation/environment-evidence.md", "DEVICE.md"]
+    emulator: "partial · API 33 simulated reception and local synthetic replay checked."
+    physical: "pending · validated private archive replay on Acer. Updated hardware behavior still untested."
+    limitations: "A reported load can repeat. Missing bytes do not imply idle time."
+    status: "partial"
+  - id: field.receiver-context
+    profile: field
+    purpose: "Record optional movement hints and separate Mesh requests from actual callbacks."
+    entry_points: ["Sweep → Settings", "Receiver health → Phone", "Live → BLE isolation and saved comparisons"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/ReceiverContext.java", "android/app/src/main/java/com/digitaldropkick/pocket/BleWindow.java", "android/app/src/main/java/com/digitaldropkick/pocket/IsolationTrials.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/ReceiverContextTest.java", "tests/e2e/timed_isolation_gui.py", "tests/e2e/mesh_filter_gui.py"]
+    evidence: ["docs/validation/environment-evidence.md", "DEVICE.md"]
+    emulator: "partial · API 33 simulated reception and local synthetic replay checked."
+    physical: "pending · validated private archive replay on Acer. Updated hardware behavior still untested."
+    limitations: "Delivery, heat, actual movement and identity require separate physical checks."
+    status: "partial"
+  - id: station.comparison
+    profile: field
+    purpose: "Compare local exact-interface history and replay earlier private originals by revision."
+    entry_points: ["environment_replay.py", "survey_compare.py", "history_pull.py --reindex"]
+    implementation: ["tools/pocket_sync/survey_compare.html", "tools/pocket_sync/survey_compare.py", "tools/pocket_sync/environment_replay.py", "tools/pocket_sync/history_store.py", "tools/pocket_sync/radio_index.py", "tools/pocket_sync/history_pull.py", "tools/pocket_sync/sweep_repeat.py"]
+    automated: ["tests/e2e/test_environment_replay.py", "tests/e2e/test_sweep_repeat.py"]
+    evidence: ["docs/validation/environment-evidence.md", "DEVICE.md"]
+    emulator: "partial · API 33 simulated reception and local synthetic replay checked."
+    physical: "pending · validated private archive replay on Acer. Updated hardware behavior still untested."
+    limitations: "Period slices cannot imply complete coverage. Local private HTML requires the original index for lookup."
+    status: "partial"

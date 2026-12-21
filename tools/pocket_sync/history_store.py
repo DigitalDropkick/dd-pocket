@@ -54,6 +54,13 @@ CREATE TABLE IF NOT EXISTS context(installation TEXT,kind TEXT,ident TEXT,body T
  PRIMARY KEY(installation,kind,ident));
 CREATE TABLE IF NOT EXISTS context_checkpoint(installation TEXT PRIMARY KEY,digest TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS artifact(digest TEXT PRIMARY KEY,path TEXT NOT NULL,kind TEXT NOT NULL,rows INTEGER,t INTEGER);
+CREATE TABLE IF NOT EXISTS period_scope(
+ installation TEXT NOT NULL,session TEXT NOT NULL,artifact TEXT NOT NULL,
+ lo INTEGER NOT NULL,hi INTEGER NOT NULL,rows INTEGER NOT NULL,
+ header TEXT NOT NULL,clipped INTEGER,authoritative INTEGER NOT NULL,
+ PRIMARY KEY(installation,session,artifact));
+CREATE INDEX IF NOT EXISTS by_period ON period_scope(artifact);
+CREATE TABLE IF NOT EXISTS analysis_checked(digest TEXT PRIMARY KEY, revision INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS refresh(installation TEXT PRIMARY KEY,last_success INTEGER,outcome TEXT,session TEXT);
 PRAGMA user_version=1;
 """
@@ -176,7 +183,10 @@ def write_block(db, blob, compressed=False):
     if not n: db.execute('DELETE FROM block WHERE id=? AND NOT EXISTS(SELECT 1 FROM reading WHERE block=? LIMIT 1)',(b,b))
     return n
 
-def survey(db,inst,kind,raw):
+def survey(db,inst,kind,raw,*,period=False):
+    if not period:
+        db.execute("UPDATE period_scope SET authoritative=1 WHERE installation=? AND session=? AND authoritative=0",
+                   (inst,raw["id"]))
     body=raw.get('body',{})
     if isinstance(body,str):body=json.loads(body)
     db.execute('INSERT OR REPLACE INTO survey VALUES(?,?,?,?,?,?,?,?)',
@@ -219,13 +229,85 @@ def merge_isolation(db, inst, entry):
             raise ValueError('Conflicting isolation markers or corrections')
     db.execute("INSERT OR REPLACE INTO context VALUES(?,'receipt',?,?)",(inst,key,packed(entry)))
 
+def period_header(kind, row, sources, lo, hi):
+    """Accept only closed, overlapping headers consistent with that session's exported rows."""
+    start, end = row.get("started"), row.get("ended")
+    if not (type(start) is int and type(end) is int and 0 < start <= end < 2**63
+            and start < hi and end >= lo):
+        return False
+    if kind == "field_run":
+        source = row.get("sources")
+        return (source in ("Bluetooth LE","Bluetooth Classic","Android Wi-Fi")
+                and sources <= ({source,"Receiver journal","Phone Bluetooth"}
+                                if source=="Bluetooth Classic" else {source,"Receiver journal"})
+                and row.get("state") in ("complete","stopped","partial","interrupted",
+                                        "low_battery","failed","insufficient")
+                and all(type(row.get(key)) is int and 0 <= row[key] < 2**63
+                        for key in ("duration","measured")))
+    body = row.get("body", {})
+    if isinstance(body, str):
+        body = json.loads(body)
+    return (isinstance(body,dict) and body.get("id") == row["id"]
+            and sources <= {"Receiver journal","Handset location provider","USB receiving radio","LoRa"}
+            and all(number(body.get(k)) is not None and abs(body[k]*1000-row[k]) < 1
+                    for k in ("started","ended"))
+            and all(isinstance(body.get(k,""),str) for k in ("node","antenna")))
+
+
+def period_context(db,z,checks,manifest,digest,sessions):
+    """A clipped export is a slice of a recording. Never reconstruct ownership or a site."""
+    inst = manifest["installation_id"]
+    lo, hi = (manifest["window"][k] for k in ("start_ms","end_exclusive_ms"))
+    candidates = {}
+    for kind in ("field_run","receiver_run"):
+        name = "context/"+kind+".jsonl"
+        if name not in checks:
+            continue
+        count = 0
+        with z.open(name) as f:
+            for line in bounded_lines(f):
+                count += 1
+                raw = json.loads(line)
+                if not isinstance(raw,dict) or not isinstance(raw.get("id"),str):
+                    raise ValueError("Invalid period header")
+                sid = raw["id"]
+                if sid not in sessions:
+                    continue
+                if sid in candidates:
+                    raise ValueError("Ambiguous period header")
+                candidates[sid]=(kind,raw)
+        if count != manifest["entries"][name]:
+            raise ValueError("Period header count mismatch")
+    for sid,(n,sources) in sessions.items():
+        existing = db.execute("SELECT kind,started FROM survey WHERE installation=? AND session=?",
+                              (inst,sid)).fetchall()
+        previous = db.execute("SELECT max(authoritative) FROM period_scope WHERE installation=? AND session=?",
+                              (inst,sid)).fetchone()[0]
+        authoritative = bool(existing) and previous != 0
+        header, clipped = "missing", None
+        if sid in candidates:
+            kind,row = candidates[sid]
+            if not period_header(kind,row,sources,lo,hi):
+                header = "unverified"
+            elif existing and (len(existing)!=1 or tuple(existing[0]) != (kind,row["started"])):
+                header = "conflicting"
+            else:
+                clipped = int(row["started"]<lo or row["ended"]>=hi)
+                header = kind
+                if not existing:
+                    survey(db,inst,kind,row,period=True)
+        db.execute("INSERT OR IGNORE INTO period_scope VALUES(?,?,?,?,?,?,?,?,?)",
+                   (inst,sid,digest,lo,hi,n,header,clipped,int(authoritative)))
+
+
 def backfill_analysis(db,path,expected_sha):
     import zipfile
     path=Path(path).resolve()
     with path.open('rb') as f:
         digest=stream_hash(f)
         if expected_sha!=digest:raise ValueError('Analysis ZIP hash mismatch')
-        if db.execute('SELECT 1 FROM artifact WHERE digest=?',(digest,)).fetchone():return 0
+        if db.execute("SELECT 1 FROM analysis_checked WHERE digest=? AND revision>=1",(digest,)).fetchone():
+            return 0
         with zipfile.ZipFile(f) as z, db:
             return _ingest_analysis(db, path, digest, z)
 
@@ -239,12 +321,19 @@ def _ingest_analysis(db, path, digest, z):
     if continuity and not continuity.private:
         raise ValueError('Only private original exports can populate journal history')
     count = added = 0
+    period = bool(continuity and continuity.mode=="period")
+    sessions = {}
     batch = []
     for r, line in journal_lines(z, checks, continuity):
         current = r['record_id'].rsplit('/', 1)[0]
         if inst is not None and current != inst:
             raise ValueError('Mixed installations')
         inst = current
+        if period and r.get("original_session_id"):
+            sid = r["original_session_id"]
+            entry = sessions.setdefault(sid,[0,set()])
+            entry[0] += 1
+            entry[1].add(r["source"])
         count += 1
         batch.append(line)
         if len(batch) == 256:
@@ -252,6 +341,8 @@ def _ingest_analysis(db, path, digest, z):
             batch = []
     if batch:
         added += write_block(db, b''.join(batch))
+    if period:
+        period_context(db,z,checks,manifest,digest,sessions)
     if inst and 'context/receipt.jsonl' in checks:
         with z.open('context/receipt.jsonl') as receipts:
             for line in bounded_lines(receipts):
@@ -261,8 +352,9 @@ def _ingest_analysis(db, path, digest, z):
                 if entry['name'].startswith('isolation/v1/'):
                     merge_isolation(db, inst, entry)
     # Manual backfills never advance the live ingestion checkpoint.
-    db.execute('INSERT INTO artifact VALUES(?,?,?,?,?)',
+    db.execute('INSERT OR IGNORE INTO artifact VALUES(?,?,?,?,?)',
                (digest, str(path), 'analysis export', count, int(time.time() * 1000)))
+    db.execute('INSERT OR REPLACE INTO analysis_checked VALUES(?,1)',(digest,))
     return added
 
 def backfill(db,path,expected_sha):

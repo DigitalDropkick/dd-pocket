@@ -99,6 +99,8 @@ final class SweepSessions {
             .put("root_requested", p.getBoolean("root", false))
             .put("usb_status", p.getString("usbNote", ""))
             .put("gps_requested", p.getBoolean("roundGps", false))
+            .put("motion_requested", p.getBoolean(ReceiverContext.OPTION, false))
+            .put("mesh_filter_requested", p.getBoolean(BleWindow.MESH, false))
             .put("status", "saving");
         write(dir, m);
         break;

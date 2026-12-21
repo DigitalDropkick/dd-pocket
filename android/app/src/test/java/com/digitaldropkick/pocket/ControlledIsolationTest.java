@@ -310,4 +310,21 @@ public class ControlledIsolationTest {
         assertFalse(queue.contains("\n4."));
         assertTrue(queue.contains("No identity or baseline changes"));
     }
+
+    @Test public void delayedMeasurementsStayInPhaseWhileClockAndMotionRequireReview() throws Exception {
+        Map<String,Isolation.Series> lines=data(T);
+        Isolation.Series target=lines.get("target");
+        target.delivery(AWAY-300,new JSONObject().put("callback_ms",AWAY+100));
+        assertEquals(1,new Isolation.Window(target,T,AWAY).late);
+        assertEquals(0,new Isolation.Window(target,AWAY,BACK).late);
+        assertEquals(IsolationTrials.Result.CONSISTENT,trial(manual(),lines).result);
+        JSONObject hint=new JSONObject().put("version",1).put("from_elapsed_ms",1000)
+                .put("through_elapsed_ms",31000).put("tilt","changed");
+        target.context(new JSONObject().put("state","sweep_health").put("at",AWAY+1000)
+                .put("elapsed_ms",31000).put("receiver_context",hint));
+        assertEquals(IsolationTrials.Result.INCOMPLETE,trial(manual(),lines).result);
+        lines=data(T);
+        lines.get("fixed").delivery(AWAY,new JSONObject().put("wall_change_ms",-5500));
+        assertEquals(IsolationTrials.Result.INCOMPLETE,trial(manual(),lines).result);
+    }
 }

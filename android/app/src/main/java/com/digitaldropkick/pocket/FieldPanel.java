@@ -367,10 +367,17 @@ final class FieldPanel {
                         labels,
                         classic ? 0 : a.pref.getInt("duration/" + src, 1));
         CheckBox balanced = new CheckBox(a);
+        CheckBox context = new CheckBox(a), mesh = new CheckBox(a);
         if (src.equals(RfEvidence.BLE)) {
             balanced.setText(BleWindow.OPTION);
             form.addView(balanced);
             a.ui.label(form, BleWindow.EXPLAIN, 14, RfPlot.DIM);
+            context.setText(ReceiverContext.LABEL);
+            form.addView(context);
+            a.ui.label(form, ReceiverContext.EXPLAIN, 14, RfPlot.DIM);
+            mesh.setText(BleWindow.MESH_LABEL);
+            form.addView(mesh);
+            a.ui.label(form, BleWindow.MESH_NOTE, 14, RfPlot.DIM);
         }
         SurveyLocation location=new SurveyLocation(a,form);
         a.ui.label(
@@ -402,6 +409,8 @@ final class FieldPanel {
                                                 .putExtra("seconds", secs[k])
                                                 .putExtra("ble", src.equals(RfEvidence.BLE))
                                                 .putExtra(BleWindow.BALANCED, balanced.isChecked())
+                                                .putExtra(ReceiverContext.OPTION, context.isChecked())
+                                                .putExtra(BleWindow.MESH, mesh.isChecked())
                                                 .putExtra("wifi", wifi)
                                                 .putExtra("classic", classic));
                                 a.notice("Collection requested · waiting for scanner evidence.");

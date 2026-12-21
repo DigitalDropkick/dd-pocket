@@ -1,6 +1,7 @@
 package com.digitaldropkick.pocket;
 
 import android.net.wifi.ScanResult;
+import com.digitaldropkick.radio.BssLoad;
 
 import org.json.*;
 
@@ -21,11 +22,22 @@ final class WifiMetadata {
         Set<String> clues = new LinkedHashSet<>();
         if (named && name.toLowerCase(Locale.ROOT).matches("^(tapo[_-]|direct-).*"))
             clues.add("SSID prefix suggests setup or Wi-Fi Direct; name only");
+        int reports = 0;
+        byte[] first = null;
+        boolean available = false;
         try {
             for (ScanResult.InformationElement element : result.getInformationElements()) {
                 int id = element.getId();
-                if (id != 0 && id != 71 && id != 3 && id != 61 && id != 221) continue;
+                if (id != 11 && id != 0 && id != 71 && id != 3 && id != 61 && id != 221) continue;
                 ByteBuffer bytes = element.getBytes().duplicate();
+                if (id == 11) {
+                    reports++;
+                    if (reports == 1 && bytes.remaining() == 5) {
+                        first = new byte[5];
+                        bytes.get(first);
+                    }
+                    continue;
+                }
                 if (bytes.remaining() > 255) continue;
                 byte[] value = new byte[bytes.remaining()];
                 bytes.get(value);
@@ -48,9 +60,19 @@ final class WifiMetadata {
                     else if (!named) state = "nontext";
                 }
             }
+            available = true;
         } catch (RuntimeException withheld) {
             /* Frequency, RSSI and prior clues still apply. */
         }
+        // Android supplies a subset of the original elements. An omission cannot establish absence.
+        BssLoad load = available && reports > 0 ? BssLoad.decode(first, reports, true)
+                : BssLoad.missing("unavailable");
+        JSONObject fact = new JSONObject().put("version", BssLoad.VERSION).put("state", load.state);
+        if ("reported".equals(load.state)) {
+            fact.put("stations", load.stations).put("utilization_255", load.busy)
+                    .put("utilization_percent", load.percent()).put("admission_32us_per_s", load.admission);
+        }
+        row.put("bss_load", fact);
         row.put("ssid_state", state)
                 .put("scan_batch_ms", batch)
                 .put(
@@ -59,6 +81,32 @@ final class WifiMetadata {
                 .put("wifi_standard", result.getWifiStandard());
         row.put("channel_evidence", primary).put("setup_clues", new JSONArray(clues));
         if (!profiles.isEmpty()) row.put("mbssid_profiles", new JSONArray(profiles));
+    }
+
+    static String loadDetails(JSONObject row) {
+        JSONObject ad = row.optJSONObject("advertisement");
+        JSONObject load = (ad == null ? row : ad).optJSONObject("bss_load");
+        String state = load != null && BssLoad.VERSION.equals(load.optString("version"))
+                ? load.optString("state") : "summary";
+        BssLoad report = BssLoad.missing(state);
+        if ("reported".equals(state)) {
+            report = BssLoad.values(integer(load, "stations"), integer(load, "utilization_255"),
+                    integer(load, "admission_32us_per_s"));
+        }
+        String text = report.describe();
+        if ("platform_cache".equals(row.optString("class"))) text = "Cached · " + text;
+        JSONObject neighbors = ad == null ? null : ad.optJSONObject("neighbor_report");
+        if (neighbors != null && "reported".equals(neighbors.optString("state"))
+                && neighbors.optInt("six_ghz_references") > 0) {
+            text += "\n6 GHz neighbor references · " + neighbors.optInt("six_ghz_references")
+                    + " · advertised only. Direct reception unknown.";
+        }
+        return text;
+    }
+
+    private static int integer(JSONObject load, String key) {
+        Object value = load.opt(key);
+        return value instanceof Integer ? (Integer) value : -1;
     }
 
     static String standard(int id) {

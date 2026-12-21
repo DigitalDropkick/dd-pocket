@@ -8,6 +8,19 @@ import java.util.Map;
 final class BleWindow {
     // Preserve the verified request until the controller's filtering limits have been exercised.
     static final int[] FILTER_TYPES = {1, 2, 3, 6, 7, 8, 9, 0x16, 0x20, 0x21, 0xff};
+    static final String MESH = "meshFilter";
+    static final String MESH_LABEL = "Request Mesh message and beacon filters";
+    static final String MESH_NOTE = "Experimental screen-off BLE request for AD 2A and 2B. "
+            + "Android may decline extra filters. A relay cannot identify a sender.";
+
+    static int[] filters(boolean mesh) {
+        if (!mesh) return FILTER_TYPES;
+        int[] types = java.util.Arrays.copyOf(FILTER_TYPES, FILTER_TYPES.length + 2);
+        types[FILTER_TYPES.length] = 0x2a;
+        types[FILTER_TYPES.length + 1] = 0x2b;
+        return types;
+    }
+
     static final int MAX_KEYS = 2048;
     static final long RETRY_MS = 31_000;
     static final String BALANCED = "balancedBle";

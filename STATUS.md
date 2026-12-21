@@ -1,5 +1,9 @@
 # DD Pocket release status
 
+## December 20 · environment evidence candidate
+
+RC4.42 code 65 and Sweep 0.4.1 code 8 target schema 13. Install with the matching Termux backend. The earlier signed handset reference remains code 63 and Sweep 7 at candidate preparation. [Validation and limitations](docs/validation/environment-evidence.md) cover retained AP advertisements, optional receiver context, comparison and the signed-device checks still due. The earlier mixed repeat remains partial. No unattended profile has been validated.
+
 ## December 19 · RC4.40 code 61 archive candidate
 
 Code 61 changes the matching Termux publisher and keeps the Sweep 7 package and schema 13. [OnePlus validation](DEVICE.md) distinguishes the code 59 field run, archive recovery and isolated publisher check. Use the paired [rollback procedure](docs/ROLLBACK.md). Physical acceptance requires a fresh Sweep with its own attached original files and a second verified read.

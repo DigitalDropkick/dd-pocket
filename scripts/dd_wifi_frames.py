@@ -177,8 +177,14 @@ def inspect_frame(packet, original, row, offset, rx):
             detail["meaning"] = ", ".join(str(rate) for rate in rates) + " Mb/s" if rates else "Membership selectors or unspecified rates"
         elif tag == 5 and len(data)>=4:
             detail["meaning"] = f"DTIM count {data[0]}, period {data[1]} beacon intervals"
-        elif tag == 11 and len(data)==5:
-            detail["meaning"] = f"AP reports {int.from_bytes(data[:2], 'little')} stations and utilization {data[2]}/255"
+        elif tag == 11:
+            load = ad["bss_load"]
+            if load["state"] == "reported":
+                detail["meaning"] = (f"AP reports {load['stations']} stations and utilization "
+                    f"{load['utilization_255']}/255 ({load['utilization_percent']:.2f}%), "
+                    f"admission {load['admission_32us_per_s']} × 32 µs/s")
+            else:
+                detail["meaning"] = "BSS load " + load["state"]
         elif tag == 48:
             detail["meaning"] = "; ".join([ad["security"], *ad["advertised_authentication"]])
         elif tag == 221 and len(data)>=3:
@@ -213,10 +219,10 @@ def inspect_frame(packet, original, row, offset, rx):
                 fields=fields, trailer_hex=packet[rt_size+len(frame):].hex())
 
 
-def archival_elements(frame):
+def archival_elements(frame, complete=True):
     """Additional public fields decoded from an original AP advertisement on a history read."""
     vendors, extensions, protection = set(), set(), set()
-    load = None
+    loads = []
     pos = 36
     ciphers = {0:"use group", 1:"WEP-40", 2:"TKIP", 4:"CCMP-128", 5:"WEP-104",
                6:"BIP-CMAC-128", 8:"GCMP-128", 9:"GCMP-256", 10:"CCMP-256"}
@@ -228,11 +234,12 @@ def archival_elements(frame):
         tag, size = frame[pos:pos+2]
         pos += 2
         if pos + size > len(frame):
+            complete = False
             break
         value = frame[pos:pos+size]
         pos += size
-        if tag == 11 and size == 5:
-            load = {"stations": int.from_bytes(value[:2], "little"), "utilization_255": value[2]}
+        if tag == 11:
+            loads.append(value)
         elif tag == 221 and size >= 3:
             vendors.add(value[:4].hex(":"))
         elif tag == 255 and size:
@@ -252,6 +259,9 @@ def archival_elements(frame):
                 protection.add("Protected management frames " +
                                ("not advertised as capable", "inconsistent required/capable bits",
                                 "capable", "required")[bits])
+    report = bss_load(loads, complete and pos == len(frame))
+    load = ({k: report[k] for k in ("stations", "utilization_255", "admission_32us_per_s")}
+            if report["state"] == "reported" else None)
     return {"vendor_element_prefixes": sorted(vendors), "extension_ids": sorted(extensions),
             "security_details": sorted(protection), "ap_load": load}
 
@@ -300,10 +310,61 @@ def remember_advertisement(row, ad, at, kind):
             row["additional_product_values"] = row.get("additional_product_values", 0) + 1
 
 
+
+LOAD_VERSION = "bss-load/1"
+
+
+def bss_load(values, complete):
+    """IEEE 802.11 element 11. Never synthesize zeros or choose between advertisements."""
+    result = {"version": LOAD_VERSION}
+    if len(values) > 1:
+        result["state"] = "ambiguous"
+    elif not complete:
+        result["state"] = "truncated"
+    elif not values:
+        result["state"] = "absent"
+    elif len(values[0]) != 5:
+        result["state"] = "malformed"
+    else:
+        stations, busy, admission = struct.unpack("<HBH", values[0])
+        if admission > 31250:
+            result["state"] = "malformed"
+        else:
+            result.update(state="reported", stations=stations, utilization_255=busy,
+                          utilization_percent=round(busy * 100 / 255, 2),
+                          admission_32us_per_s=admission)
+    return result
+
+
+def reported_neighbors(elements):
+    """Count advertised 6 GHz references only. No neighbor addresses leave the decoder."""
+    peers = set()
+    for value in elements:
+        pos = 0
+        while pos < len(value):
+            if len(value) - pos < 4:
+                return {"state": "truncated"}
+            header, width, op, channel = value[pos:pos+4]
+            pos += 4
+            count = (header >> 4) + 1
+            if not width or pos + count * width > len(value):
+                return {"state": "truncated"}
+            if 131 <= op <= 135:
+                if header & 3 or width not in (7, 8, 9, 11, 12, 13, 16) or not 1 <= channel <= 233:
+                    return {"state": "unknown"}
+                for i in range(pos, pos + count * width, width):
+                    bssid = value[i+1:i+7]
+                    if not any(bssid) or bssid[0] & 1:
+                        return {"state": "malformed"}
+                    peers.add(bssid)
+            pos += count * width
+    return {"state": "reported", "six_ghz_references": len(peers)}
+
+
 def advertisement(frame, complete):
     """Only public beacon/probe-response elements. Absence in a prefix proves nothing."""
     if len(frame) < 36:
-        return {"security": "Unknown", "ssid_state": "unavailable", "information_elements_complete": False, "clues": []}
+        return {"bss_load": bss_load([], False), "security": "Unknown", "ssid_state": "unavailable", "information_elements_complete": False, "clues": []}
     privacy = bool(frame[34] & 16)
     ssid, state, channels, clues, security = None, "unavailable", {}, [], []
     auth = []
@@ -313,6 +374,7 @@ def advertisement(frame, complete):
     country = None
     dtim_period = None
     ies = set()
+    loads, neighbors = [], []
     pos = 36
     while pos + 2 <= len(frame):
         tag, size = frame[pos:pos + 2]
@@ -321,6 +383,10 @@ def advertisement(frame, complete):
             complete = False
             break
         ies.add(tag)
+        if tag == 11:
+            loads.append(frame[pos:pos+size])
+        if tag == 201:
+            neighbors.append(frame[pos:pos+size])
         value = frame[pos:pos + size]
         pos += size
         if tag == 0 and size <= 32:
@@ -371,6 +437,8 @@ def advertisement(frame, complete):
     secured = " / ".join(sorted(set(security)))
     suites = sorted(set(auth))
     return {"ssid": ssid, "ssid_state": state, "channel_evidence": channels,
+            "bss_load": bss_load(loads, complete),
+            **({"neighbor_report": reported_neighbors(neighbors)} if neighbors and complete else {}),
             "beacon_interval_tu": interval or None, "country_code": country, "dtim_period": dtim_period,
             "advertised_phy": sorted(phys), "supported_rates_mbps": sorted(rates),
             "wps_product": profile, "element_ids": sorted(ies),

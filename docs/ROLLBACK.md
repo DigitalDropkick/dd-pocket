@@ -1,5 +1,13 @@
 # Owner-controlled backup and rollback
 
+## RC4.42 and Sweep 0.4.1
+
+Do this only when all recorders, export and native recovery are idle. Verify power, locked radio state through the supported readiness check, package identity, installed signing certificates, and a consistent SQLite backup independently opened with integrity, schema, cursor and table counts checked. Save original APKs, backend, managed recovery materials, shared preferences and attachments privately. Check update and return packages against their reviewed unsigned inputs with release/verify-apk.sh before changing either package.
+
+To return without lowering a version code, pair **Pocket 66** (RC4.41 recovery) and **Sweep 9** (0.4.0 recovery) built from the code 63 product sources with the archived code 63 backend. Keep the database in place. Use the established fingerprint-checked backend replacement and in-place package replacement workflow on the verified target. Keep collection paused until both package versions, certificates, schema 13, installed backend, preserved cursor, assets, baselines and original journal counts have been rechecked. For a partial update, restore the matching set before running. A later upgrade must exceed the highest installed codes. Preserve any newer recordings. Never restore a stale database over them.
+
+New archive indexes and HTML comparisons are disposable private derivatives. Retain the preceding history snapshot and the original signed input archives. The index additions are optional v1 tables. There is no requirement to migrate a working station to review a copy.
+
 ## RC4.41 and Sweep 0.4.0
 
 Pocket code 63 keeps the code 61 Termux backend and schema 13. Keep Sweep 7 in place. Stop through the recording controls, wait for exports and managed recovery and verify a new consistent backup, original APK, certificate, private files, installation ID and cursors. For a return to RC4.40 logic use the matching owner-signed code 64 recovery APK in place. Verify its unsigned content, original signer, version, backend and installed readback. Compare all previous rows and saved ZIPs and recheck the managed connection before use. Keep newer observations. Never install an older code, uninstall, clear storage or roll the database back.

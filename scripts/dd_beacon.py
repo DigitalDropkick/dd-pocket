@@ -58,7 +58,7 @@ def beacon_record(ts, original, packet, frequency, responses=False, archival=Fal
                at=round(ts*1_000_000)//1000, advertisement=ad, frame_kind="beacon" if frame[0]==0x80 else "probe_response")
     if archival:
         from dd_wifi_frames import archival_elements
-        row["archive_details"] = archival_elements(frame)
+        row["archive_details"] = archival_elements(frame, complete)
     row["address_allocation"] = address_allocation(row["bssid"])
     if level is not None and -127 <= level <= 0:
         row["rssi"] = level

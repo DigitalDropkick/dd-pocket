@@ -8,6 +8,24 @@ final class Isolation {
     static class Series {
         final TreeMap<Long,List<Double>> points=new TreeMap<>();
         final Set<String> formats=new TreeSet<>();
+        final List<long[]> deliveries=new ArrayList<>();
+        final List<long[]> context=new ArrayList<>();
+
+        void delivery(long t,JSONObject row) {
+            long received=row.optLong("callback_ms",0);
+            boolean changed=Math.abs(row.optDouble("wall_change_ms",0))>=2000;
+            if(changed || received>t)deliveries.add(new long[]{t,received,changed?1:0});
+        }
+
+        void context(JSONObject sample){
+            JSONObject c=sample.optJSONObject("receiver_context");
+            if(c==null || c.optInt("version")!=1 || !"sweep_health".equals(sample.optString("state")))return;
+            long end=sample.optLong("at"),tick=sample.optLong("elapsed_ms",-1);
+            long duration=tick-c.optLong("from_elapsed_ms",-1);
+            if(end<=0 || tick<0 || c.optLong("through_elapsed_ms",-1)!=tick || duration<=0 || duration>120000)return;
+            boolean varied="variation".equals(c.optString("motion")) || "changed".equals(c.optString("tilt"));
+            context.add(new long[]{end-duration,end,c.optBoolean("clock_change")?2:varied?1:0});
+        }
         void add(long t,double rssi) {
             if(Double.isFinite(rssi)) points.computeIfAbsent(t,k->new ArrayList<>()).add(rssi);
         }
@@ -21,6 +39,8 @@ final class Isolation {
 
     static final class Window {
         final int count, bins;
+        int late;
+        boolean clockChange, movement;
         final double median;
         final boolean supported, stale;
         final long lag, maxGap;
@@ -28,6 +48,18 @@ final class Isolation {
 
         Window(Series series,long start,long end) {
             List<Double> v=series==null || start>=end ? Collections.emptyList() : series.samples(start,end);
+            if(series!=null && start<end){
+                for(long[] delivery:series.deliveries){
+                    if(delivery[0]<start || delivery[0]>=end)continue;
+                    if(delivery[1]>=end)late++;
+                    if(delivery[2]!=0)clockChange=true;
+                }
+                for(long[] c:series.context){
+                    if(c[0]>=end || c[1]<=start)continue;
+                    if(c[2]==1)movement=true;
+                    if(c[2]==2)clockChange=true;
+                }
+            }
             count=v.size();
             median=Advertisement.median(v);
             if(count==0){
@@ -50,10 +82,13 @@ final class Isolation {
             lag=end-last;
             maxGap=Math.max(largest,lag);
             stale=lag>RfEvidence.FRESH;
-            supported=end-start>=30000 && bins>=3 && maxGap<=RfEvidence.FRESH;
+            supported=end-start>=30000 && bins>=3 && maxGap<=RfEvidence.FRESH && !clockChange;
             summary="n="+count+" · "+median+" ["+Collections.min(v)+"…"+Collections.max(v)+"]"
                     +" · "+bins+" occupied 10 s bins · "+lag/1000+"s before phase end"
-                    +" · longest gap "+maxGap+" ms"+(stale?" · stale":supported?"":" · limited");
+                    +" · longest gap "+maxGap+" ms"+(stale?" · stale":supported?"":" · limited")
+                    +(late==0?"":" · "+late+" delivered after phase")
+                    +(clockChange?" · recorder clock changed":"")
+                    +(movement?" · receiver variation or tilt in overlapping interval":"");
         }
     }
 
@@ -99,7 +134,7 @@ final class Isolation {
             if(!IsolationTimeline.confirmed(marker) || next!=null && !next.optBoolean("end") && !IsolationTimeline.confirmed(next))
                 out.append("Provisional window · confirm the movements before interpreting changes\n");
             if(hi<=lo || baseEnd<=start) {out.append("Invalid or stale time interval\n");continue;}
-            int shifted=0,usable=0;
+            int shifted=0,usable=0,covered=0;
             for(String a:order) {
                 boolean ref=fixed.contains(a);
                 Window base=baseline.get(a);
@@ -108,12 +143,17 @@ final class Isolation {
                 double delta=w.median-base.median;
                 if(w.count>0)out.append(" · ").append(Double.isFinite(delta)?String.format(Locale.ROOT,"%+.1f dB",delta):"no baseline");
                 out.append("\n");
-                if(ref && !w.stale && !base.stale && Double.isFinite(delta)) {
+                if(ref && w.supported && base.supported)covered++;
+                // Even a sparse, fresh pair warrants a warning. It cannot establish stability.
+                if(ref && !w.stale && !base.stale && !w.clockChange && !base.clockChange
+                        && Double.isFinite(delta)) {
                     usable++;
                     if(Math.abs(delta)>=6) shifted++;
                 }
             }
-            if(usable<fixed.size()) out.append("Reference coverage incomplete\n");
+            if(covered<fixed.size()) out.append("Reference coverage incomplete · ")
+                    .append(covered).append("/").append(fixed.size())
+                    .append(" supported. Sparse shifts are warnings only.\n");
             if(shifted>0) out.append(shifted>=2?"Simultaneous reference changes":"Reference changed")
                     .append(" · ").append(shifted).append("/").append(usable).append(" shifted ≥6 dB · check receiver motion\n");
         }

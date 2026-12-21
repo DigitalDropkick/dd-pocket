@@ -438,6 +438,8 @@ public final class ReceiverService extends Service {
                             if (!RfEvidence.validFix(v)) return;
                             db.journal(session.getString("id"), "fix", RfEvidence.ms(v, "time"), v);
                             fix = v;
+                            ReceiverContext.position(session.optString("round_owner"),
+                                    l.getElapsedRealtimeNanos() / 1_000_000L, l.getAccuracy());
                             last.put("gps", v.getDouble("time"));
                             count("gps_fixes", 1);
                         } catch (Exception e) {

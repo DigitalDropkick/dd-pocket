@@ -18,5 +18,5 @@ sign_one() {
         bash ./sign-local.sh "$in" "$sum" "$pin" "$out"
     fi
 }
-sign_one DD-Pocket-0.6.0-rc4.41 63 com.digitaldropkick.pocket.internal
-sign_one Pocket-Sweep-0.4.0 7 com.digitaldropkick.pocket.sweep
+sign_one DD-Pocket-0.6.0-rc4.42 65 com.digitaldropkick.pocket.internal
+sign_one Pocket-Sweep-0.4.1 8 com.digitaldropkick.pocket.sweep

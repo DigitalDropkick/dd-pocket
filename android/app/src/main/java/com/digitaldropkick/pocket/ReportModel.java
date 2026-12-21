@@ -154,6 +154,9 @@ final class ReportModel {
                     "\nAP-reported station count · %d–%d\nAP-reported channel utilization · %.1f–%.1f%% · %d load reports",
                     load.optInt("stations_min"),load.optInt("stations_max"),100.0*load.optInt("utilization_255_min")/255,
                     100.0*load.optInt("utilization_255_max")/255,load.optInt("samples"));
+                if(load!=null && load.has("admission_32us_per_s_min"))
+                    evidence+="\nAvailable admission capacity · "+load.optInt("admission_32us_per_s_min")+"–"
+                            +load.optInt("admission_32us_per_s_max")+" × 32 µs/s · repeated reports may share a window";
                 if (row.optJSONObject("element_counts")!=null) evidence+="\nElement ID → frames containing it · "+row.optJSONObject("element_counts");
                 JSONObject variants=row.optJSONObject("broadcast_clues");
                 if(variants!=null){

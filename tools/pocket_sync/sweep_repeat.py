@@ -24,6 +24,74 @@ def value(obj, key):
     return obj[key] if count(obj.get(key)) else None
 
 
+def receiver_context(samples):
+    """Aggregate only adjacent, bounded recorder-clock summaries. Never return arbitrary text."""
+    counts = {}
+    previous = None
+    for sample in samples:
+        if "receiver_context" not in sample:
+            continue
+        row = sample["receiver_context"]
+        if not isinstance(row, dict):
+            counts["unverified"] = counts.get("unverified", 0) + 1
+            continue
+        a, b, n = (
+            row.get(k) for k in ("from_elapsed_ms", "through_elapsed_ms", "samples")
+        )
+        gap = row.get("max_gap_ms")
+        if (
+            row.get("version") != 1
+            or type(row.get("version")) is not int
+            or any(
+                type(x) is not int or x < 0
+                for x in (a, b, n, gap, row.get("discarded"))
+            )
+            or not 0 <= b - a <= 120000
+            or type(sample.get("elapsed_ms")) is not int
+            or b != sample["elapsed_ms"]
+            or gap > b - a
+            or n > 1 + (b - a) // 500
+            or (previous is not None and a < previous)
+            or type(row.get("clock_change")) is not bool
+            or row.get("sensor") not in ("registered", "declined", "unavailable")
+            or row.get("motion") not in ("quiet", "variation", "unknown")
+            or row.get("tilt") not in ("similar", "changed", "unknown")
+            or row.get("position")
+            not in (
+                "not_requested",
+                "stale",
+                "no_fix",
+                "up_to_10m",
+                "up_to_30m",
+                "over_30m",
+            )
+        ):
+            counts["unverified"] = counts.get("unverified", 0) + 1
+            continue
+        if previous is not None and a != previous:
+            counts["unverified"] = counts.get("unverified", 0) + 1
+        previous = b
+        useful = (
+            row["sensor"] == "registered"
+            and b - a >= 5000
+            and n >= 5
+            and gap <= 5000
+            and not row["discarded"]
+            and not row["clock_change"]
+        )
+        for key in ("sensor", "motion", "tilt", "position"):
+            label = row[key] if useful or key in ("sensor", "position") else "unknown"
+            total = counts.setdefault(key, {})
+            total[label] = total.get(label, 0) + 1
+        counts["intervals"] = counts.get("intervals", 0) + 1
+        counts["clock_changes"] = counts.get("clock_changes", 0) + int(
+            row["clock_change"]
+        )
+        counts["samples"] = counts.get("samples", 0) + n
+        counts["discarded"] = counts.get("discarded", 0) + row["discarded"]
+    return counts
+
+
 def instrument(rows):
     """Operating counters are optional diagnostics, never evidence of reception."""
     valid, ignored = {}, 0
@@ -46,7 +114,12 @@ def instrument(rows):
     if not valid:
         return out
     ordered = sorted(valid)
-    out["longest_internal_gap_ms"] = max((b - a for a, b in pairwise(ordered)), default=None)
+    context = receiver_context(valid[i] for i in ordered)
+    if context:
+        out["receiver_context"] = context
+    out["longest_internal_gap_ms"] = max(
+        (b - a for a, b in pairwise(ordered)), default=None
+    )
     for field, lo, hi in (
         ("battery_pct", 0, 100),
         ("battery_deci_c", -500, 1000),
@@ -67,8 +140,12 @@ def instrument(rows):
                 "high": max(readings),
                 "median": median(readings),
             }
-    out["external_power_count"] = sum((value(s, "plugged") or 0) > 0 for s in valid.values())
-    out["noninteractive_count"] = sum(s.get("interactive") is False for s in valid.values())
+    out["external_power_count"] = sum(
+        (value(s, "plugged") or 0) > 0 for s in valid.values()
+    )
+    out["noninteractive_count"] = sum(
+        s.get("interactive") is False for s in valid.values()
+    )
     intervals = [
         (value(valid[b], "app_cpu_ms"), b - a)
         for a, b in pairwise(ordered)
@@ -95,6 +172,9 @@ class Recording:
         self.cache = Counter()
         self.issues = Counter()
         self.health = []
+        self.clock_changes = Counter()
+        self.clock_mismatch = Counter()
+        self.clock_pairs = Counter()
         self.classic = False
 
     def row(self, member, sid, row, quality=None):
@@ -147,12 +227,28 @@ class Recording:
             or cb < row["t"] - 1
         ):
             off = None
+        if (
+            src == BLE
+            and type(raw.get("wall_change_ms")) is int
+            and abs(raw["wall_change_ms"]) >= 2000
+        ):
+            self.clock_changes[sid] += 1
+        if (
+            src == BLE
+            and cb is not None
+            and value(raw, "callback_delay_ms") is not None
+        ):
+            self.clock_pairs[sid] += 1
+            self.clock_mismatch[sid] += int(cb - row["t"] != raw["callback_delay_ms"])
         self.samples[sid].append((row["t"], off, cb))
 
     def _reconcile(self, sid, source, run, issues):
         writer = self.writers.get(sid, {})
         if (
-            not all(count(writer.get(k)) for k in ("received", "failed", "inserted", "duplicates"))
+            not all(
+                count(writer.get(k))
+                for k in ("received", "failed", "inserted", "duplicates")
+            )
             or writer["failed"]
             or writer["received"] != writer["inserted"] + writer["duplicates"]
             or self.rows[sid] != writer["inserted"]
@@ -201,7 +297,8 @@ class Recording:
         if not valid:
             issues.add("timing_unconfirmed")
         fresh = sorted(
-            (r for r in self.samples[sid] if valid and started <= r[0] < ended), key=lambda r: r[0]
+            (r for r in self.samples[sid] if valid and started <= r[0] < ended),
+            key=lambda r: r[0],
         )
         if not fresh:
             issues.add("no_fresh_measurements")
@@ -227,9 +324,21 @@ class Recording:
             )
         if source == BLE:
             states = Counter(
-                off if cb is not None and started <= cb <= ended else None for _, off, cb in fresh
+                off if cb is not None and started <= cb < ended else None
+                for _, off, cb in fresh
             )
             result.update(
+                callback_clock_pairs=self.clock_pairs[sid],
+                callback_clock_mismatches=self.clock_mismatch[sid]
+                if self.clock_pairs[sid]
+                else None,
+                wall_shift_rows=self.clock_changes[sid],
+                after_end_callbacks=sum(
+                    cb is not None and cb >= ended for _, _, cb in fresh
+                ),
+                duplicate_callbacks=value(capture, "duplicates"),
+                rejected_callbacks=value(capture, "rejected"),
+                max_commit_lag_ms=value(capture, "max_commit_lag_ms"),
                 off_callbacks=states[True],
                 interactive_callbacks=states[False],
                 unknown_screen_callbacks=states[None],
@@ -281,13 +390,16 @@ class Recording:
                 ):
                     state = "unknown"
                 receivers[
-                    state if state in (*GOOD, "partial", "interrupted", "failed") else "unknown"
+                    state
+                    if state in (*GOOD, "partial", "interrupted", "failed")
+                    else "unknown"
                 ] += 1
         result = {
             "requested_minutes": requested,
             "effective_minutes": minutes,
             "android_children": sorted(
-                children, key=lambda child: (child["start_offset_ms"] or 0, child["source"])
+                children,
+                key=lambda child: (child["start_offset_ms"] or 0, child["source"]),
             ),
             "receiver_outcomes": receivers,
             "instrument": instrument(self.health),
@@ -341,11 +453,14 @@ class Recording:
                 lower = max(self.fields[sid]["started"], lo)
                 upper = min(self.fields[sid]["ended"], hi)
                 if not any(
-                    lower <= t < upper and (source != BLE or (off is True and lower <= cb <= upper))
+                    lower <= t < upper
+                    and (source != BLE or (off is True and lower <= cb < upper))
                     for t, off, cb in self.samples[sid]
                 ):
                     break
             else:
                 result["first_rollover"][source] = True
-        result["repeat_verified"] = not self.issues and all(result["first_rollover"].values())
+        result["repeat_verified"] = not self.issues and all(
+            result["first_rollover"].values()
+        )
         return result

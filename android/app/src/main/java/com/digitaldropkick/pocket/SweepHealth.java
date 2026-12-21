@@ -90,6 +90,7 @@ final class SweepHealth {
         if (interval > 0 && row.optLong("app_cpu_ms", -1) >= 0)
             s.append(String.format(Locale.US, "\nPocket CPU %.1f%% of one core over %.0f s",
                     100.0 * row.optLong("app_cpu_ms") / interval, interval / 1000.0));
+        s.append(ReceiverContext.text(row.optJSONObject("receiver_context")));
         return new JSONObject().put("state", age / 1000 + " s ago").put("detail", s.toString());
     }
 }

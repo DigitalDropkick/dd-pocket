@@ -605,6 +605,7 @@ final class LiveDetails {
         if (wifi) action(body, "BSSID family · " + data.family.size(), () -> showFamily(row, data));
         StringBuilder proof =
                 new StringBuilder("Advertised ").append(wifi ? "SSID · " : "name · ").append(name);
+        if (wifi) proof.append("\n").append(WifiMetadata.loadDetails(measured));
         if (data.reading.limited)
             proof.append("\nHistory limited to the latest ").append(SignalReading.LIMIT)
                     .append(" measurements through selection.");

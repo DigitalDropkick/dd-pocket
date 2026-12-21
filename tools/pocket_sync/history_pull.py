@@ -333,7 +333,13 @@ def fetch(db,phone,batches=24,folder=None):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--analysis',type=Path);p.add_argument('--folder',type=Path);p.add_argument('--reference',type=Path);p.add_argument('--sha256');p.add_argument('--status',action='store_true')
     p.add_argument('--reindex',action='store_true',help='Resume local broadcast interpretation without contacting the handset')
+    p.add_argument('--reindex-source',help='Only refresh this receiver source, keeping publication pending')
+    p.add_argument('--max-rows',type=int,help='Pause after this many rows. Repeat to resume.')
     args=p.parse_args()
+    if (args.reindex_source or args.max_rows is not None) and not args.reindex:
+        p.error('Choose --reindex to bound or scope reinterpretation')
+    if args.max_rows is not None and args.max_rows <= 0:
+        p.error('--max-rows must be positive')
     if sum(bool(x) for x in (args.reindex,args.status,args.reference,args.analysis))>1:
         p.error('Choose a single operation')
     os.umask(0o077)
@@ -355,7 +361,10 @@ def main():
         with contextlib.closing(connect(folder)) as db:
             if args.reindex:
                 total=0
-                while processed := radio_index.refresh(db):
+                while args.max_rows is None or total < args.max_rows:
+                    n=min(8192,args.max_rows-total) if args.max_rows is not None else 8192
+                    processed=radio_index.refresh(db,n,source=args.reindex_source)
+                    if not processed:break
                     total+=processed
                 print('Journal rows checked:',total)
                 return

@@ -83,8 +83,11 @@ final class IsolationTrials {
         private String coverageProblem() {
             for (Map.Entry<String, Isolation.Window[]> entry : overlay.entrySet()) {
                 Isolation.Window[] row = entry.getValue();
-                for (Isolation.Window w : row)
+                for (Isolation.Window w : row) {
+                    if (w.clockChange) return "Repeat after the recorder clock change";
+                    if (w.movement) return "Receiver variation or tilt overlapped a phase. Repeat with a fixed receiver";
                     if (!w.supported) return "Repeat with fresh readings throughout each phase";
+                }
                 if (!entry.getKey().equals(address)
                         && (Math.abs(row[1].median - row[0].median) >= 6
                                 || Math.abs(row[2].median - row[0].median) >= 6))
