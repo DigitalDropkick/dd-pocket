@@ -294,6 +294,11 @@ public final class SweepAction extends Activity {
     return settings.getString("plan", "dual");
   }
 
+  private boolean rootRequested() {
+    // Keep saved choices. New receivers may have no native backend or recovery tooling.
+    return settings.getBoolean("root", "LE2115".equals(android.os.Build.MODEL));
+  }
+
   private String description() {
     BeaconPlan plan = BeaconPlan.fromId(profile());
     return plan == null ? CustomBeaconPlan.parse(profile()).summary() : plan.label;
@@ -302,7 +307,10 @@ public final class SweepAction extends Activity {
   private void options() {
     LinearLayout f = RegistryForms.form(this);
     SurveyLocation location = new SurveyLocation(this, f);
-    CheckBox root = choice(f, "Root Wi-Fi beacon listening", settings.getBoolean("root", true));
+    CheckBox root = choice(f, "Root Wi-Fi beacon listening", rootRequested());
+    if (!"LE2115".equals(android.os.Build.MODEL))
+      RegistryForms.text(f, "Leave root off on Android-only phones. Native listening requires"
+          + " a validated driver, backend and recovery path.");
     TextView plan = RegistryForms.text(f, description());
     // Keep the draft local until the whole settings form is saved.
     String[] draft = {profile()};
@@ -455,7 +463,7 @@ public final class SweepAction extends Activity {
       message("Pocket already has a cycle running. Its readings are available in Sweep.");
       return;
     }
-    boolean root = settings.getBoolean("root", true);
+    boolean root = rootRequested();
     boolean repeat = settings.getBoolean("repeat", false);
     new RoundNative(this).refreshForSweep(root);
     ReceiverUsb usb = new ReceiverUsb(this);
