@@ -24,11 +24,7 @@ public final class SweepSaveJob extends JobService {
                     m = SweepSessions.read(dir);
                   }
                   if (!"saving".equals(m.optString("status"))) continue;
-                  try {
-                    if (!SweepSessions.build(this, db, dir, m)) retry = true;
-                  } catch (Exception failure) {
-                    SweepSessions.failure(dir, m, failure);
-                  }
+                  if (!SweepSessions.publish(this, db, dir, false)) retry = true;
                 }
               } catch (Exception failure) {
                 android.util.Log.e("Sweep", "Archive queue unavailable", failure);

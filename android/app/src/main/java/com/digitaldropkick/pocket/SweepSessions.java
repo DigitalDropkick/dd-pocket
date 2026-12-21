@@ -79,7 +79,8 @@ final class SweepSessions {
     return dir;
   }
 
-  static synchronized void ended(Context c, String id, String outcome) {
+  static synchronized File ended(Context c, String id, String outcome) {
+    File sealed = null;
     try {
       for (File dir : folders(c)) {
         JSONObject m = read(dir);
@@ -117,12 +118,68 @@ final class SweepSessions {
             .put("mesh_filter_requested", p.getBoolean(BleWindow.MESH, false))
             .put("status", "saving");
         write(dir, m);
+        sealed = dir;
         break;
       }
     } catch (Exception e) {
       android.util.Log.e("Sweep", "Could not finalize survey index", e);
     }
     schedule(c);
+    return sealed;
+  }
+
+  // Android can defer an ordinary persisted job beyond its deadline during idle.
+  // For a short managed pass, hand off only after the journal worker has drained.
+  // Keep the persisted job as the crash fallback. Do not hold a wake lock, touch
+  // a receiver, or delay closing the foreground service to package the archive.
+  static boolean quickCandidate(JSONObject m) {
+    long start=m.optLong("started"), end=m.optLong("ended");
+    return "saving".equals(m.optString("status")) && start>0 && end>=start
+        && end-start<=30*60_000L && !m.has("sha256")
+        && m.optString("outcome").startsWith("Completed")
+        && !m.optBoolean("root_requested", true) && !m.optBoolean("gps_requested", true)
+        && m.optString("closing_native_session").isEmpty()
+        && m.optString("usb_status").isEmpty();
+  }
+
+  private static final Set<File> PUBLISHING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  static void afterDrain(Context c, File dir) {
+    Context app=c.getApplicationContext();
+    new Thread(()->{
+      try (RfLedger ledger=new RfLedger(app,false)) {
+        publish(app,ledger,dir,true);
+      } catch(Exception unavailable) {
+        android.util.Log.w("Sweep","Archive remains queued");
+      }
+    },"sweep-closed-pass").start();
+  }
+
+  static boolean publish(Context c,RfLedger ledger,File dir,boolean immediate) throws Exception {
+    if(!PUBLISHING.add(dir)) return false;
+    try {
+      // The other publisher may already have finished since the folder listing.
+      JSONObject m=read(dir);
+      if(!"saving".equals(m.optString("status"))) return true;
+      if(immediate) {
+        if(!quickCandidate(m) || !Rounds.prefs(c).getString("id","").isEmpty()) return false;
+        SQLiteDatabase db=ledger.getReadableDatabase();
+        String prefix=prefix(m);
+        if(openChildren(db,prefix))return false;
+        try(Cursor limit=db.rawQuery("SELECT 1 FROM observation WHERE sid IN "+MEMBERS
+                +" LIMIT 1 OFFSET 12000",new String[]{prefix})){
+          if(limit.moveToFirst())return false;
+        }
+        m.put("archive_dispatch","after_writer_drain");
+      }
+      try {
+        return build(c,ledger,dir,m);
+      } catch(Exception problem) {
+        if(immediate) return false;
+        failure(dir,m,problem);
+        return true;
+      }
+    } finally {PUBLISHING.remove(dir);}
   }
 
   static void nativeReceipt(Context c, String owner, String sid, JSONObject value) {
@@ -388,7 +445,7 @@ final class SweepSessions {
     }
   }
 
-  static boolean build(Context c, RfLedger ledger, File dir, JSONObject m) throws Exception {
+  private static boolean build(Context c, RfLedger ledger, File dir, JSONObject m) throws Exception {
     String prefix = prefix(m);
     SQLiteDatabase db = ledger.getWritableDatabase();
     long age = System.currentTimeMillis() - m.getLong("ended");

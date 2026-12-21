@@ -421,7 +421,12 @@ public final class FieldCaptureService extends Service {
         nativeSlot.reconcileIdle();
         for (String src : new ArrayList<>(runs.keySet()))
             end(src,reason.startsWith("Completed") ? "complete" : reason.startsWith("Stopped") ? "stopped" : "interrupted");
-        if(round.getBoolean("sweep",false)) SweepSessions.ended(this,id,outcome);
+        if(round.getBoolean("sweep",false)) {
+            java.io.File dir=SweepSessions.ended(this,id,outcome);
+            if (dir!=null && !usb && !round.getBoolean("root",false)
+                    && !round.getBoolean("roundGps",false) && reason.startsWith("Completed"))
+                io.post(()->SweepSessions.afterDrain(this,dir));
+        }
         if(wasGuided)homeTrial.finish(id,reason,round.getString("stage","")+" · "+outcome+" · "+round.getString("usbNote",""));
         if (usb) {
             try { startService(new Intent(this,ReceiverService.class).setAction("stopRound").putExtra("round_owner",id)); }
