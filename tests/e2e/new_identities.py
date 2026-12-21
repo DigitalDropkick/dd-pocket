@@ -80,6 +80,8 @@ def run(apk):
     assert all(any(addr in v for v in listed) for addr in [fresh,cached,mesh_mqtt]), listed
     assert all(not any(addr in v for v in listed) for addr in [known,old,familiar,expected,native,mesh_rf]), listed
     ui(textContains=fresh).click()
+    if not ui(textContains="No earlier saved measurement").wait(timeout=1):
+        ui(scrollable=True).scroll.to(textContains="No earlier saved measurement")
     assert ui(textContains="No earlier saved measurement").wait(timeout=8)
     click("Classify device")
     click("Save classification")
