@@ -17,7 +17,7 @@ from reanalyze import checked_archive, digest, records, verify_members
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import dd_beacon
-from dd_wifi_frames import LOAD_VERSION, packet_records, pcap_header
+from dd_wifi_frames import LOAD_VERSION, TYPE_VERSION, packet_records, pcap_header
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS environment_fact(
@@ -162,6 +162,7 @@ def verified_frames(bundle, references):
                         match(rec, value)
                         fact = {
                             "load": load_from_row(value),
+                            "wps_type": value["advertisement"]["wps_type"],
                             "pcap_sha256": checksum,
                             "offset": offset,
                             "frequency_mhz": hz,
@@ -191,7 +192,7 @@ def verified_frames(bundle, references):
 
 
 def ingest(db, artifact, inst, session, path, checksum, size, matches):
-    added = 0
+    added = collections.Counter()
     with db:
         db.execute(
             "INSERT OR IGNORE INTO environment_file VALUES(?,?,?,?,?,?)",
@@ -212,20 +213,27 @@ def ingest(db, artifact, inst, session, path, checksum, size, matches):
             ).fetchone()
             if not saved or row[-1] != saved[1] or row[0] != inst or row[4] != session:
                 raise ValueError("Original index mismatch")
-            key = (saved[0], LOAD_VERSION, artifact)
-            content = json.dumps(fact, sort_keys=True, separators=(",", ":"))
-            old = db.execute(
-                "SELECT signature,body FROM environment_fact WHERE ident=? AND revision=? AND artifact=?",
-                key,
-            ).fetchone()
-            if old is None:
-                db.execute(
-                    "INSERT INTO environment_fact VALUES(?,?,?,?,?)",
-                    (*key, saved[1], content),
-                )
-                added += 1
-            elif tuple(old) != (saved[1], content):
-                raise ValueError("Version collision or changed evidence")
+            # Preserve the exact bytes of the previous load projection. Independent
+            # revisions allow old and new readers to coexist on the same index.
+            load = {k: v for k, v in fact.items() if k != "wps_type"}
+            claim = {k: fact[k] for k in (
+                "pcap_sha256", "offset", "frequency_mhz", "measurement_ms", "member", "wps_type"
+            )}
+            for revision, body in ((LOAD_VERSION, load), (TYPE_VERSION, claim)):
+                key = (saved[0], revision, artifact)
+                content = json.dumps(body, sort_keys=True, separators=(",", ":"))
+                old = db.execute(
+                    "SELECT signature,body FROM environment_fact WHERE ident=? AND revision=? AND artifact=?",
+                    key,
+                ).fetchone()
+                if old is None:
+                    db.execute(
+                        "INSERT INTO environment_fact VALUES(?,?,?,?,?)",
+                        (*key, saved[1], content),
+                    )
+                    added[revision] += 1
+                elif tuple(old) != (saved[1], content):
+                    raise ValueError("Version collision or changed evidence")
     return added
 
 
@@ -300,6 +308,8 @@ def native_metadata(db, bundle, inst, joined, result):
 def replay(path, expected, db=None):
     result = collections.Counter()
     states = collections.Counter()
+    types = collections.Counter()
+    type_addresses = collections.defaultdict(set)
     addresses, reporters = set(), set()
     values = collections.defaultdict(set)
     seen = collections.defaultdict(dict)
@@ -353,7 +363,7 @@ def replay(path, expected, db=None):
                         result["matched"] += len(matches)
                         if db is not None and matches:
                             joined.add((key[0], key[1], member.split("/")[1]))
-                            result["added"] += ingest(
+                            added = ingest(
                                 db,
                                 expected,
                                 manifest["installation_id"],
@@ -363,10 +373,16 @@ def replay(path, expected, db=None):
                                 size,
                                 matches,
                             )
+                            result["added"] += added[LOAD_VERSION]
+                            result["types_added"] += added[TYPE_VERSION]
                         channel_values = set()
                         for rec, fact in matches:
                             addr = store.original(rec)["addr"].upper()
                             addresses.add(addr)
+                            claim = fact["wps_type"]
+                            label = claim.get("label", claim["state"])
+                            types[label] += 1
+                            type_addresses[addr].add(label)
                             load = fact["load"]
                             states[load["state"]] += 1
                             if load["state"] == "reported":
@@ -404,6 +420,14 @@ def replay(path, expected, db=None):
         "bssids": len(addresses),
         "reporting_bssids": len(reporters),
         "states": dict(states),
+        "product_types": {
+            "revision": TYPE_VERSION,
+            "observations": dict(types),
+            "bssids": dict(collections.Counter(
+                next(iter(labels)) if len(labels) == 1 else "mixed"
+                for labels in type_addresses.values()
+            )),
+        },
         "reported_hold_bssids": len(values),
         "distinct_per_hold_bssid": sum(map(len, values.values())),
         "coverage": "Only completed, timed holds support dwell comparisons. Packet spans are lower bounds.",

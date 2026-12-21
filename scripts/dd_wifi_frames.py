@@ -266,29 +266,64 @@ def archival_elements(frame, complete=True):
             "security_details": sorted(protection), "ap_load": load}
 
 
-def product_attributes(chunks, profile):
+TYPE_VERSION = "wps-type/1"
+# WSC Primary Device Type, big-endian category, namespace, subcategory.
+# https://github.com/wireshark/wireshark/blob/master/epan/dissectors/packet-wps.c
+WPS_CLASSES = {1:"Computer", 2:"Input device", 3:"Printer", 4:"Camera", 5:"Storage",
+               6:"Network infrastructure", 7:"Display", 8:"Multimedia", 9:"Gaming", 10:"Telephone", 11:"Audio"}
+WPS_TYPES = {(3, 1):"Printer or print server", (3, 2):"Scanner", (3, 3):"Fax",
+             (3, 4):"Copier", (3, 5):"All-in-one printer",
+             (4, 1):"Digital still camera", (4, 2):"Video camera", (4, 3):"Web camera",
+             (4, 4):"Security camera", (6, 1):"Access point", (6, 2):"Router", (6, 3):"Switch",
+             (6, 4):"Gateway", (6, 5):"Bridge", (7, 1):"Television", (7, 2):"Picture frame",
+             (7, 3):"Projector", (7, 4):"Monitor"}
+
+
+def product_attributes(chunks, profile, complete=True):
+    """Keep the original product summary. Only the separate, validated claim can supply a class."""
     data = b"".join(chunks)
     keys = {0x1021: "manufacturer", 0x1023: "model_name", 0x1024: "model_number"}
     pos = 0
+    types = set()
+    malformed = False
     while pos + 4 <= len(data):
         kind, length = struct.unpack_from(">HH", data, pos)
         pos += 4
         if pos + length > len(data):
+            malformed = True
             break
         value = data[pos:pos+length]
         pos += length
-        if kind == 0x1054 and length == 8 and value[2:6] == bytes.fromhex("0050f204"):
-            category, subtype = struct.unpack(">H4xH", value)
-            names = {1:"Computer", 2:"Input device", 3:"Printer", 4:"Camera", 5:"Storage",
-                     6:"Network infrastructure", 7:"Display", 8:"Multimedia", 9:"Gaming", 10:"Telephone", 11:"Audio"}
-            specific = {(4, 4):"Security camera", (6, 1):"Access point", (6, 2):"Router",
-                        (6, 4):"Gateway", (6, 5):"Bridge", (7, 1):"Television"}
-            label = specific.get((category, subtype), names.get(category, "Unlisted category"))
-            profile["device_type"] = f"{label} ({category}/{subtype})"
+        if kind == 0x1054:
+            if length != 8:
+                malformed = True
+                continue
+            types.add(value)
+            if value[2:6] == bytes.fromhex("0050f204"):
+                category, subtype = struct.unpack(">H4xH", value)
+                # Keep the previous decoder's wording for existing consumers.
+                legacy = (category, subtype) in ((4,4), (6,1), (6,2), (6,4), (6,5), (7,1))
+                label = WPS_TYPES[category, subtype] if legacy else WPS_CLASSES.get(category, "Unlisted category")
+                profile["device_type"] = f"{label} ({category}/{subtype})"
         if kind in keys and 0 < length <= 64:
             label = "".join(c for c in value.decode("utf-8", "replace") if c.isprintable()).strip()
             if label:
                 profile[keys[kind]] = label
+    result = {"revision": TYPE_VERSION, "state": "absent"}
+    if not complete:
+        result["state"] = "incomplete"
+    elif malformed or pos != len(data):
+        result["state"] = "malformed"
+    elif len(types) > 1:
+        result["state"] = "conflict"
+    elif types:
+        category, namespace, subtype = struct.unpack(">H4sH", next(iter(types)))
+        if namespace != bytes.fromhex("0050f204") or category not in WPS_CLASSES:
+            result["state"] = "unknown"
+        else:
+            result.update(state="reported", category=category, subtype=subtype,
+                          label=WPS_TYPES.get((category, subtype), WPS_CLASSES[category]))
+    return result
 
 
 def remember_advertisement(row, ad, at, kind):
@@ -431,7 +466,7 @@ def advertisement(frame, complete):
     complete = complete and pos == len(frame)
     # Parse only public product strings. Serial numbers, device UUIDs, opaque vendor
     # data and all other WPS attributes are outside the identity summary.
-    product_attributes(wps, profile)
+    claim = product_attributes(wps, profile, complete)
     if ssid and ssid.lower().startswith(("tapo_", "tapo-", "direct-")):
         clues.append("SSID prefix suggests setup or Wi-Fi Direct; name only")
     secured = " / ".join(sorted(set(security)))
@@ -441,7 +476,7 @@ def advertisement(frame, complete):
             **({"neighbor_report": reported_neighbors(neighbors)} if neighbors and complete else {}),
             "beacon_interval_tu": interval or None, "country_code": country, "dtim_period": dtim_period,
             "advertised_phy": sorted(phys), "supported_rates_mbps": sorted(rates),
-            "wps_product": profile, "element_ids": sorted(ies),
+            "wps_type": claim, "wps_product": profile, "element_ids": sorted(ies),
             "advertised_primary_channel": next(iter(channels.values())) if len(set(channels.values())) == 1 else None,
             "security": secured or ("Privacy bit set; scheme unknown" if privacy else
                                     "Open advertised" if complete else "Unknown"),

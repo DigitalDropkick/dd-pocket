@@ -191,6 +191,13 @@ class BeaconLoad(unittest.TestCase):
                 result = replay.replay(path, signature, db)
                 self.assertEqual(result["counts"]["eligible"], 1)
                 self.assertEqual(result["counts"]["added"], expected)
+                self.assertEqual(result["counts"]["types_added"], expected)
+                self.assertEqual(result["product_types"]["revision"], "wps-type/1")
+                self.assertEqual(sum(result["product_types"]["bssids"].values()), 1)
+                prior = db.execute(
+                    "SELECT body FROM environment_fact WHERE revision='bss-load/1'"
+                ).fetchone()[0]
+                self.assertNotIn("wps_type", prior)
                 self.assertEqual(result["holds"][0]["measured_dwell_ms"], 5000)
                 self.assertEqual(result["states"], {"reported": 1})
             self.assertEqual(
