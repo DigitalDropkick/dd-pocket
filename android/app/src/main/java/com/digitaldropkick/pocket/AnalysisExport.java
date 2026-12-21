@@ -332,7 +332,16 @@ final class AnalysisExport {
       SQLiteDatabase db, String install, String table, int opts, ExportPeriod period)
       throws Exception {
     open("context/" + table + ".jsonl");
-    String filter = table.equals("receipt") && (opts & CONTEXT) == 0 ? "name NOT LIKE 'inventory-%' AND name NOT GLOB 'isolation/v1/*' AND name NOT GLOB 'comparison/v1/*'" : "";
+    String filter = "";
+    if (table.equals("receipt")) {
+      // Private registry export and review sharing are independent choices.
+      // Only the sender's opt-in projection belongs in an analysis ZIP. The
+      // full form (even for a shared profile) stays in the local database.
+      filter = (opts & CONTEXT) == 0
+          ? "name NOT LIKE 'inventory-%' AND name NOT GLOB 'isolation/v1/*'"
+              + " AND name NOT GLOB 'comparison/v1/*'"
+          : "name NOT GLOB 'inventory-local-review/*' AND name NOT GLOB 'inventory-review/*'";
+    }
     String[] args = null;
     if (period != null) {
       String overlaps = "started<? AND (ended IS NULL OR ended>=?)";

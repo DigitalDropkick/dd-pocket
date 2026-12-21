@@ -92,6 +92,15 @@ def run(apk):
     # Place synthetic saved context on this disposable package before probing each export profile.
     context=json.loads((Path(__file__).resolve().parents[1]/"fixtures/operator-context.json").read_text())
     shell("run-as",pkg,"sh","-c","printf %s "+shlex.quote(json.dumps(context))+" > files/operator-context-v1.json")
+    local_only = "local-form-" + uuid.uuid4().hex
+    event = str(uuid.uuid4())
+    fact = dict(id=event,profile=event,sequence=1,started=100,ended=100,share=True,
+                topic="camera",event="register",source="Equipment label",asset_id=sid,model="Fixture")
+    for prefix, body in (("inventory-local-review/", dict(fact, share=False, reference=local_only)),
+                         ("inventory-review/", dict(fact, reference=local_only)),
+                         ("inventory-share/", fact)):
+        name = prefix + "v1/" + event
+        sql("INSERT INTO receipt(name,row) VALUES('" + name + "','" + json.dumps(body) + "')")
     context_path="context/operator-context.json"
     open_form()
     complete,z=export("Complete · retained evidence")
@@ -123,6 +132,7 @@ def run(apk):
     private,z=export("Incremental · since verified export")
     with z:
         assert context_path not in z.namelist()
+        assert event.encode() not in z.read("context/receipt.jsonl")
         private_rows=z.read("records.jsonl")
         assert private["after_cursor"]==0 and private["records_exported"]==5
         assert label.encode() in private_rows and addr.encode() in private_rows and b"receiver_fix" in private_rows
@@ -131,6 +141,13 @@ def run(apk):
     with z:
         assert included["operator_context_entries"]==2 and json.loads(z.read(context_path))==context
         assert included["records_exported"]==5
+        receipts=z.read("context/receipt.jsonl")
+        assert local_only.encode() not in receipts, "Private camera form leaked into analysis"
+        review=[json.loads(line) for line in receipts.splitlines() if event.encode() in line]
+        assert len(review)==1 and review[0]["name"]=="inventory-share/v1/"+event
+        assert json.loads(review[0]["row"])==fact
+        assert sql("SELECT count(*) FROM receipt WHERE name LIKE '%"+event+"'")=="3"
+        print("Only the approved projection was exported, all three original rows retained.")
     click("Private registry, baseline and operator context")
     assert sql("SELECT count(*) FROM observation")=="4"
     sql("DELETE FROM session_event WHERE sid='"+sid+"'")
