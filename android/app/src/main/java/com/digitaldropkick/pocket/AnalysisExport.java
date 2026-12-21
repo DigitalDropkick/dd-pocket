@@ -315,6 +315,8 @@ final class AnalysisExport {
     return Arrays.asList(
                 "packet",
                 "fix",
+                "gnss",
+                "nmea",
                 "receipt",
                 "scanner",
                 "broadcast",

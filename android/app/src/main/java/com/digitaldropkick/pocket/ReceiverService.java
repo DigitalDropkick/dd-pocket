@@ -31,6 +31,7 @@ public final class ReceiverService extends Service {
     UsbEndpoint input, output;
     PowerManager.WakeLock wake;
     LocationListener listener;
+    GnssEvidence originals;
     JSONObject session, fix, counts, last;
     final Map<String, JSONObject> incomingNodes = new LinkedHashMap<>();
     final ArrayList<JSONObject> early = new ArrayList<>();
@@ -298,6 +299,7 @@ public final class ReceiverService extends Service {
                             .put("started", now())
                             .put("seconds", length)
                             .put("gps", gps ? 1 : 0)
+                            .put(GnssEvidence.KEY, gps && GnssEvidence.selected(this))
                             .put("radio", radio)
                             .put("antenna", label)
                             .put("packets", 0)
@@ -402,6 +404,13 @@ public final class ReceiverService extends Service {
             counts.put("packet_" + e.getKey(), e.getValue());
         session.put("packets", packets);
         counts.put("gps_fixes", fixes);
+        if (session.optBoolean(GnssEvidence.KEY)) {
+            try (android.database.Cursor extra = db.getReadableDatabase().rawQuery(
+                    "SELECT kind,count(*) FROM session_event WHERE sid=? AND kind IN ('gnss','nmea') GROUP BY kind",
+                    new String[]{sid})) {
+                while (extra.moveToNext()) counts.put(extra.getString(0)+"_events", extra.getLong(1));
+            }
+        }
     }
 
     private void count(String key, long n) throws JSONException {
@@ -436,7 +445,13 @@ public final class ReceiverService extends Service {
                                             .put("mock", l.isMock())
                                             .put("time", now() - age / 1e9);
                             if (!RfEvidence.validFix(v)) return;
-                            db.journal(session.getString("id"), "fix", RfEvidence.ms(v, "time"), v);
+                            JSONObject record = v;
+                            if (session.optBoolean(GnssEvidence.KEY)) {
+                                record = new JSONObject(v.toString());
+                                try {record.put("platform_fix", GnssEvidence.fix(l));}
+                                catch (RuntimeException | JSONException unavailable) {record.put("platform_fix_incomplete",true);}
+                            }
+                            db.journal(session.getString("id"), "fix", RfEvidence.ms(v, "time"), record);
                             fix = v;
                             ReceiverContext.position(session.optString("round_owner"),
                                     l.getElapsedRealtimeNanos() / 1_000_000L, l.getAccuracy());
@@ -453,10 +468,30 @@ public final class ReceiverService extends Service {
         } catch (RuntimeException e) {
             listener = null;
             receipt("gps_unavailable", "GPS permission or provider unavailable");
+            return;
+        }
+        if (session.optBoolean(GnssEvidence.KEY) && !temporary) {
+            originals = new GnssEvidence(locations, io, this::gpsSource);
+            session.put("gps_source_status", originals.start());
         }
     }
 
+    private void gpsSource(String kind, long received, JSONObject data) {
+        if (originals == null || session == null || paused || quitting || temporary) return;
+        try {
+            if (data == null) {
+                count(kind+"_errors",1);
+                receipt(kind+"_incomplete","Receiver source record unavailable");
+                return;
+            }
+            db.journal(session.getString("id"), kind, received, data.put("callback_ms",received));
+            count(kind+"_events",1);
+            last.put(kind,received/1000.);
+        } catch (Exception error) { fail(); }
+    }
+
     private void dropGps() {
+        if (originals != null) { originals.stop(); originals = null; }
         if (listener != null) {
             try {
                 locations.removeUpdates(listener);

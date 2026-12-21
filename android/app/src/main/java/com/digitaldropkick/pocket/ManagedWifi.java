@@ -288,7 +288,7 @@ final class ManagedWifi {
                 try {
                     if (Build.VERSION.SDK_INT >= 33 && r.getWifiSsid() != null)
                         row.put("ssid_hex", SurveyExports.hex(r.getWifiSsid().getBytes()));
-                    row.put("security_types", new org.json.JSONArray(r.getSecurityTypes()));
+                    if (Build.VERSION.SDK_INT >= 33) row.put("security_types", new org.json.JSONArray(r.getSecurityTypes()));
                 } catch (RuntimeException missing) {
                     row.put("platform_details_incomplete", true);
                 }

@@ -320,6 +320,8 @@ public final class SweepAction extends Activity {
             "Bluetooth Classic inquiry when Bluetooth is free",
             settings.getBoolean("classic", false));
     CheckBox gps = choice(f, "Receiver GPS fixes", settings.getBoolean("gps", true));
+    CheckBox originals = choice(f, GnssEvidence.LABEL, GnssEvidence.selected(this));
+    RegistryForms.text(f,GnssEvidence.NOTICE);
     CheckBox usb =
         choice(
             f, "LoRa when an authorized USB radio is attached", settings.getBoolean("usb", true));
@@ -415,6 +417,7 @@ public final class SweepAction extends Activity {
                 edit.putString("custom", draft[0]).putString("plan", draft[0]);
               edit.putBoolean("root", root.isChecked())
                   .putBoolean("gps", gps.isChecked())
+                  .putBoolean(GnssEvidence.KEY, originals.isChecked())
                   .putBoolean("usb", usb.isChecked())
                   .putBoolean("repeat", repeat.isChecked())
                   .putInt(SweepLimit.CHOICE,SweepLimit.MINUTES[stop.getSelectedItemPosition()])

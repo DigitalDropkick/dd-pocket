@@ -92,6 +92,8 @@ public final class LoRaSurveyActivity extends Activity {
     gps.setChecked(
         saved != null ? saved.getBoolean("gps") : getIntent().getBooleanExtra("gps", true));
     ui.body.addView(gps);
+    ui.body.addView(GnssEvidence.setting(this));
+    ui.info(ui.body,GnssEvidence.NOTICE);
     ui.info(ui.body, "Antenna label");
     antenna =
         RegistryForms.input(
