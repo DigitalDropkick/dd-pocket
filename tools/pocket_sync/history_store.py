@@ -260,9 +260,13 @@ def period_header(kind, row, sources, lo, hi):
         return False
     if kind == "field_run":
         source = row.get("sources")
-        return (source in ("Bluetooth LE","Bluetooth Classic","Android Wi-Fi")
-                and sources <= ({source,"Receiver journal","Phone Bluetooth"}
-                                if source in ("Bluetooth LE","Bluetooth Classic") else {source,"Receiver journal"})
+        allowed = {
+            "Bluetooth LE": {"Bluetooth LE", "Phone Bluetooth"},
+            "Bluetooth Classic": {"Bluetooth Classic", "Phone Bluetooth"},
+            "Android Wi-Fi": {"Android Wi-Fi"},
+            "BLE + Android Wi-Fi": {"Bluetooth LE", "Android Wi-Fi", "Phone Bluetooth"},
+        }
+        return (source in allowed and sources <= allowed[source] | {"Receiver journal"}
                 and row.get("state") in ("complete","stopped","partial","interrupted",
                                         "low_battery","failed","insufficient")
                 and all(type(row.get(key)) is int and 0 <= row[key] < 2**63

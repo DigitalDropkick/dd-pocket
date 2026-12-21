@@ -120,6 +120,39 @@ class RunOriginals(unittest.TestCase):
             self.db, self.path, save(self.path, rows, manifest, **kw)
         )
 
+    def test_legacy_combined_recording_and_phone_state(self):
+        label = "BLE + Android Wi-Fi"
+        rows = [
+            observation(5),
+            observation(8, "Android Wi-Fi"),
+            observation(19, "Phone Bluetooth"),
+        ]
+        manifest = selection(
+            rows,
+            sessions={SID: label},
+            capture=dict(ble_no_buffer=1, wifi_historical_summary=1),
+        )
+        manifest["records_by_source"] = {row["source"]: 1 for row in rows}
+        manifest["run"]["source"] = ALL
+        header = dict(
+            id=SID,
+            sources=label,
+            state="complete",
+            started=STAMP - 1,
+            ended=STAMP + 1000,
+            measured=3,
+            duration=1,
+        )
+        self.assertEqual(
+            self.load(
+                rows, manifest, files={"context/field_run.jsonl": packed(header)}
+            ),
+            3,
+        )
+        self.assertEqual(
+            self.db.execute("SELECT header FROM run_scope").fetchone(), ("field_run",)
+        )
+
     def test_sparse_unmodified_repeat_and_conflict(self):
         rows = [
             observation(12, metadata=dict(raw_hex="04ff0100ff", raw_bytes=5)),

@@ -74,6 +74,8 @@ class Run:
 
     @staticmethod
     def accepts(owner, source):
+        if owner == "BLE + Android Wi-Fi":
+            return source in (BLE, WIFI, PHONE)
         if owner == USB:
             return source in (GPS, LORA)
         if source == PHONE and owner in (BLE, CLASSIC):
