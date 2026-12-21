@@ -129,6 +129,7 @@ final class WifiRoles {
         boolean complete = ad.optBoolean("information_elements_complete");
         StringBuilder text = new StringBuilder("Broadcast evidence · ")
                 .append(complete ? "complete element list" : "partial or unspecified element coverage");
+        text.append("\n").append(WpsClaim.read(row).explain(row, System.currentTimeMillis()));
         text.append("\n").append(WifiMetadata.loadDetails(row));
         if (row.has("advertisement_at_ms")) text.append(" · ").append(stamp(row.optLong("advertisement_at_ms")));
         if (row.has("advertisement_frame")) text.append(" · ").append(row.optString("advertisement_frame").replace('_', ' '));

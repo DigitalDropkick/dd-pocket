@@ -105,7 +105,7 @@ final class SignalLocator {
             LinearLayout cameras = new LinearLayout(activity);
             body.addView(cameras);
             action(cameras, "Camera locator", this::requestCamera);
-            cameraHelp = text(body, "Experimental · walk between measured spots", 14);
+            cameraHelp = text(body, "Experimental · sampled receiver positions only. Walk between measured spots.", 14);
         }
         meterValue = text(body, activity.getString(R.string.locator_no_fresh), 27);
         meterValue.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
