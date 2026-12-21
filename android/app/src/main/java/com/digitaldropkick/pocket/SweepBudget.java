@@ -37,6 +37,20 @@ final class SweepBudget {
         return new SweepBudget(groups, plan.count, plan.total, reserved);
     }
 
+    static String timedWarning(String profile, int groupSize, long availableMs) {
+        if (availableMs <= 0) return "";
+        try {
+            SweepBudget plan = estimate(profile, groupSize);
+            if (availableMs < plan.floor * 1000L)
+                return "\nToo little time for a full native pass. Choose a later stop for every channel.";
+            if (availableMs < plan.budget * 1000L)
+                return "\nBelow the full pass budget. Groups without time for recovery will be skipped.";
+        } catch (IllegalArgumentException invalid) {
+            return "\nReview native timing before starting.";
+        }
+        return "";
+    }
+
     static String describe(String profile, int groupSize) {
         try {
             SweepBudget b = estimate(profile, groupSize);

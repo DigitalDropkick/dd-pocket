@@ -1354,3 +1354,14 @@ features:
     physical: "pending · validated private archive replay on Acer. Updated hardware behavior still untested."
     limitations: "Period slices cannot imply complete coverage. Local private HTML requires the original index for lookup."
     status: "partial"
+  - id: field.timed-repeat
+    profile: field
+    purpose: "Finish a powered repeating survey at an elapsed limit with explicit early-stop evidence."
+    entry_points: ["Sweep → Settings → Repeat until stopped → Stop and save when repeating", "Sweep → Saved", "sweep_audit.py"]
+    implementation: ["android/app/src/main/java/com/digitaldropkick/pocket/SweepLimit.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepAction.java", "android/app/src/main/java/com/digitaldropkick/pocket/FieldCaptureService.java", "android/app/src/main/java/com/digitaldropkick/pocket/Rounds.java", "android/app/src/main/java/com/digitaldropkick/pocket/RoundNative.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepSessions.java", "android/app/src/main/java/com/digitaldropkick/pocket/SweepBudget.java", "android/sweep/src/main/java/com/digitaldropkick/sweep/SweepActivity.java", "tools/pocket_sync/sweep_repeat.py"]
+    automated: ["android/app/src/test/java/com/digitaldropkick/pocket/SweepLimitTest.java", "tests/e2e/timed_sweep_gui.py", "tests/e2e/test_environment_replay.py"]
+    evidence: ["docs/validation/environment-evidence.md", "DEVICE.md"]
+    emulator: "partial · API 33 temperature, power loss, real-time 20+10 minute rollover and archive verified."
+    physical: "pending · signed control used manual stop on the prior version."
+    limitations: "A deadline depends on service execution. Mixed recovery and sustained thermal stability require separate physical acceptance."
+    status: "partial"

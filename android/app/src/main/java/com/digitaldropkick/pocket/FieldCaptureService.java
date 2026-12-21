@@ -289,6 +289,20 @@ public final class FieldCaptureService extends Service {
         if (sweep && useRoot && (!i.getBooleanExtra("localRoot",false) || i.getBooleanExtra("cyclePan",false))) {
             round.edit().putString("outcome","Sweep requires local Wi-Fi recovery").apply();return;
         }
+        long stopAt = i.getLongExtra(SweepLimit.END, 0);
+        int stopChoice = i.getIntExtra(SweepLimit.CHOICE, 0);
+        if (stopAt != 0 || stopChoice != 0) {
+            if (!sweep || total != 0 || stopAt <= now || stopAt - now > SweepLimit.MAX
+                    || Rotation.choice(SweepLimit.MINUTES, stopChoice) == 0) {
+                round.edit().putString("outcome","Timed sweep declined · review stop time").apply();
+                return;
+            }
+            String hold = SweepLimit.preflight(this);
+            if (!hold.isEmpty()) {
+                round.edit().putString("outcome","Timed sweep declined · " + hold).apply();
+                return;
+            }
+        }
         if(sweep) {
             try { SweepSessions.begin(this,id); }
             catch(Exception problem) { round.edit().putString("outcome","Could not reserve a survey folder: "+problem.getMessage()).apply(); return; }
@@ -304,10 +318,14 @@ public final class FieldCaptureService extends Service {
         }
         long start=guided==null?now:guided.optLong("start_elapsed",now);
         long length=guided==null?(total==0?cycle:total)*Rounds.MINUTE:guided.optLong("planned_ms");
+        length = SweepLimit.cap(start+length, stopAt) - start;
         boolean usbUnavailable=i.getBooleanExtra("usbUnavailable",false);
         boolean useRadio=i.getBooleanExtra("radio",false);
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
+                .putLong(SweepLimit.END,stopAt)
+                .putLong(SweepLimit.WALL,stopAt == 0 ? 0 : System.currentTimeMillis()+stopAt-SystemClock.elapsedRealtime())
+                .putInt(SweepLimit.CHOICE, stopChoice)
                 .putBoolean(BleWindow.BALANCED, sweep && i.getBooleanExtra(BleWindow.BALANCED, false))
                 .putBoolean(ReceiverContext.OPTION, sweep && i.getBooleanExtra(ReceiverContext.OPTION, false))
                 .putBoolean(BleWindow.MESH, sweep && i.getBooleanExtra(BleWindow.MESH, false))
@@ -418,6 +436,18 @@ public final class FieldCaptureService extends Service {
                     boot()!=round.getLong("boot",-2) || now<start ? "Interrupted · saved" : "Completed and saved");
             return;
         }
+        long stopAt=round.getLong(SweepLimit.END,0);
+        if (stopAt != 0) {
+            if (now >= stopAt) {
+                finishRounds("Completed and saved · timed stop");
+                return;
+            }
+            String hold=SweepLimit.check(this,battery);
+            if (!hold.isEmpty()) {
+                finishRounds("Stopped and saved · " + hold);
+                return;
+            }
+        }
         if(guidedRound()){
             if(!HomeTrialController.wifi(this)){finishRounds("Home Wi-Fi connection unavailable");return;}
             round.edit().putLong("guidedHeartbeat",now).apply();
@@ -425,7 +455,7 @@ public final class FieldCaptureService extends Service {
         if(continuous && now>=end){
             for(String src:new ArrayList<>(runs.keySet()))end(src,"complete");
             long period=cycle*Rounds.MINUTE;
-            end=start+((now-start)/period+1)*period;
+            end=SweepLimit.cap(start+((now-start)/period+1)*period,stopAt);
             round.edit().putLong("end",end).putBoolean("wifiStarted",false).putInt("phase",-1).apply();
         }
         // ReceiverService leases are capped at an hour. Custom single passes can be longer.
@@ -723,6 +753,8 @@ public final class FieldCaptureService extends Service {
             if (ble != null && ble.context != null)
                 row.put("receiver_context", ble.context.summary(now, at));
             if (!sweep) row.put("scope", "saved_ble");
+            if (sweep && round.getLong(SweepLimit.END,0)>0)
+                row.put("remaining_ms", Math.max(0,round.getLong(SweepLimit.END,0)-now));
             row.put("native_reserved", RoundNative.busy(this));
             JSONObject sources = new JSONObject();
             for (Slot s : runs.values())
@@ -803,7 +835,9 @@ public final class FieldCaptureService extends Service {
                         wake.acquire(end - now + 2000);
                     }
                     notification(
-                            (FieldPower.low(power) ? "Low battery · " : "")
+                            (roundOwnsReceivers() && round.getLong(SweepLimit.END,0)>0 ?
+                                "Save " + SweepLimit.when(round.getLong(SweepLimit.WALL,0)) + " · " : "")
+                            + (FieldPower.low(power) ? "Low battery · " : "")
                                     + (runs.isEmpty()
                                             ? "USB survey"
                                             : String.join(" · ", runs.keySet())));

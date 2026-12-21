@@ -1,5 +1,11 @@
 # Engineering log
 
+## Powered repeats · field.timed-repeat
+
+Repeated cycles required a manual finish even when the operator knew when collection should end. Retain that default. An opt-in limit holds one elapsed deadline across cycles, checks power and temperature on each service tick, and respects the existing native recovery reserve. Show the projected stop during confirmation, the remaining time during recording, and the planned and observed end in Saved. The ZIP includes the planned limit, elapsed duration when available and stop reason.
+
+Check the clock picker, thermal stop and external power loss on a disposable API 33 emulator. Run tests/e2e/timed_sweep_gui.py --rollover with the debug pair to exercise a 30-minute finish. Check the independent recording.timed_stop result and both sources in the final short cycle. Never simulate battery state on a field receiver. Signed hardware acceptance remains separate.
+
 ## December 20 · environmental interpretation and coverage
 
 Archived beacons could carry BSS Load even when the normalized record retained only the element list. Replaying the original packet by digest, file offset, session, measurement time, channel, BSSID and RSSI recovered verified reports and explicit omissions. A sealed listen interval remains a separate requirement for comparing coverage. Period headers can supply original times without asserting ownership. Reindexing now preserves earlier interpretations and resumes by source or globally. The comparison is generated locally from one read transaction.

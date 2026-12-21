@@ -393,9 +393,14 @@ public final class SweepActivity extends Activity {
                 + m.optString("status")
                 + "\n"
                 + when(m.optLong("started"))
-                + (n == null ? "" : " · " + n.optLong("observations") + " observations"),
+                + (n == null ? "" : " · " + n.optLong("observations") + " observations")
+                + (m.optBoolean("powered_guard")
+                    ? "\nPlanned save " + when(m.optLong("planned_stop_ms"))
+                        + "\nEnded " + when(m.optLong("ended"))
+                        + "\n" + m.optString("outcome", "Stop reason unavailable")
+                    : ""),
             () -> saved(m),
-            false);
+            false).setMaxLines(Integer.MAX_VALUE);
       }
       populated = true;
     } else {

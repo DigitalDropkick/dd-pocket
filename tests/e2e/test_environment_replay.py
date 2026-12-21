@@ -228,6 +228,23 @@ class BeaconLoad(unittest.TestCase):
 
 
 class Comparison(unittest.TestCase):
+    def test_timed_stop_needs_elapsed_evidence(self):
+        meta = {
+            "powered_guard": True,
+            "stop_basis": "elapsed",
+            "planned_duration_ms": 60000,
+            "outcome": "Completed and saved · timed stop · partial coverage",
+        }
+        self.assertEqual(sweep_repeat.timed_stop(meta), {"state": "unverified"})
+        meta["elapsed_duration_ms"] = 60200
+        self.assertTrue(sweep_repeat.timed_stop(meta)["on_time"])
+        for duration in [56000, 65000]:
+            row = sweep_repeat.timed_stop(dict(meta, elapsed_duration_ms=duration))
+            self.assertFalse(row["on_time"])
+        meta["outcome"] = "Stopped and saved · External power lost"
+        self.assertEqual(sweep_repeat.timed_stop(meta)["state"], "external power")
+        self.assertFalse(sweep_repeat.timed_stop(meta)["on_time"])
+
     def test_window_and_context(self):
         row = survey_compare.stats(
             [(1000, -40), (1100, -41), (3000, -80), (4500, None)], 1000, 10000

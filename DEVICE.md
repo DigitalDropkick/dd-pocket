@@ -1,5 +1,9 @@
 # OnePlus 9 device record
 
+## Powered control on the existing signed app
+
+A supervised 20-minute repeat with low power BLE and Android Wi-Fi, GPS, Classic, USB radio and native holds disabled, renewed both collectors. Both sides contained fresh rows. The ZIP matched its independent device digest. Android reported no thermal warning and the highest battery reading was 34.1 °C. Callback clock inconsistencies remain on the installed build. This control used a manual stop. It cannot validate the new clock, a timed stop, or native recovery.
+
 ## December 20 · environmental measurement reference
 
 Verified on the LE2115 running Android 13. Pocket code 63, Sweep code 7 and the code 63 Termux fingerprint matched the earlier signed readbacks. The receiver was idle during inventory and backup. The standard managed-mode channel survey returned no busy-time rows. Monitor reception is established on two bands, while direct 6 GHz reception, controller losses, direction and CSI remain unknown. Motion sensors were enumerated, with delivery during Doze and incremental power still unmeasured.

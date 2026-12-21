@@ -24,6 +24,42 @@ def value(obj, key):
     return obj[key] if count(obj.get(key)) else None
 
 
+def timed_stop(meta):
+    """Describe the actual stop separately from requests, using recorder time only."""
+    planned = value(meta, "planned_duration_ms")
+    actual = value(meta, "elapsed_duration_ms")
+    if (
+        meta.get("powered_guard") is not True
+        or meta.get("stop_basis") != "elapsed"
+        or not planned
+        or planned > 25 * 3600000
+        or actual is None
+    ):
+        return {"state": "unverified"}
+    outcome = meta.get("outcome")
+    reasons = {
+        "Completed and saved · timed stop": "timed stop",
+        "Stopped and saved · Battery reached the 39°C limit": "battery temperature",
+        "Stopped and saved · External power lost": "external power",
+        "Stopped and saved · Android thermal warning": "thermal warning",
+        "Stopped and saved · Safety reading unavailable": "safety reading unavailable",
+        "Stopped and saved": "manual stop",
+    }
+    reason = (
+        reasons.get(outcome.removesuffix(" · partial coverage"), "other")
+        if isinstance(outcome, str)
+        else "other"
+    )
+    delta = actual - planned
+    return {
+        "state": reason,
+        "planned_ms": planned,
+        "actual_ms": actual,
+        "difference_ms": delta,
+        "on_time": reason == "timed stop" and 0 <= delta <= TICK_MS,
+    }
+
+
 def receiver_context(samples):
     """Aggregate only adjacent, bounded recorder-clock summaries. Never return arbitrary text."""
     counts = {}
@@ -411,6 +447,8 @@ class Recording:
             "first_rollover": {BLE: False, WIFI: False},
             "native_groups_started_in_second_cycle": 0,
         }
+        if "powered_guard" in self.meta:
+            result["timed_stop"] = timed_stop(self.meta)
         if (
             not epoch
             or not ended

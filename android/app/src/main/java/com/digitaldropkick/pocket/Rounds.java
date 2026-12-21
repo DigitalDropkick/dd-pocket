@@ -42,7 +42,9 @@ final class Rounds {
         long remain=Math.max(0,(end-now+999)/1000);
         return "Cycle "+(elapsed/(cycle*MINUTE)+1)
                 +(p.getBoolean("sweep",false) && p.getBoolean("continuous",false) ? " of "+cycle+" min" : "")
-                +" · "+remain/60+"m "+remain%60+"s "+(p.getBoolean("continuous",false)?"in this cycle · until stopped":"left")+"\n"+stage;
+                +" · "+remain/60+"m "+remain%60+"s "+(p.getBoolean("continuous",false)
+                    ? (p.getLong(SweepLimit.END,0)>0?"in this cycle":"in this cycle · until stopped")
+                    : "left")+SweepLimit.status(p,now)+"\n"+stage;
     }
 
     static Intent receiver(Context c, Intent selection, String token, int seconds) {

@@ -322,6 +322,12 @@ public final class SweepAction extends Activity {
     Spinner cycle = RegistryForms.options(f, "Repeating recording cycle",
             "20 minutes", "40 minutes", "60 minutes");
     cycle.setSelection(Rotation.choice(Rotation.REPEAT_MINUTES, settings.getInt("repeatCycle",20)));
+    RegistryForms.text(f, "Stop and save when repeating");
+    Spinner stop = RegistryForms.options(f, "Stop and save when repeating", SweepLimit.LABELS);
+    stop.setSelection(Rotation.choice(SweepLimit.MINUTES, settings.getInt(SweepLimit.CHOICE,0)));
+    int[] clock = {settings.getInt(SweepLimit.AT, 7 * 60)};
+    Button time = new Button(this);
+    f.addView(time);
     TextView budget = RegistryForms.text(f,"");
     RegistryForms.text(f,"Custom tuning requests the full time per channel. Review measured dwell and any gaps after capture. Groups reserve one managed Wi-Fi minute after verified recovery. Android can decline a scan.");
     RegistryForms.text(f,"Root channels per group");
@@ -349,9 +355,25 @@ public final class SweepAction extends Activity {
       int batch = grouped ? Rotation.GROUPS[Math.max(0,groups.getSelectedItemPosition())] : 0;
       int effective = repeats ? Rotation.repeatMinutes(root.isChecked(),draft[0],batch,requested)
           : root.isChecked() ? Rotation.cycleMinutes(draft[0],0) : 10;
+      stop.setEnabled(repeats);
+      int choice = repeats ? SweepLimit.MINUTES[Math.max(0,stop.getSelectedItemPosition())] : 0;
+      time.setVisibility(choice == SweepLimit.CLOCK ? android.view.View.VISIBLE : android.view.View.GONE);
+      time.setText(String.format(java.util.Locale.US,"Choose local stop · %02d:%02d",clock[0]/60,clock[0]%60));
+      String limit = "";
+      if (choice != 0) {
+        long wall = System.currentTimeMillis();
+        try {
+          long span = SweepLimit.length(choice, clock[0], wall, java.time.ZoneId.systemDefault());
+          limit = "\nIf started now, save " + SweepLimit.when(wall + span);
+          if (root.isChecked()) limit += SweepBudget.timedWarning(draft[0],batch,span);
+        } catch (IllegalArgumentException invalid) {
+          limit = "\n" + invalid.getMessage();
+        }
+        limit += "\n" + SweepLimit.RULE;
+      }
       budget.setText((repeats ? "Repeat · " : "Single pass · ") + effective + " min"
           + (repeats && effective != requested ? " · longer cycle required for selected dwell and recovery" : "")
-          + (root.isChecked() ? "\n"+SweepBudget.describe(draft[0],batch) : ""));
+          + (root.isChecked() ? "\n"+SweepBudget.describe(draft[0],batch) : "") + limit);
     };
     AdapterView.OnItemSelectedListener changed = new AdapterView.OnItemSelectedListener() {
       public void onItemSelected(AdapterView<?> v, android.view.View row, int index, long id) {
@@ -359,6 +381,11 @@ public final class SweepAction extends Activity {
       }
       public void onNothingSelected(AdapterView<?> v) {}
     };
+    stop.setOnItemSelectedListener(changed);
+    time.setOnClickListener(view -> new TimePickerDialog(this, (picker,h,m) -> {
+      clock[0] = h * 60 + m;
+      describe.run();
+    },clock[0]/60,clock[0]%60,true).show());
     cycle.setOnItemSelectedListener(changed);
     groups.setOnItemSelectedListener(changed);
     for (CheckBox option : new CheckBox[]{repeat,classic,root})
@@ -369,7 +396,7 @@ public final class SweepAction extends Activity {
       public void afterTextChanged(android.text.Editable text) { describe.run(); }
     });
     describe.run();
-    RegistryForms.text(f, "Repeat keeps recording until Stop and save or a safety stop. A single pass saves automatically.");
+    RegistryForms.text(f, "Repeat ends at your timed stop, a manual stop or a safety stop. A single pass saves automatically.");
     new AlertDialog.Builder(this)
         .setTitle("Receiver settings")
         .setView(RegistryForms.scroll(this, f))
@@ -383,6 +410,8 @@ public final class SweepAction extends Activity {
                   .putBoolean("gps", gps.isChecked())
                   .putBoolean("usb", usb.isChecked())
                   .putBoolean("repeat", repeat.isChecked())
+                  .putInt(SweepLimit.CHOICE,SweepLimit.MINUTES[stop.getSelectedItemPosition()])
+                  .putInt(SweepLimit.AT, clock[0])
                   .putInt("repeatCycle",Rotation.REPEAT_MINUTES[cycle.getSelectedItemPosition()])
                   .putInt("groupSize",Rotation.GROUPS[groups.getSelectedItemPosition()])
                   .putInt("classicMinutes",Rotation.CLASSIC[inquiry.getSelectedItemPosition()])
@@ -461,8 +490,19 @@ public final class SweepAction extends Activity {
     int groupSize=repeat && root && profile().startsWith("custom-") ? settings.getInt("groupSize",3) : 0;
     int classicMinutes=repeat && settings.getBoolean("classic",false) ? settings.getInt("classicMinutes",2) : 0;
     int selectedCycle = Rotation.selected(settings.getInt("repeatCycle",20));
+    int stopChoice = repeat ? settings.getInt(SweepLimit.CHOICE, 0) : 0;
+    long wall = System.currentTimeMillis(), span;
+    try {
+      span = SweepLimit.length(stopChoice, settings.getInt(SweepLimit.AT, 7*60),
+          wall, java.time.ZoneId.systemDefault());
+    } catch (IllegalArgumentException invalid) {
+      message(invalid.getMessage());
+      return;
+    }
+    long cutoff = stopChoice == SweepLimit.CLOCK ? SystemClock.elapsedRealtime()+span : 0;
     Intent request =
         new Intent(this, FieldCaptureService.class)
+            .putExtra(SweepLimit.CHOICE, stopChoice)
             .setAction(Rounds.ACTION)
             .putExtra("cycle", 10)
             .putExtra("repeatCycle", selectedCycle)
@@ -489,14 +529,27 @@ public final class SweepAction extends Activity {
         () -> {
           starting = false;
           try {
+            if (span > 0) {
+              String problem = SweepLimit.preflight(this);
+              if (!problem.isEmpty()) { message(problem + " · timed repeat did not start."); return; }
+              long tick = SystemClock.elapsedRealtime();
+              long end = cutoff == 0 ? tick + span : cutoff;
+              if (end - tick < Rounds.MINUTE) { message("Stop time too close. Choose a new time."); return; }
+              request.putExtra(SweepLimit.END, end);
+            }
             startForegroundService(request);
             finish();
           } catch (RuntimeException e) {
             message("Android declined collection: " + e.getMessage());
           }
         };
+    String timed = span == 0 ? "" : "Auto-save " + SweepLimit.when(wall + span)
+        + " if started now. " + SweepLimit.RULE;
     if (!root) {
-      go.run();
+      if (span == 0) go.run();
+      else new AlertDialog.Builder(this).setTitle("Start timed repeat?")
+          .setMessage(timed).setPositiveButton("Start timed collection", (d,w) -> go.run())
+          .setNegativeButton("Cancel",(d,w) -> finish()).setOnCancelListener(d -> finish()).show();
       return;
     }
     String extra =
@@ -508,7 +561,7 @@ public final class SweepAction extends Activity {
     int minutes = repeat ? Rotation.repeatMinutes(true,profile(),groupSize,selectedCycle)
             : Rotation.cycleMinutes(profile(),0);
     String schedule = repeat
-        ? "Repeat until stopped · "+minutes+" min recording cycles. Stop and save creates the ZIP."
+        ? (span == 0 ? "Repeat until stopped" : timed) + " · "+minutes+" min recording cycles. Stop and save creates the ZIP."
           +(minutes!=selectedCycle?"\nExtended from "+selectedCycle+" min to keep the complete dwell and recovery window.":"")
           +(groupSize>0?"\nRotate in groups of up to "+groupSize+" channels. Reserve one managed Wi-Fi minute after each recovery. Android can decline scans. A pass may span cycles.":"")
         : "One " + minutes + " min pass. Pocket saves the readings and builds the ZIP automatically.";
@@ -519,7 +572,8 @@ public final class SweepAction extends Activity {
     new AlertDialog.Builder(this)
         .setTitle("Start collection?")
         .setMessage(
-            schedule + "\n" + SweepBudget.describe(profile(), groupSize) + queue + "\n\nRoot Wi-Fi · " + description()
+            schedule + "\n" + SweepBudget.describe(profile(), groupSize)
+                + SweepBudget.timedWarning(profile(),groupSize,span) + queue + "\n\nRoot Wi-Fi · " + description()
                 + ". Managed Wi-Fi pauses during the slot. During powered screen-off recovery,"
                 + " Android may run a due scan after managed mode returns. Managed recording"
                 + " waits for verified recovery. The local watchdog remains active."

@@ -2,7 +2,7 @@
 
 ## December 20 · environment evidence candidate
 
-RC4.42 code 65 and Sweep 0.4.1 code 8 target schema 13. Install with the matching Termux backend. The earlier signed handset reference remains code 63 and Sweep 7 at candidate preparation. [Validation and limitations](docs/validation/environment-evidence.md) cover retained AP advertisements, optional receiver context, comparison and the signed-device checks still due. The earlier mixed repeat remains partial. No unattended profile has been validated.
+RC4.42 code 65 and Sweep 0.4.1 code 8 target schema 13. Install with the matching Termux backend. The earlier signed handset reference remains code 63 and Sweep 7 at candidate preparation. [Validation and limitations](docs/validation/environment-evidence.md) cover retained AP advertisements, optional receiver context, comparison and the signed-device checks still due. The earlier mixed repeat remains partial. A powered repeat can now save after a duration or at a local time. The early stops and deadline need signed handset validation. No unattended profile has been validated.
 
 ## December 19 · RC4.40 code 61 archive candidate
 

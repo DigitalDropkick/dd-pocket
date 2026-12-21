@@ -87,6 +87,15 @@ final class SweepSessions {
         SharedPreferences p = Rounds.prefs(c);
         if (p.getBoolean("nativeWasSweep", false) && id.equals(p.getString("nativeOwner", "")))
           m.put("closing_native_session", p.getString("nativeId", ""));
+        if (p.getLong(SweepLimit.END, 0) > 0) {
+          m.put("planned_stop_ms", p.getLong(SweepLimit.WALL, 0))
+              .put("planned_duration_ms", p.getLong(SweepLimit.END, 0) - p.getLong("start", 0))
+              .put("stop_basis", "elapsed")
+              .put("powered_guard", true);
+          long elapsed = android.os.SystemClock.elapsedRealtime() - p.getLong("start", 0);
+          if (elapsed >= 0 && p.getLong("boot", -2) == android.provider.Settings.Global.getInt(
+              c.getContentResolver(), "boot_count", -1)) m.put("elapsed_duration_ms", elapsed);
+        }
         m.put("ended", System.currentTimeMillis())
             .put("outcome", outcome)
             .put("native_status", p.getString("nativeNote", ""))

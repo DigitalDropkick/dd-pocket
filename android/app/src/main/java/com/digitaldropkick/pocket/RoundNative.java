@@ -268,7 +268,8 @@ final class RoundNative {
   private void advanceGroup(SharedPreferences.Editor edit, long now, int size) {
     long period = p.getInt("cycle", 10) * Rounds.MINUTE;
     long index = (now - p.getLong("start", now)) / period;
-    long remaining = p.getLong("end", now) - now + (rolling() ? period : 0);
+    long remaining = SweepLimit.available(p.getLong("end", now) - now + (rolling() ? period : 0),
+        now, p.getLong(SweepLimit.END, 0));
     int next=p.getInt("nextGroup",0)+1;
     String profile=Rotation.group(p.getString("rootProfile","quick"),size,next);
     edit.putInt("nextGroup",next);
@@ -432,6 +433,8 @@ final class RoundNative {
     long elapsed = now - p.getLong("start", now), period = p.getInt("cycle", 10) * Rounds.MINUTE;
     long index = elapsed / period, remaining = p.getLong("end", now) - now;
     if (rolling()) remaining += period;
+    long deadline = p.getLong(SweepLimit.END, 0);
+    remaining = SweepLimit.available(remaining, now, deadline);
     long consumed = p.getLong("nativeIndex", -1), preflight = p.getLong("nativePreIndex", -1);
     if (!op.isEmpty()) {
       if (("bridge".equals(op) || "inspect".equals(op))
@@ -610,6 +613,9 @@ final class RoundNative {
       note("Native Wi-Fi scheduled · checking after the initial managed Wi-Fi window", false);
     }
     if (elapsed % period < (local() ? 10_000L : SLOT_OFFSET)) return "";
+    if (deadline > 0 && remaining < reserve(pendingProfile())) {
+      p.edit().putString("nativeProblem","timed stop leaves too little time for full dwell and recovery").apply();
+    }
     if (!window(elapsed, period, index, consumed, remaining)) {
       miss(index);
       return "";
