@@ -64,7 +64,8 @@ def _pair_bins(a, b):
 
 
 class Receiver:
-    def __init__(self, archive):
+    def __init__(self, archive, offset=0):
+        self.offset = offset
         self.archive = archive
         self.checks, manifest, self.cursor = checked_archive(archive)
         if self.cursor.mode != "run":
@@ -87,7 +88,7 @@ class Receiver:
                     interval = (header["started"], header["ended"])
                     union([interval])
                     self.sessions[src][header["id"]] = interval
-                    self.opened[src].append(interval)
+                    self.opened[src].append(tuple(t - offset for t in interval))
 
     def read(self, common):
         samples = {src: [[] for _ in windows] for src, windows in common.items()}
@@ -115,6 +116,9 @@ class Receiver:
             ):
                 exclude["outside_header_or_time_conflict"] += 1
                 continue
+            # Validate original times first. Apply the measured clock difference
+            # only to a comparison copy, never to the archive or the journal.
+            when -= self.offset
             index = next(
                 (i for i, (lo, hi) in enumerate(common[src]) if lo <= when < hi), None
             )
@@ -161,8 +165,12 @@ class Receiver:
         return metrics, bins
 
 
-def compare(first, second):
-    a, b = Receiver(first), Receiver(second)
+def compare(first, second, *, b_minus_a_ms=None):
+    if b_minus_a_ms is not None and (
+        type(b_minus_a_ms) is not int or abs(b_minus_a_ms) > 60000
+    ):
+        raise ValueError("Check phone clocks before comparing")
+    a, b = Receiver(first), Receiver(second, b_minus_a_ms or 0)
     if a.install == b.install:
         raise ValueError("Two independent receiver installations required")
     common = {src: overlap(a.opened[src], b.opened[src]) for src in (BLE, WIFI)}
@@ -183,6 +191,7 @@ def compare(first, second):
     return {
         "version": "receiver-pair/1",
         "source": report,
+        "b_clock_minus_a_ms": b_minus_a_ms,
         "run_limitations": [a.warnings, b.warnings],
         "interpretation": "Header overlap uses phone wall clocks. Verify clock alignment independently. "
         "Gaps can include listener pauses. A broadcast address can rotate. "
@@ -199,6 +208,11 @@ def main():
         metavar="INPUT",
         help="First private run ZIP, SHA-256, second private run ZIP, SHA-256",
     )
+    parser.add_argument(
+        "--b-clock-minus-a-ms",
+        type=int,
+        help="Independently measured second clock minus first in milliseconds. Default leaves clocks unchanged.",
+    )
     args = parser.parse_args()
     with ExitStack() as stack:
         sources = []
@@ -208,7 +222,11 @@ def main():
                 raise ValueError("Run ZIP SHA-256 mismatch")
             source.seek(0)
             sources.append(stack.enter_context(zipfile.ZipFile(source)))
-        print(json.dumps(compare(*sources), indent=2))
+        print(
+            json.dumps(
+                compare(*sources, b_minus_a_ms=args.b_clock_minus_a_ms), indent=2
+            )
+        )
 
 
 if __name__ == "__main__":

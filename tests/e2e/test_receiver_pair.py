@@ -82,6 +82,19 @@ class ReceiverPair(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "independent"):
             compare(first, first)
 
+    def test_independent_clock_offset_only_shifts_comparison(self):
+        a, b = self.sample("a"), self.sample("b")
+        for offset in (-1200, 1200):
+            report = compare(a, b, b_minus_a_ms=offset)
+            self.assertEqual(report["b_clock_minus_a_ms"], offset)
+            self.assertEqual(report["source"][BLE]["common_ms"], 38800)
+            self.assertEqual(
+                report["source"][BLE]["b" if offset > 0 else "a"]["fresh"], 3
+            )
+        self.assertEqual(compare(a, b)["source"][BLE]["common_ms"], 40000)
+        with self.assertRaises(ValueError):
+            compare(a, b, b_minus_a_ms=61000)
+
     def test_cache_and_frequency_match(self):
         first = self.sample("one", source=WIFI)
         second = self.sample("two", source=WIFI, frequency=5180)
