@@ -4,6 +4,8 @@ import json
 import math
 import os
 import sqlite3
+import shutil
+import tempfile
 import time
 import zlib
 from pathlib import Path
@@ -61,6 +63,11 @@ CREATE TABLE IF NOT EXISTS period_scope(
  header TEXT NOT NULL,clipped INTEGER,authoritative INTEGER NOT NULL,
  PRIMARY KEY(installation,session,artifact));
 CREATE INDEX IF NOT EXISTS by_period ON period_scope(artifact);
+CREATE TABLE IF NOT EXISTS run_scope(
+ installation TEXT NOT NULL,session TEXT NOT NULL,artifact TEXT NOT NULL,owner TEXT NOT NULL,
+ selection TEXT NOT NULL,entries INTEGER NOT NULL,header TEXT NOT NULL,authoritative INTEGER NOT NULL,
+ PRIMARY KEY(installation,session,artifact));
+CREATE INDEX IF NOT EXISTS by_run_artifact ON run_scope(artifact);
 CREATE TABLE IF NOT EXISTS analysis_checked(digest TEXT PRIMARY KEY, revision INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS refresh(installation TEXT PRIMARY KEY,last_success INTEGER,outcome TEXT,session TEXT);
 PRAGMA user_version=1;
@@ -186,6 +193,8 @@ def write_block(db, blob, compressed=False):
 
 def survey(db,inst,kind,raw,*,period=False):
     if not period:
+        db.execute("UPDATE run_scope SET authoritative=1 WHERE installation=? AND session=? AND authoritative=0",
+                   (inst,raw["id"]))
         db.execute("UPDATE period_scope SET authoritative=1 WHERE installation=? AND session=? AND authoritative=0",
                    (inst,raw["id"]))
     body=raw.get('body',{})
@@ -253,7 +262,7 @@ def period_header(kind, row, sources, lo, hi):
         source = row.get("sources")
         return (source in ("Bluetooth LE","Bluetooth Classic","Android Wi-Fi")
                 and sources <= ({source,"Receiver journal","Phone Bluetooth"}
-                                if source=="Bluetooth Classic" else {source,"Receiver journal"})
+                                if source in ("Bluetooth LE","Bluetooth Classic") else {source,"Receiver journal"})
                 and row.get("state") in ("complete","stopped","partial","interrupted",
                                         "low_battery","failed","insufficient")
                 and all(type(row.get(key)) is int and 0 <= row[key] < 2**63
@@ -297,7 +306,9 @@ def period_context(db,z,checks,manifest,digest,sessions):
                               (inst,sid)).fetchall()
         previous = db.execute("SELECT max(authoritative) FROM period_scope WHERE installation=? AND session=?",
                               (inst,sid)).fetchone()[0]
-        authoritative = bool(existing) and previous != 0
+        authoritative = bool(existing) and previous != 0 and not db.execute(
+            "SELECT 1 FROM run_scope WHERE installation=? AND session=? AND authoritative=0",
+            (inst,sid)).fetchone()
         header, clipped = "missing", None
         if sid in candidates:
             kind,row = candidates[sid]
@@ -314,13 +325,82 @@ def period_context(db,z,checks,manifest,digest,sessions):
                    (inst,sid,digest,lo,hi,n,header,clipped,int(authoritative)))
 
 
+def _run_context(db, z, manifest, digest, sessions):
+    """A scoped original can index its own header. It cannot supersede full history."""
+    inst, scope = manifest["installation_id"], manifest["run"]
+    candidates = {}
+    for kind in ("field_run", "receiver_run"):
+        with z.open("context/" + kind + ".jsonl") as source:
+            for line in bounded_lines(source):
+                raw = json.loads(line)
+                sid = raw["id"]
+                if sid in candidates:
+                    raise ValueError("Ambiguous recording header")
+                candidates[sid] = kind, raw
+    for sid in scope["sessions"]:
+        n, sources = sessions.get(sid, (0, set()))
+        existing = db.execute("SELECT kind,started FROM survey WHERE installation=? AND session=?",
+                              (inst, sid)).fetchone()
+        partial = db.execute("SELECT 1 FROM period_scope WHERE installation=?1 AND session=?2 AND authoritative=0 "
+                             "UNION ALL SELECT 1 FROM run_scope WHERE installation=?1 AND session=?2 AND authoritative=0",
+                             (inst, sid)).fetchone()
+        header = "missing"
+        if sid in candidates:
+            kind, row = candidates[sid]
+            if not period_header(kind, row, sources, 0, 2**63):
+                header = "unverified"
+            elif existing and tuple(existing) != (kind, row["started"]):
+                header = "conflicting"
+            else:
+                header = kind
+                if not existing:
+                    survey(db, inst, kind, row, period=True)
+        db.execute("INSERT OR IGNORE INTO run_scope VALUES(?,?,?,?,?,?,?,?)",
+                   (inst, sid, digest, scope["id"], scope["source"], n, header,
+                    int(bool(existing) and not partial)))
+
+
+def _retain_run(db, stream, digest):
+    """Preserve the exact input, including attachments, independently of the source file."""
+    database = db.execute("PRAGMA database_list").fetchone()[2]
+    if not database:
+        raise ValueError("Run originals require an on-disk history folder")
+    parent = Path(database).parent / "original-runs"
+    parent.mkdir(mode=0o700, exist_ok=True)
+    if parent.is_symlink() or parent.stat().st_mode & 0o077:
+        raise ValueError("Originals require a private history directory")
+    target = parent / (digest + ".zip")
+    if not target.exists():
+        with tempfile.NamedTemporaryFile(dir=parent) as temp:
+            stream.seek(0)
+            shutil.copyfileobj(stream, temp)
+            temp.flush()
+            os.fsync(temp.fileno())
+            temp.seek(0)
+            if stream_hash(temp) != digest:
+                raise ValueError("Run source changed")
+            try:
+                os.link(temp.name, target)
+            except FileExistsError:
+                pass
+    if target.is_symlink() or not target.is_file() or target.stat().st_mode & 0o077:
+        raise ValueError("Invalid original path")
+    with target.open("rb") as kept:
+        if stream_hash(kept) != digest:
+            raise ValueError("Stored run checksum mismatch")
+    return target
+
+
 def backfill_analysis(db,path,expected_sha):
     import zipfile
     path=Path(path).resolve()
     with path.open('rb') as f:
         digest=stream_hash(f)
         if expected_sha!=digest:raise ValueError('Analysis ZIP hash mismatch')
-        if db.execute("SELECT 1 FROM analysis_checked WHERE digest=? AND revision>=1",(digest,)).fetchone():
+        prior=db.execute("SELECT revision FROM analysis_checked WHERE digest=? AND revision>=1",(digest,)).fetchone()
+        if prior:
+            if prior[0] == 2:
+                _retain_run(db, f, digest)
             return 0
         with zipfile.ZipFile(f) as z, db:
             return _ingest_analysis(db, path, digest, z)
@@ -336,6 +416,7 @@ def _ingest_analysis(db, path, digest, z):
         raise ValueError('Only private original exports can populate journal history')
     count = added = 0
     period = bool(continuity and continuity.mode=="period")
+    scoped = bool(continuity and continuity.mode=="run")
     sessions = {}
     batch = []
     for r, line in journal_lines(z, checks, continuity):
@@ -343,7 +424,7 @@ def _ingest_analysis(db, path, digest, z):
         if inst is not None and current != inst:
             raise ValueError('Mixed installations')
         inst = current
-        if period and r.get("original_session_id"):
+        if (period or scoped) and r.get("original_session_id"):
             sid = r["original_session_id"]
             entry = sessions.setdefault(sid,[0,set()])
             entry[0] += 1
@@ -367,10 +448,13 @@ def _ingest_analysis(db, path, digest, z):
                     merge_isolation(db, inst, entry)
                 elif entry['name'].startswith(review_projection.PREFIX):
                     merge_review(db, inst, entry)
+    if scoped:
+        _run_context(db, z, manifest, digest, sessions)
+        path = _retain_run(db, z.fp, digest)
     # Manual backfills never advance the live ingestion checkpoint.
     db.execute('INSERT OR IGNORE INTO artifact VALUES(?,?,?,?,?)',
-               (digest, str(path), 'analysis export', count, int(time.time() * 1000)))
-    db.execute('INSERT OR REPLACE INTO analysis_checked VALUES(?,1)',(digest,))
+               (digest, str(path), 'run original' if scoped else 'analysis export', count, int(time.time() * 1000)))
+    db.execute('INSERT OR REPLACE INTO analysis_checked VALUES(?,?)',(digest,2 if scoped else 1))
     return added
 
 def backfill(db,path,expected_sha):

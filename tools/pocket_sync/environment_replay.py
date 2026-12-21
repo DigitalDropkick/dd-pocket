@@ -2,7 +2,8 @@
 
 import argparse
 import collections
-import io
+import shutil
+import tempfile
 import json
 import os
 import re
@@ -11,6 +12,8 @@ import zipfile
 from pathlib import Path
 
 import history_store as store
+import sweep_native
+import sweep_audit
 from history_pull import sealed_dwell
 from pocket_sync import write_atomic
 from reanalyze import checked_archive, digest, records, verify_members
@@ -29,6 +32,7 @@ CREATE TABLE IF NOT EXISTS environment_file(
  name TEXT NOT NULL, digest TEXT NOT NULL, bytes INTEGER NOT NULL,
  PRIMARY KEY(artifact,installation,session,name));
 """
+ELEMENTS_VERSION = "beacon-elements/1"
 MAX_BUNDLE = 512 * 1024 * 1024
 REFERENCE = re.compile(r"([^/]+)/([0-9]{4})\.beacons\.pcap@([0-9]{1,18})")
 
@@ -111,19 +115,115 @@ def timing(bundle, entry, hz, checks):
     }
 
 
+class SessionFiles:
+    """Map an independently verified Sweep member to the existing per-session file reader."""
+
+    def __init__(self, bundle, sid):
+        self.bundle = bundle
+        self.prefix = f"beacons/{sid}/"
+        checked = sweep_native.verify_inner(bundle)
+        self.checks = {self.prefix + name: sha for name, sha in checked.items()}
+        meta = sweep_native.document(bundle, "session.json")
+        if meta.get("id") != sid or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", meta.get("survey", "")):
+            raise ValueError("Inconsistent native session reference")
+        self.entries = [dict(kind="beacons", session_id=sid, title=meta["survey"], id=sid,
+                             files=list(checked), channel_plan=meta.get("channel_plan", []))]
+
+    def file(self, member):
+        if not member.startswith(self.prefix) or member not in self.checks:
+            raise ValueError("Unverified native member")
+        return member.removeprefix(self.prefix)
+
+    def getinfo(self, name):
+        return self.bundle.getinfo(self.file(name))
+
+    def open(self, name):
+        return self.bundle.open(self.file(name))
+
+    def read(self, name):
+        return self.bundle.read(self.file(name))
+
+
+def source_files(outer, checks, owners):
+    """Stream each archive through an unnamed local file. Never expand paths to disk."""
+    for name in sorted(checks):
+        selected = re.fullmatch(r"native/([a-f0-9]{32})\.zip", name)
+        if name.startswith("native/") and (
+            not selected or owners.get(selected[1]) != sweep_native.SOURCE
+        ):
+            raise ValueError("Native bundle outside verified source scope")
+        if not selected and name != "termux/results.zip":
+            continue
+        limit = sweep_native.MAX_GROUP if selected else MAX_BUNDLE
+        if outer.getinfo(name).file_size > limit:
+            raise ValueError("Excessive native bundle")
+        with tempfile.TemporaryFile() as f:
+            with outer.open(name) as stream:
+                shutil.copyfileobj(stream, f)
+            f.seek(0)
+            if selected:
+                with sweep_native.checked_zip(f, nested=True) as bundle:
+                    yield SessionFiles(bundle, selected[1])
+            else:
+                with zipfile.ZipFile(f) as bundle:
+                    yield bundle
+
+
+def sweep_originals(outer, db, manifest, owners):
+    """Join v1 Sweep rows only by an exact, unique original in a single installation."""
+    indices = {}
+    if db is not None:
+        installs = [r[0] for r in db.execute("SELECT DISTINCT installation FROM reading")]
+        for sid, source in owners.items():
+            if source != "Native Wi-Fi":
+                continue
+            index = indices[sid] = {}
+            for inst in installs:
+                for cursor, signature in db.execute(
+                    "SELECT cursor,signature FROM reading WHERE installation=? AND session=? "
+                    "AND source='Native Wi-Fi'", (inst, sid)
+                ):
+                    if signature in index:
+                        raise ValueError("Ambiguous station match")
+                    index[signature] = inst, cursor
+    count = 0
+    for item in sweep_audit.lines(outer, "observations.jsonl"):
+        count += 1
+        if item.get("src") != "Native Wi-Fi":
+            continue
+        _, signature, rec = sweep_audit.reading(item, True)
+        sid = rec["original_session_id"]
+        if owners.get(sid) != rec["source"]:
+            raise ValueError("Missing native ownership")
+        if db is not None:
+            if signature not in indices[sid]:
+                raise ValueError("No exact station match for Sweep original")
+            inst, seq = indices[sid][signature]
+            if manifest.setdefault("installation_id", inst) != inst:
+                raise ValueError("Multiple installations match Sweep")
+            rec.update(record_id=f"{inst}/{seq}", cursor=seq)
+        yield rec
+    if count != manifest["counts"]["observations"]:
+        raise ValueError("Original observation count mismatch")
+
+
 def verified_frames(bundle, references):
     """The file list, capture title, session, absolute PCAP offset and radio facts must agree."""
-    if (
-        len(bundle.infolist()) > 10000
-        or sum(f.file_size for f in bundle.infolist()) > MAX_BUNDLE
-    ):
-        raise ValueError("Excessive native archive")
-    checks = verify_members(bundle)
-    manifest = json.loads(bundle.read("manifest.json"))
-    if manifest.get("schema") != "dd-pocket-retained-results-v1":
-        raise ValueError("Unexpected native bundle schema")
+    if isinstance(bundle,SessionFiles):
+        checks, entries = bundle.checks, bundle.entries
+    else:
+        if (
+            len(bundle.infolist()) > 10000
+            or sum(f.file_size for f in bundle.infolist()) > MAX_BUNDLE
+        ):
+            raise ValueError("Excessive native archive")
+        checks = verify_members(bundle)
+        manifest = json.loads(bundle.read("manifest.json"))
+        if manifest.get("schema") != "dd-pocket-retained-results-v1":
+            raise ValueError("Unexpected native bundle schema")
+        entries = manifest["entries"]
     used = set()
-    for entry in manifest["entries"]:
+    for entry in entries:
         if entry["kind"] != "beacons":
             continue
         if not re.fullmatch("[0-9a-f]{32}", entry["id"]):
@@ -160,7 +260,17 @@ def verified_frames(bundle, references):
                     if offset in expected:
                         rec = expected[offset]
                         match(rec, value)
+                        start, radio = dd_beacon.radio(packet)
+                        frame, complete = dd_beacon.frame_body(packet, start, original, radio.get("flags", 0))
                         fact = {
+                            "elements": {
+                                "hex": frame[36:].hex(),
+                                "offset": start + 36,
+                                "complete": complete and value["advertisement"]["information_elements_complete"],
+                                "frame_sha256": store.sha(packet),
+                                "stored": len(packet),
+                                "reported": original,
+                            },
                             "load": load_from_row(value),
                             "wps_type": value["advertisement"]["wps_type"],
                             "association_policy": value["advertisement"]["association_policy"],
@@ -216,14 +326,18 @@ def ingest(db, artifact, inst, session, path, checksum, size, matches):
                 raise ValueError("Original index mismatch")
             # Preserve the exact bytes of the previous load projection. Independent
             # revisions allow old and new readers to coexist on the same index.
-            load = {k: v for k, v in fact.items() if k not in ("wps_type","association_policy")}
+            load = {k: v for k, v in fact.items() if k not in ("wps_type","association_policy","elements")}
             claim = {k: fact[k] for k in (
                 "pcap_sha256", "offset", "frequency_mhz", "measurement_ms", "member", "wps_type"
             )}
             policy = {k: fact[k] for k in (
                 "pcap_sha256", "offset", "frequency_mhz", "measurement_ms", "member", "association_policy"
             )}
-            for revision, body in ((LOAD_VERSION, load), (TYPE_VERSION, claim), (ADMISSION_VERSION, policy)):
+            fields = {k: fact[k] for k in (
+                "pcap_sha256", "offset", "frequency_mhz", "measurement_ms", "member", "elements"
+            )}
+            for revision, body in ((LOAD_VERSION, load), (TYPE_VERSION, claim), (ADMISSION_VERSION, policy),
+                                   (ELEMENTS_VERSION, fields)):
                 key = (saved[0], revision, artifact)
                 content = json.dumps(body, sort_keys=True, separators=(",", ":"))
                 old = db.execute(
@@ -253,8 +367,8 @@ def native_metadata(db, bundle, inst, joined, result):
         raise ValueError("Private native metadata directory required")
     reports = {"coverage.csv", "inventory.json", "recovery.json", "wifi-hold.json"}
     # verify_members ran in verified_frames before any keys were joined.
-    manifest = json.loads(bundle.read("manifest.json"))
-    for entry in manifest["entries"]:
+    entries = bundle.entries if isinstance(bundle, SessionFiles) else json.loads(bundle.read("manifest.json"))["entries"]
+    for entry in entries:
         capture = entry.get("title")
         if (
             entry["kind"] != "beacons"
@@ -323,11 +437,21 @@ def replay(path, expected, db=None):
             raise ValueError("Original ZIP SHA-256 mismatch")
         src.seek(0)
         with zipfile.ZipFile(src) as outer:
-            checks, manifest, continuity = checked_archive(outer)
-            if not continuity or not continuity.private:
-                raise ValueError("Private evidence required")
-            for rec in records(outer, checks, continuity):
-                result["journal"] += 1
+            if "observations.jsonl" in outer.namelist():
+                manifest, checks, owners, _ = sweep_audit.header(outer)
+                stream = sweep_originals(outer, db, manifest, owners)
+                result["journal"] = manifest["counts"]["observations"] + manifest["counts"]["receiver_events"]
+                is_sweep = True
+            else:
+                checks, manifest, continuity = checked_archive(outer)
+                if not continuity or not continuity.private:
+                    raise ValueError("Private evidence required")
+                stream = records(outer, checks, continuity)
+                owners = continuity.run.members if continuity.run else {}
+                is_sweep = False
+            for rec in stream:
+                if not is_sweep:
+                    result["journal"] += 1
                 if (
                     rec.get("source") != "Native Wi-Fi"
                     or rec.get("kind") != "observation"
@@ -345,79 +469,76 @@ def replay(path, expected, db=None):
                 seen[ref[:3]][ref[3]] = rec
             if db is not None:
                 db.executescript(SCHEMA)
-            name = "termux/results.zip"
-            if name in checks:
-                if outer.getinfo(name).file_size > MAX_BUNDLE:
-                    raise ValueError("Excessive native bundle")
-                with zipfile.ZipFile(io.BytesIO(outer.read(name))) as bundle:
-                    joined = set()
-                    for (
-                        key,
-                        member,
-                        sha,
-                        size,
-                        eligible,
-                        first,
-                        last,
-                        matches,
-                        measured,
-                    ) in verified_frames(bundle, seen):
-                        result["pcaps"] += 1
-                        result["eligible"] += eligible
-                        result["matched"] += len(matches)
-                        if db is not None and matches:
-                            joined.add((key[0], key[1], member.split("/")[1]))
-                            added = ingest(
-                                db,
-                                expected,
-                                manifest["installation_id"],
-                                key[0],
-                                member,
-                                sha,
-                                size,
-                                matches,
+            for bundle in source_files(outer, checks, owners):
+                joined = set()
+                for (
+                    key,
+                    member,
+                    sha,
+                    size,
+                    eligible,
+                    first,
+                    last,
+                    matches,
+                    measured,
+                ) in verified_frames(bundle, seen):
+                    result["pcaps"] += 1
+                    result["eligible"] += eligible
+                    result["matched"] += len(matches)
+                    if db is not None and matches:
+                        joined.add((key[0], key[1], member.split("/")[1]))
+                        added = ingest(
+                            db,
+                            expected,
+                            manifest["installation_id"],
+                            key[0],
+                            member,
+                            sha,
+                            size,
+                            matches,
+                        )
+                        result["added"] += added[LOAD_VERSION]
+                        result["types_added"] += added[TYPE_VERSION]
+                        result["policies_added"] += added[ADMISSION_VERSION]
+                        result["element_lists_added"] += added[ELEMENTS_VERSION]
+                    channel_values = set()
+                    for rec, fact in matches:
+                        addr = store.original(rec)["addr"].upper()
+                        addresses.add(addr)
+                        claim = fact["wps_type"]
+                        label = claim.get("label", claim["state"])
+                        types[label] += 1
+                        type_addresses[addr].add(label)
+                        load = fact["load"]
+                        states[load["state"]] += 1
+                        if load["state"] == "reported":
+                            reporters.add(addr)
+                            item = (
+                                load["stations"],
+                                load["utilization_255"],
+                                load["admission_32us_per_s"],
                             )
-                            result["added"] += added[LOAD_VERSION]
-                            result["types_added"] += added[TYPE_VERSION]
-                            result["policies_added"] += added[ADMISSION_VERSION]
-                        channel_values = set()
-                        for rec, fact in matches:
-                            addr = store.original(rec)["addr"].upper()
-                            addresses.add(addr)
-                            claim = fact["wps_type"]
-                            label = claim.get("label", claim["state"])
-                            types[label] += 1
-                            type_addresses[addr].add(label)
-                            load = fact["load"]
-                            states[load["state"]] += 1
-                            if load["state"] == "reported":
-                                reporters.add(addr)
-                                item = (
-                                    load["stations"],
-                                    load["utilization_255"],
-                                    load["admission_32us_per_s"],
-                                )
-                                values[(key, addr)].add(item)
-                                channel_values.add(item)
-                        holds.append(
-                            {
-                                "mhz": key[2],
-                                "matched": len(matches),
-                                "distinct_load_values": len(channel_values),
-                                "observed_span_ms": last - first
-                                if first is not None and last >= first
-                                else None,
-                                **{
-                                    k: v
-                                    for k, v in measured.items()
-                                    if k not in ("started_ms", "receipt_sha256")
-                                },
-                            }
-                        )
-                    if db is not None:
-                        native_metadata(
-                            db, bundle, manifest["installation_id"], joined, result
-                        )
+                            values[(key, addr)].add(item)
+                            channel_values.add(item)
+                    holds.append(
+                        {
+                            "mhz": key[2],
+                            "matched": len(matches),
+                            "distinct_load_values": len(channel_values),
+                            "observed_span_ms": last - first
+                            if first is not None and last >= first
+                            else None,
+                            **{
+                                k: v
+                                for k, v in measured.items()
+                                if k not in ("started_ms", "receipt_sha256")
+                            },
+                        }
+                    )
+                if db is not None and joined:
+                    native_metadata(
+                        db, bundle, manifest["installation_id"], joined, result
+                    )
     result["summary_only"] = result["beacons"] - result["matched"]
     return {
         "revision": LOAD_VERSION,
