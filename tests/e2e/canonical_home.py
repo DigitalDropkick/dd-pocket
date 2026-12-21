@@ -9,9 +9,14 @@ from live_radar_emulator import adb,enable_live_ui,launch,pkg,shell,sql
 
 def run(old,new):
     assert pkg.endswith('.debug') and shell('getprop','ro.kernel.qemu')=='1' and shell('getprop','ro.build.version.sdk')=='33'
-    # Downgrade only this disposable debug package to reproduce the existing field schema.
-    if 'package:'+pkg in shell('pm','list','packages',pkg).splitlines():assert 'Success' in adb('uninstall',pkg)
-    assert 'Success' in adb('install',old)
+    if old == new:
+        # The release gate has already installed this APK on the verified disposable AVD.
+        assert 'Success' in adb('install','-r',old)
+        assert shell('pm','clear',pkg)=='Success'
+    else:
+        # Downgrade only this disposable debug package to reproduce the existing field schema.
+        if 'package:'+pkg in shell('pm','list','packages',pkg).splitlines():assert 'Success' in adb('uninstall',pkg)
+        assert 'Success' in adb('install',old)
     launch(); ui=enable_live_ui();assert ui(description='Home tab').wait(timeout=35)
     shell('am','force-stop',pkg)
     if old == new:
