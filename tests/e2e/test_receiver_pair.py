@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/pocket_sync"))
 
 from receiver_pair import WIFI, compare, overlap
+from survey_compare import delivery_screen
 from test_run_evidence import BLE, SID, STAMP, observation, packed, save, selection
 
 
@@ -26,6 +27,9 @@ class ReceiverPair(unittest.TestCase):
             row.update(record_id=f"{name}/{i}", journal_time_ms=STAMP + 1000 * at)
             raw = row["measurement"]["retained_original"]
             raw.update(at=row["journal_time_ms"], rssi=signal, screen_off=(i != 1))
+            raw.update(
+                screen_state_basis="callback", callback_ms=row["journal_time_ms"] + 55
+            )
             raw["class"] = "advertisement"
             if source == WIFI:
                 raw.update(mhz=frequency)
@@ -94,6 +98,16 @@ class ReceiverPair(unittest.TestCase):
         self.assertEqual(compare(a, b)["source"][BLE]["common_ms"], 40000)
         with self.assertRaises(ValueError):
             compare(a, b, b_minus_a_ms=61000)
+
+    def test_callback_basis_required_even_after_clock_adjustment(self):
+        self.assertEqual(delivery_screen({"screen_off": False}, STAMP), "unknown")
+        frame = {
+            "screen_off": True,
+            "screen_state_basis": "callback",
+            "callback_ms": STAMP - 1200,
+        }
+        self.assertEqual(delivery_screen(frame, STAMP), "unknown")
+        self.assertEqual(delivery_screen(frame, STAMP - 1300), "off")
 
     def test_cache_and_frequency_match(self):
         first = self.sample("one", source=WIFI)

@@ -10,7 +10,7 @@ from statistics import median
 
 from reanalyze import bounded_lines, checked_archive, digest, records
 from run_evidence import ALL, BLE, WIFI
-from survey_compare import FRESH, stats
+from survey_compare import FRESH, delivery_screen, stats
 
 
 def union(windows):
@@ -116,6 +116,12 @@ class Receiver:
             ):
                 exclude["outside_header_or_time_conflict"] += 1
                 continue
+            if (
+                type(raw.get("wall_change_ms")) is int
+                and abs(raw["wall_change_ms"]) >= 2000
+            ):
+                exclude["wall_clock_jump"] += 1
+                continue
             # Validate original times first. Apply the measured clock difference
             # only to a comparison copy, never to the archive or the journal.
             when -= self.offset
@@ -129,10 +135,7 @@ class Receiver:
             valid = type(rssi) is int and -127 <= rssi < 0
             samples[src][index].append((when, rssi if valid else None))
             if src == BLE:
-                off = raw.get("screen_off")
-                screen[
-                    "off" if off is True else "on" if off is False else "unknown"
-                ] += 1
+                screen[delivery_screen(raw, row["journal_time_ms"])] += 1
             address = raw.get("addr")
             frequency = raw.get("mhz") if src == WIFI else 0
             if (

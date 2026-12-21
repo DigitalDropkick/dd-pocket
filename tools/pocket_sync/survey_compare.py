@@ -163,6 +163,18 @@ def records(db):
         yield ident, inst, sid, src, cat, addr, t, rssi, original(rec)
 
 
+def delivery_screen(raw, measured):
+    """A legacy false flag has no callback basis and cannot prove a lit screen."""
+    if (
+        raw.get("screen_state_basis") == "callback"
+        and type(raw.get("screen_off")) is bool
+        and type(raw.get("callback_ms")) is int
+        and raw["callback_ms"] >= measured - 1
+    ):
+        return "off" if raw["screen_off"] else "on"
+    return "unknown"
+
+
 def screen(samples):
     if not samples or samples["unknown"]:
         return "unknown"
@@ -275,15 +287,7 @@ def collect(folder, db):
         run = (*key, src, cap, freq if cap else None)
         if not isinstance(cap, str):
             cap = None
-        mode = "unknown"
-        if (
-            src == BLE
-            and raw.get("screen_state_basis") == "callback"
-            and type(raw.get("screen_off")) is bool
-            and type(raw.get("callback_ms")) is int
-            and raw["callback_ms"] >= t - 1
-        ):
-            mode = "off" if raw["screen_off"] else "on"
+        mode = delivery_screen(raw, t) if src == BLE else "unknown"
         load = loads.get(
             rid, load_tuple((raw.get("advertisement") or raw).get("bss_load"))
         )
