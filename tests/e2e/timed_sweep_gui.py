@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -15,8 +16,17 @@ from sweep_gui import COMP, PKG, SERIAL, adb, await_value, shell, sql
 
 
 def state():
-    data = ET.fromstring(shell("run-as", PKG, "cat", "shared_prefs/nearby-rounds.xml"))
-    return {n.get("name"): n.get("value", n.text) for n in data}
+    # Android can be replacing the preferences as a guard fires. Never
+    # interpret a partial read or a missing file as proof of a stopped run.
+    for attempt in range(8):
+        try:
+            data = ET.fromstring(shell("run-as", PKG, "cat", "shared_prefs/nearby-rounds.xml"))
+            assert data.tag == "map" and len(data)
+            return {n.get("name"): n.get("value", n.text) for n in data}
+        except (ET.ParseError, subprocess.CalledProcessError):
+            if attempt == 7:
+                raise
+            time.sleep(.15)
 
 
 def archive(run):
@@ -39,7 +49,25 @@ def archive(run):
                 )
                 assert not saved["gps_requested"] and not saved["root_requested"]
                 assert not saved["classic_requested"]
-                return (saved, len(z.read("observations.jsonl").splitlines()))
+                checks = dict(line.split(None, 1)[::-1] for line in
+                              z.read("SHA256SUMS").decode().splitlines())
+                assert set(checks) == set(z.namelist()) - {"SHA256SUMS"}
+                for member, digest in checks.items():
+                    assert hashlib.sha256(z.read(member)).hexdigest() == digest
+                n = len(z.read("observations.jsonl").splitlines())
+                if "timed stop" in saved["outcome"]:
+                    threshold = saved["started"] + 1_200_000
+                    cycles = [set(), set()]
+                    for item in map(json.loads, z.open("observations.jsonl")):
+                        r = item["row"]
+                        if r.get("class") != "advertisement" or not r.get("screen_off"):
+                            continue
+                        if r["at"] < threshold - 5000:
+                            cycles[0].add(item["sid"])
+                        if r["at"] > threshold + 5000:
+                            cycles[1].add(item["sid"])
+                    assert all(cycles) and cycles[0].isdisjoint(cycles[1]), "No distinct second BLE run"
+                return (saved, n)
     return None
 
 
