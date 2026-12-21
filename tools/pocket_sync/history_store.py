@@ -11,6 +11,7 @@ from pathlib import Path
 import home_signals
 import radio_id
 import radio_index
+import review_projection
 from reanalyze import bounded_lines, checked_archive, envelope, journal_lines
 
 SCHEMA = """
@@ -192,6 +193,19 @@ def survey(db,inst,kind,raw,*,period=False):
     db.execute('INSERT OR REPLACE INTO survey VALUES(?,?,?,?,?,?,?,?)',
                (inst,raw['id'],kind,raw.get('started'),raw.get('ended'),body.get('node',''),body.get('antenna',''),packed(raw)))
 
+def merge_review(db, inst, entry):
+    # Partial period exports can arrive before or after the profile. Retain
+    # immutable facts here. Only a complete ordered history can be presented.
+    x = review_projection.validate(inst, entry)
+    key = entry["name"]
+    body = packed({"name":key,"row":packed(x)})
+    db.execute("INSERT OR IGNORE INTO context VALUES(?,'receipt',?,?)",(inst,key,body))
+    stored = db.execute("SELECT body FROM context WHERE installation=? AND kind='receipt' AND ident=?",
+                        (inst,key)).fetchone()
+    if not stored or stored[0] != body:
+        raise ValueError("Conflicting equipment review")
+
+
 def merge_isolation(db, inst, entry):
     """Accept later marks before sealing and append-only corrections after sealing."""
     key = entry['name']
@@ -351,6 +365,8 @@ def _ingest_analysis(db, path, digest, z):
                     raise ValueError('Invalid receipt envelope')
                 if entry['name'].startswith('isolation/v1/'):
                     merge_isolation(db, inst, entry)
+                elif entry['name'].startswith(review_projection.PREFIX):
+                    merge_review(db, inst, entry)
     # Manual backfills never advance the live ingestion checkpoint.
     db.execute('INSERT OR IGNORE INTO artifact VALUES(?,?,?,?,?)',
                (digest, str(path), 'analysis export', count, int(time.time() * 1000)))

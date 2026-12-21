@@ -339,7 +339,7 @@ final class AnalysisExport {
       if (table.equals("field_run") || table.equals("receiver_run")) filter = overlaps;
       if (table.equals("write_health"))
         filter = "sid IN (SELECT id FROM field_run WHERE " + overlaps + ")";
-      if (table.equals("receipt")) filter = (opts & CONTEXT) == 0 ? "0" : "name GLOB 'isolation/v1/*'";
+      if (table.equals("receipt")) filter = (opts & CONTEXT) == 0 ? "0" : "(name GLOB 'isolation/v1/*' OR name GLOB 'inventory-share/v1/*')";
       else if (!filter.isEmpty()) args = new String[] {"" + period.end, "" + period.start};
       if (table.equals("snapshot") || table.equals("snapshot_member")) {
         filter =

@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from history_store import backfill, backfill_analysis, connect, merge_isolation, packed, sha, survey, write_block
+from history_store import backfill, backfill_analysis, connect, merge_isolation, merge_review, packed, sha, survey, write_block
 import home_signals
 import radio_index
 from pocket_sync import Phone, config, write_atomic
@@ -53,7 +53,7 @@ def context_snapshot(phone, previous=''):
                  WHERE d.name='inventory-dispute/'||i.protocol||'/'||i.addr||'/'||i.asset_id) disputed
                  FROM asset_identity i)"""
         queries.append("SELECT '"+kind+"|'||"+enc+" FROM "+table+" ORDER BY "+','.join(cols))
-    cond="(name LIKE 'inventory-location/v1/%' OR name LIKE 'inventory-collection-location/%' OR name LIKE 'inventory-legacy-survey/%' OR name LIKE 'location-gps-result/%' OR name LIKE 'beacon-complete/%' OR name LIKE 'ble-original/%' OR name GLOB 'coverage-owner/*' OR name GLOB 'isolation/v1/*' OR name='site-canonical/v1' OR name='site')"
+    cond="(name LIKE 'inventory-location/v1/%' OR name LIKE 'inventory-collection-location/%' OR name LIKE 'inventory-legacy-survey/%' OR name LIKE 'location-gps-result/%' OR name LIKE 'beacon-complete/%' OR name LIKE 'ble-original/%' OR name GLOB 'coverage-owner/*' OR name GLOB 'isolation/v1/*' OR name GLOB 'inventory-share/v1/*' OR name='site-canonical/v1' OR name='site')"
     queries.append("SELECT 'receipt|'||hex(name)||'|'||hex(row) FROM receipt WHERE "+cond+" ORDER BY name")
     sql='BEGIN;'+ ';'.join(queries)+';COMMIT;'
     read='/system/bin/sqlite3 -readonly -batch -bail '+DB+' '+shlex.quote(sql)
@@ -168,10 +168,15 @@ def context_index(db,inst,data):
                 survey(db,inst,kind,row)
         else:
             db.execute("DELETE FROM context WHERE installation=? AND kind=? AND "
-                       "(kind<>'receipt' OR ident NOT GLOB 'isolation/v1/*')",(inst,kind))
+                       "(kind<>'receipt' OR (ident NOT GLOB 'isolation/v1/*' AND ident NOT GLOB 'inventory-share/v1/*'))",(inst,kind))
             for x in rows:
                 if kind=='receipt' and x['name'].startswith('isolation/v1/'):
                     merge_isolation(db,inst,x)
+                    continue
+                if kind=='receipt' and x['name'].startswith('inventory-share/v1/'):
+                    merge_review(db,inst,x)
+                    continue
+                if kind=='receipt' and x['name'].startswith(('inventory-local-review/','inventory-review/')):
                     continue
                 obj=packed(x);db.execute('INSERT INTO context VALUES(?,?,?,?)',(inst,kind,x.get('name') if kind=='receipt' else sha(obj.encode()),obj))
 

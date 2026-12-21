@@ -58,7 +58,7 @@ public final class CameraReviewActivity extends ReviewActivity {
         EditText ref=RegistryForms.input(f,"Inventory reference (required for NVR, no passwords)","");
         Spinner medium=RegistryForms.options(f,"Permanent interface","Wi-Fi client","Ethernet");
         EditText address=RegistryForms.input(f,"Permanent client MAC (optional)","");
-        CheckBox share=tick(f,"Include review in private MeshDeck sync (model, dated evidence and confirmed interfaces)");
+        CheckBox share=tick(f,"Share with private MeshDeck history (model, dated evidence and confirmed interfaces including setup)");
         CheckBox approve=tick(f,"I am authorized. I confirm this camera and any exact client above belong to the selected asset.");
         RegistryForms.text(f,"A new client adds an exact equipment link. Network permission and Home membership stay separate.");
         dialog("Add my camera",f,"Save camera",d -> {
