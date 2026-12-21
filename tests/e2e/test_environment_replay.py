@@ -228,6 +228,39 @@ class BeaconLoad(unittest.TestCase):
 
 
 class Comparison(unittest.TestCase):
+    def test_quarters_use_recorded_listener_time_and_half_open_edges(self):
+        span = [1000, 241003, 240003]
+        c = {
+            "source": "Bluetooth LE",
+            "state": "complete",
+            "inserted": 8,
+            "interrupted": False,
+            "omitted_intervals": 0,
+            "intervals": [span],
+            "active_ms": span[2],
+        }
+        times = [999, 1000, 1500, 60999, 61000, 181002, 241002, 241003]
+        fn = sweep_repeat.delivery_quarters
+        q = fn(c, len(times), iter(times))
+        self.assertEqual([3, 1, 0, 2], [x["fresh"] for x in q])
+        self.assertEqual([2, 1, 0, 2], [x["occupied_seconds"] for x in q])
+        self.assertEqual([59499, 60001, 60001, 60000], [x["largest_gap_ms"] for x in q])
+        self.assertEqual(span[2], sum(x["duration_ms"] for x in q))
+        self.assertEqual([], fn(c, 9, iter(times)))
+        self.assertEqual([], fn(c, 8, iter(reversed(times))))
+        self.assertEqual([], fn(c, 8, iter(times[:-1])))
+        for change in [
+            {"intervals": [span, span]},
+            {"interrupted": True},
+            {"omitted_intervals": 1},
+            {"intervals": [[1000, 260000, 240003]]},
+            {"source": "Bluetooth Classic"},
+            {"intervals": [[1000, None, 240003]]},
+            {"active_ms": 0},
+            {"state": "failed"},
+        ]:
+            self.assertEqual([], fn(dict(c, **change), 8, iter(times)))
+
     def test_timed_stop_needs_elapsed_evidence(self):
         meta = {
             "powered_guard": True,

@@ -18,6 +18,10 @@ The OnePlus is the receiver. The Acer can reinterpret saved originals with radio
 
 Begin signed hardware validation with a supervised, powered and locked 20-minute managed control and a 30-minute stop. Check renewed BLE and Android Wi-Fi, warnings, receipt intervals and final ZIP. Test separately before adding GPS and native holds. An interrupted service or reboot can leave a partial result. Reconcile before starting again.
 
+## Watch for declining reception within one session
+
+A requested BLE mode does not guarantee a sustained delivery rate. In the private Sweep audit, look for **delivery_quarters** on the BLE or Android Wi-Fi child. MeshDeck shows the same counts under **Explore → Whole survey**. Each quarter uses fresh measurements while the recorder reports one closed listener interval, with at least a minute per window. Caches and measurements outside that interval are excluded. The largest gaps include the edges of each window. Empty quarters remain visible. An incomplete count, multiple intervals, interruption or inconsistent duration prevents the comparison. A difference alone cannot establish receiver throttling, interference or an environmental change. Compare the same fixed references and the operating receipts first.
+
 ## Reading a load report
 
 IEEE 802.11 element 11 has five value bytes. Decode the little-endian station count, one utilization byte divided by 255, and the little-endian available admission capacity in units of 32 microseconds per second. The largest physically meaningful value is 31250. A zero is a value. An unavailable summary, omitted element in a complete frame, truncation, invalid length and ambiguous copies have distinct states. Android can expose a subset of information elements. A missing platform field alone does not establish a broadcast omission. Existing channel, width, family, standard, security and vendor features continue to use their prior evidence.

@@ -5,6 +5,7 @@ from itertools import pairwise
 from statistics import median
 
 import radio_id
+from delivery_windows import delivery_quarters
 
 BLE = radio_id.BLE
 WIFI = "Android Wi-Fi"
@@ -352,6 +353,12 @@ class Recording:
             "writer_failures": value(self.writers.get(sid, {}), "failed"),
             "issues": sorted(issues),
         }
+        if not issues and not self.clock_changes[sid]:
+            windows = delivery_quarters(
+                capture, result["measured"], (t for t, _, _ in fresh)
+            )
+            if windows:
+                result["delivery_quarters"] = windows
         if fresh:
             times = [started, *(t for t, _, _ in fresh), ended]
             result.update(

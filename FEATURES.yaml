@@ -1347,7 +1347,7 @@ features:
     profile: field
     purpose: "Compare local exact-interface history and replay earlier private originals by revision."
     entry_points: ["environment_replay.py", "survey_compare.py", "history_pull.py --reindex"]
-    implementation: ["tools/pocket_sync/survey_compare.html", "tools/pocket_sync/survey_compare.py", "tools/pocket_sync/environment_replay.py", "tools/pocket_sync/history_store.py", "tools/pocket_sync/radio_index.py", "tools/pocket_sync/history_pull.py", "tools/pocket_sync/sweep_repeat.py"]
+    implementation: ["tools/pocket_sync/survey_compare.html", "tools/pocket_sync/survey_compare.py", "tools/pocket_sync/delivery_windows.py", "tools/pocket_sync/environment_replay.py", "tools/pocket_sync/history_store.py", "tools/pocket_sync/radio_index.py", "tools/pocket_sync/history_pull.py", "tools/pocket_sync/sweep_repeat.py"]
     automated: ["tests/e2e/test_environment_replay.py", "tests/e2e/test_sweep_repeat.py"]
     evidence: ["docs/validation/environment-evidence.md", "DEVICE.md"]
     emulator: "partial · API 33 simulated reception and local synthetic replay checked."

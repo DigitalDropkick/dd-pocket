@@ -65,6 +65,9 @@ if __name__ == "__main__":
             ROOT / "tests/fixtures/rc3/radio-id.json"
         ).read_bytes()
         files[args.meshdeck / "src/meshdeck/radio_id.py"] = Path(radio_id.__file__).read_bytes()
+        files[args.meshdeck / "src/meshdeck/delivery_windows.py"] = (
+            ROOT / "tools/pocket_sync/delivery_windows.py"
+        ).read_bytes()
     for dest, data in files.items():
         if args.check:
             if dest.read_bytes() != data:
