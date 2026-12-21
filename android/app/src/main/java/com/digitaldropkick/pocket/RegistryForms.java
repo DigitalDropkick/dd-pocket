@@ -67,8 +67,16 @@ final class RegistryForms {
                                     int offset = allowNew ? 1 : 0;
                                     String[] choices = new String[assets.size() + offset];
                                     if (allowNew) choices[0] = "Create a new asset";
-                                    for (int i = 0; i < assets.size(); i++)
-                                        choices[i + offset] = assets.get(i).optString("name");
+                                    java.util.Set<String> names = new java.util.HashSet<>();
+                                    java.util.Set<String> repeated = new java.util.HashSet<>();
+                                    for (JSONObject asset : assets)
+                                        if (!names.add(asset.optString("name"))) repeated.add(asset.optString("name"));
+                                    for (int i = 0; i < assets.size(); i++) {
+                                        JSONObject asset = assets.get(i);
+                                        String name = asset.optString("name");
+                                        choices[i + offset] = name + (repeated.contains(name)
+                                                ? " · " + asset.optString("id").substring(0,8) : "");
+                                    }
                                     new AlertDialog.Builder(owner)
                                             .setTitle(title)
                                             .setItems(

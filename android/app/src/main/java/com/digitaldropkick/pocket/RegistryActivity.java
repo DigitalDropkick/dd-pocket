@@ -27,6 +27,9 @@ public final class RegistryActivity extends Activity {
         super.onCreate(b);
         db = new RfLedger(this, false);
         ui = new PocketUi(this, "Known equipment", this::finish);
+        ui.pair(ui.body, "Add my camera",
+                () -> startActivity(new Intent(this, CameraReviewActivity.class).putExtra("add",true)),
+                "Camera review", () -> startActivity(new Intent(this, CameraReviewActivity.class)));
         ui.button(ui.body, "Asset coverage and site sightings", true,
                 () -> startActivity(new Intent(this, InventoryCoverage.class)));
         ui.button(

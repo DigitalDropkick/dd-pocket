@@ -74,15 +74,19 @@ final class NetworkReports {
         for (String line : text.split("\\r?\\n")) {
             if (line.trim().isEmpty()) continue;
             String[] fields = line.split("[,\\t]", -1);
-            if (fields.length < 2 || fields.length > 4)
+            if (fields.length < 2 || fields.length > 5)
                 throw new JSONException(
-                        "Use MAC, state, optional band and optional IP on each line");
+                        "Use MAC, state, optional band, IP and AP RSSI on each line");
             JSONObject row =
                     new JSONObject()
                             .put("client_mac", fields[0].trim())
                             .put("state", fields[1].trim());
             if (fields.length >= 3) row.put("band", fields[2].trim());
-            if (fields.length == 4) row.put("ip", fields[3].trim());
+            if (fields.length >= 4) row.put("ip", fields[3].trim());
+            if (fields.length == 5 && !fields[4].trim().isEmpty()) {
+                try { row.put("rssi_dbm",Integer.parseInt(fields[4].trim())); }
+                catch (NumberFormatException bad) { throw new JSONException("AP RSSI must be an integer"); }
+            }
             clients.put(row);
         }
         return new JSONObject()
@@ -115,7 +119,7 @@ final class NetworkReports {
                             AssetRegistry.CLIENT,
                             AssetRegistry.fieldText(row, "client_mac", 17, true));
             String state = AssetRegistry.fieldText(row, "state", 20, true);
-            if (!Arrays.asList("associated", "wired", "offline", "unknown").contains(state))
+            if (!Arrays.asList("associated", "wired", "offline", "unknown", "dhcp").contains(state))
                 throw new JSONException("Unknown AP client state");
             AssetRegistry.fieldText(row, "ssid", 32, false);
             String band = AssetRegistry.fieldText(row, "band", 16, false);
@@ -123,6 +127,10 @@ final class NetworkReports {
                 throw new JSONException("Enter band as 2.4 GHz, 5 GHz or 6 GHz");
             String ip = AssetRegistry.fieldText(row, "ip", 45, false);
             if (!ip.isEmpty() && !numericIp(ip)) throw new JSONException("Invalid client IP");
+            if (row.has("rssi_dbm") && (!state.equals("associated")
+                    || !(row.opt("rssi_dbm") instanceof Integer)
+                    || row.optInt("rssi_dbm") < -127 || row.optInt("rssi_dbm") >= 0))
+                throw new JSONException("Only associated clients support AP-measured RSSI (-127 to -1 dBm)");
             if (result.put(mac, row) != null)
                 throw new JSONException("Duplicate client MAC in one AP list");
         }
@@ -174,6 +182,7 @@ final class NetworkReports {
                                     ? "Wired connection"
                                     : state.equals("offline")
                                             ? "Offline history"
+                                            : state.equals("dhcp") ? "DHCP assignment only"
                                             : "Connection state unverified";
             String check = "";
             if (active) {
@@ -226,6 +235,8 @@ final class NetworkReports {
                                     + (band.isEmpty() ? "Unreported" : band)
                                     + "\nIP reported by AP  "
                                     + ReportModel.value(row, "ip", "Unreported")
+                                    + (row.has("rssi_dbm") ? "\nSignal measured at this AP  "
+                                        + row.optInt("rssi_dbm") + " dBm" : "")
                                     + "\nEquipment record  "
                                     + (identity == null
                                             ? "Unmatched"

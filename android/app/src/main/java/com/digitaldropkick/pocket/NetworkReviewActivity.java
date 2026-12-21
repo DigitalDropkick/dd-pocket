@@ -237,8 +237,8 @@ public final class NetworkReviewActivity extends Activity {
                         OffsetDateTime.now().withNano(0).toString());
         RegistryForms.text(
                 form,
-                "One row per client. Enter MAC, state, optional band and optional IP. States are"
-                    + " associated, wired, offline and unknown.");
+                "One row per client. Enter MAC, state, optional band, IP and AP-measured RSSI in dBm. States are"
+                    + " associated, wired, dhcp, offline and unknown. Only associated clients can have AP RSSI.");
         EditText rows = new EditText(this);
         rows.setHint("Client rows");
         rows.setContentDescription("Client rows");
