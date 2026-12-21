@@ -142,6 +142,8 @@ public final class SweepProvider extends ContentProvider {
                     .put("root", p.getString("nativeNote", ""))
                     .put("usb", p.getString("usbNote", ""))
                     .put("native_active", RoundNative.busy(c))
+                    .put("recovery_review", !recording && RoundNative.busy(c)
+                        ? new RoundNative(c).recoveryReview() : "")
                     .put("report_folder", FieldDashboard.linkedTree(c) != null)
                     .put("root_requested", p.getBoolean("root", false))
                     .put("lora_quick_start", true)

@@ -88,6 +88,14 @@ public final class AdvancedWifiActivity extends Activity {
                 ui.body,
                 "Use Home → Start Root Wi-Fi survey for phone-only beacon collection. This workspace"
                         + " restores managed Wi-Fi locally after each bounded survey or channel hold.");
+        String recoveryReview = getIntent().getBooleanExtra("review_recovery", false)
+                ? new RoundNative(this).recoveryReview() : "";
+        if (!recoveryReview.isEmpty()) {
+            ui.section(ui.body, "Last Sweep recovery");
+            ui.info(ui.body, recoveryReview + "\nWhen the survey has stopped, use Emergency Wi-Fi"
+                    + " restoration to check the managed connection. This can interrupt Wi-Fi."
+                    + " A separate confirmation is required.");
+        }
         holdBssid = getIntent().getStringExtra("hold_bssid");
         holdFrequency = getIntent().getIntExtra("hold_mhz", 0);
         holdCenter = getIntent().getIntExtra("center_mhz",0);

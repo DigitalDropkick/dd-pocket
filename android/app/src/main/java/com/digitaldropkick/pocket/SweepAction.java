@@ -146,6 +146,11 @@ public final class SweepAction extends Activity {
         BaselineManager.open(this);
         finish();
         break;
+      case "wifi-recovery":
+        if (!new RoundNative(this).recoveryReview().isEmpty())
+          startActivity(new Intent(this, AdvancedWifiActivity.class).putExtra("review_recovery", true));
+        finish();
+        break;
       case "capabilities":
         capabilities();
         break;

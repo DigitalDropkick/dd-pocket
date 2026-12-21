@@ -91,6 +91,20 @@ public final class SweepRecoveryTest {
     }
 
     private static final String SID = "a".repeat(32);
+
+    @Test public void explainOnlyMatchingTerminalFailuresAndNeverGrantRecovery() throws Exception {
+        JSONObject stages = new JSONObject().put("driver", "verified").put("android_wifi", "verified")
+                .put("association", "unverified").put("global_ip", "unverified")
+                .put("outcome", "unverified");
+        JSONObject receipt = new JSONObject().put("id", SID).put("recovery", stages)
+                .put("state", "recovery_unverified");
+        assertTrue(RoundNative.recoverySummary(SID, receipt).contains("verify association"));
+        assertTrue(RoundNative.recoverySummary("b".repeat(32), receipt).isEmpty());
+        assertFalse(RoundNative.verified("session", receipt, SID, 1));
+        stages.put("association", "verified");
+        assertTrue(RoundNative.recoverySummary(SID, receipt).contains("IP address"));
+        assertTrue(RoundNative.recoverySummary(SID, receipt.put("state","listening")).isEmpty());
+    }
     private static final String PROFILE = "custom-60-60-60" + "-0".repeat(9);
 
     @Test public void classifyFinalWriterIndependentlyOfParentStop() {

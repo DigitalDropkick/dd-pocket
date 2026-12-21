@@ -99,6 +99,31 @@ final class RoundNative {
         && proof != null && "unverified".equals(proof.optString("outcome"));
   }
 
+  // A saved failure is evidence about the last recovery attempt, never a live link test.
+  static String recoverySummary(String id, JSONObject receipt) {
+    if (!recoveryBlocked(id, receipt)) return "";
+    JSONObject stages = receipt.optJSONObject("recovery");
+    String missing = "final check";
+    for (String stage : new String[] {"driver", "android_wifi", "association", "global_ip"}) {
+      if ("verified".equals(stages.optString(stage))) continue;
+      missing = "android_wifi".equals(stage) ? "Android Wi-Fi"
+          : "global_ip".equals(stage) ? "IP address" : stage;
+      break;
+    }
+    return "Last recovery could not verify " + missing + ". Wi-Fi may have reconnected since."
+        + " The native reservation stays in place until Pocket verifies recovery.";
+  }
+
+  String recoveryReview() {
+    String id = p.getString("nativeId", "");
+    if (id.isEmpty() || !p.getString("id", "").isEmpty() || recoveryReceipt() != null) return "";
+    for (String action : new String[] {"session", "stop", "start"}) {
+      String note = recoverySummary(id, MonitorBridge.result(bridge, action));
+      if (!note.isEmpty()) return note;
+    }
+    return "";
+  }
+
   private boolean blocked(String id) {
     for (String action : new String[] {"start", "session", "stop"}) {
       if (recoveryBlocked(id, MonitorBridge.result(bridge, action))) return true;

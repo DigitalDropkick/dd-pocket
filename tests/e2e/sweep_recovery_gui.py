@@ -47,6 +47,23 @@ def main():
         root = ET.fromstring(shell("run-as", PKG, "cat", "shared_prefs/nearby-rounds.xml"))
         return {n.get("name"): n.get("value", n.text) for n in root}
 
+    # Ended pass with a terminal unverified guard. Opening help must not issue
+    # any restore, clear the reservation or dispatch another native operation.
+    for pkg in (SWEEP, PKG):
+        shell("am", "force-stop", pkg)
+    shell("run-as", PKG, "mkdir", "-p", "shared_prefs")
+    preferences("nearby-rounds", {"nativeId": sid, "sweep": True, "nativeBegan": 2000})
+    preferences("advanced-wifi-bridge", {
+        "result.session": json.dumps({"id": sid, "state": "recovery_unverified",
+            "recovery": {"outcome": "unverified", "driver": "verified",
+                         "android_wifi": "verified", "association": "unverified"}})})
+    shell("am", "start", "-n", COMP)
+    click("Review Wi-Fi recovery")
+    assert d(textContains="could not verify association").wait(timeout=8)
+    assert read_round()["nativeId"] == sid
+    bridge = shell("run-as", PKG, "cat", "shared_prefs/advanced-wifi-bridge.xml")
+    assert "restore" not in bridge and "request." not in bridge
+    print("PASS terminal recovery review without dispatch")
     prior_pause = None
     # Default grouped repeat, longer selection, oversized whole plan and unchanged one-pass.
     for matching, grouped, request, minutes in (
@@ -78,6 +95,8 @@ def main():
             "result.restore": json.dumps({"restored": True, "recovery": {
                 "outcome": "verified", "ended_utc": "1970-01-01T00:00:01Z"}})})
         shell("am", "start", "-n", COMP)
+        assert d(text="Start collection").wait(timeout=8)
+        assert not d(text="Review Wi-Fi recovery").exists
         click("Start collection")
         assert d(textContains="One 43 min pass" if matching else
                  f"{minutes} min recording cycles").wait(timeout=10)

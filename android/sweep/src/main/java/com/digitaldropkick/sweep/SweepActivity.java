@@ -37,7 +37,7 @@ public final class SweepActivity extends Activity {
   private final Deque<Long> pages = new ArrayDeque<>();
   private LinearLayout body, tabs;
   private TextView heading, info, status;
-  private Button control;
+  private Button control, recovery;
   private SignalScope radar;
   private JSONObject state = new JSONObject();
   private String page = "Live",
@@ -370,6 +370,8 @@ public final class SweepActivity extends Activity {
     top();
     if (page.equals("Live")) {
       info.setText("Recent transmitters · stronger signals toward the center");
+      recovery = button(body, "Review Wi-Fi recovery", () -> action("wifi-recovery", null), false);
+      recovery.setVisibility(View.GONE);
       filters(false);
       totals = text(body, "Waiting for receiver measurements", 17, SignalScope.TEXT);
       radar = new SignalScope(this, this::choosePoint);
@@ -488,7 +490,11 @@ public final class SweepActivity extends Activity {
           "\n"
               + "LoRa strength is measured on the last receiving link; the packet origin may be"
               + " farther away.");
-    rootStatus.setText(state.optBoolean("active") ? state.optString("root") : "");
+    String review = state.optBoolean("active") ? "" : state.optString("recovery_review");
+    recovery.setVisibility(review.isEmpty() ? View.GONE : View.VISIBLE);
+    if (!review.isEmpty()) info.setText("Native Wi-Fi paused · previous recovery unverified");
+    else info.setText("Recent transmitters · stronger signals toward the center");
+    rootStatus.setText(state.optBoolean("active") ? state.optString("root") : review);
     if (state.has("managed_wait_s"))
       rootStatus.append("\nManaged window · at least " + state.optLong("managed_wait_s")
           + " s before native eligibility. Android may supply cached results.");
