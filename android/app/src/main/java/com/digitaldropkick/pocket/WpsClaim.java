@@ -36,6 +36,26 @@ final class WpsClaim {
         camera = candidate;
     }
 
+    /** Incoming rows are newest first. Cite the actual camera claim, even after a different report. */
+    static final class Review {
+        private JSONObject candidate;
+        private String first;
+        private boolean mixed;
+
+        void include(JSONObject row) {
+            WpsClaim claim = read(row);
+            if ("conflict".equals(claim.state)) mixed = true;
+            if (!"reported".equals(claim.state) && !"summary".equals(claim.state)) return;
+            if (first == null) first = claim.description;
+            if (!first.equals(claim.description)) mixed = true;
+            if (candidate == null && claim.camera) candidate = row;
+        }
+
+        JSONObject camera() throws org.json.JSONException {
+            return candidate == null ? null : new JSONObject(candidate.toString()).put("mixed",mixed);
+        }
+    }
+
     static WpsClaim read(JSONObject row) {
         JSONObject ad = row.optJSONObject("advertisement");
         long at = row.optLong("advertisement_at_ms", row.optLong("at"));

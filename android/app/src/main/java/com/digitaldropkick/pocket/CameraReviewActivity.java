@@ -149,22 +149,21 @@ public final class CameraReviewActivity extends ReviewActivity {
             while (c.moveToNext()) {
                 String id=c.getString(0),mac=c.getString(1);
                 if (!ReviewLog.verified(db,id,"wifi",mac)) continue;
-                for(String source:new String[]{RfEvidence.NATIVE,RfEvidence.WIFI})
-                try (Cursor rows=db.rawQuery("SELECT row FROM observation WHERE src=? AND radio_addr=? "
-                        +"AND category IN ('beacon','platform_update') AND (row LIKE '%device_type%' "
-                        +"OR row LIKE '%wps_type%') ORDER BY t DESC LIMIT 128",new String[]{source,mac})) {
-                    JSONObject sample=null; String last="";
-                    while (rows.moveToNext()) {
-                        JSONObject row=new JSONObject(rows.getString(0));
-                        if (!WifiRoles.accessPoint(row)) continue;
-                        WpsClaim claim=WpsClaim.read(row);
-                        if ("absent".equals(claim.state) || "unavailable".equals(claim.state)) continue;
-                        if (sample==null) { sample=row; last=claim.description; }
-                        if (claim.camera) sample.put("mentioned",true);
-                        if (!last.equals(claim.description) || "conflict".equals(claim.state)) sample.put("mixed",true);
+                for (String source : new String[] {RfEvidence.NATIVE, RfEvidence.WIFI}) {
+                    WpsClaim.Review review = new WpsClaim.Review();
+                    try (Cursor rows = db.rawQuery(
+                            "SELECT row FROM observation WHERE src=? AND radio_addr=? "
+                            + "AND category=? ORDER BY t DESC, rowid DESC LIMIT 128",
+                            new String[]{source, mac, RfEvidence.NATIVE.equals(source)
+                                    ? "beacon" : "platform_update"})) {
+                        while (rows.moveToNext()) {
+                            JSONObject row = new JSONObject(rows.getString(0));
+                            if (WifiRoles.accessPoint(row)) review.include(row);
+                        }
                     }
-                    if (sample!=null && sample.optBoolean("mentioned"))
-                        page.claims.add(sample.put("asset_id",id).put("address",mac));
+                    JSONObject candidate = review.camera();
+                    if (candidate != null)
+                        page.claims.add(candidate.put("asset_id",id).put("address",mac));
                 }
             }
         }
@@ -199,7 +198,7 @@ public final class CameraReviewActivity extends ReviewActivity {
             ui.section(box,(declined?"Operator disagrees · ":"Self-report · ")+data.names.get(id));
             ui.info(box,mac+"\n"+(row.optBoolean("mixed")?"Conflicting types in recent evidence. ":"")
                     + WpsClaim.read(row).explain(row,System.currentTimeMillis())
-                    +"\nLatest of up to 128 saved type reports on this verified BSSID. No automatic camera assignment.");
+                    +"\nNewest camera report among up to 128 saved readings from this source on this verified BSSID. No automatic camera assignment.");
             ui.button(box,declined?"Restore to review":"Disagree with camera claim",false,() ->
                     confirm("Save local correction","The original transmitter claim remains available.","Save review",() -> {
                         JSONObject note=ReviewLog.start("type_review",id,false,System.currentTimeMillis())

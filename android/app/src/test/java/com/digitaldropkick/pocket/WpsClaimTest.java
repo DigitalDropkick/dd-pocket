@@ -11,6 +11,23 @@ public class WpsClaimTest {
                 .put("advertisement", ad.put("wps_product", profile).put("information_elements_complete", true));
     }
 
+    @Test public void cameraReviewPreservesCorrectSourceOfConflictingEvidence() throws Exception {
+        WpsClaim.Review review = new WpsClaim.Review();
+        profile.put("device_type","Printer (3/5)");
+        review.include(new JSONObject(row.toString()));
+        assertNull(review.camera());
+        profile.put("device_type","Camera (4/2)");
+        row.put("at",1000);
+        review.include(new JSONObject(row.toString()));
+        row.put("at",900);
+        review.include(row);
+        JSONObject chosen = review.camera();
+        assertTrue(chosen.getBoolean("mixed"));
+        assertTrue(WpsClaim.read(chosen).camera);
+        assertEquals(1000,chosen.getLong("at"));
+        assertFalse(row.has("mixed"));
+    }
+
     @Test public void claimsKeepOriginals() throws Exception {
         profile.put("device_type", "Printer (3/5)");
         String original = row.toString();
