@@ -13,12 +13,24 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools/pocket_sync"
 sys.path.insert(0, str(TOOLS))
 import sweep_audit
-from sweep_repeat import BLE, WIFI, Recording
+from sweep_repeat import BLE, WIFI, Recording, timed_stop
 
 EPOCH = 1750000000000
 
 
 class Repeat(unittest.TestCase):
+    def test_first_cycle_policy_is_separate_from_duration(self):
+        m = dict(powered_guard=True, stop_basis="elapsed", planned_duration_ms=1800000,
+                 elapsed_duration_ms=51000, outcome="Stopped and saved · External power lost",
+                 thermal_policy="supervised_first_cycle", supervised_ms=1200000,
+                 guard_battery_deci_c=394, guard_elapsed_ms=50900)
+        result = timed_stop(m)
+        self.assertEqual(result["state"], "external power")
+        self.assertEqual(result["guard_battery_deci_c"], 394)
+        for change in [dict(guard_elapsed_ms=51100), dict(thermal_policy="standard"),
+                       dict(supervised_ms=1800001), dict(supervised_ms=True)]:
+            self.assertEqual(timed_stop(m | change)["state"], "unverified")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

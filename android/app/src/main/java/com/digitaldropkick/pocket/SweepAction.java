@@ -530,7 +530,7 @@ public final class SweepAction extends Activity {
           starting = false;
           try {
             if (span > 0) {
-              String problem = SweepLimit.preflight(this);
+              String problem = SweepLimit.preflight(this,request.getBooleanExtra(SweepLimit.SUPERVISE,false));
               if (!problem.isEmpty()) { message(problem + " · timed repeat did not start."); return; }
               long tick = SystemClock.elapsedRealtime();
               long end = cutoff == 0 ? tick + span : cutoff;
@@ -545,10 +545,24 @@ public final class SweepAction extends Activity {
         };
     String timed = span == 0 ? "" : "Auto-save " + SweepLimit.when(wall + span)
         + " if started now. " + SweepLimit.RULE;
+    int supervisedMinutes = Math.min(60, Rotation.repeatMinutes(root,profile(),groupSize,selectedCycle));
+    Runnable supervise = () -> new AlertDialog.Builder(this)
+        .setTitle("Supervise the first cycle?")
+        .setMessage("Stay with the phone. Only for this run’s first "+supervisedMinutes
+            +" minutes or until the earlier timed stop, Pocket accepts temperatures above 39°C. "
+            +"Stop and save if the phone gets hot. Android thermal warnings, battery health, missing readings, "
+            +"loss of power and all Wi-Fi recovery checks still apply. The 39°C stop returns at rollover. "
+            +"A pass may span cycles. This choice is never saved as a preference.")
+        .setPositiveButton("Start supervised cycle",(d,w) -> {
+          request.putExtra(SweepLimit.SUPERVISE,true);
+          go.run();
+        })
+        .setNegativeButton("Cancel",(d,w) -> finish()).setOnCancelListener(d -> finish()).show();
     if (!root) {
       if (span == 0) go.run();
       else new AlertDialog.Builder(this).setTitle("Start timed repeat?")
           .setMessage(timed).setPositiveButton("Start timed collection", (d,w) -> go.run())
+          .setNeutralButton("Supervise…",(d,w) -> supervise.run())
           .setNegativeButton("Cancel",(d,w) -> finish()).setOnCancelListener(d -> finish()).show();
       return;
     }
@@ -569,7 +583,7 @@ public final class SweepAction extends Activity {
         ? "\n\nPocket checks the previous Wi-Fi recovery first. Other receivers can start"
             + " while Wi-Fi waits for verification and a safe time slot."
         : "";
-    new AlertDialog.Builder(this)
+    AlertDialog.Builder startDialog = new AlertDialog.Builder(this)
         .setTitle("Start collection?")
         .setMessage(
             schedule + "\n" + SweepBudget.describe(profile(), groupSize)
@@ -580,7 +594,9 @@ public final class SweepAction extends Activity {
                 + (settings.getBoolean("classic", false)
                     ? (classicMinutes>0?" Classic every "+classicMinutes+" min when free. BLE resumes after inquiry.":" Bluetooth Classic runs last if Bluetooth is free.") : "")
                 + extra)
-        .setPositiveButton("Start authorized collection", (d, w) -> go.run())
+        .setPositiveButton("Start authorized collection", (d, w) -> go.run());
+    if (span > 0) startDialog.setNeutralButton("Supervise…",(d,w) -> supervise.run());
+    startDialog
         .setNegativeButton("Cancel", (d, w) -> finish())
         .setOnCancelListener(d -> finish())
         .show();

@@ -66,4 +66,32 @@ public final class SweepLimitTest {
         assertFalse(SweepLimit.guard(true,320,-1).isEmpty());
         assertFalse(SweepLimit.guard(true,Integer.MIN_VALUE,0).isEmpty());
     }
+
+    @Test public void firstCycleConsentIsNeverRenewedOrPersisted() {
+        long start=10000, deadline=start+1800000;
+        long until=SweepLimit.supervisedEnd(true,start,1200000,deadline);
+        assertEquals(start+1200000,until);
+        assertTrue(SweepLimit.supervised(start,until,deadline,until-1));
+        assertFalse(SweepLimit.supervised(start,until,deadline,until));
+        assertFalse(SweepLimit.supervised(start,until,deadline,start-1));
+        assertEquals(0,SweepLimit.supervisedEnd(false,start,1200000,deadline));
+        assertEquals(0,SweepLimit.supervisedEnd(true,start,1200000,0));
+        assertEquals(deadline,SweepLimit.supervisedEnd(true,start,3600000,deadline));
+        assertEquals(start+3600000,SweepLimit.supervisedEnd(true,start,7200000,start+8000000));
+        assertFalse(SweepLimit.supervised(start,start+7200000,start+8000000,start+5000));
+    }
+
+    @Test public void supervisedStillNeedsAndroidAndBatteryHealth() {
+        assertEquals("",SweepLimit.policy(true,394,0,2,true));
+        assertEquals(SweepLimit.HOT,SweepLimit.policy(true,394,0,2,false));
+        for (boolean active : new boolean[]{false,true}) {
+            assertEquals("Android thermal warning",SweepLimit.policy(true,391,1,2,active));
+            assertEquals("External power lost",SweepLimit.policy(false,350,0,2,active));
+            assertEquals(SweepLimit.HEALTH,SweepLimit.policy(true,350,0,3,active));
+            assertFalse(SweepLimit.policy(true,Integer.MIN_VALUE,0,2,active).isEmpty());
+            assertFalse(SweepLimit.policy(true,320,-1,2,active).isEmpty());
+        }
+        assertFalse(SweepLimit.policy(true,390,0,1,true).isEmpty());
+        assertFalse(SweepLimit.policy(true,390,0,-1,true).isEmpty());
+    }
 }

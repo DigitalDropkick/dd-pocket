@@ -43,6 +43,7 @@ def timed_stop(meta):
         "Stopped and saved · Battery reached the 39°C limit": "battery temperature",
         "Stopped and saved · External power lost": "external power",
         "Stopped and saved · Android thermal warning": "thermal warning",
+        "Stopped and saved · Battery health warning": "battery health warning",
         "Stopped and saved · Safety reading unavailable": "safety reading unavailable",
         "Stopped and saved": "manual stop",
     }
@@ -52,7 +53,21 @@ def timed_stop(meta):
         else "other"
     )
     delta = actual - planned
+    policy = meta.get("thermal_policy", "standard")
+    duration = value(meta, "supervised_ms") if "supervised_ms" in meta else 0
+    if not ((policy == "standard" and duration == 0)
+            or (policy == "supervised_first_cycle" and duration
+                and duration <= min(planned, 3_600_000))):
+        return {"state": "unverified"}
+    check = {}
+    if "guard_battery_deci_c" in meta or "guard_elapsed_ms" in meta:
+        t, when = meta.get("guard_battery_deci_c"), value(meta, "guard_elapsed_ms")
+        if type(t) is not int or when is None or when > actual:
+            return {"state": "unverified"}
+        check = {"guard_battery_deci_c": t, "guard_elapsed_ms": when}
     return {
+        **check,
+        **({"thermal_policy": policy, "supervised_ms": duration} if "thermal_policy" in meta else {}),
         "state": reason,
         "planned_ms": planned,
         "actual_ms": actual,

@@ -335,7 +335,14 @@ public final class SweepActivity extends Activity {
             ? (state.optBoolean("ours") ? "Stop and save" : "Pocket is recording")
             : "Start collection");
     control.setEnabled(canRead && (!state.optBoolean("active") || state.optBoolean("ours")));
-    status.setText(canRead ? state.optString("status", "Ready") : "Waiting for Pocket recorder…");
+    String statusText = canRead ? state.optString("status", "Ready") : "Waiting for Pocket recorder…";
+    JSONObject health = state.optJSONObject("health");
+    JSONObject device = health == null ? null : health.optJSONObject("Phone");
+    if (canRead && state.optBoolean("active") && state.optBoolean("ours") && device != null) {
+      statusText += "\n" + device.optString("detail").split("\\n", 2)[0]
+          + " · " + device.optString("state");
+    }
+    status.setText(statusText);
     heading.setText(
         page.equals("Live")
             ? "Pocket Sweep"
@@ -397,7 +404,10 @@ public final class SweepActivity extends Activity {
                 + (m.optBoolean("powered_guard")
                     ? "\nPlanned save " + when(m.optLong("planned_stop_ms"))
                         + "\nEnded " + when(m.optLong("ended"))
+                        + (m.optLong("supervised_ms")>0 ? "\nFirst cycle supervised" : "")
                         + "\n" + m.optString("outcome", "Stop reason unavailable")
+                        + (m.has("guard_battery_deci_c") ? " · "
+                          + m.optInt("guard_battery_deci_c")/10.0 + "°C at stop check" : "")
                     : ""),
             () -> saved(m),
             false).setMaxLines(Integer.MAX_VALUE);

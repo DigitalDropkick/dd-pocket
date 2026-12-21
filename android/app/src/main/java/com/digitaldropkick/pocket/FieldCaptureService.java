@@ -291,13 +291,14 @@ public final class FieldCaptureService extends Service {
         }
         long stopAt = i.getLongExtra(SweepLimit.END, 0);
         int stopChoice = i.getIntExtra(SweepLimit.CHOICE, 0);
+        boolean supervised = sweep && stopAt > now && i.getBooleanExtra(SweepLimit.SUPERVISE,false);
         if (stopAt != 0 || stopChoice != 0) {
             if (!sweep || total != 0 || stopAt <= now || stopAt - now > SweepLimit.MAX
                     || Rotation.choice(SweepLimit.MINUTES, stopChoice) == 0) {
                 round.edit().putString("outcome","Timed sweep declined · review stop time").apply();
                 return;
             }
-            String hold = SweepLimit.preflight(this);
+            String hold = SweepLimit.preflight(this,supervised);
             if (!hold.isEmpty()) {
                 round.edit().putString("outcome","Timed sweep declined · " + hold).apply();
                 return;
@@ -323,7 +324,9 @@ public final class FieldCaptureService extends Service {
         boolean useRadio=i.getBooleanExtra("radio",false);
         boolean receiver=useRadio || i.getBooleanExtra("gps",false);
         round.edit().putString("id",id).putString("lastRun",id).putLong("wallStart",System.currentTimeMillis()).putLong("wallEnd",0).putLong("start",start).putLong("end",start+length)
+                .remove("guardTemperature").remove("guardAt")
                 .putLong(SweepLimit.END,stopAt)
+                .putLong(SweepLimit.UNTIL,SweepLimit.supervisedEnd(supervised,start,length,stopAt))
                 .putLong(SweepLimit.WALL,stopAt == 0 ? 0 : System.currentTimeMillis()+stopAt-SystemClock.elapsedRealtime())
                 .putInt(SweepLimit.CHOICE, stopChoice)
                 .putBoolean(BleWindow.BALANCED, sweep && i.getBooleanExtra(BleWindow.BALANCED, false))
@@ -442,8 +445,14 @@ public final class FieldCaptureService extends Service {
                 finishRounds("Completed and saved · timed stop");
                 return;
             }
-            String hold=SweepLimit.check(this,battery);
+            String hold=SweepLimit.check(this,battery,SweepLimit.supervised(round,now));
             if (!hold.isEmpty()) {
+                // The last periodic health sample can precede a thermal stop by 30 seconds.
+                if (battery != null && battery.hasExtra(BatteryManager.EXTRA_TEMPERATURE)) {
+                    int t = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);
+                    if (t != Integer.MIN_VALUE)
+                        round.edit().putInt("guardTemperature",t).putLong("guardAt",now).apply();
+                }
                 finishRounds("Stopped and saved · " + hold);
                 return;
             }
@@ -754,7 +763,8 @@ public final class FieldCaptureService extends Service {
                 row.put("receiver_context", ble.context.summary(now, at));
             if (!sweep) row.put("scope", "saved_ble");
             if (sweep && round.getLong(SweepLimit.END,0)>0)
-                row.put("remaining_ms", Math.max(0,round.getLong(SweepLimit.END,0)-now));
+                row.put("remaining_ms", Math.max(0,round.getLong(SweepLimit.END,0)-now))
+                        .put("supervised",SweepLimit.supervised(round,now));
             row.put("native_reserved", RoundNative.busy(this));
             JSONObject sources = new JSONObject();
             for (Slot s : runs.values())

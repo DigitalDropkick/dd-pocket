@@ -91,7 +91,12 @@ final class SweepSessions {
           m.put("planned_stop_ms", p.getLong(SweepLimit.WALL, 0))
               .put("planned_duration_ms", p.getLong(SweepLimit.END, 0) - p.getLong("start", 0))
               .put("stop_basis", "elapsed")
-              .put("powered_guard", true);
+              .put("powered_guard", true)
+              .put("thermal_policy", p.getLong(SweepLimit.UNTIL,0)>0 ? "supervised_first_cycle" : "standard")
+              .put("supervised_ms", Math.max(0,p.getLong(SweepLimit.UNTIL,0)-p.getLong("start",0)));
+          if (p.contains("guardTemperature") && p.getLong("guardAt",0)>=p.getLong("start",0))
+            m.put("guard_battery_deci_c", p.getInt("guardTemperature",0))
+                .put("guard_elapsed_ms", p.getLong("guardAt",0)-p.getLong("start",0));
           long elapsed = android.os.SystemClock.elapsedRealtime() - p.getLong("start", 0);
           if (elapsed >= 0 && p.getLong("boot", -2) == android.provider.Settings.Global.getInt(
               c.getContentResolver(), "boot_count", -1)) m.put("elapsed_duration_ms", elapsed);

@@ -36,11 +36,12 @@ final class SweepHealth {
             int level = FieldPower.level(battery);
             if (level >= 0 && level <= 100) row.put("battery_pct", level);
             for (String key : new String[] {BatteryManager.EXTRA_TEMPERATURE,
-                    BatteryManager.EXTRA_PLUGGED, BatteryManager.EXTRA_STATUS, BatteryManager.EXTRA_VOLTAGE}) {
+                    BatteryManager.EXTRA_PLUGGED, BatteryManager.EXTRA_STATUS, BatteryManager.EXTRA_HEALTH, BatteryManager.EXTRA_VOLTAGE}) {
                 if (!battery.hasExtra(key)) continue;
                 int v = battery.getIntExtra(key, Integer.MIN_VALUE);
                 if (v == Integer.MIN_VALUE) continue;
                 if (key.equals(BatteryManager.EXTRA_TEMPERATURE)) row.put("battery_deci_c", v);
+                if (key.equals(BatteryManager.EXTRA_HEALTH)) row.put("battery_health", v);
                 if (key.equals(BatteryManager.EXTRA_PLUGGED)) row.put("plugged", v);
                 if (key.equals(BatteryManager.EXTRA_STATUS)) row.put("battery_status", v);
                 if (key.equals(BatteryManager.EXTRA_VOLTAGE)) row.put("voltage_mv", v);
