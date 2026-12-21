@@ -773,6 +773,7 @@ public final class SweepActivity extends Activity {
               "Browse readings",
               "Export complete ZIP",
               "Coverage and integrity",
+              "Export a saved run by source",
               "Rebuild from originals"
             }
             : new String[] {"Browse readings", "Coverage and integrity", "Retry save"};
@@ -809,7 +810,7 @@ public final class SweepActivity extends Activity {
                 return;
               }
               folder = f;
-              action("rebuild", null);
+              action(saved && n == 4 ? "run-export" : "rebuild", null);
             })
         .show();
   }

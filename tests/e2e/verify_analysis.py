@@ -32,7 +32,7 @@ def verify(source):
                 require(hashlib.file_digest(data, "sha256").hexdigest() == expected, "Member checksum mismatch")
         manifest = json.loads(archive.read("manifest.json"))
         require(manifest["schema"] == "dd-pocket-analysis-v1", "Unknown export schema")
-        require(manifest["mode"] in ("complete", "incremental", "diagnostic", "period"), "Unknown export mode")
+        require(manifest["mode"] in ("complete", "incremental", "diagnostic", "period", "run"), "Unknown export mode")
         require(set(manifest["entries"]) == set(sums) - {"manifest.json"}, "Incomplete entry inventory")
         for member, count in manifest["entries"].items():
             require(nonnegative(count), "Invalid entry count")
@@ -63,6 +63,9 @@ def verify(source):
         total, indexed = manifest["records_exported"], manifest["indexed_in_range"]
         require(nonnegative(total) and nonnegative(indexed), "Invalid stream totals")
         period = manifest["mode"] == "period"
+        run = manifest.get("run") if manifest["mode"] == "run" else None
+        if manifest["mode"] == "run":
+            require(run and run["version"]=="run/1" and run["sessions"] and manifest["privacy_mask"] in (23,119), "Invalid run")
         refs = Counter()
         if period:
             window = manifest["window"]
@@ -82,6 +85,11 @@ def verify(source):
                     cursor = row["cursor"]
                     require(nonnegative(cursor) and previous < cursor <= upper, "Invalid stream order")
                     require(row["record_id"] == f"{install}/{cursor}", "Record ID disagrees with cursor")
+                    if run:
+                        require(row["kind"] != "removed" and row["original_session_id"] in run["sessions"]
+                                and isinstance(row["measurement"].get("retained_original"),dict), "Unrelated run entry")
+                        if row["kind"] == "observation":
+                            require(run["source"] in ("All sources",row["source"]), "Wrong source")
                     if period:
                         stamp = row.get("journal_time_ms")
                         require(type(stamp) is int and start <= stamp < end, "Record outside export window")
@@ -96,7 +104,7 @@ def verify(source):
                         sources[row["source"]] += 1
                     previous = cursor
                     read += 1
-            require((period or previous == upper) and read == indexed, "Indexed range count mismatch")
+            require((period or run or previous == upper) and read == indexed, "Indexed range count mismatch")
         if period:
             statuses, identities = Counter(), {}
             with archive.open("identities.jsonl") as lines:

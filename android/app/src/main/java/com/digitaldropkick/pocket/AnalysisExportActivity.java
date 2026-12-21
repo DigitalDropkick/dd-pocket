@@ -64,6 +64,7 @@ public final class AnalysisExportActivity extends Activity {
     ui = new PocketUi(this, "Analysis export", this::finish);
     ui.info(
         ui.body, "Save a verified local ZIP for analysis. Original records stay on this phone.");
+    ui.button(ui.body,"Export a saved run by source",false,()->RunExportActivity.open(this,""));
     modes = new RadioGroup(this);
     ui.body.addView(modes);
     String[] labels = {

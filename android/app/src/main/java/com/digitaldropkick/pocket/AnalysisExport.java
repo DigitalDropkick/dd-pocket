@@ -176,23 +176,23 @@ final class AnalysisExport {
   private String name;
   private long written;
 
-  private AnalysisExport(ZipOutputStream stream) {
+  AnalysisExport(ZipOutputStream stream) {
     zip = stream;
   }
 
-  private void open(String entry) throws Exception {
+  void open(String entry) throws Exception {
     name = entry;
     written = 0;
     SurveyExports.entry(zip, entry);
     section = new DigestOutputStream(zip, MessageDigest.getInstance("SHA-256"));
   }
 
-  private void line(JSONObject value) throws Exception {
+  void line(JSONObject value) throws Exception {
     SurveyExports.bytes(section, value.toString());
     written++;
   }
 
-  private void end() throws Exception {
+  void end() throws Exception {
     zip.closeEntry();
     hashes.add(SurveyExports.hex(section.getMessageDigest().digest()) + "  " + name);
     counts.put(name, written);
@@ -214,6 +214,62 @@ final class AnalysisExport {
             .digest((installation + "\n" + id).getBytes(StandardCharsets.UTF_8)));
   }
 
+  // One journal identity and one retained original for every export scope.
+  void original(Cursor c, String install, int opts, PeriodIdentities identities) throws Exception {
+    long last = c.getLong(0);
+    boolean obs = "observation".equals(c.getString(1));
+    int col = obs ? 4 : 7;
+    if (c.isNull(col))
+      throw new IOException("An indexed original is unavailable at cursor " + last + ".");
+    JSONObject raw = new JSONObject(c.getString(col));
+    String sid = c.getString(2);
+    JSONObject projected = raw;
+    if (!obs && "packet".equals(c.getString(6))) {
+      projected = new JSONObject(raw.toString());
+      projected.put("src", RfEvidence.LORA);
+    }
+    JSONObject fields = safe(projected, opts);
+    if ((opts & ORIGINALS) != 0) fields.put("retained_original", raw);
+    JSONObject r =
+        new JSONObject()
+            .put("record_id", install + "/" + last)
+            .put("cursor", last)
+            .put("kind", obs ? "observation" : "receiver_event")
+            .put("journal_time_ms", c.getLong(obs ? 3 : 5))
+            .put("session_ref", alias(install, sid))
+            .put("measurement", fields);
+    if (identities != null && obs) {
+      String ref =
+          identities.observe(c.getString(8), raw.optString("addr"), c.getLong(3), raw);
+      if (!ref.isEmpty()) r.put("identity_ref", ref);
+    }
+    if (!obs) r.put("event_type", safeKind(c.getString(6)));
+    String provenance =
+        obs
+            ? fields.optString("src")
+            : ("packet".equals(c.getString(6))
+                ? "USB receiving radio"
+                : ("fix".equals(c.getString(6))
+                    ? "Handset location provider"
+                    : "Receiver journal"));
+    r.put("source", provenance);
+    sourceTotals.put(provenance, sourceTotals.optLong(provenance) + 1);
+    if ((opts & ORIGINALS) != 0) {
+      r.put("original_session_id", sid);
+      if (!obs && "packet".equals(c.getString(6))) r.put("event_seq", c.getLong(9));
+      String category = raw.optString("class",r.optString("event_type"));
+      if (com.digitaldropkick.radio.BroadcastFacts.supported(provenance,category))
+        r.put("interpretation", com.digitaldropkick.radio.BroadcastFacts.from(raw,provenance,category).json());
+    }
+    line(r);
+  }
+
+  static final String ORIGINAL_SQL =
+      "SELECT a.seq,a.kind,coalesce(o.sid,e.sid,''),o.t,o.row,e.t,e.kind,e.row,o.src,a.k FROM"
+          + " analysis_stream a LEFT JOIN observation o ON a.kind='observation' AND o.src=a.src"
+          + " AND o.k=a.k LEFT JOIN session_event e ON a.kind='event' AND e.seq=CAST(a.k AS"
+          + " INTEGER) WHERE ";
+
   private long records(
       SQLiteDatabase db,
       String install,
@@ -225,11 +281,7 @@ final class AnalysisExport {
       throws Exception {
     open("records.jsonl");
     long last = lower, total = 0;
-    String sql =
-        "SELECT a.seq,a.kind,coalesce(o.sid,e.sid,''),o.t,o.row,e.t,e.kind,e.row,o.src,a.k FROM"
-            + " analysis_stream a LEFT JOIN observation o ON a.kind='observation' AND o.src=a.src"
-            + " AND o.k=a.k LEFT JOIN session_event e ON a.kind='event' AND e.seq=CAST(a.k AS"
-            + " INTEGER) WHERE a.seq>? AND a.seq<=?"
+    String sql = ORIGINAL_SQL + "a.seq>? AND a.seq<=?"
             + (period == null
                 ? ""
                 : " AND coalesce(o.t,e.t)>=CAST(? AS INTEGER) AND coalesce(o.t,e.t)<CAST(? AS"
@@ -255,51 +307,7 @@ final class AnalysisExport {
             total++;
             continue;
           }
-          boolean obs = "observation".equals(c.getString(1));
-          int col = obs ? 4 : 7;
-          if (c.isNull(col))
-            throw new IOException("An indexed original is unavailable at cursor " + last + ".");
-          JSONObject raw = new JSONObject(c.getString(col));
-          String sid = c.getString(2);
-          JSONObject projected = raw;
-          if (!obs && "packet".equals(c.getString(6))) {
-            projected = new JSONObject(raw.toString());
-            projected.put("src", RfEvidence.LORA);
-          }
-          JSONObject fields = safe(projected, opts);
-          if ((opts & ORIGINALS) != 0) fields.put("retained_original", raw);
-          JSONObject r =
-              new JSONObject()
-                  .put("record_id", install + "/" + last)
-                  .put("cursor", last)
-                  .put("kind", obs ? "observation" : "receiver_event")
-                  .put("journal_time_ms", c.getLong(obs ? 3 : 5))
-                  .put("session_ref", alias(install, sid))
-                  .put("measurement", fields);
-          if (identities != null && obs) {
-            String ref =
-                identities.observe(c.getString(8), raw.optString("addr"), c.getLong(3), raw);
-            if (!ref.isEmpty()) r.put("identity_ref", ref);
-          }
-          if (!obs) r.put("event_type", safeKind(c.getString(6)));
-          String provenance =
-              obs
-                  ? fields.optString("src")
-                  : ("packet".equals(c.getString(6))
-                      ? "USB receiving radio"
-                      : ("fix".equals(c.getString(6))
-                          ? "Handset location provider"
-                          : "Receiver journal"));
-          r.put("source", provenance);
-          sourceTotals.put(provenance, sourceTotals.optLong(provenance) + 1);
-          if ((opts & ORIGINALS) != 0) {
-            r.put("original_session_id", sid);
-            if (!obs && "packet".equals(c.getString(6))) r.put("event_seq", c.getLong(9));
-            String category = raw.optString("class",r.optString("event_type"));
-            if (com.digitaldropkick.radio.BroadcastFacts.supported(provenance,category))
-              r.put("interpretation", com.digitaldropkick.radio.BroadcastFacts.from(raw,provenance,category).json());
-          }
-          line(r);
+          original(c, install, opts, identities);
           total++;
         }
       }
@@ -311,7 +319,7 @@ final class AnalysisExport {
     return total;
   }
 
-  private static String safeKind(String k) {
+  static String safeKind(String k) {
     return Arrays.asList(
                 "packet",
                 "fix",
@@ -710,14 +718,32 @@ final class AnalysisExport {
             out.file("reports/" + p.getParent().getFileName() + "/" + p.getFileName(), p);
         if (backend != null) out.file("termux/results.zip", backend);
       }
-      manifest.put("entries", new JSONObject(out.counts.toString()));
-      out.open("manifest.json");
-      out.line(manifest);
-      out.end();
-      SurveyExports.entry(zip, "SHA256SUMS");
-      for (String h : out.hashes) SurveyExports.bytes(zip, h);
-      zip.closeEntry();
+      out.finish(manifest);
     }
     return manifest;
+  }
+
+  void note(String text) throws Exception {
+    open("summary.txt");
+    SurveyExports.bytes(section,text);
+    written=1;
+    end();
+  }
+
+  void attach(String name, InputStream in) throws Exception {
+    open(name);
+    RetainedResults.copy(in, section);
+    written = 1;
+    end();
+  }
+
+  void finish(JSONObject manifest) throws Exception {
+    manifest.put("entries", new JSONObject(counts.toString())).put("records_by_source", sourceTotals);
+    open("manifest.json");
+    line(manifest);
+    end();
+    SurveyExports.entry(zip, "SHA256SUMS");
+    for (String h : hashes) SurveyExports.bytes(zip, h);
+    zip.closeEntry();
   }
 }

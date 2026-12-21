@@ -144,7 +144,7 @@ class Continuity:
         self.high = manifest["through_cursor"]
         if (
             manifest.get("schema") != "dd-pocket-analysis-v1"
-            or self.mode not in ("complete", "incremental", "period", "diagnostic")
+            or self.mode not in ("complete", "incremental", "period", "diagnostic", "run")
             or not isinstance(self.inst, str)
             or not self.inst
             or len(self.inst) > 80
@@ -171,6 +171,10 @@ class Continuity:
         self.sources = Counter()
         self.gaps = set()
         self.removed = set()
+        self.run = None
+        if self.mode == "run":
+            from run_evidence import Run
+            self.run = Run(manifest)
         self.window = None
         if self.mode == "period":
             span = manifest["window"]
@@ -188,7 +192,9 @@ class Continuity:
             raise ValueError("Invalid order, installation or cursor")
         if r["kind"] != "removed":
             self.sources[r["source"]] += 1
-        if self.window:
+        if self.run:
+            self.run.add(r)
+        elif self.window:
             if (
                 r["kind"] == "removed"
                 or not self.window[0] <= r["journal_time_ms"] < self.window[1]
@@ -224,7 +230,9 @@ class Continuity:
             if self.count or m["records_exported"]:
                 raise ValueError("Unexpected diagnostic records")
             return
-        if self.gaps or not self.window and self.last != self.high:
+        if self.run:
+            self.run.finish()
+        if self.gaps or not self.window and not self.run and self.last != self.high:
             raise ValueError("Unexplained cursor gap")
         if any(
             type(v) is not int or v != self.count
@@ -269,7 +277,9 @@ def checked_archive(z, *, legacy=False):
             raise ValueError("Unexpected private originals")
         if not mask & 8 and name.startswith("context/") and name not in RUN_MEMBERS:
             raise ValueError("Unexpected private context")
-    if ("termux/results.zip" in entries) != bool(mask & 32):
+    if c.run:
+        c.run.check_files(z, entries)
+    elif ("termux/results.zip" in entries) != bool(mask & 32):
         raise ValueError("Unexpected or missing native bundle")
     if "context/receipt.jsonl" in entries and not mask & 8:
         # Run receipts may accompany originals. Operator reviews and experiments may not.

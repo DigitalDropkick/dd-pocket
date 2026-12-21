@@ -158,6 +158,10 @@ public final class SweepAction extends Activity {
         startActivity(new Intent(this, DashboardActivity.class).putExtra("page", "Integration"));
         finish();
         break;
+      case "run-export":
+        RunExportActivity.open(this,getIntent().getStringExtra("folder"));
+        finish();
+        break;
       case "rebuild":
         worker.execute(
             () -> {
