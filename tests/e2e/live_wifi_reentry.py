@@ -37,9 +37,13 @@ def run():
         if not ui(**overview).exists:
             assert scroll.scroll.to(**overview, max_swipes=8), "Home overview could not be reached"
         summary = {"textMatches": "(?is).*sequence [1-9][0-9]*.*"}
-        if not ui(**summary).wait(timeout=2):
+        # If the initial scroll finishes before the projection, the new row
+        # can be above the viewport. Waiting on that screen alone cannot see it.
+        until = time.monotonic() + 22
+        while not ui(**summary).wait(timeout=2):
+            if time.monotonic() >= until:
+                raise AssertionError("Warm Home projection missing after scrolling")
             scroll.scroll.to(**summary, max_swipes=8)
-        assert ui(**summary).wait(timeout=20), "Warm Home projection missing"
 
     verify_home_summary()
     count = sql("SELECT count(*) FROM observation")
