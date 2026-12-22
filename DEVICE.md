@@ -1,5 +1,13 @@
 # OnePlus 9 device record
 
+## December 21 · station receipts
+
+Both Android 13 handsets accepted the owner-signed 69/12 pair. The private station
+verified 23 archives per receiver at the evening checkpoint. Each receiver retained
+BLE and Wi-Fi measurements. An earlier OnePlus thermal stop required a manual restart.
+A valid archive confirms saved coverage only through its last measured sample.
+See the [station validation](docs/validation/managed-station.md).
+
 ## December 21 · Android 13 paired control
 
 Both handsets accepted the same locally signed 67/10 pair. The OnePlus still uses the

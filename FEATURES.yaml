@@ -1439,6 +1439,6 @@ features:
     automated: ["android/app/src/test/java/com/digitaldropkick/pocket/StationModeTest.java", "tests/e2e/test_collector_station.py"]
     evidence: ["docs/validation/managed-station.md", "DEVICE.md"]
     emulator: "partial · Local consent, unplug, thermal stop, certificate verification, receipt and rollover."
-    physical: "pending · confirm both handset receipts and Motorola coverage."
+    physical: "partial · independent receipts and BLE plus managed Wi-Fi verified on two handsets. Thermal stops require manual restart."
     limitations: "Android can suspend delivery. Public protocol filters favor selected formats. No reboot restart or automatic enrollment."
     status: "partial"

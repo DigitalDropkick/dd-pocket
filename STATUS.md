@@ -1,5 +1,11 @@
 # DD Pocket release status
 
+## December 21 · managed receivers
+
+The current pair is Pocket RC4.44 (69) and Sweep 0.4.3 (12). Both handsets delivered
+independent, verified station archives. The database stays at schema 13 and the
+OnePlus backend matches RC4.43. See [station setup, evidence and return builds](docs/validation/managed-station.md).
+
 ## December 21 · original records and inventory
 
 RC4.43 code 67 with Sweep 0.4.2 code 10 passed the in-place schema 13 check on

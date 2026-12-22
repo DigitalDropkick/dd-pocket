@@ -79,6 +79,10 @@ jobs:
           # The owner kit was built before the same tree was published with a private-email-safe Git identity.
           if [[ $recorder == bc18d27f9044197c69218b4f56abb1c1ebf26df8 ]]; then
             recorder=0dc4ae8806fa161a865e51bf1836eabf9f0c9084
+          elif [[ $recorder == e0298a084a4114a8490265e6758f5629309a7d65 ]]; then
+            # RC4.44 was signed from this same tree before author privacy normalization.
+            test "$(git rev-parse "$recorder^{tree}")" = aa7a78baa42cbb7c3131c0b822a6def3684a005a
+            recorder=875599e90e3de12178556a2f6c031b4d50c34d41
           fi
           echo "DD_POCKET_PRODUCT_COMMIT=$recorder" >> "$GITHUB_ENV"
       - name: Test the dashboard with backend reports and assemble unsigned

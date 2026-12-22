@@ -3,6 +3,27 @@
 Pocket RC4.44 (69) and Sweep 0.4.3 (12) keep database schema 13 and the RC4.43 backend.
 The signed RC4.43 (70) and Sweep 0.4.2 (13) return pair is for recovery only.
 
+## December 21 evidence
+
+The Acer reproduced both owner-kit unsigned inputs from published source
+`e0298a084a4114a8490265e6758f5629309a7d65`. The signed product identifier
+`875599e90e3de12178556a2f6c031b4d50c34d41` refers to the identical source tree
+before Git author metadata changed. Use this identifier as
+`DD_POCKET_PRODUCT_COMMIT` to reproduce this particular kit. CI verifies the
+published tree before selecting the kit identifier. Later product commits use
+their own identifiers.
+
+| Unsigned package | SHA-256 |
+| --- | --- |
+| Pocket 69 | `2fb5e5ab60097a01c13f065ee7a275646fab554ac8f4adc38a6797770588baa6` |
+| Sweep 12 | `56c6223bc109442986456581394814c5fb431b56ed75637168920bfc6ea735c3` |
+
+The first 23 accepted archives from each receiver passed local verification of the
+original ZIPs against station receipts. Both receivers supplied BLE and managed
+Wi-Fi evidence. The two phones used different Bluetooth filter settings. Comparing
+their absolute counts cannot establish which receiver is more sensitive. A thermal
+stop on one handset left a real gap until it was manually restarted.
+
 ## Setup
 
 1. Bring up Tailscale on each enrolled handset. Keep the receiver placement fixed and
