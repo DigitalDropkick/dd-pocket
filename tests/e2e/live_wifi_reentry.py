@@ -80,7 +80,17 @@ def run():
                 next_request = time.monotonic() + 12
             if not point.wait(timeout=1):
                 continue
-            point[0].click(timeout=4)
+            chosen = point[0]
+            address = chosen.info["contentDescription"].split(" · ", 3)[2]
+            chosen.click(timeout=4)
+            # A prior Sweep can leave a BLE point under the framework AP.
+            # Follow the normal chooser without accepting an adjacent reading.
+            if not close.wait(timeout=1) and ui(text="Signals at this point").wait(timeout=2):
+                item = ui(resourceId="android:id/text1",
+                          textMatches="(?s)^" + re.escape(address) + " · .*Android Wi-Fi · .*")
+                assert item.wait(timeout=4), "Selected Wi-Fi point missing from overlap chooser"
+                item.click(timeout=4)
+                print("Selected matching Wi-Fi point from overlapping signals.", flush=True)
             if not close.wait(timeout=3):
                 continue
             opened += 1
@@ -96,6 +106,7 @@ def run():
                 value = json.loads(ui(textStartsWith="{").get_text(timeout=8))
                 ui(resourceId="android:id/button1", textMatches="(?i)^Done$").click(timeout=8)
                 assert value["src"] == "Android Wi-Fi" and value["saved_frame"] is False
+                assert value["addr"] == address, "Radar opened a different address"
                 assert int(display[1]) == value["rssi"], "Selected radar measurement changed"
                 session = re.fullmatch(r"awareness-([0-9]+)", value["session"])
                 stamp = value["at"]
