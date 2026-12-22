@@ -86,11 +86,16 @@ def run(apk):
     choose_file(fname)
     assert ui(textContains=ctrl).wait(timeout=8)
     search = ui(description="Filter by device, interface or address")
-    search.set_text(addr)
-    assert not ui(className="android.widget.CheckedTextView", textContains=ctrl).exists
-    ui(className="android.widget.CheckedTextView", textContains=addr).click()
-    search.set_text(ctrl)
-    ui(className="android.widget.CheckedTextView", textContains=ctrl).click()
+    # set_text can return before the list publishes its new accessibility tree.
+    # Require both the desired row and removal of the other assignment.
+    for target, excluded in ((addr, ctrl), (ctrl, addr)):
+        search.set_text(target)
+        assert search.get_text() == target
+        row = ui(className="android.widget.CheckedTextView", textContains=target)
+        other = ui(className="android.widget.CheckedTextView", textContains=excluded)
+        assert other.wait_gone(timeout=5), "A filtered assignment remained visible"
+        assert row.wait(timeout=5) and not other.exists, "Filter did not isolate the selected assignment"
+        row.click(timeout=5)
     search.clear_text()
     if ui.info.get("currentPackageName") == pkg and "mInputShown=true" in shell("dumpsys", "input_method"):
         back()
